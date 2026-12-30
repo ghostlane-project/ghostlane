@@ -74,6 +74,9 @@ pub struct EntryView {
     pub index: i64,
     pub id: String,
     pub label: String,
+    /// The words the list writes under the name.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub caption: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub country: String,
     pub kind: String,

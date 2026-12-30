@@ -8,8 +8,8 @@ use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::{Spec, Transport, Vless};
 use crate::support::{
-    encryption_refusal, flow_refusal, hello_name, pin_vless, put_tls, put_transport, put_vless,
-    TlsOut,
+    certificate_refusal, encryption_refusal, flow_refusal, hello_name, pin_vless, put_fragment,
+    put_link_tls, put_transport, put_vless, TlsOut, DISGUISE_WITH_VISION,
 };
 use crate::text::is_blank;
 
@@ -93,6 +93,14 @@ impl Line for VlessShapes {
         {
             return Some(why);
         }
+        if !s.plain {
+            if let Some(why) = certificate_refusal(s.pin.as_deref(), s.verify_name.as_deref()) {
+                return Some(why);
+            }
+        }
+        if s.disguise.is_some() && s.flow.is_some() {
+            return Some(DISGUISE_WITH_VISION.to_string());
+        }
         let in_the_clear = s.plain && s.encryption.is_none();
         if in_the_clear && s.flow.is_some() {
             return Some(VISION_NEEDS_TLS.to_string());
@@ -108,26 +116,30 @@ impl Line for VlessShapes {
     }
 
     /// `security: none` for a link with no TLS; otherwise ordinary TLS with
-    /// the link's server name and hello, `allowInsecure` exactly when the
-    /// link waives the check, and no ALPN.
+    /// the link's server name, hello, ALPN, pins and names, and `allowInsecure`
+    /// when the link waives the check and names no other.
     fn put_outbound(&self, spec: &Spec, out: &mut Object) {
         let s = own(spec);
         put_vless(s, out);
         let mut stream = Object::new();
-        put_transport(&s.transport, &mut stream);
+        put_transport(&s.transport, s.disguise.as_ref(), &mut stream);
         if s.plain {
             stream.put("security", "none");
         } else {
-            put_tls(
+            put_link_tls(
                 TlsOut {
                     server_name: &s.sni,
                     fingerprint: Some(hello_name(Some(&s.fingerprint))),
                     insecure: s.insecure,
+                    alpn: &s.alpn,
+                    verify_name: s.verify_name.as_deref(),
                     ..TlsOut::default()
                 },
+                s.pin.as_deref(),
                 &mut stream,
             );
         }
+        put_fragment(spec, &mut stream);
         out.put("streamSettings", stream);
     }
 }

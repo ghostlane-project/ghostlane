@@ -19,6 +19,7 @@
     <string name="action_disconnect_caps">断开连接</string>
     <string name="action_dismiss">关闭</string>
     <string name="notice_what_to_do">怎么办</string>
+    <string name="notice_contact_provider">联系服务商</string>
     <string name="action_download">下载</string>
     <string name="action_expand">展开</string>
     <string name="action_hide_details">收起详情</string>
@@ -317,8 +318,10 @@
     <string name="ping_title">连通性检查</string>
     <string name="pings_stale">之前的网络测量结果 · 点按“测量”以刷新</string>
     <string name="pinned_named">已在列表中置顶：%1$s</string>
-    <string name="plan_resets_in">流量 · %1$d 天后重置</string>
-    <string name="plan_resets_today">流量 · 今天重置</string>
+    <string name="plan_ends_today">今天到期</string>
+    <plurals name="plan_ends_in_days">
+        <item quantity="other">%1$d 天后到期</item>
+    </plurals>
     <string name="plan_traffic">流量</string>
     <string name="port_range_hint">请使用 %1$s–%2$s</string>
     <string name="port_required">必须填写端口</string>
@@ -663,6 +666,7 @@
     <string name="import_confirm_more">以及另外 %1$d 个</string>
     <string name="import_confirm_room">%1$s 上的房间</string>
     <string name="import_confirm_own_list_body">从以下地址添加服务器列表：\n%1$s</string>
+    <string name="import_confirm_spare">如果该地址没有响应，将从以下地址获取列表：\n%1$s</string>
     <string name="import_confirm_unprotected">此地址不受保护：传输途中的任何人都可以更改列表中的服务器。</string>
     <string name="import_left_out">只添加了前 %1$d 个服务器，列表中还有更多。</string>
     <string name="import_added_left_out">已添加：%1$d。已略过：%2$d（%3$s）。</string>

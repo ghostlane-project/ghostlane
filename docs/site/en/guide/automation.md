@@ -18,7 +18,7 @@ Android shows a notification with a **Stop** button while connected (not on TV):
 | Could not connect. Open Ghostlane., Could not use your app list. Open Ghostlane. | Open the app to see why |
 | Add a server first, Pick a server | Open the app and do so |
 
-Android phones can also warn you that a list is about to expire.
+Android phones can also warn you, in the last three days, that a list is about to end, if its provider asks for it.
 
 - Android tile: open Quick Settings, press the edit button, add **Ghostlane**. Until you have allowed the VPN, it opens the app.
 - iPhone and iPad, iOS 18 and newer: add the **Ghostlane** switch to Control Centre, the Lock Screen or the Action button. On a locked iPhone you unlock it to turn the VPN off.

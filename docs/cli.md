@@ -10,7 +10,9 @@ that ship beside it).
 
 ## Install
 
-    curl -fsSL https://github.com/ghostlane-project/ghostlane/releases/download/<tag>/install.sh | sh
+```sh
+curl -fsSL https://github.com/ghostlane-project/ghostlane/releases/download/<tag>/install.sh | sh
+```
 
 The script picks the package for the distribution (deb, rpm, apk, Arch) or a
 tarball for everything else, verifies the release's `SHA256SUMS` against the
@@ -35,15 +37,19 @@ with the key in `cli/packaging/repo/ghostlane-repo.gpg.asc`, fingerprint
 
 Debian, Ubuntu and derivatives (amd64, arm64, armhf):
 
-    sudo install -d -m 0755 /etc/apt/keyrings
-    curl -fsSL https://ghostlane-project.github.io/ghostlane/ghostlane-repo.gpg.asc | sudo gpg --dearmor -o /etc/apt/keyrings/ghostlane.gpg
-    sudo curl -fsSL https://ghostlane-project.github.io/ghostlane/ghostlane.list -o /etc/apt/sources.list.d/ghostlane.list
-    sudo apt-get update && sudo apt-get install ghostlane-cli
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://ghostlane-project.github.io/ghostlane/ghostlane-repo.gpg.asc | sudo gpg --dearmor -o /etc/apt/keyrings/ghostlane.gpg
+sudo curl -fsSL https://ghostlane-project.github.io/ghostlane/ghostlane.list -o /etc/apt/sources.list.d/ghostlane.list
+sudo apt-get update && sudo apt-get install ghostlane-cli
+```
 
 Fedora, RHEL, Rocky, Alma (x86_64, aarch64, armv7hl):
 
-    sudo curl -fsSL https://ghostlane-project.github.io/ghostlane/ghostlane.repo -o /etc/yum.repos.d/ghostlane.repo
-    sudo dnf install ghostlane-cli
+```sh
+sudo curl -fsSL https://ghostlane-project.github.io/ghostlane/ghostlane.repo -o /etc/yum.repos.d/ghostlane.repo
+sudo dnf install ghostlane-cli
+```
 
 The apt repository serves the newest version; the dnf repository keeps the
 newest two (`dnf install ghostlane-cli-<version>`); older packages stay on the
@@ -55,7 +61,9 @@ distroless, the released binary and nothing else), see [Containers](#containers)
 
 ## First connection
 
-    sudo ghostlane
+```sh
+sudo ghostlane
+```
 
 On a terminal that is a menu: paste the link your provider gave you, pick a
 country or a server by its number, and choose how it should work, as a proxy on
@@ -68,10 +76,12 @@ the proxy's lines can be pasted into the shell.
 
 The same by commands:
 
-    sudo ghostlane add -                      # asks for the link, and does not show it
-    sudo ghostlane list                       # every line with its country and carrier
-    sudo ghostlane connect DE --proxy         # or --tun
-    sudo ghostlane status
+```sh
+sudo ghostlane add -                      # asks for the link, and does not show it
+sudo ghostlane list                       # every line with its country and carrier
+sudo ghostlane connect DE --proxy         # or --tun
+sudo ghostlane status
+```
 
 What the link can be is under [What a list may hold](#what-a-list-may-hold).
 `ghostlane add 'https://…/sub/…'` takes it in the
@@ -157,11 +167,14 @@ What the client takes from a list and its headers:
 |---|---|
 | olcRTC rooms, VLESS with Reality (tcp), XHTTP, Hysteria2 (also through a relay, `relay=`) | connects them |
 | Trojan, Shadowsocks, VMess, SOCKS, VLESS over WebSocket, gRPC or HTTPUpgrade (so WebTunnel) | lists them with a note |
-| Xray, sing-box and Clash configs | takes the servers out of them |
+| Xray, sing-box and Clash configs, as plain text | takes the servers out of them |
 | `profile-title`, `subscription-userinfo` | shows the name, and the traffic when there is a limit; no end date |
-| `profile-update-interval` | refreshes as often as it says, or every 24 h |
-| A refusal (`sub-closed`, `x-hwid-*`) | shows the provider's `announce`, or its own words (for `sub-closed` only the word, such as `ended`), and keeps no lines |
-| Notes, buttons, the block, routing, spare rooms (`##rooms`), `fallback-url`, `new-url` | does not use them |
+| `profile-update-interval` | refreshes the list that often, or every hour without it ([The service](#the-service)) |
+| A caption behind a name (`?serverDescription=`) | shows it in the DESCRIPTION column of `ghostlane list` |
+| Lines such as `#profile-title: …` in the list | reads them like the headers; a header wins |
+| A spare address inside the list's own (`…#Name?fallback-url=…`) | asks it when the main one does not answer |
+| A refusal (`sub-closed`, `x-hwid-*`) | shows the provider's `announce`, or its own words, and keeps no lines |
+| Notes, buttons, the block, routing, `fragmentation-*`, spare rooms (`##rooms`), the `fallback-url` header, `new-url` | does not use them |
 
 A list larger than 4 MiB is refused.
 
@@ -184,8 +197,10 @@ Without it such a line is listed with a note.
 **proxy** (default) serves SOCKS5 and HTTP on `127.0.0.1:1080` and needs no
 privileges. `status` prints the lines to paste:
 
-    export ALL_PROXY=socks5h://127.0.0.1:1080
-    export http_proxy=http://127.0.0.1:1080 https_proxy=http://127.0.0.1:1080
+```sh
+export ALL_PROXY=socks5h://127.0.0.1:1080
+export http_proxy=http://127.0.0.1:1080 https_proxy=http://127.0.0.1:1080
+```
 
 **tun** routes the whole machine. The daemon starts hev-socks5-tunnel, which
 creates `ghostlane0` and hands what it takes to the engine's SOCKS port, and the
@@ -250,8 +265,10 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
 
 ## The service
 
-    systemctl status ghostlane
-    journalctl -u ghostlane -f
+```sh
+systemctl status ghostlane
+journalctl -u ghostlane -f
+```
 
 `ghostlane.service` runs `ghostlane run` as user `ghostlane` with
 `CAP_NET_ADMIN` (tun and rules) and `CAP_NET_BIND_SERVICE`, `ProtectSystem=strict`,
@@ -265,9 +282,15 @@ selection. The control socket is `/run/ghostlane/ghostlane.sock`, group
 `ghostlane`; root and members of that group may drive the daemon. Keys and
 list tokens never appear in logs or in `status`.
 
-Lists refresh on the interval the provider announces (`profile-update-interval`,
-default 24 h) or on `ghostlane refresh`. A refresh never disconnects by itself;
-a rotated room or key reconnects the running line.
+The service fetches a list when you add it, and then by itself: as often as the
+provider asks (`profile-update-interval`), or every hour. `status` shows when the
+next refresh is due, and `ghostlane refresh` asks at once. A refresh that fails, or
+an answer with no servers in it, keeps the list you have; the service tries again
+after 5 minutes, then less and less often. A list that is due while a line is being
+connected waits for the line; if that line fails, the list is asked before the next
+one is tried. A refresh never disconnects by itself: a new address, port, key or room
+of the running line connects it again, while a new name, a new caption and a new
+`sni`, `sid` or `spx` count from the next connection on.
 
 **The device id.** Every list fetch names the machine to the list's host, as
 the app does: `x-hwid` is the content of `device-id` in the state directory (a
@@ -306,8 +329,10 @@ proxy:
 `cap_net_bind_service`, log in `/var/log/ghostlane.log`); the package enables
 and starts it, the tarball installer does where `openrc-run` exists:
 
-    rc-service ghostlane status
-    rc-update show default | grep ghostlane
+```sh
+rc-service ghostlane status
+rc-update show default | grep ghostlane
+```
 
 Installing the `.apk` by hand needs `apk add --allow-untrusted` (the installer
 verifies the release signature itself; the package carries no apk signature).
@@ -321,16 +346,18 @@ The image `ghcr.io/ghostlane-project/ghostlane-cli:<version>` (and `:latest`;
 amd64, arm64, arm/v7) is the released binary on a distroless base; its state
 lives on `/data`. A local proxy for the host:
 
-    docker run -d --name ghostlane --restart unless-stopped \
-      -p 127.0.0.1:1080:1080 \
-      -e GHOSTLANE_PROXY_LISTEN=0.0.0.0 -e GHOSTLANE_PROXY_USER=u -e GHOSTLANE_PROXY_PASS=p \
-      -e GHOSTLANE_SUBSCRIPTION='https://…' \
-      -v ghostlane:/data \
-      ghcr.io/ghostlane-project/ghostlane-cli \
-      run --connect DE --mode proxy
-    curl -x socks5h://u:p@127.0.0.1:1080 https://api.ipify.org
-    docker exec ghostlane ghostlane status
-    docker exec -it ghostlane ghostlane      # the menu
+```sh
+docker run -d --name ghostlane --restart unless-stopped \
+  -p 127.0.0.1:1080:1080 \
+  -e GHOSTLANE_PROXY_LISTEN=0.0.0.0 -e GHOSTLANE_PROXY_USER=u -e GHOSTLANE_PROXY_PASS=p \
+  -e GHOSTLANE_SUBSCRIPTION='https://…' \
+  -v ghostlane:/data \
+  ghcr.io/ghostlane-project/ghostlane-cli \
+  run --connect DE --mode proxy
+curl -x socks5h://u:p@127.0.0.1:1080 https://api.ipify.org
+docker exec ghostlane ghostlane status
+docker exec -it ghostlane ghostlane      # the menu
+```
 
 The list's address is a credential, and a command line is shown to every user
 of the machine. Give it in the environment (`GHOSTLANE_SUBSCRIPTION`) or in a
@@ -371,7 +398,7 @@ init: `--state-dir` (or `GHOSTLANE_STATE_DIR`), `--socket` (or
 
 On a router, `GHOSTLANE_PROFILE=router` (the router packages are built with it)
 keeps the state in `/etc/ghostlane` and the socket at
-`/var/run/ghostlane.sock`; see [routers.md](routers.md).
+`/var/run/ghostlane.sock`; see [Ghostlane on a router](routers.md).
 
 ## Troubleshooting
 

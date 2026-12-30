@@ -109,7 +109,8 @@ class LinkParserProtocolsTest {
     }
 
     @Test fun vmessItCannotSpeakIsRefused() {
-        assertNull(LinkParser.parse(vmess("""{"add":"h","port":443,"id":"u","net":"tcp","type":"http"}""")))
+        val disguised = LinkParser.parse(vmess("""{"add":"h","port":443,"id":"u","net":"tcp","type":"srtp"}"""))
+        assertEquals(OutboundSpec.UNCARRIED_HEADER, disguised?.unsupported)
         assertNull(LinkParser.parse(vmess("""{"add":"h","port":443,"id":"u","net":"kcp"}""")))
         assertNull(LinkParser.parse(vmess("""{"add":"h","id":"u"}""")))
         assertNull(LinkParser.parse("vmess://not-base64-json"))

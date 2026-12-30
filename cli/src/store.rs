@@ -28,6 +28,9 @@ pub struct Subscription {
     pub title: String,
     pub interval_hours: i64,
     pub added_at: Timestamp,
+    /// The spare address the seller wrote behind the list's own, asked when
+    /// that one gives nothing. A credential as `url` is. Empty for none.
+    pub fallback_url: String,
 }
 
 /// What is connected, and reconnected at the next start.
@@ -119,6 +122,7 @@ impl Subscription {
         omit_empty(&mut fields, "title", &self.title);
         fields.push(("interval_hours", Value::Int(self.interval_hours)));
         fields.push(("added_at", Value::Time(self.added_at)));
+        omit_empty(&mut fields, "fallback_url", &self.fallback_url);
         Value::Map(fields)
     }
 }
@@ -153,7 +157,8 @@ impl Proxy {
 
 impl yaml::Record for Subscription {
     const TYPE: &'static str = "store.Subscription";
-    const FIELDS: &'static [&'static str] = &["url", "title", "interval_hours", "added_at"];
+    const FIELDS: &'static [&'static str] =
+        &["url", "title", "interval_hours", "added_at", "fallback_url"];
 
     fn field(
         &mut self,
@@ -165,7 +170,8 @@ impl yaml::Record for Subscription {
             0 => decoder.string(value, &mut self.url),
             1 => decoder.string(value, &mut self.title),
             2 => decoder.int(value, &mut self.interval_hours),
-            _ => decoder.time(value, &mut self.added_at),
+            3 => decoder.time(value, &mut self.added_at),
+            _ => decoder.string(value, &mut self.fallback_url),
         };
         read.map(drop)
     }

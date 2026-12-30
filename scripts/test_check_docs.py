@@ -56,6 +56,8 @@ class Tree(unittest.TestCase):
         self.write("docs/providers.ru.md", GUIDE)
         self.write("docs/site/en/providers/headers.md", GUIDE)
         self.write("docs/site/ru/providers/headers.md", GUIDE)
+        for rel in ("docs/routers.md", "docs/routers.ru.md", "docs/cli.md", "docs/cli.ru.md"):
+            self.write(rel, "# Shipped\n")
         self.write("docs/a.md", "# A\n\n## Two words, `code`\n\n## Twice\n\n## Twice\n\n## Где что\n")
         self.write("docs/pic.png", "x")
         self.write("docs/site/en/whats-new/1.0.2.md", "# 1.0.2\n")
@@ -109,6 +111,38 @@ class Tree(unittest.TestCase):
             "<%s>" % site, "[r](%sru/)" % site, "%sguide/settings/." % site, "[f](%sfa/guide/settings/)" % site,
             "[e](%sru/dev/build/#on-linux)" % site, "[p](%sru/guide/privacy/)" % site, "[n](%sru/whats-new/)" % site,
             "%sghostlane/apt" % site, "[m](%ssitemap.xml)" % site)))
+        self.assertEqual([], self.problems(docs.check_site_addresses))
+
+    def cut(self):
+        """Two pages of the site made out of one shipped document, as docs/site/en/routers/_pages.json names them."""
+        self.write("docs/routers.md", "# Router\n\n```sh\n## no heading\n```\n\n## One\n\n### In one\n\n## Two\n\n### In two\n")
+        self.write("docs/routers.ru.md", "# Роутер\n\n## Раз\n\n### В первом\n\n## Два\n\n### Во втором\n")
+        self.write("docs/site/en/routers/_pages.json",
+                   '[{"page": "start", "from": "docs/routers.md", "parts": ["", "Two"]}, {"page": "one", "from": "docs/routers.md", "parts": ["One"]}]')
+        return "https://ghostlane-project.github.io/"
+
+    def test_a_page_cut_out_of_a_shipped_document_is_found(self):
+        site = self.cut()
+        self.write("docs/b.md", " ".join((
+            "[a](%srouters/start/)" % site, "[b](%srouters/start/#in-two)" % site, "[c](%srouters/one/#in-one)" % site,
+            "[d](%sru/routers/one/#в-первом)" % site, "[e](%sfa/routers/one/#in-one)" % site)))
+        self.assertEqual([], self.problems(docs.check_site_addresses))
+
+    def test_a_heading_on_another_page_of_the_same_document_fails(self):
+        site = self.cut()
+        self.write("docs/b.md", "[x](%srouters/start/#in-one)\n" % site)
+        self.one(docs.check_site_addresses, "the site's page routers/start/ has no heading #in-one")
+
+    def test_a_page_the_section_does_not_name_fails(self):
+        site = self.cut()
+        self.write("docs/b.md", "[x](%srouters/asus/)\n" % site)
+        self.one(docs.check_site_addresses, "the site has no page routers/asus/")
+
+    def test_the_page_behind_a_messengers_button_takes_any_words_after_the_mark(self):
+        site = "https://ghostlane-project.github.io/"
+        self.write("docs/b.md", "`%sadd/#<server-list URL>` `%sru/add/#https%%3A%%2F%%2Fsub.example.com%%2Fabc` `%sfa/add/`" % (site, site, site))
+        self.assertEqual(3, len(self.problems(docs.check_site_addresses)))
+        self.write("site/src/pages/add.js", "export default () => null;\n")
         self.assertEqual([], self.problems(docs.check_site_addresses))
 
     def test_an_address_of_no_page_fails_in_a_document(self):

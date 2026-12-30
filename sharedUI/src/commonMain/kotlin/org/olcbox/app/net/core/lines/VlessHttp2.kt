@@ -8,10 +8,11 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
+import org.olcbox.app.net.core.putFragment
 import org.olcbox.app.net.core.CoreRefusal
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.putReality
-import org.olcbox.app.net.core.putTls
+import org.olcbox.app.net.core.putLinkTls
 import org.olcbox.app.net.core.putVless
 
 /**
@@ -66,6 +67,9 @@ internal object VlessHttp2 : CoreLine {
             spec.flow != null -> NO_FLOW
             CoreSupport.encryptionRefusal(spec.encryption) != null -> CoreSupport.encryptionRefusal(spec.encryption)
             reality && spec.insecure -> CoreRefusal.WAIVED_CHECKS
+            !reality && CoreSupport.certificateRefusal(spec.pin, spec.verifyName) != null ->
+                CoreSupport.certificateRefusal(spec.pin, spec.verifyName)
+            reality && CoreSupport.mldsaRefusal(spec.mldsa65Verify) != null -> CoreSupport.BROKEN_MLDSA
             reality && spec.sni.isBlank() -> "a Reality line with no server name"
             else -> null
         }
@@ -96,10 +100,20 @@ internal object VlessHttp2 : CoreLine {
                     fingerprint = Reality.hello(spec.fingerprint),
                     publicKey = spec.publicKey,
                     shortId = spec.shortId,
+                    spiderX = spec.spiderX,
+                    mldsa65Verify = spec.mldsa65Verify,
                 )
             } else {
-                putTls(serverName = spec.sni, fingerprint = CoreSupport.helloName(spec.fingerprint), insecure = spec.insecure)
+                putLinkTls(
+                    serverName = spec.sni,
+                    fingerprint = CoreSupport.helloName(spec.fingerprint),
+                    alpn = emptyList(),
+                    pin = spec.pin,
+                    verifyName = spec.verifyName,
+                    insecure = spec.insecure,
+                )
             }
+            putFragment(CoreSupport.fragmentFor(spec))
         }
     }
 }

@@ -75,6 +75,8 @@ pub struct Hy2Line {
 pub struct Entry {
     pub id: String,
     pub label: String,
+    /// The words the list writes under the name, empty for none.
+    pub caption: String,
     pub country: String,
     pub kind: Kind,
     pub raw: String,
@@ -141,12 +143,68 @@ pub type DecryptRef<'a> = Option<&'a dyn Fn(&str) -> Option<Vec<u8>>>;
 /// when the build has a key. A list's own `#` and `##` lines say things about
 /// it and are no servers: they are not among them.
 pub fn decode_body(body: &[u8], decrypt: DecryptRef<'_>) -> Vec<String> {
-    let text = String::from_utf8_lossy(body).into_owned();
+    let plain = decoded_text(body, decrypt);
+    if let Some(links) = configs_of(&plain) {
+        return links;
+    }
+    plain
+        .replace("\r\n", "\n")
+        .split('\n')
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter(|line| !gl_links::says_of_the_list(line))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The links of a body that is whole configs of another client, as the app
+/// reads it. JSON has no comments: the lines a seller writes above it go first.
+fn configs_of(text: &str) -> Option<Vec<String>> {
+    gl_links::configs::links_of(text).or_else(|| {
+        let bare: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('#'))
+            .collect();
+        gl_links::configs::links_of(&bare.join("\n"))
+    })
+}
+
+/// Whether the body names a server, of a kind this version connects or not. An
+/// error page, an empty body and a config without servers name none.
+pub fn names_a_server(body: &[u8], decrypt: DecryptRef<'_>) -> bool {
+    decode_body(body, decrypt).iter().any(|line| {
+        line.split_once("://").is_some_and(|(scheme, _)| {
+            scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+                && scheme
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+                && !scheme.eq_ignore_ascii_case("http")
+                && !scheme.eq_ignore_ascii_case("https")
+        })
+    })
+}
+
+/// The body as text: as it came, or out of its base64 or its encryption. The
+/// mark some editors put before a text is no part of it.
+pub fn decoded_text(body: &[u8], decrypt: DecryptRef<'_>) -> String {
+    let text = opened_text(body, decrypt);
+    match text.strip_prefix(gl_links::text::BYTE_ORDER_MARK) {
+        Some(bare) => bare.to_string(),
+        None => text,
+    }
+}
+
+fn opened_text(body: &[u8], decrypt: DecryptRef<'_>) -> String {
+    let text = String::from_utf8_lossy(body);
+    let text = text
+        .strip_prefix(gl_links::text::BYTE_ORDER_MARK)
+        .unwrap_or(&text)
+        .to_string();
     let compact: String = text
         .chars()
         .filter(|c| !matches!(c, '\n' | '\r' | ' ' | '\t'))
         .collect();
-    let plain = if text.contains("://") {
+    if text.contains("://") {
         text
     } else if let Some(verified) = decrypt.and_then(|d| d(&compact)) {
         String::from_utf8_lossy(&verified).into_owned()
@@ -154,14 +212,7 @@ pub fn decode_body(body: &[u8], decrypt: DecryptRef<'_>) -> Vec<String> {
         decoded
     } else {
         text
-    };
-    plain
-        .replace("\r\n", "\n")
-        .split('\n')
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(str::to_string)
-        .collect()
+    }
 }
 
 fn base64_text(text: &str) -> Option<String> {
@@ -298,13 +349,30 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
                 problem,
             )
         };
-        let label = gl_links::plain_name(&label);
+        let (name, caption) = gl_links::split_caption(&label);
         let host = match &parsed {
             Parsed::Vless(line) => Some(line.host.as_str()),
             Parsed::Hy2(line) => Some(line.host.as_str()),
             _ => None,
         };
-        let problem = if fetched && host.is_some_and(gl_links::is_this_device) {
+        let label = gl_links::plain_name(&name);
+        // A line whose name is all caption is called as one with no name.
+        let label = if !label.is_empty() {
+            label
+        } else if let Parsed::Olcrtc(line) = &parsed {
+            line.room.clone()
+        } else {
+            host.map_or_else(
+                || fragment_label(raw.split('#').next().unwrap_or(raw)),
+                str::to_string,
+            )
+        };
+        let second = second_server(raw).filter(|_| fetched);
+        let here = [host, second.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(gl_links::is_this_device);
+        let problem = if fetched && here {
             "a server on this machine is not taken from a list".to_string()
         } else {
             problem
@@ -321,6 +389,7 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
         out.push(Entry {
             id: entry_id(sub_url, &label, *ordinal),
             label,
+            caption,
             country,
             kind,
             raw: raw.clone(),
@@ -331,6 +400,13 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
         });
     }
     out
+}
+
+/// The address a VLESS line's answers come from, where that is not its own
+/// server's: XHTTP's `downloadSettings`.
+fn second_server(raw: &str) -> Option<String> {
+    let line = gl_links::parse_vless(raw).ok()?;
+    gl_links::xhttp::download_server(line.transport.extra.as_deref())
 }
 
 enum Parsed {
@@ -482,7 +558,8 @@ fn split_share(raw: &str, scheme: &str, hysteria: bool) -> Result<Share, String>
     if let Some(at) = body.find('?') {
         for pair in body[at + 1..].split('&') {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-            query.insert(form_unescape(key), form_unescape(value));
+            // Keys in any case, as the core reads them.
+            query.insert(form_unescape(key).to_lowercase(), form_unescape(value));
         }
         body = &body[..at];
     }
@@ -550,12 +627,6 @@ fn fragment_label(raw: &str) -> String {
         .unwrap_or_else(|| format!("{scheme}://\u{2026}"))
 }
 
-/// Whether the link's server asks for a disguise nothing here carries.
-fn uncarried(share: &Share, hysteria: bool) -> bool {
-    let fm = share.query.get("fm").map_or("", String::as_str);
-    gl_links::share::uncarried_mask(fm, hysteria)
-}
-
 fn parse_vless(raw: &str) -> Result<VlessLine, String> {
     let share = split_share(raw, "vless://", false).map_err(|why| format!("vless line: {why}"))?;
     let transport =
@@ -565,8 +636,9 @@ fn parse_vless(raw: &str) -> Result<VlessLine, String> {
         "xhttp" => "xhttp".to_string(),
         other => return Err(format!("transport not supported: vless over {other}")),
     };
-    if uncarried(&share, false) {
-        return Err(format!("vless line: {}", gl_links::share::UNCARRIED_MASK));
+    let value = |key: &str| share.query.get(key).map_or("", String::as_str);
+    if let Some(why) = gl_links::share::params_refusal(&transport, value) {
+        return Err(format!("vless line: {why}"));
     }
     let label = if share.label.is_empty() {
         share.host.clone()
@@ -589,7 +661,7 @@ fn parse_hy2(raw: &str) -> Result<Hy2Line, String> {
         "hy2://"
     };
     let share = split_share(raw, scheme, true).map_err(|why| format!("hysteria2 line: {why}"))?;
-    if uncarried(&share, true) {
+    if gl_links::share::uncarried_mask(share.query.get("fm").map_or("", String::as_str)) {
         return Err(format!(
             "hysteria2 line: {}",
             gl_links::share::UNCARRIED_MASK
@@ -723,9 +795,8 @@ pub fn import_payload(source: &str) -> String {
     }
     let rest = &text["ghostlane://".len()..];
     for host in ["add", "import"] {
-        let prefix = format!("{host}?");
-        if rest.len() >= prefix.len() && rest[..prefix.len()].eq_ignore_ascii_case(&prefix) {
-            for pair in rest[prefix.len()..].split('&') {
+        if let Some(asked) = behind(rest, &format!("{host}?")) {
+            for pair in asked.split('&') {
                 if let Some((key, value)) = pair.split_once('=') {
                     if key.eq_ignore_ascii_case("url") {
                         return form_unescape(value);
@@ -734,12 +805,18 @@ pub fn import_payload(source: &str) -> String {
             }
             return text.to_string();
         }
-        let prefix = format!("{host}/");
-        if rest.len() >= prefix.len() && rest[..prefix.len()].eq_ignore_ascii_case(&prefix) {
-            return rest[prefix.len()..].to_string();
+        if let Some(added) = behind(rest, &format!("{host}/")) {
+            return gl_links::added_address(added);
         }
     }
     text.to_string()
+}
+
+/// What stands behind `prefix` in `text`, the prefix in any case.
+fn behind<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
+    text.get(..prefix.len())
+        .filter(|head| head.eq_ignore_ascii_case(prefix))
+        .map(|_| &text[prefix.len()..])
 }
 
 /// A refusal is kept as a cache with no body and the host's headers.

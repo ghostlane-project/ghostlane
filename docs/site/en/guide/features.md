@@ -8,6 +8,7 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Add a list by link | yes | yes | yes | yes | yes | yes | yes |
 | Add a list from a file | yes | yes | yes | yes | yes | yes | no |
+| Read a config of Xray, sing-box or Clash | yes | yes | yes | yes | yes | yes | from a list's address |
 | Scan a QR code | yes | no | yes | no | no | no | no |
 | Send a list from your phone | without a camera | yes | no | no | no | no | no |
 | VLESS with Reality, Hysteria2, XHTTP, olcRTC rooms | yes | yes | yes | yes | yes | yes | yes |
@@ -22,15 +23,15 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 | Kill switch | Android's own | Android's own | yes | yes | yes | yes | yes |
 | Share the VPN with your home network | no | no | no | yes | yes | yes | no |
 | Copy a server for your router | yes | yes | no | yes | yes | yes | no |
-| Automation | intents | intents | Shortcuts, Siri | no | no | no | commands |
-| Quick switch | tile | no | Control Centre | menu bar | tray | tray | no |
+| Automation | intents | intents | Shortcuts, Siri (iOS 16.4 and newer) | no | no | no | commands |
+| Quick switch | tile | no | Control Centre (iOS 18 and newer) | menu bar | tray | tray | no |
 | Updates itself from GitHub | APK | APK | no | yes | yes | yes | no |
 
 ## Notes
 
 - Lists. A list can be made for another app: see [add your servers](add-servers.md). What the provider says about your plan (traffic, end date, a note, support and website links) shows with the list, and a list with no servers says why. Encrypted links open only in released builds. A list with a hidden or encrypted address has no router copy.
 - Rooms. olcRTC rooms show how many seats are free, and say when one is full or its key is no longer valid. Rooms are not measured until you are connected to one.
-- Servers you do not want. You can search, filter by protocol, sort by latency or name, pin a server, fold a list, and remove a server or a list.
+- Servers you do not want. You can search, filter by protocol, sort by latency or name, pin a server, fold a list, remove a list, and remove a server you added on its own.
 - Languages. English, Russian, Chinese and Persian, following the system. Persian is laid out right to left on Android. Dark, light or system theme.
 - Log. A log you can save or share. Server addresses are replaced by short tags.
 - Privacy. No account, no analytics. See the [privacy policy](../../../privacy.md).

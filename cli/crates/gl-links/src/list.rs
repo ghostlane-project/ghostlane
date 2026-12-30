@@ -4,12 +4,14 @@
 
 use std::collections::HashMap;
 
+use crate::caption::split_caption;
 use crate::configs;
 use crate::crypt1;
 use crate::import::country_of;
 use crate::olcrtc;
 use crate::share;
-use crate::text::{ascii_header, one_line, url_decode};
+use crate::text::{ascii_header, one_line, url_decode, BYTE_ORDER_MARK};
+use crate::words::says_of_the_list;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -59,7 +61,7 @@ pub fn decode_body(body: &[u8]) -> Vec<String> {
 }
 
 pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<String> {
-    let text = String::from_utf8_lossy(body).into_owned();
+    let text = unmarked(&String::from_utf8_lossy(body));
     let compact: String = text
         .chars()
         .filter(|c| !matches!(c, '\n' | '\r' | ' ' | '\t'))
@@ -81,14 +83,24 @@ pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<Stri
             }
         }
     }
+    let text = unmarked(&text);
     if let Some(links) = configs::links_of(&text) {
         return links;
     }
     text.replace("\r\n", "\n")
         .split('\n')
-        .map(|line| line.trim().to_string())
-        .filter(|line| !line.is_empty())
+        .map(str::trim)
+        // a `#` line is a comment, or says something of the list
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !says_of_the_list(line))
+        .map(str::to_string)
         .collect()
+}
+
+/// `text` without the mark some editors put before one.
+fn unmarked(text: &str) -> String {
+    text.strip_prefix(BYTE_ORDER_MARK)
+        .unwrap_or(text)
+        .to_string()
 }
 
 fn try_base64(s: &str) -> Option<String> {
@@ -355,7 +367,7 @@ fn seller_text(raw: &str, limit: usize) -> Option<String> {
 /// A link a seller's button may open: `https://` (any case), a host, no
 /// credentials, no space or control character, ASCII only, at most `LINK_MAX`
 /// characters. Kept as it was sent; empty when it is not such a link.
-fn https_link(raw: &str) -> String {
+pub(crate) fn https_link(raw: &str) -> String {
     let raw = raw.trim();
     if raw.len() > LINK_MAX || raw.bytes().any(|b| b <= 0x20 || b >= 0x7f) {
         return String::new();
@@ -441,7 +453,7 @@ pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Opt
     }
     let mut reason = announce_reason(&parsed.announce);
     if reason.is_empty() {
-        reason = one_line(fragment_label_only(line).trim(), 200);
+        reason = one_line(split_caption(&fragment_label_only(line)).0.trim(), 200);
     }
     let kind = match reason.trim().to_lowercase().as_str() {
         "device blocked" => REFUSAL_BLOCKED,
@@ -541,6 +553,15 @@ fn fragment_label(raw: &str) -> String {
     raw.to_string()
 }
 
+/// What a line whose name is all caption is called: its host, or itself.
+fn unnamed(raw: &str) -> String {
+    let bare = raw.split('#').next().unwrap_or(raw);
+    share::parse_vless(bare)
+        .map(|line| line.label)
+        .or_else(|_| share::parse_hy2(bare).map(|line| line.label))
+        .unwrap_or_else(|_| bare.to_string())
+}
+
 fn entry_id(sub_url: &str, label: &str, ordinal: usize) -> String {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(format!("{sub_url}\0{label}\0{ordinal}").as_bytes());
@@ -582,7 +603,13 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
                 raw.clone(),
             )
         };
-        let label = crate::text::plain_name(&label);
+        let label = crate::text::plain_name(&split_caption(&label).0);
+        // a line named by its caption alone is shown by its link
+        let label = if label.is_empty() {
+            unnamed(raw)
+        } else {
+            label
+        };
         // The country is read from the label; an unsupported line's label is
         // the raw line, whose scheme gives no country.
         let country = country_of(&label);
@@ -692,4 +719,27 @@ pub fn device_headers(
         }
     })
     .collect()
+}
+
+#[cfg(test)]
+mod caption_and_words_tests {
+    use super::*;
+
+    #[test]
+    fn a_caption_is_no_part_of_a_name() {
+        let lines = [
+            "vless://55555555-5555-5555-5555-555555555555@a.example:443?security=tls&type=tcp#DE%20one?serverDescription=Fast",
+            "hy2://pw@a.example:443#NL?serverDescription=RmFzdA==",
+            "hy2://pw@a.example:443#?serverDescription=Fast",
+        ]
+        .map(String::from);
+        let labels: Vec<String> = entries("u", &lines).into_iter().map(|e| e.label).collect();
+        assert_eq!(labels, ["DE one", "NL", "a.example"]);
+    }
+
+    #[test]
+    fn what_a_list_says_of_itself_is_no_server() {
+        let body = b"#profile-title: Acme\nhapp://routing/onadd/eyJ9\n#sub-expire: 1\nhy2://pw@a.example:443#DE\n";
+        assert_eq!(decode_body(body), ["hy2://pw@a.example:443#DE"]);
+    }
 }

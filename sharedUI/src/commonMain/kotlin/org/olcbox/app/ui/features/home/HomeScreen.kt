@@ -16,6 +16,7 @@ import multiplatform_app.sharedui.generated.resources.action_remove
 import multiplatform_app.sharedui.generated.resources.import_confirm_add
 import multiplatform_app.sharedui.generated.resources.import_confirm_many_body
 import multiplatform_app.sharedui.generated.resources.import_confirm_more
+import multiplatform_app.sharedui.generated.resources.import_confirm_spare
 import multiplatform_app.sharedui.generated.resources.import_confirm_unprotected
 import multiplatform_app.sharedui.generated.resources.import_confirm_own_list_body
 import multiplatform_app.sharedui.generated.resources.import_confirm_room
@@ -596,6 +597,7 @@ fun HomeScreen(
     val loadingList = stringResource(Res.string.server_list_loading)
     val underWay = state.underWay?.let { localizedNotice(it) }
     val notice = state.notice(keyGone = selectedId != null && selectedId in locationViewModel.olcrtcRevoked)
+    val contactUrl = state.providerSupportUrl
     HomeScreenContent(
         chrome = HomeChrome(
             tag = remember { headerTag(currentUpdatePlatform().os) },
@@ -643,6 +645,7 @@ fun HomeScreen(
             notice = notice?.let { localizedNotice(it) },
             noticeDismissible = state.noticeDismissible,
             noticeGuideUrl = notice?.let { noticeGuideUrl(it) },
+            noticeContactUrl = contactUrl,
             // The session's own answer: a proxy session is the one nothing
             // counts, since only the programs that use the proxy pass through it.
             modeNote = stringResource(Res.string.status_proxy_only)
@@ -1113,5 +1116,7 @@ private fun importQuestion(pending: PendingImport, backup: Boolean): String {
         pending.own -> stringResource(Res.string.import_confirm_own_list_body, host)
         else -> stringResource(Res.string.import_confirm_list_body, host)
     }
-    return if (preview.unprotected) body + "\n\n" + stringResource(Res.string.import_confirm_unprotected) else body
+    val spare = preview.spareHost?.let { "\n\n" + stringResource(Res.string.import_confirm_spare, it) }.orEmpty()
+    val warning = if (preview.unprotected) "\n\n" + stringResource(Res.string.import_confirm_unprotected) else ""
+    return body + spare + warning
 }

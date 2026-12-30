@@ -31,4 +31,4 @@ Every setting, where it is and what it does. Press the gear at the top of the fi
 | Log page: **Detailed debug logs**, **Chrome-like olcRTC handshake** | For troubleshooting; try the second if rooms fail to connect | off | all |
 | **Help and feedback**, **Privacy policy**, **Source code**, **Show the welcome screen** | Pages and the welcome | | all |
 
-The app follows the system's language: English, Russian, Chinese or Persian.
+The app follows the system's language: English, Russian, Chinese or Persian. On Android 13 and newer you can choose a language for Ghostlane alone, in the phone's settings under App languages.

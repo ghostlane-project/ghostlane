@@ -19,7 +19,7 @@ socks5://<user>:<password>@203.0.113.9:1080#SE
 olcrtc://ktalk?datachannel@acme.ktalk.ru/abcdefghijkl#<64 hex characters>$DE · olcRTC
 ```
 
-The text after `#` is the server's name; in an `olcrtc://` line it is the text after `$`. Which transports each kind may use, and the parameters each link takes, are on the [Protocols](../guide/protocols.md) page. A server that asks for a transport the app does not have says so at connect.
+The text after `#` is the server's name; in an `olcrtc://` line it is the text after `$`. Every parameter of every link, and the ones the app does not read, are on the [Link parameters](links.md) page. A server that asks for a transport the app does not have says so at connect.
 
 A Hysteria2 line may carry `relay=dion:<room>`:
 
@@ -35,78 +35,59 @@ The app then reaches your ordinary Hysteria2 server through a relay it asks that
 olcrtc://<carrier>?<transport>@<room>#<key>$<name>
 ```
 
-| Part | What to write |
-| --- | --- |
-| `<carrier>` | The meeting service, from the table below. |
-| `<transport>` | How traffic rides inside the call, from the same table. |
-| `<room>` | The room, in the form the table gives. |
-| `<key>` | The key of your olcRTC server: 64 hex characters. |
-| `<name>` | The server's name. Without it the room is the name. |
+A server whose traffic rides inside a video call. The services, the server's own key and the `##` lines with spare rooms are on the [olcRTC rooms](rooms.md) page.
 
-| Service | `<carrier>` | `<transport>` | `<room>` |
-| --- | --- | --- | --- |
-| Jitsi | `jitsi` | `datachannel` | `https://meet.example.com/room` |
-| Sber SaluteJazz | `salutejazz` or `jazz` | `datachannel` | `<room id>:<password>` |
-| VK Calls | `vkcalls` or `vk` | `vp8channel` | the call's join link, `https://vk.ru/call/join/<id>` |
-| MTS Link | `mtslink` or `mts` | `vp8channel` | the meeting's link, `https://my.mts-link.ru/j/<owner>/<event>` |
-| DION | `dion` | `vp8channel` | `https://dion.vc/event/<slug>`, or the slug alone |
-| Kontur Talk | `ktalk` | `datachannel` | `<space>.ktalk.ru/<room>`, with or without `https://` |
-| VK Teams | `vkteams` or `myteam` | `vp8channel` | `https://calls.myteam.mail.ru/join/<hash>`, or the hash alone |
-| Bitrix24 | `bitrix24` | `datachannel` | `<portal>.bitrix24.ru/<alias>`, or the conference's link |
-
-- Write the transport with no options after it. The app and the command-line client spell options differently.
-- Yandex Telemost and WB Stream rooms (`telemost`, `wbstream`) are read from a list but not joined. The `seichannel` transport is not joined either.
-- A service can stop letting guests in ([Protocols](../guide/protocols.md#olcrtc-and-the-meeting-services)).
-- The app lists rooms above your other servers.
-
-The server side of a room is [olcRTC](https://github.com/ghostlane-project/olcrtc), which you run yourself.
-
-### The server's own key
-
-Everyone who holds the room's key could answer in the room like a server. A server with olcRTC 0.22.0 or newer can prove that it is yours, and the link says whom to expect:
+## A caption under a name
 
 ```text
-olcrtc://ktalk?datachannel@acme.ktalk.ru/first#<key>%server-key=<server key>$DE · olcRTC
+vless://<uuid>@203.0.113.9:443?type=tcp&security=reality&sni=www.example.com&pbk=<public key>#DE?serverDescription=For%20video
 ```
 
-1. In the server's configuration set `crypto.identity_file` to a file name. The server makes the file on its first start.
-2. Run `olcrtc -server-key server.yaml`. It prints the server's key, 64 hex characters.
-3. Write it into the link behind the room's key, as above. Rooms in `##rooms:` take the key of their line.
+Write `?serverDescription=` after the server's name, and your words stand under it in the list, where the protocol's name would be. Up to 60 characters, as plain text or in base64, percent-encoded like the name. A base64 shorter than 8 characters may be taken for a plain word: begin it with `base64:`. In a `vmess://` link they go into `ps`, in a whole Xray config into `meta.serverDescription`. An `olcrtc://` line takes no caption.
 
-The app then connects to that server only, and says so when another one answers. Keep a copy of the file: with a new one the server has another key, and the link has to change. Ghostlane before 1.0.564 reads past the server's key.
+## What a list says of itself
 
-## Comment lines and spare rooms
-
-Under an `olcrtc://` line you can add lines that begin with `##`:
+Where you cannot send [headers](headers.md), write them into the list, one to a line:
 
 ```text
-olcrtc://ktalk?datachannel@acme.ktalk.ru/first#<key>$DE · olcRTC
-##rooms: acme.ktalk.ru/second, acme.ktalk.ru/third
-##name: DE · olcRTC
-##icon: 🇩🇪
+#profile-title: Example VPN
+#profile-update-interval: 12
+#support-url: https://example.com/help
+happ://routing/onadd/<base64>
+vless://…
 ```
 
-| Line | What it does |
-| --- | --- |
-| `##rooms:` | Spare rooms, separated by commas or spaces. They must be on the same service, with the same key and transport. The app moves to one when the room in use stops working. |
-| `##name:` | The server's name, instead of the one after `$`. |
-| `##icon:` | A picture beside the name, when the name has none. |
+- The names and the values are those of the headers, and where both are there the header wins. `sub-closed`, `sub-closed-until`, `x-hwid-…` and `Retry-After` work as headers only.
+- A [routing](routing.md) link may stand on a line of its own.
+- They are read in a list of links, plain or base64, that the app fetches from its address. Of two lines with one name the first counts, and at most 200 are read. Any other line with a single `#` is a comment.
 
-Spare rooms work in the app on Android, iPhone and iPad and computers. The command-line client does not use them, and it shows each `##` line as a row it cannot connect.
+## When you change the list
 
-A line that begins with a single `#`, such as `#name:`, has no effect in a list the app downloads. Name the list with `profile-title`.
+The app replaces the whole list at each refresh. What the customer had chosen is kept like this:
+
+- **The chosen server.** A link is known by its address and port, so you can change its name, its id or its password. When the address changes, the app looks for the name it first got the server under. An `olcrtc://` line is known by its service, transport, room and key. A server that is not found again gives way to the first one of your list.
+- **A pinned server** is known by its name and protocol. A new name loses the pin, and so does a new address of the list.
+- Lines that share one address and port are told apart by their order: keep it.
+- A new name or caption does not touch a connection that is up.
+- So do not write what changes, such as the traffic left, into a server's name. On routers a customer connects by that name.
+
+A new customer starts on the first server of the list, and on the first olcRTC room where there is one. Put your best server first.
+
+Do not write `crypt=1` anywhere in the list's address: the app would then expect an encrypted answer and refuse a plain one.
 
 ## Whole configs
 
-Xray's JSON (one config or an array), a sing-box config and a Clash config are read too, and the servers are taken out of them.
+Xray's JSON (one config or an array), a sing-box config and a Clash config are read too, and the servers are taken out of them. Send such a config as plain text: base64 is read only for a list of links.
 What is taken and what is left out is [below](#what-is-taken-from-a-whole-config); the rules of a Clash config become [routing](routing.md).
 
 ## What is taken from a whole config
 
-The servers are taken out of a whole config, under the names the config gives them. The DNS, the inbounds and the routing of the other app are its own, and are not used. The text of such a config can be pasted too.
+The servers are taken out of a whole config, under the names the config gives them: `name` in Clash, `tag` in Xray and sing-box, or `remarks` where the config holds one server or its tags say nothing (`proxy`, `proxy-1`). The DNS, the inbounds and the routing of the other app are its own, and are not used. A customer can also paste the text of such a config or open it as a file; it is then added once, does not refresh, and the rules of a Clash config are not taken.
 
 - A config that holds several servers is a group of the other app's. Its servers are listed one by one, without those the list also names on their own.
-- A server is left out when a link could not say what it needs: a chain through another server, an HTTP disguise over TCP, mKCP, QUIC as a transport, a Shadowsocks plugin, ECH.
+- VLESS, VMess, Trojan, Shadowsocks and Hysteria2 servers are taken. SOCKS, HTTP, WireGuard and TUIC entries are left out; a SOCKS5 proxy can be sent as a `socks5://` link.
+- A server is left out when a link could not say what it needs: a chain through another server, mKCP, QUIC as a transport, a Shadowsocks plugin, ECH.
+- The rest comes with the server: `extra` of XHTTP, a header disguise, the mode of gRPC, a certificate pin (`pinnedPeerCertSha256`, Clash's `fingerprint`) and `skip-cert-verify`. An outbound that only cuts the first packet (`freedom` with `fragment`, named in `dialerProxy`) becomes the server's own [`fragment`](links.md#the-first-packet-in-pieces).
 - VLESS encryption is read from an Xray config and from a Clash one, as it is from a [link](../guide/protocols.md).
 - Of a Clash config the servers under `proxies` are read, anchors and merges (`<<`) included. Servers a `proxy-providers` entry points to are a list of their own: add its address.
-- The `rules` of a Clash config fetched over `https://` become the list's routing. A routing profile sent with the list goes first where there are both. Names, words, patterns, `GEOSITE`, `GEOIP` and addresses are read. Each goes where its group's first member sends it: straight out for `DIRECT`, nowhere for `REJECT`, through the tunnel for the rest. Rules by program, port or network, `RULE-SET` and rules made of others are not read. **Routing** in Settings says how many were left out, and switches the list's rules off.
+- The `rules` of a Clash config fetched over `https://` become the list's routing: [Rules of a Clash config](routing.md#rules-of-a-clash-config).

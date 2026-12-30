@@ -1,0 +1,12 @@
+[
+  {"page": "start", "from": "docs/routers.md", "parts": ["", "Without XKeen or Podkop", "Not covered"]},
+  {"page": "keenetic", "from": "docs/routers.md", "parts": ["Keenetic with Entware"], "title": {"en": "Keenetic and ASUS (Entware)", "ru": "Keenetic и ASUS (Entware)"}},
+  {"page": "openwrt", "from": "docs/routers.md", "parts": ["OpenWrt", "OpenWrt with Podkop"]},
+  {"page": "mikrotik", "from": "docs/routers.md", "parts": ["MikroTik (RouterOS 7 container)"], "title": {"en": "MikroTik (RouterOS 7)", "ru": "MikroTik (RouterOS 7)"}},
+  {"page": "from-the-app", "from": "docs/routers.md", "parts": ["Copy one server from the app"]},
+  {"page": "linux", "from": "docs/cli.md", "parts": ["", "Install", "First connection"], "title": {"en": "A Linux server", "ru": "Сервер на Linux"}},
+  {"page": "commands", "from": "docs/cli.md", "parts": ["Commands", "What a list may hold", "What it does not do"], "title": {"en": "Commands and lists", "ru": "Команды и списки"}},
+  {"page": "modes", "from": "docs/cli.md", "parts": ["Modes"], "title": {"en": "A proxy or the whole machine", "ru": "Прокси или вся машина"}},
+  {"page": "service", "from": "docs/cli.md", "parts": ["The service", "Troubleshooting"], "title": {"en": "The service and its settings", "ru": "Служба и её настройки"}},
+  {"page": "containers", "from": "docs/cli.md", "parts": ["Containers"], "title": {"en": "Docker", "ru": "Docker"}}
+]

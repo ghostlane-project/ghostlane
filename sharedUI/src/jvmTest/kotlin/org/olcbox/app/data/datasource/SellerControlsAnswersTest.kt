@@ -71,7 +71,9 @@ class SellerControlsAnswersTest {
             var answer: JsonObject = earlier ?: case
             val repo = LocationsRepositoryImpl(
                 dataSource = source,
-                httpClient = HttpClient(MockEngine { respond(body, headers = answerHeaders(answer)) }),
+                httpClient = HttpClient(MockEngine {
+                    respond(answer["body"]?.jsonPrimitive?.content ?: body, headers = answerHeaders(answer))
+                }),
                 deviceIdentityProvider = Identity()
             )
             val address = (if (answer.https()) "https" else "http") + "://example.test/list"

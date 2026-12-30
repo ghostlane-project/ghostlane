@@ -1,0 +1,149 @@
+{
+ "about": "What a link has behind # (VMess: ps), decoded, split into the server's name and the caption under it. A null caption is none.",
+ "cases": [
+  {
+   "about": "a name alone",
+   "label": "Berlin",
+   "name": "Berlin"
+  },
+  {
+   "about": "plain words",
+   "label": "Berlin?serverDescription=Fast line",
+   "name": "Berlin",
+   "caption": "Fast line"
+  },
+  {
+   "about": "base64",
+   "label": "Berlin?serverDescription=RmFzdCBsaW5lLCAxIEdiaXQ=",
+   "name": "Berlin",
+   "caption": "Fast line, 1 Gbit"
+  },
+  {
+   "about": "base64 without padding, not latin",
+   "label": "Берлин?serverDescription=0JTQu9GPINCy0LjQtNC10L4",
+   "name": "Берлин",
+   "caption": "Для видео"
+  },
+  {
+   "about": "base64 behind its prefix",
+   "label": "Berlin?serverDescription=base64:Rm9yIHZpZGVv",
+   "name": "Berlin",
+   "caption": "For video"
+  },
+  {
+   "about": "a plus of base64 that a link's decoding made a space",
+   "label": "Berlin?serverDescription=b2sgPj4 IGZhc3Q=",
+   "name": "Berlin",
+   "caption": "ok >>> fast"
+  },
+  {
+   "about": "the key in any case",
+   "label": "Berlin?serverdescription=Spare",
+   "name": "Berlin",
+   "caption": "Spare"
+  },
+  {
+   "about": "what follows is dropped with it",
+   "label": "Berlin?serverDescription=Spare&other=1&x=2",
+   "name": "Berlin",
+   "caption": "Spare"
+  },
+  {
+   "about": "an ampersand of the words stays",
+   "label": "Berlin?serverDescription=Films & games",
+   "name": "Berlin",
+   "caption": "Films & games"
+  },
+  {
+   "about": "a question stays in the name",
+   "label": "Why not?",
+   "name": "Why not?"
+  },
+  {
+   "about": "an unknown key stays in the name",
+   "label": "Berlin?speed=fast",
+   "name": "Berlin?speed=fast"
+  },
+  {
+   "about": "a known key must follow the mark at once",
+   "label": "Berlin? serverDescription=x",
+   "name": "Berlin? serverDescription=x"
+  },
+  {
+   "about": "a question before the caption",
+   "label": "Fast? Yes?serverDescription=Spare",
+   "name": "Fast? Yes",
+   "caption": "Spare"
+  },
+  {
+   "about": "nothing said",
+   "label": "Berlin?serverDescription=",
+   "name": "Berlin"
+  },
+  {
+   "about": "a caption with no name",
+   "label": "?serverDescription=Spare",
+   "name": "",
+   "caption": "Spare"
+  },
+  {
+   "about": "one line, no direction marks",
+   "label": "Berlin?serverDescription=dHdvDQpsaW5lcwnigK5hbmQHIG1vcmU=",
+   "name": "Berlin",
+   "caption": "two lines and more"
+  },
+  {
+   "about": "at most sixty characters",
+   "label": "Berlin?serverDescription=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "name": "Berlin",
+   "caption": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "about": "a word that is also base64 stays a word",
+   "label": "Berlin?serverDescription=Paid",
+   "name": "Berlin",
+   "caption": "Paid"
+  },
+  {
+   "about": "a short word that is base64 by chance",
+   "label": "Berlin?serverDescription=LTE",
+   "name": "Berlin",
+   "caption": "LTE"
+  },
+  {
+   "about": "another, of mixed case",
+   "label": "Berlin?serverDescription=WiFi",
+   "name": "Berlin",
+   "caption": "WiFi"
+  },
+  {
+   "about": "a word whose chance is of letters",
+   "label": "Berlin?serverDescription=Slow",
+   "name": "Berlin",
+   "caption": "Slow"
+  },
+  {
+   "about": "a short caption in base64",
+   "label": "Berlin?serverDescription=VklQ",
+   "name": "Berlin",
+   "caption": "VIP"
+  },
+  {
+   "about": "a short one with padding",
+   "label": "Berlin?serverDescription=NEc=",
+   "name": "Berlin",
+   "caption": "4G"
+  },
+  {
+   "about": "a prefix with no base64 behind it",
+   "label": "Berlin?serverDescription=base64:%%%",
+   "name": "Berlin"
+  },
+  {
+   "about": "a long one, read whole before it is cut",
+   "label": "Berlin?serverDescription=0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsINCU0LvRjyDQstC40LTQtdC+INC4INC40LPRgCwg0JTQu9GPINCy0LjQtNC10L4g0Lgg0LjQs9GALCDQlNC70Y8g0LLQuNC00LXQviDQuCDQuNCz0YAsIA==",
+   "name": "Berlin",
+   "caption": "Для видео и игр, Для видео и игр, Для видео и игр, Для видео"
+  }
+ ]
+}

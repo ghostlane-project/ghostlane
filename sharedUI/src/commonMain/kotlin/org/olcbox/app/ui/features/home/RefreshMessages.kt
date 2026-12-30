@@ -97,5 +97,8 @@ internal fun DeviceRefusal.fallbackText(): StringResource = when (this) {
  * iPhone: a provider's text is as often "renew here", and App Review reads a
  * purchase pointer shown in the app as the app's (3.1.1). The one rule both
  * the board and the messages ask.
+ *
+ * A server's name and the caption under it stand everywhere: they say which
+ * server is which, and with neither a list is a column of protocols.
  */
 internal fun providerTextShown(): Boolean = currentUpdatePlatform().os != "ios"

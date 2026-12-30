@@ -1934,6 +1934,99 @@
   ],
   "refusals": [
     {
+      "name": "vision-inside-a-header-disguise",
+      "spec": {
+        "kind": "vless",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "v.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "p",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "disguise": {
+          "hosts": [],
+          "paths": []
+        }
+      },
+      "refusal": "the link asks for Vision with an HTTP header disguise (headerType=http), and Vision cannot run inside one"
+    },
+    {
+      "name": "reality-pqv-no-key",
+      "spec": {
+        "kind": "vless",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "v.example.com",
+        "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+        "shortId": "01",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "p",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "mldsa65Verify": "Qq"
+      },
+      "refusal": "the link's post-quantum server key (pqv) is not one the core reads"
+    },
+    {
+      "name": "vless-pin-not-hex",
+      "spec": {
+        "kind": "vless",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "v.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "p",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "pin": "zz"
+      },
+      "refusal": "the certificate pin is not a SHA-256 in hex"
+    },
+    {
+      "name": "trojan-name-from-mitm",
+      "spec": {
+        "kind": "trojan",
+        "password": "pw",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "v.example.com",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": [],
+          "verifyName": "fromMitm"
+        },
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "p"
+      },
+      "refusal": "the link asks for fromMitm, which only Xray's MITM inbound gives"
+    },
+    {
       "name": "a-hostname",
       "spec": {
         "kind": "vless",
@@ -3145,7 +3238,7 @@
         "port": 8388,
         "tag": "ss-chacha20"
       },
-      "refusal": "the Shadowsocks method aes-192-gcm, which the core does not speak"
+      "refusal": "Ghostlane does not support the Shadowsocks cipher aes-192-gcm; the provider has to offer aes-256-gcm or aes-128-gcm"
     },
     {
       "name": "shadowsocks-stream-cipher",
@@ -3996,6 +4089,74 @@
         "encryption": "mlkem768x25519plus.native.0rtt.100-35-35.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.0-0-0.QJSw0V3u70mgqRGsIpGLfre2psc4D7dLYtWY94D3SVI"
       },
       "refusal": "the link's VLESS encryption is malformed: a mode, a padding or a server key in it is not one the core reads"
+    },
+    {
+      "name": "a-second-server-named-by-a-hostname",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"d.example.com\"},\"xhttpSettings\":{\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "refusal": "the link's second server, the one for downloads, is named by a hostname, which the core would resolve through the tunnel's own resolver"
+    },
+    {
+      "name": "a-second-server-by-its-address",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"203.0.113.7\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"d.example.com\"},\"xhttpSettings\":{\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "refusal": null
+    },
+    {
+      "name": "hysteria2-name-from-mitm",
+      "spec": {
+        "kind": "hysteria2",
+        "password": "PASSWORD123",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "obfsPassword": "OBFSPW",
+        "insecure": true,
+        "tag": "RU-hy2-insecure",
+        "certPinSha256": null,
+        "verifyName": "a.example, FromMitM"
+      },
+      "refusal": "the link asks for fromMitm, which only Xray's MITM inbound gives"
     }
   ],
   "pins": [
@@ -5051,6 +5212,612 @@
       "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"hysteria\",\"settings\":{\"version\":2,\"address\":\"127.0.0.1\",\"port\":443},\"streamSettings\":{\"network\":\"hysteria\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"www.microsoft.com\",\"allowInsecure\":true},\"hysteriaSettings\":{\"version\":2,\"auth\":\"PASSWORD123\"},\"finalmask\":{\"udp\":[{\"type\":\"udphop\",\"settings\":{\"mode\":\"intervalRemote\",\"remotePorts\":\"443,20000-30000\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
     }
   ],
+  "params": [
+    {
+      "name": "xhttp-extra-pins-and-names",
+      "link": "vless://77777777-7777-7777-7777-777777777777@127.0.0.1:443?security=tls&sni=v.example.com&fp=chrome&type=xhttp&path=%2Fx&host=h.example.com&mode=packet-up&alpn=h2&pcs=AB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB%3AAB&vcn=a.example.com&allowInsecure=1&extra=%7B%22xPaddingBytes%22%3A%22100-1000%22%2C%22xmux%22%3A%7B%22maxConcurrency%22%3A%2216-32%22%7D%2C%22headers%22%3A%7B%22X-A%22%3A%22b%20c%22%7D%7D#p",
+      "spec": {
+        "kind": "vless",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "v.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "h.example.com",
+          "mode": "packet-up",
+          "extra": "{\"headers\":{\"X-A\":\"b c\"},\"xPaddingBytes\":\"100-1000\",\"xmux\":{\"maxConcurrency\":\"16-32\"}}"
+        },
+        "tag": "p",
+        "plain": false,
+        "insecure": true,
+        "alpn": [
+          "h2"
+        ],
+        "pin": "AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB",
+        "verifyName": "a.example.com"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"77777777-7777-7777-7777-777777777777\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"xhttp\",\"xhttpSettings\":{\"path\":\"/x\",\"host\":\"h.example.com\",\"mode\":\"packet-up\",\"extra\":{\"headers\":{\"X-A\":\"b c\"},\"xPaddingBytes\":\"100-1000\",\"xmux\":{\"maxConcurrency\":\"16-32\"}}},\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"v.example.com\",\"fingerprint\":\"chrome\",\"alpn\":[\"h2\"],\"pinnedPeerCertSha256\":\"abababababababababababababababababababababababababababababababab\",\"verifyPeerCertByName\":\"a.example.com\"}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "reality-spx-and-pqv",
+      "link": "vless://77777777-7777-7777-7777-777777777777@127.0.0.1:443?security=reality&sni=v.example.com&fp=chrome&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=01&type=tcp&spx=%2Fa&pqv=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&pcs=ab&alpn=h2#p",
+      "spec": {
+        "kind": "vless",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "v.example.com",
+        "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+        "shortId": "01",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "p",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "spiderX": "/a",
+        "mldsa65Verify": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"77777777-7777-7777-7777-777777777777\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"raw\",\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"v.example.com\",\"fingerprint\":\"chrome\",\"publicKey\":\"jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0\",\"shortId\":\"01\",\"spiderX\":\"/a\",\"mldsa65Verify\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "tcp-tls-header-http",
+      "link": "vless://77777777-7777-7777-7777-777777777777@127.0.0.1:443?security=tls&sni=v.example.com&headerType=http&host=a.example.com%2Cb.example.com&path=%2Fp&alpn=http%2F1.1#p",
+      "spec": {
+        "kind": "vless",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "v.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "p",
+        "plain": false,
+        "insecure": false,
+        "alpn": [
+          "http/1.1"
+        ],
+        "disguise": {
+          "hosts": [
+            "a.example.com",
+            "b.example.com"
+          ],
+          "paths": [
+            "/p"
+          ]
+        }
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"77777777-7777-7777-7777-777777777777\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"raw\",\"rawSettings\":{\"header\":{\"type\":\"http\",\"request\":{\"path\":[\"/p\"],\"headers\":{\"Host\":[\"a.example.com\",\"b.example.com\"]}}}},\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"v.example.com\",\"fingerprint\":\"chrome\",\"alpn\":[\"http/1.1\"]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "none-header-http-bare",
+      "link": "vless://77777777-7777-7777-7777-777777777777@127.0.0.1:80?security=none&type=tcp&headerType=http#p",
+      "spec": {
+        "kind": "vless",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 80,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "p",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "disguise": {
+          "hosts": [],
+          "paths": []
+        }
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":80,\"users\":[{\"id\":\"77777777-7777-7777-7777-777777777777\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"raw\",\"rawSettings\":{\"header\":{\"type\":\"http\"}},\"security\":\"none\"}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "none-grpc-multi-and-authority",
+      "link": "vless://77777777-7777-7777-7777-777777777777@127.0.0.1:80?security=none&type=grpc&ServiceName=svc&Mode=multi&authority=g.example.com#p",
+      "spec": {
+        "kind": "vless",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 80,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "grpc",
+          "serviceName": "svc",
+          "multi": true,
+          "authority": "g.example.com"
+        },
+        "tag": "p",
+        "plain": true,
+        "insecure": false,
+        "alpn": []
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":80,\"users\":[{\"id\":\"77777777-7777-7777-7777-777777777777\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"grpc\",\"grpcSettings\":{\"serviceName\":\"svc\",\"authority\":\"g.example.com\",\"multiMode\":true},\"security\":\"none\"}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "trojan-header-http-and-pins",
+      "link": "trojan://pw@127.0.0.1:443?sni=v.example.com&fp=chrome&headerType=http&host=a.example.com&pinSHA256=abababababababababababababababababababababababababababababababab%2Ccdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd#p",
+      "spec": {
+        "kind": "trojan",
+        "password": "pw",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "v.example.com",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": [],
+          "pin": "abababababababababababababababababababababababababababababababab,cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        },
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "p",
+        "disguise": {
+          "hosts": [
+            "a.example.com"
+          ],
+          "paths": []
+        }
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"127.0.0.1\",\"port\":443,\"password\":\"pw\"}]},\"streamSettings\":{\"network\":\"raw\",\"rawSettings\":{\"header\":{\"type\":\"http\",\"request\":{\"headers\":{\"Host\":[\"a.example.com\"]}}}},\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"v.example.com\",\"fingerprint\":\"chrome\",\"pinnedPeerCertSha256\":\"abababababababababababababababababababababababababababababababab,cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\"}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "vmess-grpc-multi-and-names",
+      "link": "vmess://eyJ2IjoiMiIsInBzIjoicCIsImFkZCI6IjEyNy4wLjAuMSIsInBvcnQiOiI0NDMiLCJpZCI6Ijc3Nzc3Nzc3LTc3NzctNzc3Ny03Nzc3LTc3Nzc3Nzc3Nzc3NyIsImFpZCI6IjAiLCJzY3kiOiJhdXRvIiwibmV0IjoiZ3JwYyIsInR5cGUiOiJtdWx0aSIsImhvc3QiOiJnLmV4YW1wbGUuY29tIiwicGF0aCI6InN2YyIsInRscyI6InRscyIsInNuaSI6InYuZXhhbXBsZS5jb20iLCJmcCI6ImNocm9tZSIsInZjbiI6ImEuZXhhbXBsZS5jb20iLCJza2lwLWNlcnQtdmVyaWZ5Ijp0cnVlfQ==",
+      "spec": {
+        "kind": "vmess",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 443,
+        "alterId": 0,
+        "security": "auto",
+        "tls": {
+          "sni": "v.example.com",
+          "insecure": true,
+          "fingerprint": "chrome",
+          "alpn": [],
+          "verifyName": "a.example.com"
+        },
+        "transport": {
+          "type": "grpc",
+          "serviceName": "svc",
+          "multi": true,
+          "authority": "g.example.com"
+        },
+        "tag": "p"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"77777777-7777-7777-7777-777777777777\",\"security\":\"auto\"}]}]},\"streamSettings\":{\"network\":\"grpc\",\"grpcSettings\":{\"serviceName\":\"svc\",\"authority\":\"g.example.com\",\"multiMode\":true},\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"v.example.com\",\"fingerprint\":\"chrome\",\"verifyPeerCertByName\":\"a.example.com\"}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "vmess-header-http",
+      "link": "vmess://eyJ2IjoiMiIsInBzIjoicCIsImFkZCI6IjEyNy4wLjAuMSIsInBvcnQiOiI0NDMiLCJpZCI6Ijc3Nzc3Nzc3LTc3NzctNzc3Ny03Nzc3LTc3Nzc3Nzc3Nzc3NyIsImFpZCI6IjAiLCJzY3kiOiJhdXRvIiwibmV0IjoidGNwIiwidHlwZSI6Imh0dHAiLCJob3N0IjoiYS5leGFtcGxlLmNvbSIsInBhdGgiOiIvYSwvYiJ9",
+      "spec": {
+        "kind": "vmess",
+        "uuid": "77777777-7777-7777-7777-777777777777",
+        "host": "127.0.0.1",
+        "port": 443,
+        "alterId": 0,
+        "security": "auto",
+        "tls": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "p",
+        "disguise": {
+          "hosts": [
+            "a.example.com"
+          ],
+          "paths": [
+            "/a",
+            "/b"
+          ]
+        }
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"77777777-7777-7777-7777-777777777777\",\"security\":\"auto\"}]}]},\"streamSettings\":{\"network\":\"raw\",\"rawSettings\":{\"header\":{\"type\":\"http\",\"request\":{\"path\":[\"/a\",\"/b\"],\"headers\":{\"Host\":[\"a.example.com\"]}}}}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-reality",
+      "link": "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=reality&encryption=none&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab12cd34&fp=chrome&sni=www.microsoft.com&flow=xtls-rprx-vision&type=tcp&fragment=3,1,tlshello#DE-reality",
+      "spec": {
+        "kind": "vless",
+        "uuid": "11111111-1111-1111-1111-111111111111",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+        "shortId": "ab12cd34",
+        "fingerprint": "chrome",
+        "flow": "xtls-rprx-vision",
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "DE-reality",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"encryption\":\"none\",\"flow\":\"xtls-rprx-vision-udp443\"}]}]},\"streamSettings\":{\"network\":\"raw\",\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"www.microsoft.com\",\"fingerprint\":\"chrome\",\"publicKey\":\"jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0\",\"shortId\":\"ab12cd34\"},\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-grpc-reality",
+      "link": "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:2053?security=reality&encryption=none&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab12cd34&fp=chrome&sni=rutube.ru&type=grpc&serviceName=media%2Fsync&fragment=3,1,tlshello#KZ-grpc",
+      "spec": {
+        "kind": "vless",
+        "uuid": "11111111-1111-1111-1111-111111111111",
+        "host": "127.0.0.1",
+        "port": 2053,
+        "sni": "rutube.ru",
+        "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+        "shortId": "ab12cd34",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "grpc",
+          "serviceName": "media/sync"
+        },
+        "tag": "KZ-grpc",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":2053,\"users\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"grpc\",\"grpcSettings\":{\"serviceName\":\"media/sync\"},\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"rutube.ru\",\"fingerprint\":\"chrome\",\"publicKey\":\"jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0\",\"shortId\":\"ab12cd34\"},\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-vless-tls",
+      "link": "vless://44444444-4444-4444-4444-444444444444@127.0.0.1:443?security=tls&encryption=none&sni=vless.example.com&fp=chrome&type=tcp&fragment=3,1,tlshello#vless-tls",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "vless-tls",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"44444444-4444-4444-4444-444444444444\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"raw\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"vless.example.com\",\"fingerprint\":\"chrome\"},\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-webtunnel",
+      "link": "vless://33333333-3333-3333-3333-333333333333@127.0.0.1:443?security=tls&encryption=none&sni=wt.example.com&fp=chrome&type=ws&path=%2Fv&host=wt.example.com&alpn=h2%2Chttp%2F1.1&fragment=3,1,tlshello#NL-webtunnel",
+      "spec": {
+        "kind": "vless",
+        "uuid": "33333333-3333-3333-3333-333333333333",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "wt.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "ws",
+          "path": "/v",
+          "host": "wt.example.com"
+        },
+        "tag": "NL-webtunnel",
+        "plain": false,
+        "insecure": false,
+        "alpn": [
+          "h2",
+          "http/1.1"
+        ],
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"33333333-3333-3333-3333-333333333333\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"ws\",\"wsSettings\":{\"path\":\"/v\",\"host\":\"wt.example.com\"},\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"wt.example.com\",\"fingerprint\":\"chrome\",\"alpn\":[\"h2\",\"http/1.1\"]},\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-vless-http2",
+      "link": "vless://11111111-1111-1111-1111-111111111111@127.0.0.1:443?security=reality&encryption=none&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab12cd34&fp=chrome&sni=www.microsoft.com&type=http&path=%2Fh2&fragment=3,1,tlshello#vless-http2-reality",
+      "spec": {
+        "kind": "vless",
+        "uuid": "11111111-1111-1111-1111-111111111111",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+        "shortId": "ab12cd34",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "http",
+          "path": "/h2",
+          "hosts": []
+        },
+        "tag": "vless-http2-reality",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"11111111-1111-1111-1111-111111111111\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"http\",\"httpSettings\":{\"path\":\"/h2\"},\"security\":\"reality\",\"realitySettings\":{\"serverName\":\"www.microsoft.com\",\"fingerprint\":\"chrome\",\"publicKey\":\"jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0\",\"shortId\":\"ab12cd34\"},\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-trojan",
+      "link": "trojan://trojan-fixture-password@127.0.0.1:443?security=tls&sni=trojan.example.com&fp=chrome&type=tcp&fragment=3,1,tlshello#trojan",
+      "spec": {
+        "kind": "trojan",
+        "password": "trojan-fixture-password",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "trojan.example.com",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": []
+        },
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "trojan",
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"trojan\",\"settings\":{\"servers\":[{\"address\":\"127.0.0.1\",\"port\":443,\"password\":\"trojan-fixture-password\"}]},\"streamSettings\":{\"network\":\"raw\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"trojan.example.com\",\"fingerprint\":\"chrome\"},\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-shadowsocks-writes",
+      "link": "ss://chacha20-ietf-poly1305:pw-chacha@192.0.2.1:8388?fragment=50-100,10-20,1-3#ss-chacha20",
+      "spec": {
+        "kind": "shadowsocks",
+        "method": "chacha20-ietf-poly1305",
+        "password": "pw-chacha",
+        "host": "192.0.2.1",
+        "port": 8388,
+        "tag": "ss-chacha20",
+        "fragment": "{\"packets\":\"1-3\",\"length\":\"50-100\",\"delay\":\"10-20\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"shadowsocks\",\"settings\":{\"address\":\"192.0.2.1\",\"port\":8388,\"method\":\"chacha20-ietf-poly1305\",\"password\":\"pw-chacha\"},\"streamSettings\":{\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"1-3\",\"length\":\"50-100\",\"delay\":\"10-20\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-shadowsocks-has-no-hello",
+      "link": "ss://chacha20-ietf-poly1305:pw-chacha@192.0.2.1:8388?fragment=3,1,tlshello#ss-chacha20",
+      "spec": {
+        "kind": "shadowsocks",
+        "method": "chacha20-ietf-poly1305",
+        "password": "pw-chacha",
+        "host": "192.0.2.1",
+        "port": 8388,
+        "tag": "ss-chacha20",
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"shadowsocks\",\"settings\":{\"address\":\"192.0.2.1\",\"port\":8388,\"method\":\"chacha20-ietf-poly1305\",\"password\":\"pw-chacha\"}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-socks-writes",
+      "link": "socks5://socks-user:socks-pass@192.0.2.1:1080?fragment=50-100,10-20,1-3#socks",
+      "spec": {
+        "kind": "socks",
+        "login": {
+          "username": "socks-user",
+          "password": "socks-pass"
+        },
+        "host": "192.0.2.1",
+        "port": 1080,
+        "tag": "socks",
+        "fragment": "{\"packets\":\"1-3\",\"length\":\"50-100\",\"delay\":\"10-20\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"socks\",\"settings\":{\"address\":\"192.0.2.1\",\"port\":1080,\"user\":\"socks-user\",\"pass\":\"socks-pass\"},\"streamSettings\":{\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"1-3\",\"length\":\"50-100\",\"delay\":\"10-20\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-plain-writes",
+      "link": "vless://55555555-5555-5555-5555-555555555555@127.0.0.1:80?security=none&encryption=none&type=tcp&fragment=50-100,10-20,1-3#vless-none",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "127.0.0.1",
+        "port": 80,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "vless-none",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "fragment": "{\"packets\":\"1-3\",\"length\":\"50-100\",\"delay\":\"10-20\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":80,\"users\":[{\"id\":\"55555555-5555-5555-5555-555555555555\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"raw\",\"security\":\"none\",\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"1-3\",\"length\":\"50-100\",\"delay\":\"10-20\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-plain-has-no-hello",
+      "link": "vless://55555555-5555-5555-5555-555555555555@127.0.0.1:80?security=none&encryption=none&type=tcp&fragment=3,1,tlshello#vless-none",
+      "spec": {
+        "kind": "vless",
+        "uuid": "55555555-5555-5555-5555-555555555555",
+        "host": "127.0.0.1",
+        "port": 80,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "vless-none",
+        "plain": true,
+        "insecure": false,
+        "alpn": [],
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":80,\"users\":[{\"id\":\"55555555-5555-5555-5555-555555555555\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"raw\",\"security\":\"none\"}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-xhttp-with-a-second-download-is-left-out",
+      "link": "vless://44444444-4444-4444-4444-444444444444@127.0.0.1:443?security=tls&encryption=none&sni=vless.example.com&fp=chrome&type=xhttp&path=%2Fx&extra=%7B%22downloadSettings%22%3A%7B%22address%22%3A%22203.0.113.7%22%2C%22port%22%3A443%2C%22network%22%3A%22xhttp%22%2C%22security%22%3A%22tls%22%2C%22tlsSettings%22%3A%7B%22serverName%22%3A%22d.example.com%22%7D%2C%22xhttpSettings%22%3A%7B%22path%22%3A%22%2Fd%22%7D%7D%7D&fragment=3,1,tlshello#vless-tls-xhttp",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"203.0.113.7\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"d.example.com\"},\"xhttpSettings\":{\"path\":\"/d\"}}}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": [],
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"44444444-4444-4444-4444-444444444444\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"xhttp\",\"xhttpSettings\":{\"path\":\"/x\",\"host\":\"vless.example.com\",\"mode\":\"auto\",\"extra\":{\"downloadSettings\":{\"address\":\"203.0.113.7\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"d.example.com\"},\"xhttpSettings\":{\"path\":\"/d\"}}}},\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"vless.example.com\",\"fingerprint\":\"chrome\"}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-xhttp-over-quic-is-left-out",
+      "link": "vless://44444444-4444-4444-4444-444444444444@127.0.0.1:443?security=tls&encryption=none&sni=vless.example.com&fp=chrome&type=xhttp&path=%2Fx&alpn=h3&fragment=3,1,tlshello#vless-tls-xhttp",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": [
+          "h3"
+        ],
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vless\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":443,\"users\":[{\"id\":\"44444444-4444-4444-4444-444444444444\",\"encryption\":\"none\"}]}]},\"streamSettings\":{\"network\":\"xhttp\",\"xhttpSettings\":{\"path\":\"/x\",\"host\":\"vless.example.com\",\"mode\":\"auto\"},\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"vless.example.com\",\"fingerprint\":\"chrome\",\"alpn\":[\"h3\"]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "fragment-vmess",
+      "link": "vmess://eyJ2IjoiMiIsImFkZCI6IjEyNy4wLjAuMSIsInBvcnQiOiIxMDA4NiIsImlkIjoiNDQ0NDQ0NDQtNDQ0NC00NDQ0LTQ0NDQtNDQ0NDQ0NDQ0NDQ0IiwiYWlkIjoiMCIsInBzIjoidm0tcmF3LXRscyIsInNjeSI6ImF1dG8iLCJuZXQiOiJ0Y3AiLCJ0bHMiOiJ0bHMiLCJzbmkiOiJ2bS5leGFtcGxlLmNvbSIsImZyYWdtZW50IjoiMywxLHRsc2hlbGxvIn0=",
+      "spec": {
+        "kind": "vmess",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 10086,
+        "alterId": 0,
+        "security": "auto",
+        "tls": {
+          "sni": "vm.example.com",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": []
+        },
+        "transport": {
+          "type": "tcp"
+        },
+        "tag": "vm-raw-tls",
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"vmess\",\"settings\":{\"vnext\":[{\"address\":\"127.0.0.1\",\"port\":10086,\"users\":[{\"id\":\"44444444-4444-4444-4444-444444444444\",\"security\":\"auto\"}]}]},\"streamSettings\":{\"network\":\"raw\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"vm.example.com\",\"fingerprint\":\"chrome\"},\"finalmask\":{\"tcp\":[{\"type\":\"fragment\",\"settings\":{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "noise-hysteria2-after-salamander",
+      "link": "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=salamander&obfs-password=OBFSPW&insecure=1&noises=rand,50-100,10-16#RU-hy2-insecure",
+      "spec": {
+        "kind": "hysteria2",
+        "password": "PASSWORD123",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "obfsPassword": "OBFSPW",
+        "insecure": true,
+        "tag": "RU-hy2-insecure",
+        "certPinSha256": null,
+        "noise": {
+          "settings": "{\"noise\":[{\"rand\":\"50-100\",\"delay\":\"10-16\"}]}"
+        }
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"hysteria\",\"settings\":{\"version\":2,\"address\":\"127.0.0.1\",\"port\":443},\"streamSettings\":{\"network\":\"hysteria\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"www.microsoft.com\",\"allowInsecure\":true},\"hysteriaSettings\":{\"version\":2,\"auth\":\"PASSWORD123\"},\"finalmask\":{\"udp\":[{\"type\":\"salamander\",\"settings\":{\"password\":\"OBFSPW\"}},{\"type\":\"noise\",\"settings\":{\"noise\":[{\"rand\":\"50-100\",\"delay\":\"10-16\"}]}}],\"quicParams\":{\"disableChromeParrot\":true}}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "noise-hysteria2-before-salamander",
+      "link": "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&obfs=salamander&obfs-password=OBFSPW&insecure=1&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22noise%22%2C%22settings%22%3A%7B%22noise%22%3A%5B%7B%22rand%22%3A%2250-100%22%2C%22delay%22%3A%2210-16%22%7D%5D%7D%7D%2C%7B%22type%22%3A%22salamander%22%2C%22settings%22%3A%7B%22password%22%3A%22OBFSPW%22%7D%7D%5D%7D#RU-hy2-insecure",
+      "spec": {
+        "kind": "hysteria2",
+        "password": "PASSWORD123",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "obfsPassword": "OBFSPW",
+        "insecure": true,
+        "tag": "RU-hy2-insecure",
+        "certPinSha256": null,
+        "noise": {
+          "settings": "{\"noise\":[{\"rand\":\"50-100\",\"delay\":\"10-16\"}]}",
+          "beforeSalamander": true
+        }
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"hysteria\",\"settings\":{\"version\":2,\"address\":\"127.0.0.1\",\"port\":443},\"streamSettings\":{\"network\":\"hysteria\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"www.microsoft.com\",\"allowInsecure\":true},\"hysteriaSettings\":{\"version\":2,\"auth\":\"PASSWORD123\"},\"finalmask\":{\"udp\":[{\"type\":\"noise\",\"settings\":{\"noise\":[{\"rand\":\"50-100\",\"delay\":\"10-16\"}]}},{\"type\":\"salamander\",\"settings\":{\"password\":\"OBFSPW\"}}],\"quicParams\":{\"disableChromeParrot\":true}}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    },
+    {
+      "name": "hysteria2-certificate-name",
+      "link": "hysteria2://PASSWORD123@127.0.0.1:443?sni=www.microsoft.com&insecure=1&vcn=a.example.com#RU-hy2-insecure",
+      "spec": {
+        "kind": "hysteria2",
+        "password": "PASSWORD123",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "www.microsoft.com",
+        "obfsPassword": null,
+        "insecure": true,
+        "tag": "RU-hy2-insecure",
+        "certPinSha256": null,
+        "verifyName": "a.example.com"
+      },
+      "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"hysteria\",\"settings\":{\"version\":2,\"address\":\"127.0.0.1\",\"port\":443},\"streamSettings\":{\"network\":\"hysteria\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"www.microsoft.com\",\"verifyPeerCertByName\":\"a.example.com\"},\"hysteriaSettings\":{\"version\":2,\"auth\":\"PASSWORD123\"}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    }
+  ],
   "relays": [
     {
       "name": "a-relay",
@@ -5135,6 +5902,354 @@
         }
       },
       "config": "{\"log\":{\"loglevel\":\"warning\",\"access\":\"none\"},\"dns\":{\"queryStrategy\":\"UseIPv4\",\"fakeIp\":{\"enabled\":true,\"ipv4Pool\":\"198.18.0.0/15\"}},\"inbounds\":[{\"tag\":\"in\",\"protocol\":\"socks\",\"listen\":\"127.0.0.1\",\"port\":10810,\"settings\":{\"auth\":\"password\",\"accounts\":[{\"user\":\"ios-tun-user\",\"pass\":\"ios-tun-password\"}],\"udp\":true},\"sniffing\":{\"enabled\":true,\"destOverride\":[\"http\",\"tls\",\"quic\"],\"routeOnly\":true}}],\"outbounds\":[{\"tag\":\"out\",\"protocol\":\"hysteria\",\"settings\":{\"version\":2,\"address\":\"127.0.0.1\",\"port\":443},\"streamSettings\":{\"network\":\"hysteria\",\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"www.microsoft.com\",\"allowInsecure\":true},\"hysteriaSettings\":{\"version\":2,\"auth\":\"PASSWORD123\"},\"finalmask\":{\"udp\":[{\"type\":\"relay\",\"settings\":{\"service\":\"dion\",\"room\":\"room-abc\",\"resolvers\":[\"192.0.2.53\",\"2001:db8::53\"]}}]}}},{\"tag\":\"dns-out\",\"protocol\":\"dns\",\"settings\":{\"rules\":[{\"action\":\"return\",\"qType\":65,\"rCode\":5},{\"action\":\"forward\",\"qType\":\"2-27,29-64,66-65535\",\"address\":\"1.1.1.1\",\"port\":53,\"outboundTag\":\"out\"}]}}],\"routing\":{\"domainStrategy\":\"AsIs\",\"rules\":[{\"type\":\"field\",\"inboundTag\":[\"in\"],\"network\":\"tcp,udp\",\"port\":53,\"outboundTag\":\"dns-out\"}]}}"
+    }
+  ],
+  "downloads": [
+    {
+      "name": "own-names-stay",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"s.example.com\"},\"xhttpSettings\":{\"host\":\"h.example.com\",\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": "d.example.com",
+      "address": "192.0.2.20",
+      "pinned": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"192.0.2.20\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"s.example.com\"},\"xhttpSettings\":{\"host\":\"h.example.com\",\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      }
+    },
+    {
+      "name": "a-server-name-is-the-host-where-none-is-given",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"s.example.com\"},\"xhttpSettings\":{\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": "d.example.com",
+      "address": "192.0.2.20",
+      "pinned": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"192.0.2.20\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"s.example.com\"},\"xhttpSettings\":{\"host\":\"s.example.com\",\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      }
+    },
+    {
+      "name": "its-hostname-where-no-name-is-given",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"alpn\":[\"h2\"],\"serverName\":\" \"},\"xhttpSettings\":{\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": "d.example.com",
+      "address": "192.0.2.20",
+      "pinned": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"192.0.2.20\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"alpn\":[\"h2\"],\"serverName\":\"d.example.com\"},\"xhttpSettings\":{\"host\":\"d.example.com\",\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      }
+    },
+    {
+      "name": "reality",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"realitySettings\":{\"publicKey\":\"K\"},\"security\":\"reality\",\"xhttpSettings\":{}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": "d.example.com",
+      "address": "192.0.2.20",
+      "pinned": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"192.0.2.20\",\"network\":\"xhttp\",\"port\":443,\"realitySettings\":{\"publicKey\":\"K\",\"serverName\":\"d.example.com\"},\"security\":\"reality\",\"xhttpSettings\":{\"host\":\"d.example.com\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      }
+    },
+    {
+      "name": "reality-with-a-server-name-and-no-host",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"realitySettings\":{\"publicKey\":\"K\",\"serverName\":\"r.example.com\"},\"security\":\"reality\",\"xhttpSettings\":{\"host\":\" \"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": "d.example.com",
+      "address": "192.0.2.20",
+      "pinned": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"192.0.2.20\",\"network\":\"xhttp\",\"port\":443,\"realitySettings\":{\"publicKey\":\"K\",\"serverName\":\"r.example.com\"},\"security\":\"reality\",\"xhttpSettings\":{\"host\":\"r.example.com\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      }
+    },
+    {
+      "name": "plain-with-no-host",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"d.example.com\",\"network\":\"xhttp\",\"port\":443,\"xhttpSettings\":{\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-plain-xhttp",
+        "plain": true,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": "d.example.com",
+      "address": "192.0.2.20",
+      "pinned": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"192.0.2.20\",\"network\":\"xhttp\",\"port\":443,\"xhttpSettings\":{\"host\":\"d.example.com\",\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-plain-xhttp",
+        "plain": true,
+        "insecure": false,
+        "alpn": []
+      }
+    },
+    {
+      "name": "one-by-its-address-has-no-hostname",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"downloadSettings\":{\"address\":\"203.0.113.7\",\"network\":\"xhttp\",\"port\":443,\"security\":\"tls\",\"tlsSettings\":{\"serverName\":\"d.example.com\"},\"xhttpSettings\":{\"path\":\"/d\"}},\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": null
+    },
+    {
+      "name": "a-line-with-no-second-server",
+      "spec": {
+        "kind": "vless",
+        "uuid": "44444444-4444-4444-4444-444444444444",
+        "host": "127.0.0.1",
+        "port": 443,
+        "sni": "vless.example.com",
+        "publicKey": "",
+        "shortId": "",
+        "fingerprint": "chrome",
+        "flow": null,
+        "transport": {
+          "type": "xhttp",
+          "path": "/x",
+          "host": "vless.example.com",
+          "mode": "auto",
+          "extra": "{\"xPaddingBytes\":\"1-2\"}"
+        },
+        "tag": "vless-tls-xhttp",
+        "plain": false,
+        "insecure": false,
+        "alpn": []
+      },
+      "hostname": null
     }
   ]
 }

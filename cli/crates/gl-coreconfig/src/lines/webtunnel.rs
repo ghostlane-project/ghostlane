@@ -4,8 +4,8 @@ use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::{Spec, Transport, Vless};
 use crate::support::{
-    encryption_refusal, flow_refusal, hello_name, pin_vless, put_tls, put_transport, put_vless,
-    TlsOut,
+    certificate_refusal, encryption_refusal, flow_refusal, hello_name, pin_vless, put_fragment,
+    put_link_tls, put_transport, put_vless, TlsOut,
 };
 use crate::text::is_blank;
 
@@ -48,7 +48,9 @@ impl Line for WebTunnel {
     /// when the config sets it, and warns.
     fn refusal(&self, spec: &Spec) -> Option<String> {
         let s = own(spec);
-        flow_refusal(s.flow.as_deref()).or_else(|| encryption_refusal(s.encryption.as_deref()))
+        flow_refusal(s.flow.as_deref())
+            .or_else(|| encryption_refusal(s.encryption.as_deref()))
+            .or_else(|| certificate_refusal(s.pin.as_deref(), s.verify_name.as_deref()))
     }
 
     fn pin_host(&self, spec: &Spec, address: &str) -> Spec {
@@ -59,17 +61,20 @@ impl Line for WebTunnel {
         let s = own(spec);
         put_vless(s, out);
         let mut stream = Object::new();
-        put_transport(&s.transport, &mut stream);
-        put_tls(
+        put_transport(&s.transport, s.disguise.as_ref(), &mut stream);
+        put_link_tls(
             TlsOut {
                 server_name: &s.sni,
                 fingerprint: Some(hello_name(Some(&s.fingerprint))),
                 alpn: &s.alpn,
                 insecure: s.insecure,
+                verify_name: s.verify_name.as_deref(),
                 ..TlsOut::default()
             },
+            s.pin.as_deref(),
             &mut stream,
         );
+        put_fragment(spec, &mut stream);
         out.put("streamSettings", stream);
     }
 }

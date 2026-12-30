@@ -2,7 +2,23 @@
 
 What the app takes from a `routing` profile, rule by rule. The short form is on the [Routing page](routing.md). The headers are read by the app on Android, iOS and desktop; the command-line client and routers do not read them.
 
-The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 32768 characters in all. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
+The `routing` header holds a link in Happ's spelling: `happ://routing/onadd/<base64>` or `happ://routing/add/<base64>`, where the base64 is the profile's JSON, and at most 32768 characters in all. INCY's spelling of the same links, `incy://routing/…`, and the base64 alone are read too. `happ://routing/off` takes a profile back that an earlier answer set, and so does `routing-enable: 0` (or `false`). An answer without either header leaves the list's routing as it was. A link that cannot be read says nothing, and the list keeps what it had. The headers are read only over https.
+
+## The fields
+
+| Field | What to write |
+| --- | --- |
+| `DirectSites`, `DirectIp` | What goes direct |
+| `ProxySites`, `ProxyIp` | What goes through the tunnel |
+| `BlockSites`, `BlockIp` | What is blocked |
+| `GlobalProxy` | `true`, or absent: what no list names goes through the tunnel. `false`: it goes direct |
+| `RouteOrder` | The order the lists are asked in, such as `block-direct-proxy`. Without it `block-proxy-direct` |
+| `Geositeurl`, `Geoipurl` | Your own geo files, at `https://` addresses |
+| `LastUpdated` | A whole number, such as a Unix time. A larger one than before has the geo files downloaded again |
+
+Each of the six lists is a list of strings: `["example.com", "geosite:category-ru"]`. A plain domain covers its subdomains. Write the names of the fields with the same capitals. When a list is not a list of strings, the whole profile is not read, and the list keeps what it had.
+
+## How each item is read
 
 The app reads the profile into a plan of its own and keeps it with the list. A set the app has a list for is known by its name. Any other set is taken out of the profile's geo files, as described [below](#sets-from-your-geo-files).
 
@@ -41,10 +57,11 @@ The routing screen says how many sets are in use and how many are still to downl
 
 ## From a panel
 
-Tried on 2026-12-01 with 3x-ui v3.12.0 and Remnawave 3.4.11. Both send the profile to every app once it is set, and neither sends one until then.
+Tried on 2026-12-01 with 3x-ui v3.12.0 and Remnawave 3.4.11, and on 2026-12-30 with S-UI 1.7.2. Each sends the profile to every app once it is set, and none until then.
 
 | Panel | Where | What to know |
 | --- | --- | --- |
+| S-UI | Settings, the subscription tab: a line `routing: happ://routing/...` in the field "Custom HTTP Headers". | Restart the panel after a change. The profile goes to every client. |
 | 3x-ui | Settings, the Happ section: the field "Routing rules" (`subRoutingRules`), filled by a preset or with a `happ://routing/...` link of your own. | Restart the panel after a change: the settings are read when it starts. The presets "Iran Bypass" and "China Direct" take the app's own modes. "Global Bypass Local Network" keeps the local network direct and leaves the customer's own mode. "Full Proxy" asks for nothing, so nothing is kept. Paste the link, not the profile's JSON: raw JSON in that field is sent as it is, and this app does not read it. |
 | Remnawave | Subscription settings, a custom response header named `routing` with the link as its value. | It goes to every app. A response rule can send it to chosen apps only, by their `User-Agent`. Give the link as it is: a value put through the `rwEncodeBase64:` template arrives as `base64:...` and is not read. |
 

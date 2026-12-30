@@ -8,8 +8,9 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
+import org.olcbox.app.net.core.putFragment
 import org.olcbox.app.net.core.CoreSupport
-import org.olcbox.app.net.core.putTls
+import org.olcbox.app.net.core.putLinkTls
 import org.olcbox.app.net.core.putTransport
 
 /**
@@ -37,9 +38,6 @@ internal object Trojan : CoreLine {
 
     /** What the core sends as a Trojan password: 1 to 4096 bytes of UTF-8. */
     private const val MAX_PASSWORD_BYTES = 4096
-
-    /** Xray's name for a value taken from its MITM inbound, which the core refuses as a server name or an ALPN. */
-    private const val FROM_MITM = "frommitm"
 
     override val shapes: List<String> = listOf(RAW, WS, GRPC, HTTP_UPGRADE)
 
@@ -70,9 +68,9 @@ internal object Trojan : CoreLine {
             spec.password.isEmpty() || spec.password.encodeToByteArray().size > MAX_PASSWORD_BYTES ->
                 "a Trojan password the core does not send (it sends 1 to 4096 bytes)"
             spec.port !in 1..65535 -> "the port is not one from 1 to 65535"
-            spec.tls.sni.lowercase() == FROM_MITM || spec.tls.alpn.any { it.lowercase() == FROM_MITM } ->
-                "the link asks for fromMitm, which only Xray's MITM inbound gives"
-            else -> null
+            spec.tls.sni.lowercase() == CoreSupport.FROM_MITM ||
+                spec.tls.alpn.any { it.lowercase() == CoreSupport.FROM_MITM } -> CoreSupport.NEEDS_MITM
+            else -> CoreSupport.certificateRefusal(spec.tls.pin, spec.tls.verifyName)
         }
     }
 
@@ -113,13 +111,16 @@ internal object Trojan : CoreLine {
             }
         }
         putJsonObject("streamSettings") {
-            putTransport(spec.transport)
-            putTls(
+            putTransport(spec.transport, spec.disguise)
+            putLinkTls(
                 serverName = spec.tls.sni,
                 fingerprint = CoreSupport.helloName(spec.tls.fingerprint),
                 alpn = spec.tls.alpn,
+                pin = spec.tls.pin,
+                verifyName = spec.tls.verifyName,
                 insecure = spec.tls.insecure,
             )
+            putFragment(CoreSupport.fragmentFor(spec))
         }
     }
 }

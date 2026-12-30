@@ -5,7 +5,8 @@ use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::{Spec, Transport, Vless};
 use crate::support::{
-    encryption_refusal, flow_refusal, hello_name, pin_vless, put_reality, put_transport, put_vless,
+    encryption_refusal, flow_refusal, hello_name, mldsa_refusal, pin_vless, put_fragment,
+    put_reality, put_transport, put_vless, DISGUISE_WITH_VISION,
 };
 use crate::text::is_blank;
 
@@ -82,6 +83,12 @@ impl Line for Reality {
         {
             return Some(why);
         }
+        if s.disguise.is_some() && s.flow.is_some() {
+            return Some(DISGUISE_WITH_VISION.to_string());
+        }
+        if let Some(why) = mldsa_refusal(s.mldsa65_verify.as_deref()) {
+            return Some(why);
+        }
         is_blank(&s.sni).then(|| "a Reality line with no server name".to_string())
     }
 
@@ -93,14 +100,17 @@ impl Line for Reality {
         let s = own(spec);
         put_vless(s, out);
         let mut stream = Object::new();
-        put_transport(&s.transport, &mut stream);
+        put_transport(&s.transport, s.disguise.as_ref(), &mut stream);
         put_reality(
             &s.sni,
             &hello(Some(&s.fingerprint)),
             &s.public_key,
             &s.short_id,
+            s.spider_x.as_deref(),
+            s.mldsa65_verify.as_deref(),
             &mut stream,
         );
+        put_fragment(spec, &mut stream);
         out.put("streamSettings", stream);
     }
 }

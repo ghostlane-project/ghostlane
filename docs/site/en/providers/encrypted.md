@@ -23,6 +23,8 @@ The two programs are [`providers/hide-link.php`](../../../providers/hide-link.ph
 
 The app treats such a list as hidden: it shows **Encrypted link**, offers no router export, and shares the link, not the address. You do not need `hide-settings`. Only Ghostlane 1.0.544 and later opens these links; the command-line client does not. Give the plain address as well to customers who use other apps.
 
+The same programs hide one server's [link](links.md) in place of the list's address. The app then adds that server, without its settings on the screen; it does not refresh.
+
 It stops the address being read or copied by hand. It is not a safe: a person who takes the app apart can open the link. If you sell by the device, keep counting [devices](devices.md).
 
 To write it in another language: the link is base64url, without padding, of `E | IV | text | tag`, where `E` is the public key of an X25519 pair made for this one link, `IV` is 16 random bytes, `text` is the address in AES-256-CBC with PKCS #7 padding, and `tag` is HMAC-SHA256 of `IV | text`. With `S` the X25519 secret of your pair and the app's key and `A` the app's public key, the AES key is `SHA-256("ghostlane-crypt2-enc" | S | E | A)` and the HMAC key `SHA-256("ghostlane-crypt2-mac" | S | E | A)`. The app's public key, in base64:

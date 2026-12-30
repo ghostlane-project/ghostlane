@@ -172,7 +172,9 @@ internal object TransportProbe {
         } else {
             starter.serverAddress(spec.host, serverResolver, bindInterface)?.let { CoreLines.pinHost(spec, it) } ?: spec
         }
-        val line = CoreLines.relayResolvers(pinned, starter.relayResolvers(serverResolver, bindInterface))
+        val whole = CoreLines.downloadName(pinned)?.let { starter.serverAddress(it, serverResolver, bindInterface) }
+            ?.let { CoreLines.pinDownload(pinned, it) } ?: pinned
+        val line = CoreLines.relayResolvers(whole, starter.relayResolvers(serverResolver, bindInterface))
         val why = CoreRefusal.of(line) ?: return line
         starter.refused(spec, why)
         return null

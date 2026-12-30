@@ -11,6 +11,7 @@ import java.net.InetAddress
 import java.util.UUID
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.vpn.KILL_SWITCH_HOLDS_TRAFFIC_WINDOWS
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.vpn.shownUnderKillSwitch
@@ -24,7 +25,7 @@ internal data class HoldPlan(
     val programs: List<String>,
     /** The tunnel's adapter, by its LUID. */
     val tunnelLuid: Long,
-    val server: HeldServer? = null,
+    val servers: List<HeldServer> = emptyList(),
 )
 
 /** The four places of the platform where a connection is allowed or refused. */
@@ -86,8 +87,7 @@ internal fun holdFilters(plan: HoldPlan): List<HoldFilter> = buildList {
             add(HoldFilter(name, layer, weight, false, conditions.toList()))
 
         plan.programs.distinct().forEach { permit("program", 15, HoldCondition.Program(it)) }
-        val server = plan.server
-        if (server != null && layer == HoldLayer.ConnectV4) {
+        if (layer == HoldLayer.ConnectV4) plan.servers.forEach { server ->
             val only = listOfNotNull(
                 HoldCondition.Remote(server.address, 32),
                 server.port?.let { HoldCondition.RemotePort(it) },
@@ -433,12 +433,16 @@ internal object WindowsKillSwitch {
 }
 
 /**
- * The server of [link] at [address] as the hold lets it through: the line's
- * port and protocol and nothing else. A line that hops ports names none.
+ * The servers of [link] as the hold lets them through, each at its port and
+ * by its protocol and nothing else: the line's at [address], and at [second]
+ * the one an XHTTP line takes its answers from. A line that hops ports names
+ * none. The hold's place for them is IPv4's.
  */
-internal fun heldServer(link: String?, address: String): HeldServer {
+internal fun heldServers(link: String?, address: String, second: String? = null): List<HeldServer> {
     val spec = link?.let { LinkParser.parse(it) }
     val hysteria = spec as? OutboundSpec.Hysteria2
     val port = if (hysteria?.hop != null) null else spec?.port?.takeIf { it > 0 }
-    return HeldServer(address, port, udp = hysteria != null)
+    val own = HeldServer(address, port, udp = hysteria != null)
+    val answering = second?.let { HeldServer(it, spec?.let(CoreLines::downloadPort), udp = false) }
+    return listOfNotNull(own, answering).filter { ':' !in it.address }.distinct()
 }

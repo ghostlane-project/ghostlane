@@ -27,3 +27,7 @@ So: a home or office network you control. Not a cafe, a hotel, a conference or a
 ## Turning it off
 
 In the same place switch off **Share VPN over SOCKS5**; it closes at once. **Regenerate LAN credentials** makes what you gave to other devices stop working.
+
+## Give your list to another device
+
+Where the other device can run the app, give it your list instead: it then connects by itself. Open **Settings**, **My server lists**, and press **QR/share** under the list. Scan the code on the other device, or send it the link. Whoever has the link can connect on your plan, and your provider may limit the number of devices.

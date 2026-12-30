@@ -38,9 +38,19 @@ Windows: [Установщик](https://github.com/ghostlane-project/ghostlane/r
 Linux: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): разрешите запуск (в свойствах файла или `chmod +x`) и откройте.
 
 Разрешение. Нажмите **Продолжить**. Система спросит ваш пароль. Туннелю для всей системы нужен nftables (пакет `nftables`).
+
+#### Роутер
+
+Keenetic, ASUS с прошивкой Merlin, OpenWrt, MikroTik с RouterOS 7: [Ghostlane на роутере](../../../routers.ru.md). Тогда через VPN работает весь дом, в том числе телевизор или приставка, на которые приложение не поставить.
+
+Если хватит одного сервера, [скопируйте его из приложения](../../../routers.ru.md#скопировать-один-сервер-из-приложения) в программу самого роутера. Ghostlane на роутере тогда не нужен.
+
+#### Сервер Linux
+
+Для сервера без экрана есть [клиент для командной строки](../../../cli.ru.md): из репозитория пакетов, отдельным пакетом или [в Docker](../../../cli.ru.md#контейнеры).
 <!-- /tabs -->
 
-Остальные файлы на [странице релизов](https://github.com/ghostlane-project/ghostlane/releases). Для сервера без экрана и для роутера есть [командная строка](../../../cli.md) и [роутеры](../../../routers.md).
+Остальные файлы на [странице релизов](https://github.com/ghostlane-project/ghostlane/releases).
 
 ## Подключиться
 

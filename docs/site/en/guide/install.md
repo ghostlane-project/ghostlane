@@ -38,9 +38,19 @@ The installer makes a folder named Ghostlane inside the folder you choose, and o
 Linux: [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): allow it to run (Properties, or `chmod +x`) and open it.
 
 Permission. Press **Continue**. Your system asks for your password. The system-wide tunnel needs nftables (the `nftables` package).
+
+#### Router
+
+Keenetic, ASUS with Merlin firmware, OpenWrt, MikroTik with RouterOS 7: [Ghostlane on a router](../../../routers.md). The whole home then uses the VPN, also a TV or a console that cannot run the app.
+
+If one server is enough, [copy it from the app](../../../routers.md#copy-one-server-from-the-app) into the router's own tool. Ghostlane is not needed on the router then.
+
+#### Linux server
+
+A server without a screen: [the command-line client](../../../cli.md), from its package repository, as a package or [in Docker](../../../cli.md#containers).
 <!-- /tabs -->
 
-Other files are on the [releases page](https://github.com/ghostlane-project/ghostlane/releases). For a server without a screen or a router, see [the command line](../../../cli.md) and [routers](../../../routers.md).
+Other files are on the [releases page](https://github.com/ghostlane-project/ghostlane/releases).
 
 ## Connect
 

@@ -165,6 +165,8 @@ internal class MacOsTunController(
         password: String,
         serverHost: String?,
         serverAddress: String? = null,
+        /** The second server the line's answers come from, by its address: kept out as the first is. */
+        downloadAddress: String? = null,
         /** The kill switch is on: the hold stays when the tunnel is gone ([MacKillSwitch]). */
         killSwitch: Boolean = false,
     ): Boolean {
@@ -186,7 +188,7 @@ internal class MacOsTunController(
             corePort = corePort,
             username = username,
             password = password,
-            addresses = addresses,
+            addresses = if (keptOut == null) addresses else addresses + listOfNotNull(downloadAddress),
             killSwitch = killSwitch,
             firstHelper = helper,
         )

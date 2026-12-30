@@ -4,6 +4,7 @@
 use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::Spec;
+use crate::support::{fragment_for, put_fragment};
 use crate::text::trim;
 
 pub struct Shadowsocks;
@@ -76,7 +77,9 @@ impl Line for Shadowsocks {
         }
         if method == "aes-192-gcm" {
             return Some(
-                "the Shadowsocks method aes-192-gcm, which the core does not speak".to_string(),
+                "Ghostlane does not support the Shadowsocks cipher aes-192-gcm; \
+                 the provider has to offer aes-256-gcm or aes-128-gcm"
+                    .to_string(),
             );
         }
         match KEY_BYTES.iter().find(|(m, _)| *m == method) {
@@ -104,6 +107,11 @@ impl Line for Shadowsocks {
         settings.put("method", method(s));
         settings.put("password", &s.password);
         out.put("settings", settings);
+        let mut stream = Object::new();
+        put_fragment(spec, &mut stream);
+        if fragment_for(spec).is_some() {
+            out.put("streamSettings", stream);
+        }
     }
 }
 

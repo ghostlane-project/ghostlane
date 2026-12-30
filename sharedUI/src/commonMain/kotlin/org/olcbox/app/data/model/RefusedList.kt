@@ -8,6 +8,7 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import org.olcbox.app.net.ListAddress
 
 /**
  * A server list whose host refused this device, or closed the list for
@@ -53,11 +54,14 @@ data class RefusedList(
     @SerialName("closed_until")
     val closedUntilEpochMs: Long? = null
 ) {
-    fun normalized(): RefusedList = copy(
-        subscriptionUrl = subscriptionUrl.trim(),
-        subscriptionOriginLink = subscriptionOriginLink?.trim()?.ifBlank { null },
-        subscription = subscription?.normalized()?.takeUnless { it.isEmpty() }
-    )
+    fun normalized(): RefusedList {
+        val list = ListAddress.of(subscriptionUrl.trim())
+        return copy(
+            subscriptionUrl = list.address,
+            subscriptionOriginLink = subscriptionOriginLink?.trim()?.ifBlank { null },
+            subscription = subscription.withSpare(list.spare)?.normalized()?.takeUnless { it.isEmpty() }
+        )
+    }
 }
 
 /**

@@ -5,6 +5,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.core.CoreLine
+import org.olcbox.app.net.core.CoreSupport
+import org.olcbox.app.net.core.putFragment
 
 /**
  * A plain SOCKS5 proxy over TCP, with a login or without: CONNECT for TCP,
@@ -45,5 +47,6 @@ internal object Socks : CoreLine {
             put("address", spec.host); put("port", spec.port)
             spec.login?.let { put("user", it.username); put("pass", it.password) }
         }
+        CoreSupport.fragmentFor(spec)?.let { putJsonObject("streamSettings") { putFragment(it) } }
     }
 }

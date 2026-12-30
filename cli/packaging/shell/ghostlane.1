@@ -62,8 +62,8 @@ Adds a subscription and fetches it at once. <source> is one of:
   one line            \(aqolcrtc://dion?vp8channel@\[u2026]#<key>$DE \[u00B7] olcRTC\(aq, a vless:// or a
                       hysteria2:// (hy2://) line, as a provider hands them out
 
-The list is refreshed on the interval the provider announces (default every
-24 h) and on \(aqghostlane refresh\(aq. The URL is a credential: it is stored
+The list is refreshed by itself on the interval the provider announces (every
+hour when it announces none) and on \(aqghostlane refresh\(aq. The URL is a credential: it is stored
 root\-only under /var/lib/ghostlane and never printed in full. Typed into the
 command it stays in the shell\(aqs history, and with sudo in the system\(aqs log:
 \&\(aqghostlane add \-\(aq and the menu keep it out of both.
@@ -86,8 +86,8 @@ machine\-readable output
 ghostlane list [\-\-json]
 
 Shows every line of every subscription: its index (for \(aqconnect <index>\(aq),
-country, kind (olcrtc, vless, hysteria2), carrier and label; a column with
-nothing in it is left out. A line this version cannot connect (VLESS over
+country, kind (olcrtc, vless, hysteria2), carrier, label and the provider\(aqs
+description of it; a column with nothing in it is left out. A line this version cannot connect (VLESS over
 grpc/ws, trojan, shadowsocks, vmess, socks5) is listed with a note saying why.
 A list whose provider turned this device away has no lines, and the reason is
 printed under the table.
@@ -205,7 +205,8 @@ machine\-readable output
 .nf
 ghostlane refresh
 
-Re\-fetches every subscription now. A refresh never disconnects by itself;
+Re\-fetches every subscription now; the service also does so on its own at the
+times \(aqstatus\(aq shows. A refresh never disconnects by itself;
 if the connected room or key was rotated, the daemon reconnects to the new one.
 A list that could not be fetched, or whose provider turned this device away,
 is named with the reason.

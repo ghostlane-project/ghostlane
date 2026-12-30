@@ -1,0 +1,40 @@
+{
+  "about": "VLESS over XHTTP whose link says where the session stands by Xray's older names, and holds keys the core does not know",
+  "shape": "vless-none-xhttp",
+  "expect": "page",
+  "link": "vless://55555555-5555-5555-5555-555555555555@127.0.0.1:{port}?security=none&encryption=none&type=xhttp&path=%2Fx&host=none.interop.test&mode=packet-up&extra=%7B%22sessionPlacement%22%3A%22header%22%2C%22sessionKey%22%3A%22X-Interop%22%2C%22scMaxConcurrentPosts%22%3A100%2C%22later%22%3A%7B%22a%22%3A1%7D%7D#interop-vless-none-xhttp-older-names",
+  "mutant": {
+    "pointer": "/outbounds/0/streamSettings/xhttpSettings/extra/sessionIDKey",
+    "value": "X-Another"
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "55555555-5555-5555-5555-555555555555"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "xhttpSettings": {
+          "path": "/x",
+          "mode": "auto",
+          "extra": {
+            "sessionPlacement": "header",
+            "sessionKey": "X-Interop",
+            "sessionIDPlacement": "header",
+            "sessionIDKey": "X-Interop"
+          }
+        },
+        "security": "none"
+      }
+    }
+  ]
+}

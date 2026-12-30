@@ -4,7 +4,7 @@
 use super::{not_mine, Line};
 use crate::json::{Json, Object};
 use crate::spec::Spec;
-use crate::support::{pin, put_tls, TlsOut};
+use crate::support::{certificate_refusal, pin, put_tls, TlsOut};
 use crate::text::if_blank;
 
 pub struct Hysteria2;
@@ -42,12 +42,15 @@ impl Line for Hysteria2 {
     fn refusal(&self, spec: &Spec) -> Option<String> {
         let s = own(spec);
         let auth = &s.password;
+        let named = certificate_refusal(None, s.verify_name.as_deref());
         let why = if s
             .cert_pin_sha256
             .as_deref()
             .is_some_and(|p| pin(p).is_none())
         {
             "the certificate pin is not a SHA-256 in hex"
+        } else if named.is_some() {
+            return named;
         } else if auth.is_empty()
             || auth.len() > 4096
             || auth.chars().any(|c| c < ' ' || c == '\u{7f}')
@@ -75,8 +78,8 @@ impl Line for Hysteria2 {
     }
 
     /// The core's `hysteria` protocol at version 2 over its QUIC transport
-    /// with TLS: no fingerprint, no ALPN, a published pin verified and
-    /// `insecure=1` written only when there is none. Under Salamander the
+    /// with TLS: no fingerprint, no ALPN, a published pin or name verified and
+    /// `insecure=1` written only when there is neither. Under Salamander the
     /// Chrome parrot is off. Gecko is Salamander's mask with sizes for the
     /// pieces the handshake is cut into: the core knows it by `packetSize`.
     fn put_outbound(&self, spec: &Spec, out: &mut Object) {
@@ -97,7 +100,8 @@ impl Line for Hysteria2 {
                     .cert_pin_sha256
                     .as_deref()
                     .map(|p| pin(p).expect("a refused pin is never written")),
-                insecure: s.insecure && s.cert_pin_sha256.is_none(),
+                insecure: s.insecure && s.cert_pin_sha256.is_none() && s.verify_name.is_none(),
+                verify_name: s.verify_name.as_deref(),
                 ..TlsOut::default()
             },
             &mut stream,
@@ -106,8 +110,17 @@ impl Line for Hysteria2 {
         hysteria.put("version", 2);
         hysteria.put("auth", &s.password);
         stream.put("hysteriaSettings", hysteria);
-        if s.obfs_password.is_some() || s.hop.is_some() || s.relay.is_some() {
+        if s.obfs_password.is_some() || s.hop.is_some() || s.relay.is_some() || s.noise.is_some() {
             let mut udp: Vec<Json> = Vec::new();
+            // Noise keeps the place it had beside Salamander.
+            let noise = s.noise.as_ref().map(noise_mask);
+            let first = s
+                .noise
+                .as_ref()
+                .is_some_and(|noise| noise.before_salamander);
+            if first {
+                udp.extend(noise.clone());
+            }
             if let Some(obfs) = &s.obfs_password {
                 let mut salamander_settings = Object::new();
                 salamander_settings.put("password", obfs);
@@ -118,6 +131,9 @@ impl Line for Hysteria2 {
                 salamander.put("type", "salamander");
                 salamander.put("settings", salamander_settings);
                 udp.push(salamander.into());
+            }
+            if !first {
+                udp.extend(noise);
             }
             // Last of the UDP masks: the core dials only an outermost one.
             if let Some(hop) = &s.hop {
@@ -159,4 +175,11 @@ impl Line for Hysteria2 {
         }
         out.put("streamSettings", stream);
     }
+}
+
+fn noise_mask(noise: &crate::spec::Noise) -> Json {
+    let mut mask = Object::new();
+    mask.put("type", "noise");
+    mask.put("settings", Json::Raw(noise.settings.clone()));
+    mask.into()
 }

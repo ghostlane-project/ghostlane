@@ -5,8 +5,9 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
+import org.olcbox.app.net.core.putFragment
 import org.olcbox.app.net.core.CoreSupport
-import org.olcbox.app.net.core.putTls
+import org.olcbox.app.net.core.putLinkTls
 import org.olcbox.app.net.core.putTransport
 import org.olcbox.app.net.core.putVless
 
@@ -34,6 +35,7 @@ internal object WebTunnel : CoreLine {
     override fun refusal(spec: OutboundSpec): String? {
         spec as OutboundSpec.Vless
         return CoreSupport.flowRefusal(spec.flow) ?: CoreSupport.encryptionRefusal(spec.encryption)
+            ?: CoreSupport.certificateRefusal(spec.pin, spec.verifyName)
     }
 
     override fun pinHost(spec: OutboundSpec, address: String): OutboundSpec =
@@ -44,12 +46,15 @@ internal object WebTunnel : CoreLine {
         putVless(spec)
         putJsonObject("streamSettings") {
             putTransport(spec.transport)
-            putTls(
+            putLinkTls(
                 serverName = spec.sni,
                 fingerprint = CoreSupport.helloName(spec.fingerprint),
                 alpn = spec.alpn,
+                pin = spec.pin,
+                verifyName = spec.verifyName,
                 insecure = spec.insecure,
             )
+            putFragment(CoreSupport.fragmentFor(spec))
         }
     }
 }

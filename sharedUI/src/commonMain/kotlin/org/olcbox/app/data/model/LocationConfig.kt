@@ -14,9 +14,11 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.ListAddress
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.serverName
 import org.olcbox.app.ui.features.home.browsableLink
 
 @Serializable
@@ -49,16 +51,26 @@ data class LocationConfig(
      * Nothing shows it: the core is handed it and a shared link carries it.
      */
     @SerialName("server_key")
-    val serverKey: String = ""
+    val serverKey: String = "",
+    /**
+     * The line a seller puts under the server's name (`serverDescription` in the
+     * link); empty when there is none. Shown only: nothing is chosen, grouped or
+     * pinned by it.
+     */
+    @SerialName("caption")
+    val caption: String = ""
 ) {
     fun normalized(): LocationConfig {
         val provider = normalizeProvider(bypassProvider)
         val normalizedTransport = normalizeTransport(transport, provider)
+        // Stored before the app read captions, a name may have its caption still behind it.
+        val said = serverName(plainText(name))
         return copy(
-            name = plainText(name).trim(),
+            name = said.name.ifBlank { plainText(name) }.trim(),
             id = id.trim(),
             key = key.trim(),
             serverKey = serverKey.trim(),
+            caption = plainText(caption).trim().ifEmpty { said.caption.orEmpty() },
             bypassProvider = provider,
             transport = normalizedTransport,
             vp8Fps = sanitizeVp8Fps(vp8Fps),
@@ -68,6 +80,26 @@ data class LocationConfig(
                 .filter { it.isNotBlank() && it != id.trim() }
                 .distinct()
         )
+    }
+
+    /**
+     * Whether a tunnel made for this server is the one [other] asks for. What only the
+     * screen shows of them is no difference, nor is Reality's `spx`, a path that some
+     * panels write anew into every answer.
+     */
+    fun isSameLineAs(other: LocationConfig): Boolean = asDialled() == other.asDialled()
+
+    private fun asDialled(): Pair<LocationConfig, OutboundSpec?> {
+        val spec = when (val said = rawLink?.let(LinkParser::parse)) {
+            is OutboundSpec.Vless -> said.copy(tag = "", spiderX = null)
+            is OutboundSpec.Hysteria2 -> said.copy(tag = "")
+            is OutboundSpec.Trojan -> said.copy(tag = "")
+            is OutboundSpec.Shadowsocks -> said.copy(tag = "")
+            is OutboundSpec.Vmess -> said.copy(tag = "")
+            is OutboundSpec.Socks -> said.copy(tag = "")
+            null -> null
+        }
+        return copy(name = "", caption = "", rawLink = rawLink.takeIf { spec == null }) to spec
     }
 
     /** The rooms in the order the engine walks them: the primary, then the extras. */
@@ -587,6 +619,10 @@ data class SubscriptionMetadata(
     }
 }
 
+/** What is known of a list, with [spare] for its spare address where it names none. */
+internal fun SubscriptionMetadata?.withSpare(spare: String?): SubscriptionMetadata? =
+    if (spare == null || !this?.fallbackUrl.isNullOrBlank()) this else (this ?: SubscriptionMetadata()).copy(fallbackUrl = spare)
+
 @Serializable
 data class LocationMetadata(
     val name: String? = null,
@@ -703,7 +739,10 @@ data class LocationEntry(
     @SerialName("kind")
     val kind: LocationKind = LocationKind.Olcrtc,
     @SerialName("raw_link")
-    val rawLink: String? = null
+    val rawLink: String? = null,
+    /** [LocationConfig.caption]; left out of what is stored where there is none. */
+    @SerialName("caption")
+    val caption: String? = null
 ) {
     val location: LocationConfig
         get() {
@@ -733,7 +772,8 @@ data class LocationEntry(
                 kind = kind,
                 rawLink = rawLink,
                 failoverRoomIds = failoverRooms,
-                serverKey = endpoint?.serverKey.orEmpty()
+                serverKey = endpoint?.serverKey.orEmpty(),
+                caption = caption.orEmpty()
             ).normalized()
         }
 
@@ -742,10 +782,12 @@ data class LocationEntry(
 
     fun normalized(): LocationEntry {
         val config = location
+        // Stored before the app read a spare address, a list's may have it still behind its `#`.
+        val list = ListAddress.of(firstNotBlank(subscriptionUrl, legacySubscriptionUrl))
         return LocationEntry(
             storageId = storageId.trim(),
             name = config.name,
-            subscriptionUrl = firstNotBlank(subscriptionUrl, legacySubscriptionUrl).ifBlank { null },
+            subscriptionUrl = list.address.ifBlank { null },
             subscriptionOriginLink = subscriptionOriginLink?.trim()?.ifBlank { null },
             endpoint = LocationEndpointConfig(
                 roomId = config.id,
@@ -755,13 +797,17 @@ data class LocationEntry(
             failoverRooms = config.failoverRoomIds,
             authProvider = config.bypassProvider,
             transport = LocationTransportConfig.from(config),
-            metadata = metadata
+            metadata = metadata.withSpare(list.spare)
                 ?.normalized()
                 ?.takeUnless { it.isEmpty() },
             kind = config.kind,
-            rawLink = config.rawLink
+            rawLink = config.rawLink,
+            caption = config.caption.ifEmpty { null }
         )
     }
+
+    private fun LocationMetadata?.withSpare(spare: String?): LocationMetadata? =
+        if (spare == null) this else (this ?: LocationMetadata()).copy(subscription = this?.subscription.withSpare(spare))
 
     companion object {
         fun from(
@@ -787,7 +833,8 @@ data class LocationEntry(
                 transport = LocationTransportConfig.from(config),
                 metadata = metadata,
                 kind = config.kind,
-                rawLink = config.rawLink
+                rawLink = config.rawLink,
+                caption = config.caption.ifEmpty { null }
             ).normalized()
         }
 
