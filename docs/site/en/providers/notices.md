@@ -8,9 +8,12 @@ A note. `announce` is at most 200 characters, plain or `base64:`. It stands unde
 
 The block. `sub-info-text` puts a coloured block under the list, at most 200 characters, shown as plain text. A button needs both `sub-info-button-text` (at most 25 characters) and `sub-info-button-link`, an `https://` address with no user name in it; it opens in the browser. The text, the colour and the button are one thing: each answer with `sub-info-text` replaces all of them. `0` or an empty value takes the block down. Like the note, it is hidden while the list is folded.
 
-The end of the list. With `sub-expire: true` the app takes the end date from `subscription-userinfo`. In the last three days, and after the end, the block says so in the app's own words, in place of yours. `sub-expire-button-link`, sent in the same answer, adds **Renew**.
+The end of the list. With `sub-expire: true` the app takes the end date from `subscription-userinfo`. In the last three days, and after the end, the block says so in the app's own words, in place of yours. `sub-expire-button-link`, sent in the same answer, adds **Renew**. On iPhone these words stand under the list too, without the button, and they are all that shows of the block there.
 
-A reminder on Android. With `notification-subs-expire: true` the app posts a notice in each of the last three days, once a day. It needs the app to be open or connected, notifications allowed, and a list fetched within the last day. There is none on a television, iPhone or computers.
+A reminder on a phone. With `notification-subs-expire: true` the app posts a notice in each of the last three days, once a day, if the customer allows notifications. There is none on a television or a computer.
+
+- Android: while the app is open or connected, and with a list fetched within the last day.
+- iPhone: at 11 in the morning, when the app is closed or in the background. The date is the one the app read last, so the notice asks the customer to open the app and check it. The app asks once: when it is connected and holds a list with this header and a date still ahead, it says what the notices are for, and iOS asks for permission.
 
 ## A list that is closed
 

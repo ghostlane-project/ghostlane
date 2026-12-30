@@ -1,5 +1,8 @@
 package org.olcbox.app.ios
 
+import org.olcbox.app.vpn.NoticeAhead
+import org.olcbox.app.vpn.NoticePermission
+
 data class IosOlcRtcStartRequest(
     val carrierName: String,
     val transportName: String,
@@ -101,6 +104,11 @@ interface IosTextCallback {
 
     /** The person closed the picker or the scanner: there is nothing to say. */
     fun onCancelled()
+}
+
+/** Answers once: whether the phone lets the app show notices. */
+interface IosNoticeCallback {
+    fun onAnswer(permission: NoticePermission)
 }
 
 /** How saving or sharing a file ended. Answers once, with exactly one of the three. */
@@ -368,4 +376,20 @@ interface IosPlatformBridge {
 
     /** Asks for a rating in the App Store; false when nothing can be shown now. */
     fun askForRating(): Boolean
+
+    /** Whether the phone lets the app show notices. Asks nobody. */
+    fun noticePermission(callback: IosNoticeCallback)
+
+    /** The system's question whether the app may show notices, which it puts once in the app's life. */
+    fun askForNotices(callback: IosNoticeCallback)
+
+    /**
+     * Makes [notices] all that the phone has of the app's to come. They are the
+     * app's own words about the lists it holds, and the phone shows them by
+     * itself: nothing is sent to it from anywhere.
+     */
+    fun planNotices(notices: List<NoticeAhead>)
+
+    /** [hour] o'clock by the phone's clock, on the date so many days before the one [epochMs] falls on. */
+    fun hourOfDate(epochMs: Long, daysBefore: Int, hour: Int): Long
 }
