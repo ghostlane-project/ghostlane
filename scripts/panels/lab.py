@@ -54,6 +54,8 @@ import uuid
 GIB = 1024 ** 3
 FRONT_PORT = 8443
 DOMAIN = "panel.test"
+# RosPanel's own machine on the runner: a network of its own, at an address known before it starts.
+ROSPANEL_NET, ROSPANEL_ADDRESS = "10.77.77.0/24", "10.77.77.2"
 # The site a REALITY server stands in front of: TLS 1.3, and always reachable from GitHub's machines.
 REALITY_SITE = "github.com"
 NOT_CARRIED = {"tuic", "anytls", "naive", "hysteria", "wireguard", "amneziawg", "masque", "mtproto"}
@@ -455,7 +457,7 @@ def remnawave(lab):
     ]}
 
 
-# ---- RosPanel (Xray, and the machine's own ports) --------------------------------------------------------------------
+# ---- RosPanel (Xray, and the ports of its machine) --------------------------------------------------------------------
 
 
 def rospanel(lab):
@@ -467,8 +469,11 @@ def rospanel(lab):
     # its place from the start, so that this script knows whom it talks to.
     for ours, theirs in (("self.pem", "cert.pem"), ("self.key", "key.pem")):
         shutil.copy(lab.path(ours), os.path.join(data, "certs", theirs))
-    version = docker("rospanel", image, "--network", "host", "--cap-add", "NET_ADMIN", "--device", "/dev/net/tun",
-                     "-e", f"ROSPANEL_HOST={host}", "-v", f"{data}:/data")
+    # It opens its ports itself, 80 and 443 first, and rules the firewall in front of them: on a network of its own
+    # they are its alone. The runner's own 443 was taken once, and it waited for that port without end.
+    run("docker", "network", "create", "--subnet", ROSPANEL_NET, "rospanel", check=False)
+    version = docker("rospanel", image, "--network", "rospanel", "--ip", ROSPANEL_ADDRESS, "--cap-add", "NET_ADMIN",
+                     "--device", "/dev/net/tun", "-e", f"ROSPANEL_HOST={host}", "-v", f"{data}:/data")
     ca = lab.path("self.pem")
     page = Api(f"https://{host}/rospanel", ca=ca, headers={"X-RosPanel-CSRF": "1"})
     until("RosPanel answers", 120, lambda: page.raw("GET", "/api/branding")[0] == 200)
@@ -627,6 +632,7 @@ def start(lab, name):
         except Exception as e:  # noqa: BLE001 - a panel that does not start is a row of the table, and the others go on
             entry["trouble"] = entry["error"] = f"{type(e).__name__}: {e}"
             traceback.print_exc()
+            print("Who listens here:", run("sudo", "ss", "-Hltnp", check=False)[-3000:])
             for box in run("docker", "ps", "-a", "--format", "{{.Names}}").split():
                 if box == name or (name == "remnawave" and box.startswith("rw-")):
                     print(f"--- [{box}]", logs(box, 25))
@@ -641,7 +647,7 @@ def shut_the_outside():
 
     Their first passwords are the ones every copy ships with. The machine's own connections, to itself and
     outwards, do not pass here. The rule stands in the table a packet meets before the machine's firewall and
-    Docker's, where a panel that opens its own ports, as RosPanel does, opens them behind it. Before the first
+    Docker's, where a panel that opened ports of the machine would open them behind it. Before the first
     container, and a machine that cannot do it starts none.
     """
     way_out = re.search(r" dev (\S+)", run("ip", "-4", "route", "get", "1.1.1.1"))[1]
@@ -666,8 +672,11 @@ def up(args):
     lab.known_good = args.known_good
     hosts = [f"{n}.{DOMAIN}" for n in PANELS]
     lab.certificates(hosts)
-    subprocess.run(["sudo", "tee", "-a", "/etc/hosts"], input=f"{own_address()} {' '.join(hosts)}\n", text=True,
-                   stdout=subprocess.DEVNULL, check=True)
+    table = "".join(f"{ROSPANEL_ADDRESS if n == 'rospanel' else own_address()} {n}.{DOMAIN}\n" for n in PANELS)
+    subprocess.run(["sudo", "tee", "-a", "/etc/hosts"], input=table, text=True, stdout=subprocess.DEVNULL, check=True)
+    # Every list is asked for at the front, which stands on the runner: its port at RosPanel's address leads there.
+    run("sudo", "iptables", "-t", "nat", "-I", "OUTPUT", "-p", "tcp", "-d", ROSPANEL_ADDRESS, "--dport", str(FRONT_PORT),
+        "-j", "REDIRECT", "--to-ports", str(FRONT_PORT))
     with concurrent.futures.ThreadPoolExecutor(len(names)) as pool:
         entries = list(pool.map(lambda name: start(lab, name), names))
     outside_is_shut()
