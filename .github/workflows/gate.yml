@@ -128,9 +128,13 @@ on:
     # and the gate's own files change there often, and no live room is joined
     # from there. The exclusion comes after the match; in the other order it
     # excludes nothing.
+    #
+    # Nor Dependabot's: a run it starts is given none of the rooms, so the gate
+    # could only be red there. Its pull requests have checks of their own.
     branches:
       - '**'
       - '!rust/**'
+      - '!dependabot/**'
     paths:
       - scripts/cores-pins.sh
       - scripts/olcrtc-pin.sh
