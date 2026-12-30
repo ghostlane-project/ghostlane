@@ -44,7 +44,7 @@ for name, count, waits in (("firefox", rounds, True), ("firefox", rounds // 2, F
         mark = "http-%s-%s-%d" % (name, "sink" if waits else "ctl", i); starts = []
         def browse(*args): starts.append(time.time()); real(*args)
         browser.browse = browse; start = time.time()
-        browser.opened(name, browser.page(mark, mark + "-stun", False), 0.5, (lambda: arrival(mark) is not None) if waits else (lambda: True))
+        browser.opened(name, browser.page(mark, mark + "-stun", False), 0.5, (lambda: arrival(mark) is not None) if waits else None)
         time.sleep(1); there = arrival(mark)
         if len(starts) > 1: again += 1; print(name, i, "starts", len(starts), "arrived", there is not None, flush=True)
         if there is None: lost += 1
