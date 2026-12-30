@@ -15,7 +15,7 @@ name: Release gate
 # - schedule: daily ("scheduled", not "nightly", which is release.yml's
 #   rolling release tag). Red means something outside the app changed.
 # - push: the pin or the gate changed ("pin"), on any branch but those under
-#   rust/.
+#   rust/ and dependabot/.
 #
 # The Rust client in the live rooms (D12, K4): the `rust_live` job
 # (gate-rust-live.yml) runs the shipped ghostlane-engine as the suite's client in
