@@ -1,0 +1,34 @@
+name: Panels
+
+# The panels the documentation names, in their newest release, against the app
+# of this commit. First step: they start on a clean machine at all.
+on:
+  workflow_dispatch:
+  push:
+    branches: [rust/t/panels-check]
+    paths:
+      - scripts/panels/**
+      - .github/workflows/panels.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: panels-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  start:
+    name: Start (${{ matrix.panel }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        panel: [s-ui, 3x-ui, remnawave, rospanel]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: scripts/panels
+      - name: Start it
+        run: bash scripts/panels/start.sh ${{ matrix.panel }}
