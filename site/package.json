@@ -7,7 +7,7 @@
     "collect": "node scripts/collect.mjs",
     "build": "docusaurus build --locale en --locale ru && docusaurus build --locale fa && node scripts/mirrored.mjs && node scripts/sitemap.mjs",
     "start": "docusaurus start",
-    "test": "node --test scripts/collect.test.mjs src/remark/tabs.test.mjs src/pictures-again.test.mjs"
+    "test": "node --test scripts/collect.test.mjs src/remark/tabs.test.mjs src/pictures-again.test.mjs src/add-link.test.mjs"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",

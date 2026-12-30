@@ -52,6 +52,46 @@
    "Privacy of the Ghostlane app",
    "No account and no analytics: what the app stores and what it sends."
   ],
+  "routers/start": [
+   "VPN on a router: Keenetic, OpenWrt, MikroTik",
+   "Which file your router needs, what it takes, and how the whole home then uses the VPN."
+  ],
+  "routers/keenetic": [
+   "VPN on Keenetic and ASUS with Entware and XKeen",
+   "Install the Ghostlane package in Entware, connect a server and point XKeen at it."
+  ],
+  "routers/openwrt": [
+   "VPN on OpenWrt with Podkop",
+   "Which package fits your OpenWrt router, how to install it and point Podkop at it."
+  ],
+  "routers/mikrotik": [
+   "VPN on MikroTik in a RouterOS 7 container",
+   "Every command: the container, its network, and sending chosen devices through it."
+  ],
+  "routers/from-the-app": [
+   "Copy a VPN server from the app to your router",
+   "One button gives XKeen or Podkop a server as a link, a sing-box or an Xray outbound."
+  ],
+  "routers/linux": [
+   "VPN client for a Linux server without a screen",
+   "Install the command-line client from apt, dnf or a script and connect the first time."
+  ],
+  "routers/commands": [
+   "Commands of the ghostlane command-line client",
+   "Every command, and which links and lists the command-line client takes."
+  ],
+  "routers/modes": [
+   "Proxy or tunnel for a whole Linux machine",
+   "What each mode carries, what stays as it was, and the kill switch."
+  ],
+  "routers/service": [
+   "The ghostlane service: settings, log, troubleshooting",
+   "systemd and OpenRC, the proxy settings, the device id, and what the messages mean."
+  ],
+  "routers/containers": [
+   "Ghostlane in Docker: a VPN proxy container",
+   "The image, its variables, and what a container can carry."
+  ],
   "providers/start": [
    "Offer your VPN server list to Ghostlane users",
    "From a server list to a button your customers press, in five steps."
@@ -63,6 +103,18 @@
   "providers/list": [
    "Subscription list format the app reads",
    "Links, Xray, sing-box and Clash lists, with an example for every scheme."
+  ],
+  "providers/links": [
+   "vless, hysteria2, trojan, ss and vmess link parameters",
+   "Every parameter the app reads from a link to a server, what to write, and what is not read."
+  ],
+  "providers/rooms": [
+   "olcRTC rooms in a subscription list",
+   "The olcrtc:// line, the server's own key, spare rooms, and what the app does with a room."
+  ],
+  "providers/from-happ": [
+   "A Happ subscription in Ghostlane",
+   "Which headers and links of a list made for Happ work as they are, and what to change."
   ],
   "providers/headers": [
    "Subscription response headers",
@@ -93,8 +145,8 @@
    "Two ways to keep your list address off the screen."
   ],
   "providers/panels": [
-   "Ghostlane with Remnawave and 3x-ui panels",
-   "A config for the Remnawave subscription page and where the rest is set in 3x-ui and Remnawave."
+   "Ghostlane with S-UI, Remnawave and 3x-ui panels",
+   "S-UI has a Ghostlane QR code built in. A config for the Remnawave page, and where the rest is set in each panel."
   ],
   "providers/routers": [
    "Customers on routers and Linux servers",
@@ -198,6 +250,46 @@
    "Конфиденциальность приложения Ghostlane",
    "Без аккаунта и аналитики: что приложение хранит и что отправляет."
   ],
+  "routers/start": [
+   "VPN на роутере: Keenetic, OpenWrt, MikroTik",
+   "Какой файл нужен вашему роутеру, что ему требуется и как через VPN работает весь дом."
+  ],
+  "routers/keenetic": [
+   "VPN на Keenetic и ASUS: Entware и XKeen",
+   "Установить пакет Ghostlane в Entware, подключить сервер и направить на него XKeen."
+  ],
+  "routers/openwrt": [
+   "VPN на OpenWrt вместе с Podkop",
+   "Какой пакет подойдёт роутеру с OpenWrt, как его установить и направить на него Podkop."
+  ],
+  "routers/mikrotik": [
+   "VPN на MikroTik в контейнере RouterOS 7",
+   "Все команды: контейнер, его сеть и как направить в него выбранные устройства."
+  ],
+  "routers/from-the-app": [
+   "Скопировать VPN-сервер из приложения на роутер",
+   "Одна кнопка отдаёт сервер для XKeen или Podkop: ссылкой, для sing-box или для Xray."
+  ],
+  "routers/linux": [
+   "VPN-клиент для сервера Linux без экрана",
+   "Установить клиент для командной строки из apt, dnf или скриптом и подключиться в первый раз."
+  ],
+  "routers/commands": [
+   "Команды ghostlane для командной строки",
+   "Все команды и какие ссылки и списки принимает клиент для командной строки."
+  ],
+  "routers/modes": [
+   "Прокси или туннель для всей машины Linux",
+   "Что несёт каждый режим, что остаётся как было и как работает блокировка без VPN."
+  ],
+  "routers/service": [
+   "Служба ghostlane: настройки, журнал, ошибки",
+   "systemd и OpenRC, настройки прокси, идентификатор устройства и что значат сообщения."
+  ],
+  "routers/containers": [
+   "Ghostlane в Docker: контейнер с VPN-прокси",
+   "Образ, его переменные и что может нести контейнер."
+  ],
   "providers/start": [
    "Как дать клиентам список серверов для Ghostlane",
    "От списка серверов до кнопки для клиентов за пять шагов."
@@ -209,6 +301,18 @@
   "providers/list": [
    "Формат списка подписки, который читает приложение",
    "Ссылки и списки Xray, sing-box и Clash с примером для каждой схемы."
+  ],
+  "providers/links": [
+   "Параметры ссылок vless, hysteria2, trojan, ss, vmess",
+   "Каждый параметр, который приложение читает из ссылки на сервер, и что не читается."
+  ],
+  "providers/rooms": [
+   "Комнаты olcRTC в списке подписки",
+   "Строка olcrtc://, собственный ключ сервера, запасные комнаты и что приложение с ними делает."
+  ],
+  "providers/from-happ": [
+   "Подписка для Happ в Ghostlane",
+   "Какие заголовки и ссылки из списка для Happ работают сразу и что стоит изменить."
   ],
   "providers/headers": [
    "Заголовки ответа подписки",
@@ -239,8 +343,8 @@
    "Два способа не показывать адрес списка на экране."
   ],
   "providers/panels": [
-   "Ghostlane с панелями Remnawave и 3x-ui",
-   "Конфиг для страницы подписки Remnawave и где настроить остальное в 3x-ui и Remnawave."
+   "Ghostlane с панелями S-UI, Remnawave и 3x-ui",
+   "В S-UI уже есть QR-код для Ghostlane. Конфиг для страницы Remnawave и где настроить остальное в каждой панели."
   ],
   "providers/routers": [
    "Клиенты на роутерах и серверах Linux",
