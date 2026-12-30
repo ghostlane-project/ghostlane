@@ -1357,12 +1357,12 @@ mod loop_tests {
     }
 
     /// Every stage of a connect is due at once, so the line is up in the time
-    /// the stages take, not a wait of 15 ms for each. The best of five runs
-    /// is judged, so a slow runner does not fail it.
+    /// the stages take, not a wait of 15 ms for each. One fast run shows it: a
+    /// connect that waits is slow every time, and a slow runner gets fifty tries.
     #[test]
     fn a_connect_whose_stages_all_succeed_is_up_without_waiting_between_them() {
         let mut best = Duration::MAX;
-        for _ in 0..5 {
+        for _ in 0..50 {
             let (running, _world, logs, dir) = start();
             assert!(ask(&running, "add", "", LIST_URL).ok);
             let at = Instant::now();
@@ -1371,8 +1371,11 @@ mod loop_tests {
             best = best.min(at.elapsed());
             running.stop();
             let _ = std::fs::remove_dir_all(&dir);
+            if best < Duration::from_millis(40) {
+                return;
+            }
         }
-        assert!(best < Duration::from_millis(40), "best of five: {best:?}");
+        panic!("the best of fifty: {best:?}");
     }
 
     /// An idle daemon and a connected one whose next probe is far away wake
