@@ -25,6 +25,8 @@ enum OlcrtcEngine {
         let roomId: String
         let clientId: String
         let keyHex: String
+        /// The server key the location names; absent when it names none.
+        let serverKey: String?
         let socksPort: Int
         let socksUser: String
         let socksPass: String
@@ -169,6 +171,10 @@ enum OlcrtcEngine {
     /// Hands the running engine a room list. It is read at the engine's next
     /// hop; the live session is not touched.
     static func applyRooms(_ rooms: RoomList.Parsed) throws {
+        // Keys first: a hop between the calls must not reach a new room unpinned.
+        for room in rooms.all {
+            try runtime.setRoomServerKey(room, rooms.serverKeys[room] ?? "")
+        }
         try runtime.setRoom(rooms.primary)
         runtime.clearFailoverRooms()
         for room in rooms.extras {
@@ -236,6 +242,9 @@ enum OlcrtcEngine {
         // The primary and the failover extras. The engine walks them under its
         // supervisor when the room it is in ends, and re-reads the list at
         // every hop, so RoomKeeper can grow it while a session is live.
+        // The runtime is the process's and keeps its settings: the last
+        // location's server keys go.
+        try runtime.setServerKey("")
         try applyRooms(rooms)
         runtime.setDeviceId(parameters.clientId)
         try runtime.setKey(parameters.keyHex)

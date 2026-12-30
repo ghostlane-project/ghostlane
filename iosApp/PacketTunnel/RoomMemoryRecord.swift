@@ -19,6 +19,9 @@ struct RoomMemoryRecord: Codable, Equatable {
     let extras: [String]
     /// Seconds since 1970.
     let at: TimeInterval
+    /// The server keys of the rooms that have one; absent in a record written
+    /// before rooms had any.
+    var serverKeys: [String: String]? = nil
 
     /// Rooms live about a day on the providers this is for; an older memory is
     /// only dead rooms, and it is left alone.
@@ -47,6 +50,6 @@ struct RoomMemoryRecord: Codable, Equatable {
         } else {
             guard startHasRoomsGroup else { return nil }
         }
-        return RoomList.Parsed(primary: primary, extras: extras)
+        return RoomList.Parsed(primary: primary, extras: extras, serverKeys: serverKeys ?? [:])
     }
 }

@@ -37,6 +37,8 @@ data class RoomRequest(
     val vp8Batch: Int,
     val dtlsProfile: String,
     val pingUrl: String = OlcRtcConnectionChecker.HTTP_PING_URL,
+    /** The server key the location names; empty for none. */
+    val serverKey: String = "",
 )
 
 /** How a call ended: the milliseconds, or null with the reason of the last attempt, and which engine ran it. */
@@ -104,6 +106,7 @@ object OlcRtcConnectionChecker {
             room = config.id,
             deviceId = deviceId,
             keyHex = config.key,
+            serverKey = config.serverKey,
             timeoutMs = timeoutMs,
             vp8Fps = config.vp8Fps,
             vp8Batch = config.vp8Batch,

@@ -2,6 +2,7 @@ package org.olcbox.app.data.share
 
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.vpn.rooms.OlcrtcServerKey
 
 object ConfigShareService {
     fun olcRtcUri(entry: LocationEntry): String = olcRtcUri(entry.location)
@@ -27,6 +28,7 @@ object ConfigShareService {
             append(normalized.id)
             append('#')
             append(normalized.key)
+            append(OlcrtcServerKey.suffix(normalized.serverKey))
             val name = normalized.displayName()
             if (name.isNotBlank() && name != normalized.id) {
                 append('$')

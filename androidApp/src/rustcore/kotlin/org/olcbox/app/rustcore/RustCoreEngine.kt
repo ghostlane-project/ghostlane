@@ -304,7 +304,9 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
                 sessionOpened(room)
             }
         })
-        setRooms(params.room, params.failoverRooms)
+        // The runtime is the process's and keeps its settings: the last location's server keys go.
+        rt.setServerKey("")
+        setRooms(params.room, params.failoverRooms, params.serverKeys)
         rt.setDeviceId(params.deviceId)
         rt.setKey(params.keyHex)
         rt.setSocksPort(params.socksPort.toLong())
@@ -321,8 +323,10 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
         }
     }
 
-    override fun setRooms(primary: String, extras: List<String>) {
+    override fun setRooms(primary: String, extras: List<String>, serverKeys: Map<String, String>) {
         val rt = runtime()
+        // Keys first: a hop between the two calls must not reach a new room unpinned.
+        for (room in listOf(primary) + extras) rt.setRoomServerKey(room, serverKeys[room].orEmpty())
         rt.setRoom(primary)
         rt.clearFailoverRooms()
         for (room in extras) rt.addFailoverRoom(room)

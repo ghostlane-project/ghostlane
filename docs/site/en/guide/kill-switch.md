@@ -43,4 +43,5 @@ On Android, **Settings**, **Split tunneling**: **All apps**, **Selected apps onl
 
 - On Android the proxy asks for a login, so another app cannot use it without it.
 - On a computer the proxy has no password by default: other programs and other users of the computer can use it.
+- On a computer, Firefox may ask your own network for the name of a site opened over `http://` before it turns to the proxy. The page itself goes through the VPN. The system-wide tunnel covers this question too.
 - On a Mac, Proxy mode switches off the web proxies you had set yourself and gives them back when you disconnect. The password of a SOCKS proxy of your own is not given back.

@@ -5,7 +5,16 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 134a802b (the head merged into the fork's ghostlane by #41):
+# Now: ghostlane-project/xray-rust 4974eff0 (the head merged into the fork's ghostlane by #42):
+# 134a802b + a room session runs under keys of its own from the server's answer on, and with
+# the server's public key named no other server is taken; and a relay of the meeting service
+# that falls silent right after the channel opened is left out of the next join. The app calls
+# setServerKey and setRoomServerKey, so it does not build against an earlier core. The rooms'
+# engine is olcrtc 6af6e95e, whose servers prove themselves. iOS closure: changed (olc-client,
+# olc-ffi, olc-jitsi, olc-muxconn, olc-wire), the library is 269032 bytes larger (265468464;
+# Core build 52659384843): over the 131072 of one move, raised for this one by name
+# (IOS_SIZE_MAX_GROWTH=294912).
+# Before it: ghostlane-project/xray-rust 134a802b (the head merged into the fork's ghostlane by #41):
 # b1781527 + in a room a question for a name goes past the room only when a rule sends that
 # very name direct; while the room was joining again, one no rule names could be asked of a
 # resolver on the direct list. The rooms' engine is the same. iOS closure: changed (olc-client;
@@ -254,5 +263,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=134a802b1cef8c0b5bf164c5af40ec47e7fac333
+GHOSTLANE_CORE_COMMIT=4974eff07a924373bc4e2d4041bc2b4139a860ec
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

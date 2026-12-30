@@ -324,7 +324,8 @@ internal class RustEngineSession(
                 vp8Fps = config.vp8Fps.toLong(),
                 vp8Batch = config.vp8Batch.toLong(),
                 udp = OlcRtcUdpRelay.enabled(config.bypassProvider, config.transport, directRules = OlcrtcDirectRules.leaveTheRoom(directRules)),
-                dtlsProfile = OlcrtcDtls.profile(routingSettings.olcrtcChromeDtls)
+                dtlsProfile = OlcrtcDtls.profile(routingSettings.olcrtcChromeDtls),
+                serverKeys = keeper.rooms.serverKeys
             ),
             protect = { fd -> connectionMode == AndroidConnectionMode.Proxy || host.protect(fd.toInt()) },
             log = { msg ->
@@ -445,7 +446,7 @@ internal class RustEngineSession(
         stopRustRoomKeeper()
         val memory = RoomMemoryFile(File(context.filesDir, RUST_ROOM_MEMORY_FILE))
         val remembered = memory.load()?.rooms(config.bypassProvider, RoomMemoryRecord.keyDigest(config.key), nowSeconds())
-        val initial = RoomMemoryRecord.initialRooms(config.id, config.failoverRoomIds, remembered)
+        val initial = RoomMemoryRecord.initialRooms(config.id, config.failoverRoomIds, remembered, config.serverKey)
         val url = subscriptionUrlFor(config)
         val proxy = org.olcbox.app.data.repository.SubscriptionFetchProxy(
             AndroidSocksProxySettings.connectHost(socksListenHost), port, socksUsername, socksPassword
@@ -482,7 +483,7 @@ internal class RustEngineSession(
                     override fun apply(rooms: OlcrtcRoomList.Parsed) {
                         // A stopped keeper's last apply must not land on the next start's engine.
                         check(rustRoomKeeper === keeper) { "superseded" }
-                        backend.setRooms(rooms.primary, rooms.extras)
+                        backend.setRooms(rooms.primary, rooms.extras, rooms.serverKeys)
                     }
 
                     override fun remember(rooms: OlcrtcRoomList.Parsed) =
@@ -525,7 +526,7 @@ internal class RustEngineSession(
         if (rustRoomKeeper !== keeper) return
         rustRoomsJob?.cancel()
         rustRoomsJob = scope.launch {
-            var seen: List<String> = started.failoverRooms()
+            var seen = started.failoverRooms() to started.serverKey
             storedLocationsChanges.drop(1).collect {
                 val bundle = runCatching { storedBundle() }.getOrNull() ?: return@collect
                 val now = bundle.locations
@@ -536,10 +537,14 @@ internal class RustEngineSession(
                     }
                     .let { ours -> (ours.firstOrNull { it.first == bundle.activeLocationId } ?: ours.firstOrNull())?.second }
                     ?: return@collect
-                val list = now.failoverRooms()
+                val list = now.failoverRooms() to now.serverKey
                 if (list == seen) return@collect
                 seen = list
-                keeper.fromStore(OlcrtcRoomList.Parsed.of(now.id, now.failoverRoomIds), now.bypassProvider, now.key)
+                keeper.fromStore(
+                    OlcrtcRoomList.Parsed.pinned(now.id, now.failoverRoomIds, now.serverKey),
+                    now.bypassProvider,
+                    now.key
+                )
             }
         }
     }

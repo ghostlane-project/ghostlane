@@ -18,6 +18,7 @@
     <string name="action_disconnect">Disconnect</string>
     <string name="action_disconnect_caps">DISCONNECT</string>
     <string name="action_dismiss">Dismiss</string>
+    <string name="notice_what_to_do">What to do</string>
     <string name="action_download">Download</string>
     <string name="action_expand">Expand</string>
     <string name="action_hide_details">Hide details</string>
@@ -262,6 +263,7 @@
     <string name="olcrtc_failure_key">The key does not match this server. Import the link again.</string>
     <string name="olcrtc_failure_key_gone">Your key for this room is no longer valid. Refresh the server list, then try again.</string>
     <string name="olcrtc_failure_no_peer">Nobody is serving this room right now.</string>
+    <string name="olcrtc_failure_not_the_server">The server in this room is not the one from your link. Refresh the server list, or try another server.</string>
     <string name="line_carries_nothing">This server does not work on your network. Try another one.</string>
     <string name="failure_generic">Could not connect. Try another server, or open the log for details.</string>
     <string name="failure_no_network">No internet connection. Check your network and connect again.</string>

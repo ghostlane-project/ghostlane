@@ -217,6 +217,8 @@ class WindowsLeakRealTest {
         // A system resolver asks an unanswered name again for some seconds.
         Thread.sleep(15_000)
         controller.stopTunnel()
+        // What the old connection says again from here on is what was held back.
+        val released = System.currentTimeMillis() / 1000.0
         hold?.release()
         killEngine()
         println("leaks: moment after")
@@ -224,7 +226,7 @@ class WindowsLeakRealTest {
         ask("after")
 
         proxyMode(way)
-        writeMoments()
+        writeMoments(released)
     }
 
     private val PROXY_ASKED = "asked-proxy.jsonl"
@@ -247,13 +249,13 @@ class WindowsLeakRealTest {
         ask("pafter", PROXY_ASKED, http)
     }
 
-    private fun writeMoments() {
+    private fun writeMoments(released: Double) {
         val asked = (kinds + "old-connection").joinToString(",") { "\"$it\"" }
         val closed = listOf("tun", "switch", "engdead", "hevdead", "restart", "again", "server")
         val through = mapOf("tun" to ""","through":["http","sni","tcp"]""")
         val moments = listOf("""{"name":"ctl","rule":"control"}""", """{"name":"connect","rule":"noted"}""") +
             closed.map { """{"name":"$it","rule":"closed","kinds":[$asked]${through[it].orEmpty()}}""" } +
-            """{"name":"after","rule":"control"}"""
+            """{"name":"after","rule":"control","start":$released}"""
         Files.writeString(out.resolve("moments.json"), """{"moments":[${moments.joinToString(",")}]}""")
         Files.writeString(
             out.resolve("moments-proxy.json"),

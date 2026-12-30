@@ -51,6 +51,7 @@ object RustRoomCheck : RoomCheckBackend {
         return OlcrtcRuntime().let { runtime ->
             try {
                 runtime.setDtlsProfile(request.dtlsProfile)
+                runtime.setServerKey(request.serverKey)
                 run(runtime)
             } finally {
                 runtime.close()

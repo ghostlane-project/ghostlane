@@ -1200,6 +1200,7 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         // extension. Left out when empty, as the fields the extension decodes
         // as optional.
         if !request.failoverRooms.isEmpty { fields["failoverRooms"] = request.failoverRooms }
+        if !request.serverKey.isEmpty { fields["serverKey"] = request.serverKey }
         if let url = request.subscriptionUrl, !url.isEmpty { fields["subscriptionUrl"] = url }
         // The build's list key, only for a list that answers encrypted
         // (CryptCodec.listKeyFor): RoomKeeper opens the list's answer with it,
@@ -1290,6 +1291,7 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
             "carrierName": update.carrierName,
             "primaryRoom": update.primaryRoom,
             "failoverRooms": update.failoverRooms,
+            "serverKeys": update.serverKeys,
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: fields) else { return }
         Task { @MainActor in Self.controller.send(data) }

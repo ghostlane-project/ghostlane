@@ -516,7 +516,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
         let extras = message["failoverRooms"] as? [String] ?? []
-        RoomKeeper.shared.apply(primary: primary, extras: extras, carrier: carrier, source: "app")
+        let serverKeys = message["serverKeys"] as? [String: String] ?? [:]
+        RoomKeeper.shared.apply(primary: primary, extras: extras, serverKeys: serverKeys, carrier: carrier, source: "app")
         completionHandler?(Data("ok".utf8))
     }
 }

@@ -1,8 +1,4 @@
-• A light theme: Settings, Theme. It stays dark until you choose.
-• A guide opens from Settings.
-• Lists in JSON and Clash format give their VLESS servers with encryption too.
-• Adding a list says how many servers were left out and why.
-• After Android restarts the VPN by itself, traffic waits until the line is up.
-• Screens that show keys cannot be captured.
-• In proxy mode other programs need the login shown in the settings.
-• While connected, lists and updates load through the VPN.
+• When a connection fails, "What to do" under the message opens the guide where it is explained.
+• Rooms: each connection has keys of its own.
+• Rooms: a link can name the key of its server, and the app then takes no other server.
+• Rooms: a relay that has stopped answering is left sooner.

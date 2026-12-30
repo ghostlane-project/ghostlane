@@ -11,6 +11,7 @@ Fails, naming the file, when
   - a response header the app reads from a server list is missing from a provider guide
     (the names are read from the app's own code);
   - a support page lacks the title of a settings row, as that language's strings.xml words it;
+  - a message the app leads to the guide from has no anchor there, or the anchor stands above another message;
   - a file outside docs/dev and .github names a folder of working papers.
 
 Needs python 3 and nothing else. scripts/test_check_docs.py makes each rule fail.
@@ -49,7 +50,7 @@ SETTINGS_ROWS = (
     "sub_connect_on_launch", "sub_ping_on_launch", "sub_smart_connect", "settings_app_updates",
     "settings_hide_dock", "settings_theme", "connection_mode", "settings_routing",
     "split_tunneling_title", "outside_apps_title", "connection_settings_title", "always_on_vpn",
-    "automation_control", "connection_system_tunnel", "socks_lan_sharing", "kill_switch",
+    "socks_proxy", "automation_control", "connection_system_tunnel", "socks_lan_sharing", "kill_switch",
     "server_lists_sharing_title", "settings_server_list_updates", "sub_auto_update",
     "sub_update_interval", "sub_notify", "sub_update_on_open", "sub_prevent_duplicates",
     "sub_collapsible", "guide", "settings_app_log", "logs_debug", "olcrtc_chrome_dtls", "help_feedback",
@@ -58,6 +59,12 @@ SETTINGS_ROWS = (
 RESOURCES = "sharedUI/src/commonMain/composeResources"
 SUPPORT_PAGES = (("docs/site/en/guide/settings.md", "values"), ("docs/site/ru/guide/settings.md", "values-ru"),
                  ("docs/site/fa/guide/settings.md", "values-fa"))
+
+# The app's messages, and the page that explains each under its own words. A message leads to the anchor named after its
+# string, so an anchor stays for as long as an app that knows it is in use.
+NOTICES = "sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/features/home/Notices.kt"
+NOTICE_PAGES = (("docs/site/en/guide/troubleshooting.md", "values"), ("docs/site/ru/guide/troubleshooting.md", "values-ru"),
+                ("docs/site/fa/guide/troubleshooting.md", "values-fa"))
 
 # The documentation site. An app that was installed long ago still opens the
 # pages it was built with, so a page that moves breaks more than a document.
@@ -256,6 +263,31 @@ def check_settings(root):
     return problems
 
 
+def notice_strings(root):
+    """The strings of the messages that lead to the guide."""
+    code = read(root, NOTICES)
+    without = re.search(r"WITHOUT_GUIDE = setOf\((.*?)\)", code, re.S)
+    if not without:
+        return []
+    kept_back = set(re.findall(r"[\w.]+", without.group(1)))
+    return [name for message, name in re.findall(r"^\s+([\w.]+) to Res\.string\.(\w+)", code, re.M) if message not in kept_back]
+
+
+def check_notices(root):
+    names = notice_strings(root)
+    if not names:
+        return ["%s: the messages that lead to the guide could not be read" % NOTICES]
+    problems = []
+    for page, values in NOTICE_PAGES:
+        words, text = strings(root, values), prose(read(root, page))
+        for name in names:
+            anchor = name.replace("_", "-")
+            below = re.findall(r'^<a id="%s"></a>\s*\n#+[ \t]+(.*?)[ \t]*$' % re.escape(anchor), text, re.M)
+            if [re.sub(r"\\(.)", r"\1", heading) for heading in below] != [words.get(name)]:
+                problems.append("%s: <a id=\"%s\"></a> does not stand once, right above the heading \"%s\"" % (page, anchor, words.get(name)))
+    return problems
+
+
 def tree_files(root):
     if os.path.exists(os.path.join(root, ".git")):
         listed = subprocess.run(["git", "-C", root, "ls-files", "-z"], capture_output=True, check=True)
@@ -282,7 +314,7 @@ def check_working_papers(root):
     return problems
 
 
-CHECKS = (check_links, check_site_addresses, check_pairs, check_headers, check_settings, check_working_papers)
+CHECKS = (check_links, check_site_addresses, check_pairs, check_headers, check_settings, check_notices, check_working_papers)
 
 
 def main(argv):

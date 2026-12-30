@@ -143,7 +143,15 @@ capture() {
   DUMP=$!
   sleep 2
 }
-capture_end() { sleep 2; sudo kill -INT "$DUMP" 2> /dev/null || true; sleep 1; DUMP=""; }
+# TERM: a program a script starts with & ignores INT, and then the capture goes on to the end of the job.
+capture_end() {
+  sleep 2
+  sudo kill "$DUMP" 2> /dev/null || true
+  local _
+  for _ in $(seq 50); do sudo kill -0 "$DUMP" 2> /dev/null || break; sleep 0.1; done
+  sudo kill -0 "$DUMP" 2> /dev/null && die "tcpdump does not end"
+  DUMP=""
+}
 
 # The connection from before: opened now, sent on in every moment.
 HOLDING=""
@@ -221,9 +229,12 @@ sleep 1
 ask grace
 # A resolver asks an unanswered name again: after a disconnect that would read as a leak.
 sleep 15
+now() { py -c 'import time; print(time.time())'; }
+OFF=$(now)
 drive stop
 
 drive connect-kill
+UP=$(now)
 sleep 2
 sudo pkill -9 -f "org.olcbox.app/bin/hev-socks5-tunnel" || die "no hev to kill"
 sleep 2
@@ -261,9 +272,9 @@ drive end
 wait "$DRIVER" || die "the app's side failed: $(tail -c 1500 "$work/driver.log")"
 DRIVER=""
 
-py - "$work" "$RELEASED" <<'PY'
+py - "$work" "$RELEASED" "$OFF" "$UP" <<'PY'
 import json, sys
-work, released = sys.argv[1], int(sys.argv[2])
+work, released, off, up = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
 kinds = sorted({row["kind"] for row in map(json.loads, open(work + "/asked.jsonl")) if row["moment"] == "ctl"})
 closed = ["tun", "pushed", "switch", "engine", "grace", "held"]
 through = ["sni", "http", "tcp", "udp"]
@@ -276,7 +287,7 @@ for name in closed:
         moment["kinds"] = kinds
     moments.append(moment)
 moments.append({"name": "after", "rule": "control", "start": released})
-json.dump({"moments": moments}, open(work + "/moments.json", "w"))
+json.dump({"moments": moments, "off": [{"start": off, "end": up}]}, open(work + "/moments.json", "w"))
 known = []
 for name in closed:
     known.append({"kind": "lan", "moment": name, "why": "the local network's private addresses stay reachable"})
@@ -285,6 +296,12 @@ json.dump(known, open(work + "/known.json", "w"))
 json.dump({"moments": [{"name": "pctl", "rule": "control"},
                        {"name": "proxy", "rule": "closed", "through": ["http"]},
                        {"name": "pafter", "rule": "control"}]}, open(work + "/moments-proxy.json", "w"))
+# Before it looks for a proxy, Firefox asks the system for the HTTPS record of a page opened over http://: now
+# and then, and whichever proxies are set. No setting of the Mac holds it; the guide says so (kill-switch.md,
+# "What a proxy does not cover").
+json.dump([{"kind": "http", "as": "firefox", "moment": "proxy", "only": "https-record", "sometimes": True,
+            "why": "Firefox asks for the HTTPS record of an http:// page before it looks for a proxy"}],
+          open(work + "/known-proxy.json", "w"))
 PY
 
 failed=0
@@ -295,7 +312,7 @@ echo "#### mac-leaks: proxy mode" >> "$summary"
 # The proxy mode makes no claim about what does not read the setting, the system's own names among
 # it: a browser's question is known by its mark.
 py "$here/judge.py" --capture "$work/proxy.pcap" --asked "$work/asked-proxy.jsonl" \
-  --moments "$work/moments-proxy.json" --sink "$work/sink.jsonl" --summary "$summary" \
+  --moments "$work/moments-proxy.json" --sink "$work/sink.jsonl" --known "$work/known-proxy.json" --summary "$summary" \
   --allow 'udp:0.0.0.0/0:53' --allow 'tcp:0.0.0.0/0:53' --allow 'udp:::/0:53' --allow 'tcp:::/0:53' || failed=1
 [ "$failed" -eq 0 ] || die "something left beside the tunnel, or the check could not see"
 say "passed"

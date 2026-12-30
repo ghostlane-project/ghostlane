@@ -18,6 +18,7 @@
     <string name="action_disconnect">断开连接</string>
     <string name="action_disconnect_caps">断开连接</string>
     <string name="action_dismiss">关闭</string>
+    <string name="notice_what_to_do">怎么办</string>
     <string name="action_download">下载</string>
     <string name="action_expand">展开</string>
     <string name="action_hide_details">收起详情</string>
@@ -262,6 +263,7 @@
     <string name="olcrtc_failure_key">密钥与此服务器不匹配。请重新导入链接。</string>
     <string name="olcrtc_failure_key_gone">你在这个房间的密钥已失效。请刷新服务器列表后重试。</string>
     <string name="olcrtc_failure_no_peer">目前没有人在服务这个房间。</string>
+    <string name="olcrtc_failure_not_the_server">此房间的服务器不是您链接中的那台。请刷新服务器列表，或换一台服务器。</string>
     <string name="line_carries_nothing">这台服务器在你的网络中无法使用。请换一台。</string>
     <string name="failure_generic">连接失败。请换一台服务器，详情见日志。</string>
     <string name="failure_no_network">没有网络。请检查网络后重新连接。</string>

@@ -595,6 +595,7 @@ fun HomeScreen(
     val thisServerList = stringResource(Res.string.this_server_list)
     val loadingList = stringResource(Res.string.server_list_loading)
     val underWay = state.underWay?.let { localizedNotice(it) }
+    val notice = state.notice(keyGone = selectedId != null && selectedId in locationViewModel.olcrtcRevoked)
     HomeScreenContent(
         chrome = HomeChrome(
             tag = remember { headerTag(currentUpdatePlatform().os) },
@@ -639,9 +640,9 @@ fun HomeScreen(
             // open for one all the same was an empty rule and two rates still
             // to come, for as long as the session lasted.
             traffic = sessionTraffic.window.takeIf { countsTraffic },
-            notice = state.notice(keyGone = selectedId != null && selectedId in locationViewModel.olcrtcRevoked)
-                ?.let { localizedNotice(it) },
+            notice = notice?.let { localizedNotice(it) },
             noticeDismissible = state.noticeDismissible,
+            noticeGuideUrl = notice?.let { noticeGuideUrl(it) },
             // The session's own answer: a proxy session is the one nothing
             // counts, since only the programs that use the proxy pass through it.
             modeNote = stringResource(Res.string.status_proxy_only)

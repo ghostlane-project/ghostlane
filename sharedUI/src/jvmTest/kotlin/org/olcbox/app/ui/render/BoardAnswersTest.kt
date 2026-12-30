@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import org.olcbox.app.ui.theme.PkPalette
+import org.olcbox.app.vpn.OlcrtcFailure
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -93,6 +94,43 @@ class BoardAnswersTest {
         }
         measuredOn(phone, { BoardFixture.Home(BoardFixture.Scene(connected = false)) }) {
             onNodeWithText("How to add a list").assertDoesNotExist()
+        }
+    }
+
+    /** A failure leads to the place in the guide that explains it, and the message stays for who comes back. */
+    @Test fun aMessageOpensTheGuideWhereItIsExplained() {
+        val scene = BoardFixture.Scene(connected = false, notice = OlcrtcFailure.TOO_SLOW)
+        for ((language, name, site) in listOf(
+            Triple("en", "What to do", ""),
+            Triple("ru", "Что делать", "ru/"),
+            Triple("fa", "چه باید کرد", "fa/"),
+            Triple("zh", "怎么办", "")
+        )) {
+            val opened = mutableListOf<String>()
+            var dismissed = 0
+            measuredOn(Phone("iphone", 393, 852, language = language), {
+                BoardFixture.Home(scene, onOpenUrl = { opened += it }, onDismissNotice = { dismissed++ })
+            }) {
+                onNodeWithText(name).performClick()
+                waitForIdle()
+            }
+            assertEquals(listOf("https://ghostlane-project.github.io/${site}guide/troubleshooting/#failure-too-slow"), opened, language)
+            assertEquals(0, dismissed, language)
+        }
+    }
+
+    /** No page comes over a network that is down, and the guide knows nothing of a system's own words. */
+    @Test fun aMessageTheGuideCannotHelpWithHasNoLink() {
+        for (text in listOf(OlcrtcFailure.NO_NETWORK, "The driver said 0x1F.")) {
+            var dismissed = 0
+            measuredOn(phone, {
+                BoardFixture.Home(BoardFixture.Scene(connected = false, notice = text), onDismissNotice = { dismissed++ })
+            }) {
+                onNodeWithText("What to do").assertDoesNotExist()
+                onNodeWithText(text).performClick()
+                waitForIdle()
+            }
+            assertEquals(1, dismissed, text)
         }
     }
 

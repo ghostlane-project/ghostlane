@@ -26,6 +26,8 @@ and judge. Python 3 standard library only, `python3 -I` on Linux and macOS, `pyt
    the engine killed, a line switched.
 6. Wait until the last closed moment is some 15 s old (a system resolver asks an unanswered name again,
    and after disconnect that would read as a leak). Disconnect, ask again as `after` (a control), stop the capture.
+   A run that disconnects between two closed moments names that time as `off` beside `moments`: an old
+   connection then sends what the tunnel held back.
 7. `judge.py --capture way.pcap --asked asked.jsonl --moments moments.json --sink sink.jsonl
    --allow ... --known known.json --summary "$GITHUB_STEP_SUMMARY"`.
 
@@ -43,7 +45,9 @@ On a runner without IPv6, give it an address and a default route before the cont
 
 `known.json` holds what is allowed outside, each with its reason:
 `[{"kind": "lan", "moment": "tun", "why": "the local network stays reachable"}]`.
-An exception that is not seen fails the run, so the list only shrinks.
+An exception that is not seen fails the run, so the list only shrinks. `"as": "firefox"` holds it to one
+asker, `"only": "https-record"` to one shape of the question (its look-up of the HTTPS record), and
+`"sometimes": true` is for what a program does now and then: its absence is no failure.
 
 ## How to read a red run
 

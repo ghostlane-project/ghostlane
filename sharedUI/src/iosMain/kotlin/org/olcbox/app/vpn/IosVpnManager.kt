@@ -73,6 +73,7 @@ import org.olcbox.app.ios.IosOlcRtcCheckRequest
 import org.olcbox.app.ios.IosOlcRtcStartRequest
 import org.olcbox.app.ui.components.ApplicationSocksProxySettings
 import org.olcbox.app.util.nowMillis
+import org.olcbox.app.vpn.rooms.OlcrtcRoomList
 import org.olcbox.app.vpn.olc.OlcSession
 import platform.Foundation.NSUserDefaults
 import org.olcbox.app.log.CorePin
@@ -707,6 +708,7 @@ class IosVpnManager(
             roomId = config.id,
             clientId = locationsRepository.getDeviceIdentity(),
             keyHex = config.key,
+            serverKey = config.serverKey,
             timeoutMillis = CHECK_TIMEOUT_MS,
             pingUrl = HTTP_PING_URL,
             vp8Fps = config.vp8Fps,
@@ -737,12 +739,13 @@ class IosVpnManager(
         ) {
             return
         }
-        if (current.failoverRooms() == running.failoverRooms()) return
+        if (current.failoverRooms() == running.failoverRooms() && current.serverKey == running.serverKey) return
         packetTunnelBridge.updateOlcRtcRooms(
             IosOlcRtcRoomsUpdate(
                 carrierName = current.bypassProvider,
                 primaryRoom = current.id,
-                failoverRooms = current.failoverRoomIds
+                failoverRooms = current.failoverRoomIds,
+                serverKeys = OlcrtcRoomList.Parsed.pinned(current.id, current.failoverRoomIds, current.serverKey).serverKeys
             )
         )
         activeConfig = current
@@ -1214,6 +1217,7 @@ class IosVpnManager(
             roomId = config.id,
             clientId = deviceId,
             keyHex = config.key,
+            serverKey = config.serverKey,
             socksPort = settings.port,
             socksUser = settings.username,
             socksPass = settings.password,

@@ -3,10 +3,14 @@ package org.olcbox.app.ui.features.home.components
 import multiplatform_app.sharedui.generated.resources.Res
 import org.jetbrains.compose.resources.stringResource
 import multiplatform_app.sharedui.generated.resources.action_dismiss
+import multiplatform_app.sharedui.generated.resources.notice_what_to_do
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,7 +21,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import org.olcbox.app.ui.components.kit.pkTvFocus
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 
@@ -35,9 +42,18 @@ import org.olcbox.app.ui.theme.LocalPkPalette
  * rest of the session. The card rather than the mark is what takes the tap
  * because an 18dp mark is a poor target and a 48dp button would make a one-line
  * notice twice as tall as its text.
+ *
+ * [onGuide] opens the guide at this message. It has a line of its own under the
+ * words, as tall as a finger, and is a control of its own: pressing it leaves
+ * the card where it is.
  */
 @Composable
-fun RelayNotice(text: String, modifier: Modifier = Modifier, onDismiss: (() -> Unit)? = null) {
+fun RelayNotice(
+    text: String,
+    modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
+    onGuide: (() -> Unit)? = null
+) {
     val pk = LocalPkPalette.current
     val shape = RoundedCornerShape(14.dp)
     val color = MaterialTheme.colorScheme.errorContainer
@@ -50,20 +66,53 @@ fun RelayNotice(text: String, modifier: Modifier = Modifier, onDismiss: (() -> U
             color = color,
             border = border
         ) {
-            NoticeBody(text, dismissible = true)
+            NoticeBody(text, dismissible = true, onGuide = onGuide)
         }
     } else {
         Surface(modifier = modifier.fillMaxWidth(), shape = shape, color = color, border = border) {
-            NoticeBody(text, dismissible = false)
+            NoticeBody(text, dismissible = false, onGuide = onGuide)
         }
     }
 }
 
 @Composable
-private fun NoticeBody(text: String, dismissible: Boolean) {
+private fun NoticeBody(text: String, dismissible: Boolean, onGuide: (() -> Unit)?) {
+    Column {
+        NoticeWords(text, dismissible, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = if (onGuide == null) 12.dp else 0.dp))
+        // The words stand 28dp in, after the mark: the link starts with them, and the
+        // space around it is the room the card keeps below its text.
+        if (onGuide != null) NoticeGuideLink(onGuide, Modifier.padding(start = 34.dp, bottom = 2.dp))
+    }
+}
+
+@Composable
+private fun NoticeGuideLink(onClick: () -> Unit, modifier: Modifier) {
+    val color = MaterialTheme.colorScheme.onErrorContainer
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .pkTvFocus()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = stringResource(Res.string.notice_what_to_do),
+            style = MaterialTheme.typography.labelLarge,
+            color = color,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Icon(PkIcons.OpenInNew, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun NoticeWords(text: String, dismissible: Boolean, modifier: Modifier) {
     val pk = LocalPkPalette.current
     Row(
-        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top
     ) {

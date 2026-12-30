@@ -226,7 +226,8 @@ fi
 # ---- the kill, and its cells in K3's table ----------------------------------------
 # A stand-in for adb and the emulator behind it: one app process, its tun0 and its log.
 # SIGKILL (and SIGABRT) takes the process and tun0; with FAKE_RESTART=android, Android
-# starts the service again in a new process at once, as START_REDELIVER_INTENT asks.
+# starts the service again in a new process at once, as START_REDELIVER_INTENT asks. That
+# start has its interface up before its line, and the app logs it as a reconnect.
 # With the app open on the screen its process stays through the sessions, and
 # FAKE_LEAVES says what each of them leaves in it: nothing, work, thread or file.
 mkdir -p "$tmp/fake"
@@ -244,7 +245,7 @@ up() {
   [ -f "$st/open" ] || process
   n=$(pid)
   echo x >> "$st/sessions"; : > "$st/tun"; : > "$st/service"; rm -f "$st/collected"
-  printf 'D/OlcboxVpnService(%s): Rust core ready on 127.0.0.1:1\nD/OlcboxVpnService(%s): VPN tunnel established\n' "$n" "$n" >> "$st/log"
+  printf 'D/OlcboxVpnService(%s): Rust core ready on 127.0.0.1:1\nD/OlcboxVpnService(%s): %s\n' "$n" "$n" "${1:-VPN tunnel established}" >> "$st/log"
 }
 down() { rm -f "$st/tun"; [ -f "$st/open" ] || rm -f "$st/pid"; }
 # What the device's own script says of the process, after so many sessions.
@@ -288,7 +289,7 @@ case "$1" in
       "su 0 kill -9 "* | "kill -9 "* | "su 0 kill -6 "*)
         if [ "${cmd##* }" = "$(pid)" ]; then
           down
-          [ "${FAKE_RESTART:-}" = android ] && up
+          [ "${FAKE_RESTART:-}" = android ] && up "VPN transport reconnected"
         fi ;;
       *"ShellNet fetch"*)
         if [ -f "$st/tun" ]; then

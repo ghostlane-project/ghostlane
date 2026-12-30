@@ -25,6 +25,8 @@ enum RoomList {
         let primary: String
         /// The other rooms of the group, in the order advertised, primary excluded.
         let extras: [String]
+        /// The server key of each room that names one (`serverKey(of:)`).
+        var serverKeys: [String: String] = [:]
 
         /// Primary first, then the extras, no duplicates.
         var all: [String] {
@@ -75,6 +77,9 @@ enum RoomList {
         guard case .text(let text) = read(body, open: open) else { return nil }
         var primary: String?
         var extras: [String] = []
+        var serverKeys: [String: String] = [:]
+        // The key of the last line of ours, which its `##rooms` share.
+        var lineKey = ""
         var lastLineIsOurs = false
         for rawLine in text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
@@ -85,6 +90,8 @@ enum RoomList {
                       parsed.carrier == wantedCarrier
                 else { continue }
                 lastLineIsOurs = true
+                lineKey = serverKey(of: line)
+                serverKeys[parsed.room] = lineKey
                 if primary == nil {
                     primary = parsed.room
                 } else {
@@ -95,13 +102,43 @@ enum RoomList {
                 guard let colon = field.firstIndex(of: ":") else { continue }
                 let name = field[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
                 if name == "rooms" {
-                    extras += splitRooms(String(field[field.index(after: colon)...]))
+                    for room in splitRooms(String(field[field.index(after: colon)...])) {
+                        extras.append(room)
+                        if serverKeys[room] == nil { serverKeys[room] = lineKey }
+                    }
                 }
             }
         }
         guard let primary else { return nil }
-        let unique = Parsed(primary: primary, extras: extras).all
-        return Parsed(primary: primary, extras: Array(unique.dropFirst()))
+        return of(primary: primary, extras: extras, serverKeys: serverKeys)
+    }
+
+    /// The rooms as the engine is handed them: no repeats, the primary not
+    /// among the extras, and of `serverKeys` those of these rooms.
+    static func of(primary: String, extras: [String], serverKeys: [String: String]) -> Parsed {
+        let all = Parsed(primary: primary, extras: extras).all
+        return Parsed(
+            primary: primary,
+            extras: Array(all.dropFirst()),
+            serverKeys: serverKeys.filter { all.contains($0.key) && !$0.value.isEmpty }
+        )
+    }
+
+    /// The `server-key` of a line: the server's public key, which a link
+    /// writes in the `%` part behind the room key, where an app of an earlier
+    /// release reads past it (`#<key>%server-key=<64 hex>$<name>`). Empty when
+    /// the line names none. OlcrtcServerKey.afterKey in Kotlin; a value that
+    /// is not a key is kept as written and the core refuses it.
+    static func serverKey(of line: String) -> String {
+        guard let keyMarker = line.firstIndex(of: "#") else { return "" }
+        let afterKey = line[line.index(after: keyMarker)...].prefix { $0 != "$" }
+        for part in afterKey.split(separator: "%", omittingEmptySubsequences: false).dropFirst() {
+            guard let separator = part.firstIndex(of: "=") else { continue }
+            let name = part[..<separator].trimmingCharacters(in: .whitespaces).lowercased()
+            let value = part[part.index(after: separator)...].trimmingCharacters(in: .whitespaces)
+            if name == "server-key", !value.isEmpty { return value }
+        }
+        return ""
     }
 
     /// `olcrtc://<carrier>?<transport>@<room>#<key>[%client][$name]`: the

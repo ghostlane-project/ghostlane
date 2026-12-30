@@ -1,5 +1,11 @@
 //! olcRTC room links, as the CLI's Go `olcrtc.go` reads them:
-//! `olcrtc://<provider>?<transport>[&k=v…]@<room>#<key>[%<client>][$<label>]`.
+//! `olcrtc://<provider>?<transport>[&k=v…]@<room>#<key>[%<client>][$<label>]`,
+//! the options also as the apps write them, `<transport><k=v&…>`.
+//!
+//! `server-key`, the server's public key (64 hex digits), is written behind the
+//! room key, `#<key>%server-key=<key>`, where an earlier release reads past it,
+//! and is read from the options too. With it the room takes only the holder of
+//! that key for the server; a line that names one badly is refused.
 
 use std::fmt;
 
@@ -16,6 +22,40 @@ pub struct OlcrtcLine {
     pub vp8_fps: i32,
     #[serde(rename = "vp8Batch")]
     pub vp8_batch: i32,
+    /// The server's public key; empty when the line names none.
+    #[serde(rename = "serverKey", skip_serializing_if = "String::is_empty")]
+    pub server_key: String,
+}
+
+/// A transport token's name and its options, in either form:
+/// `name&k=v&…` or `name<k=v&…>`.
+pub fn split_transport(token: &str) -> (&str, Vec<&str>) {
+    if let (Some(open), Some(close)) = (token.find('<'), token.rfind('>')) {
+        if close > open {
+            return (&token[..open], token[open + 1..close].split('&').collect());
+        }
+    }
+    let mut parts = token.split('&');
+    let name = parts.next().unwrap_or_default();
+    (name, parts.collect())
+}
+
+/// The value of a `server-key=value` option, when `part` is one.
+fn server_key_option(part: &str) -> Option<&str> {
+    let (name, value) = part.split_once('=')?;
+    let value = value.trim();
+    (name.trim().eq_ignore_ascii_case("server-key") && !value.is_empty()).then_some(value)
+}
+
+/// The server key a line names, as written: behind the room key (`after_key`
+/// is the text after `#`), else among the transport's options.
+pub fn server_key_of<'a>(after_key: &'a str, options: &[&'a str]) -> Option<&'a str> {
+    let before_label = after_key.split('$').next().unwrap_or_default();
+    before_label
+        .split('%')
+        .skip(1)
+        .chain(options.iter().copied())
+        .find_map(server_key_option)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,13 +149,13 @@ pub fn parse_olcrtc(line: &str) -> Result<OlcrtcLine, Refusal> {
     let provider = normalize_provider(&payload[..t])
         .ok_or_else(|| Refusal::UnknownCarrier(payload[..t].to_string()))?
         .to_string();
-    let tokens: Vec<&str> = payload[t + 1..r].split('&').collect();
-    let transport = normalize_transport(tokens[0])
-        .ok_or_else(|| Refusal::UnknownTransport(tokens[0].to_string()))?
+    let (name, options) = split_transport(&payload[t + 1..r]);
+    let transport = normalize_transport(name)
+        .ok_or_else(|| Refusal::UnknownTransport(name.to_string()))?
         .to_string();
     let mut vp8_fps = 0;
     let mut vp8_batch = 0;
-    for kv in tokens.iter().skip(1) {
+    for kv in &options {
         let (name, value) = match kv.split_once('=') {
             Some((name, value)) => (name, value),
             None => continue,
@@ -138,6 +178,10 @@ pub fn parse_olcrtc(line: &str) -> Result<OlcrtcLine, Refusal> {
     if !is_hex64(key) {
         return Err(Refusal::Malformed("key must be 64 hex characters"));
     }
+    let server_key = server_key_of(&payload[k + 1..], &options).unwrap_or_default();
+    if !server_key.is_empty() && !is_hex64(server_key) {
+        return Err(Refusal::Malformed("server-key must be 64 hex characters"));
+    }
     let mut label = label_at
         .map(|i| payload[i + 1..].trim().to_string())
         .unwrap_or_default();
@@ -152,7 +196,49 @@ pub fn parse_olcrtc(line: &str) -> Result<OlcrtcLine, Refusal> {
         label,
         vp8_fps,
         vp8_batch,
+        server_key: server_key.to_string(),
     })
+}
+
+#[cfg(test)]
+mod server_key_tests {
+    use super::*;
+
+    const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn a_server_key_is_read_from_behind_the_room_key_and_from_either_options_form() {
+        let pin = "a1".repeat(32);
+        for line in [
+            format!("olcrtc://jitsi?datachannel@room#{KEY}%server-key={pin}$DE"),
+            format!("olcrtc://jitsi?datachannel@room#{KEY}%client%SERVER-KEY={pin}"),
+            format!("olcrtc://jitsi?datachannel&server-key={pin}@room#{KEY}$DE"),
+            format!("olcrtc://jitsi?datachannel<server-key={pin}>@room#{KEY}$DE"),
+        ] {
+            let parsed = parse_olcrtc(&line).expect("a line with a server key");
+            assert_eq!(parsed.server_key, pin, "{line}");
+            assert_eq!(parsed.key, KEY);
+            assert_eq!(parsed.transport, "datachannel");
+        }
+        let plain = format!("olcrtc://jitsi?datachannel@room#{KEY}$100%server-key={pin}");
+        assert_eq!(parse_olcrtc(&plain).expect("a line").server_key, "");
+    }
+
+    #[test]
+    fn a_server_key_that_is_none_refuses_the_line() {
+        let line = format!("olcrtc://jitsi?datachannel@room#{KEY}%server-key=abc$DE");
+        assert_eq!(
+            parse_olcrtc(&line).unwrap_err(),
+            Refusal::Malformed("server-key must be 64 hex characters")
+        );
+    }
+
+    #[test]
+    fn the_apps_form_of_the_options_is_read() {
+        let line = format!("olcrtc://mtslink?vp8channel<vp8-fps=30&vp8-batch=8>@room#{KEY}");
+        let parsed = parse_olcrtc(&line).expect("a line as an app shares it");
+        assert_eq!((parsed.vp8_fps, parsed.vp8_batch), (30, 8));
+    }
 }
 
 #[cfg(test)]

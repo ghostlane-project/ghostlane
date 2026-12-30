@@ -482,7 +482,8 @@ class LocationViewModel(
         }
         providerDrafts[provider] = ProviderDraft(
             room = editingConfig.id,
-            key = editingConfig.key
+            key = editingConfig.key,
+            serverKey = editingConfig.serverKey
         )
     }
 
@@ -499,7 +500,10 @@ class LocationViewModel(
     fun onSniChanged(value: String) = Unit
 
     fun onPasswordChanged(value: String) {
-        editingConfig = editingConfig.copy(key = value)
+        // The server key came with the room key in one link; a key typed over it
+        // is another setup, and a pin with no field to change it would shut it out.
+        val serverKey = if (value == editingConfig.key) editingConfig.serverKey else ""
+        editingConfig = editingConfig.copy(key = value, serverKey = serverKey)
         validateKey(value)
     }
 
@@ -510,7 +514,8 @@ class LocationViewModel(
 
         providerDrafts[currentProvider] = ProviderDraft(
             room = editingConfig.id,
-            key = editingConfig.key
+            key = editingConfig.key,
+            serverKey = editingConfig.serverKey
         )
 
         if (provider != LocationConfig.PROVIDER_JITSI) {
@@ -523,7 +528,8 @@ class LocationViewModel(
             bypassProvider = provider,
             transport = LocationConfig.normalizeTransport(editingConfig.transport, provider),
             id = restored.room,
-            key = restored.key
+            key = restored.key,
+            serverKey = restored.serverKey
         )
         serverError = null
         keyError = null
@@ -624,7 +630,8 @@ class LocationViewModel(
 
     private data class ProviderDraft(
         val room: String = "",
-        val key: String = ""
+        val key: String = "",
+        val serverKey: String = ""
     )
 
     /**
