@@ -83,10 +83,9 @@ def docker(name, image, *options, command=()):
     run("docker", "rm", "-f", "-v", name, check=False)
     run("docker", "pull", "-q", image)
     run("docker", "run", "-d", "--name", name, *options, image, *command)
-    label, digest = run("docker", "image", "inspect", image, "--format",
-                        '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .RepoDigests 0}}').rsplit(" ", 1)
-    IMAGES[name] = digest
-    return label.strip() or "?"
+    about = json.loads(run("docker", "image", "inspect", image))[0]
+    IMAGES[name] = about["RepoDigests"][0]
+    return (about["Config"].get("Labels") or {}).get("org.opencontainers.image.version") or "?"
 
 
 def logs(name, lines=60):
@@ -252,10 +251,6 @@ def s_ui(lab):
         ("naive", {"type": "naive"}, "self"),
         ("hysteria", {"type": "hysteria", "up_mbps": 100, "down_mbps": 100, "obfs": "lab"}, "self"),
     ]
-    for n, (tag, inbound, cert) in enumerate(kinds):
-        save("inbounds", {"id": 0, "tag": tag, "listen": "::", "listen_port": 21001 + n, "tls_id": tls[cert] if cert else 0,
-                          "addrs": [], "out_json": {}, **inbound})
-    ids = {i["tag"]: i["id"] for i in api("GET", "/inbounds")["obj"]["inbounds"]}
     who, password = str(uuid.uuid4()), secrets.token_urlsafe(12)
     config = {
         "vless": {"name": "lab", "uuid": who, "flow": "xtls-rprx-vision"},
@@ -271,8 +266,13 @@ def s_ui(lab):
     }
     says = lab.says("S-UI")
     for name, expiry in (("lab", lab.expires), ("lab-ended", int(time.time()) - 86400)):
-        save("clients", {"id": 0, "enable": True, "name": name, "remark": says["name"], "config": config, "inbounds": list(ids.values()),
+        save("clients", {"id": 0, "enable": True, "name": name, "remark": says["name"], "config": config, "inbounds": [],
                          "links": [], "volume": lab.total, "expiry": expiry, "up": 0, "down": 0, "desc": "", "group": ""})
+    # The customers stand first: a naive inbound without a user is one its core refuses to open.
+    everyone = ",".join(str(c["id"]) for c in api("GET", "/clients")["obj"]["clients"])
+    for n, (tag, inbound, cert) in enumerate(kinds):
+        save("inbounds", {"id": 0, "tag": tag, "listen": "::", "listen_port": 21001 + n, "tls_id": tls[cert] if cert else 0,
+                          "addrs": [], "out_json": {}, **inbound}, initUsers=everyone)
     save("settings", {"subUpdates": str(says["interval"]), "subCustomHeaders": "\n".join(
         [f"Support-Url: {says['support']}", f"Profile-Web-Page-Url: {says['page']}", f"Announce: base64:{b64(says['announce'])}"])}, "set")
     api("POST", "/restartApp")
@@ -473,7 +473,7 @@ def rospanel(lab):
     api = Api(made["base_url"].rstrip("/").removesuffix("/v1"), ca=ca, headers={"Authorization": f"Bearer {made['key']['raw_key']}"})
     api("PATCH", "/v1/settings", {"hwid_enabled": True, "hwid_fallback_limit": 1, "hwid_require": False,
                                   "trusted_nets": ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12"]})
-    reality = {"security": "reality", "reality_dest": f"{REALITY_SITE}:443", "sni": REALITY_SITE, "fp": "chrome"}
+    reality = {"security": "reality", "reality_dest": REALITY_SITE, "sni": REALITY_SITE, "fp": "chrome"}
     kinds = [
         ("vless-ws", {"protocol": "vless", "transport": "ws", "security": "tls", "path": "/ws"}),
         ("vless-httpupgrade", {"protocol": "vless", "transport": "httpupgrade", "security": "tls", "path": "/up"}),
