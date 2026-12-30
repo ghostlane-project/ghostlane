@@ -2,8 +2,8 @@ name: Speed
 
 # How fast the engine is beside three others, and beside the release before it (docs/speed.md). The release calls it
 # with the program it has just built, puts the table on its page and stops when a line no longer works; by hand it
-# measures a release that is out, in a fork as well. No secret, nothing written: the numbers are an artifact and the
-# run's summary.
+# measures a release that is out, in a fork as well, or a commit of the core against that release. No secret, nothing
+# written: the numbers are an artifact and the run's summary.
 on:
   workflow_call:
     inputs:
@@ -21,18 +21,55 @@ on:
         description: The release to measure, such as 1.0.557 (the latest one when left empty)
         type: string
         required: false
+      lines:
+        description: Only these lines of scripts/speed/lines.py, comma-separated, such as relay (every one when left empty)
+        type: string
+        required: false
+      pin:
+        description: A commit of the core, 40 digits, to measure in that release's place; the release is what it is held against
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
+  # Built the way the one that ships is.
+  commit:
+    name: The engine of a commit
+    if: inputs.pin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ inputs.pin }}
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
+          GHOSTLANE_MUSL_TOOLCHAIN_DIR: ${{ runner.temp }}/musl
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends cmake clang lld llvm libclang-dev >/dev/null
+          bash scripts/build-ghostlane-core-host.sh out x86_64-unknown-linux-musl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: speed-engine
+          path: out/bin/x86_64-unknown-linux-musl
+          if-no-files-found: error
+          retention-days: 7
+
   measure:
     name: ${{ matrix.lines }}
+    needs: commit
+    if: ${{ !cancelled() && !failure() && inputs.lines != 'olcrtc' }}
     strategy:
       fail-fast: false
       matrix:
         # Each on a machine of its own, together no longer than one of them.
-        lines: ["reality,plain", "lists,xhttp", "hysteria2,websocket", "grpc,trojan", "vmess,shadowsocks"]
+        lines: ${{ fromJSON(inputs.lines && format('[{0}]', toJSON(inputs.lines)) || '["reality,plain", "lists,xhttp", "hysteria2,websocket", "grpc,trojan", "vmess,shadowsocks", "httpupgrade,relay"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -48,6 +85,12 @@ jobs:
         with:
           name: Ghostlane-cli-linux
           path: built
+      - name: The engine of the commit
+        if: inputs.pin
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: speed-engine
+          path: now
 
       - name: The programs
         env:
@@ -55,6 +98,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I scripts/speed/speed.py fetch engines
+          if [ -d now ]; then
+            chmod +x now/ghostlane-engine
+            python3 -I scripts/speed/speed.py release before ${VERSION:+--version "$VERSION"}
+            exit
+          fi
           if [ -d built ]; then
             mkdir now
             tar -xzf "$(find built -name "ghostlane-cli-$VERSION-linux-amd64.tar.gz")" -C now
@@ -63,14 +111,25 @@ jobs:
           fi
           python3 -I scripts/speed/speed.py release before ${VERSION:+--version "$VERSION"} --before
 
+      # The relay of the line "relay". The package starts a server of its own, which nothing here uses.
+      - name: The relay
+        if: contains(matrix.lines, 'relay')
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends coturn
+          sudo systemctl disable --now coturn
+
       - name: Measure
+        env:
+          MEASURED: ${{ matrix.lines }}
         run: |
           set -euo pipefail
           previous=()
           if [ -d before ]; then previous=(--previous before/ghostlane-engine); fi
           sudo python3 -I scripts/speed/speed.py measure --engines engines \
             --ghostlane "$(find now -name ghostlane-engine -type f)" "${previous[@]}" \
-            --lines "${{ matrix.lines }}" --out results.json
+            --lines "$MEASURED" --out results.json
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
@@ -86,8 +145,147 @@ jobs:
             speed-work/*.json
             speed-work/*.log
 
+  # olcRTC goes through a video call, so its line has a Jitsi of its own, inside the job and gone with it
+  # (scripts/gate-jitsi.sh). That one's certificate is the job's, and the engine that ships trusts public ones alone:
+  # both engines are built here once more, each from the core its release names, to trust that certificate as well.
+  room-programs:
+    name: olcRTC's programs
+    if: ${{ !inputs.lines || contains(inputs.lines, 'olcrtc') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version }}
+      # A release measures what it builds from this tree; by hand it is a release that is out.
+      RELEASED: ${{ github.event_name == 'workflow_dispatch' && github.workflow == 'Speed' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Which commits of the core
+        id: core
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.pin }}
+        run: |
+          set -euo pipefail
+          pin() {
+            curl -fsSL --retry 5 --retry-all-errors "https://raw.githubusercontent.com/ghostlane-project/ghostlane/v$1/scripts/ghostlane-core-pin.sh" |
+              sed -n 's/^GHOSTLANE_CORE_COMMIT=\([0-9a-f]\{40\}\)$/\1/p'
+          }
+          before="$(python3 -I scripts/speed/speed.py latest ${VERSION:+--version "$VERSION"} --before)"
+          if [ -n "$COMMIT" ]; then
+            now="$COMMIT"
+            before="$(python3 -I scripts/speed/speed.py latest ${VERSION:+--version "$VERSION"})"
+          elif [ "$RELEASED" = true ]; then
+            now="$(pin "$(python3 -I scripts/speed/speed.py latest ${VERSION:+--version "$VERSION"})")"
+          else
+            now="$(scripts/ghostlane-core-resolve.sh | sed -n 's/^GHOSTLANE_CORE_COMMIT=//p')"
+          fi
+          echo "now=$now" >> "$GITHUB_OUTPUT"
+          echo "before=$(pin "$before")" >> "$GITHUB_OUTPUT"
+      - name: The core's toolchain and what it is built with
+        env:
+          NOW: ${{ steps.core.outputs.now }}
+        run: |
+          set -euo pipefail
+          scripts/rust-core-checkout.sh "$RUNNER_TEMP/now" "$NOW"
+          toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' "$RUNNER_TEMP/now/rust-toolchain.toml")"
+          scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake clang libclang-dev >/dev/null
+      - name: Both engines
+        env:
+          NOW: ${{ steps.core.outputs.now }}
+          BEFORE: ${{ steps.core.outputs.before }}
+          CARGO_TARGET_DIR: ${{ runner.temp }}/target
+        run: |
+          set -euo pipefail
+          mkdir programs
+          build() {
+            (cd "$RUNNER_TEMP/$1" && cargo build --locked --release -p ghostlane-engine --features boring,olc-net/tls-test-pin)
+            cp "$CARGO_TARGET_DIR/release/ghostlane-engine" "programs/$1"
+          }
+          build now
+          if [ "$BEFORE" = "$NOW" ]; then
+            cp programs/now programs/before
+          elif [ -n "$BEFORE" ]; then
+            scripts/rust-core-checkout.sh "$RUNNER_TEMP/before" "$BEFORE"
+            build before
+          fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.26.5'
+          cache: false
+      # The commit the core itself is tested against. The tag lets it go to an address of this machine.
+      - name: The server
+        run: |
+          set -euo pipefail
+          pin="$(sed -n 's/^OLC_PIN=//p' "$RUNNER_TEMP/now/olc/interop/lib.sh")"
+          git init -q "$RUNNER_TEMP/server"
+          git -C "$RUNNER_TEMP/server" fetch -q --depth 1 https://github.com/ghostlane-project/olcrtc "$pin"
+          git -C "$RUNNER_TEMP/server" checkout -q --detach FETCH_HEAD
+          (cd "$RUNNER_TEMP/server" && CGO_ENABLED=0 go build -trimpath -tags olcrtc_testhooks -o "$GITHUB_WORKSPACE/programs/olcrtc" ./cmd/olcrtc)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: speed-room-programs
+          path: programs/
+          if-no-files-found: error
+          retention-days: 1
+
+  room:
+    name: olcrtc
+    needs: room-programs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: speed-room-programs
+          path: programs
+      - name: The programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -I scripts/speed/speed.py fetch engines
+          chmod +x programs/*
+          cp programs/olcrtc engines/olcrtc
+      # On the servers' processors, so that the engine has its own to itself.
+      - name: The call
+        timeout-minutes: 6
+        run: |
+          set -euo pipefail
+          scripts/gate-jitsi.sh up
+          cpus="$(python3 -c 'import sys; sys.path.insert(0, "scripts/speed"); import speed; print(speed.layout()[2])')"
+          docker ps -q | xargs docker update --cpuset-cpus "$cpus" >/dev/null
+      - name: Measure
+        run: |
+          set -euo pipefail
+          previous=()
+          if [ -f programs/before ]; then previous=(--previous programs/before); fi
+          sudo --preserve-env=GATE_JITSI_HOSTS,OLC_TLS_TEST_PIN python3 -I scripts/speed/speed.py measure --engines engines \
+            --ghostlane programs/now "${previous[@]}" --lines olcrtc --out results.json
+      - name: What the call said
+        if: failure()
+        run: scripts/gate-jitsi.sh logs 150
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: speed-numbers-room
+          path: results.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: speed-settings-room
+          path: |
+            speed-work/*.json
+            speed-work/*.log
+
   table:
-    needs: measure
+    needs: [measure, room]
     # A part that failed leaves its lines out; the first one is asked for by card.py itself.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
@@ -110,11 +308,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SOME: ${{ inputs.lines && '--some' }}
         run: |
           set -euo pipefail
           if [ -z "$VERSION" ]; then VERSION="$(python3 -I scripts/speed/speed.py latest)"; fi
           mkdir table
-          python3 -I scripts/speed/card.py "$VERSION" "$RUN" numbers/*/results.json > table/speed-table.md
+          python3 -I scripts/speed/card.py ${SOME:+"$SOME"} "$VERSION" "$RUN" numbers/*/results.json > table/speed-table.md
           cat table/speed-table.md >> "$GITHUB_STEP_SUMMARY"
           # Every try as it was measured, with the versions and the sums of what was measured.
           jq -s --arg version "$VERSION" --arg run "$RUN" --slurpfile engines scripts/speed/engines.json \

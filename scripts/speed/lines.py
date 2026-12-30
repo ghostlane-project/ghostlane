@@ -23,18 +23,35 @@ LINES = {
     "hysteria2": ("Hysteria 2", "hysteria"),
     "xhttp": ("VLESS + XHTTP + Reality", "xray"),
     "websocket": ("VLESS + WebSocket + TLS", "xray"),
+    "httpupgrade": ("VLESS + HTTPUpgrade + TLS (WebTunnel)", "xray"),
     "grpc": ("VLESS + gRPC + Reality", "xray"),
     "trojan": ("Trojan + TLS", "xray"),
     "vmess": ("VMess", "xray"),
     "shadowsocks": ("Shadowsocks 2022", "xray"),
 }
+# Ghostlane's own: no other engine has them, so they are held against the release before and have a table of their own
+OWN = {
+    "relay": ("Hysteria 2 through a TURN relay", "hysteria"),
+    "olcrtc": ("olcRTC inside a video call (Jitsi)", "olcrtc"),
+}
+RELAY_USER = "speed"
 # not protocols: the first line with the routing lists loaded, and the first line carrying what is not HTTPS
 LISTS = "lists"
 PLAIN = "plain"
 
 
 def title(line):
-    return {LISTS: "The routing lists", PLAIN: LINES[next(iter(LINES))][0] + ", not HTTPS inside"}.get(line) or LINES[line][0]
+    return {LISTS: "The routing lists", PLAIN: LINES[next(iter(LINES))][0] + ", not HTTPS inside"}.get(line) or {**LINES, **OWN}[line][0]
+
+
+def server_kind(line):
+    """Whose server serves it."""
+    return {**LINES, **OWN}[line][1]
+
+
+def carriers(line, engines):
+    """The engines that have the line at all."""
+    return [name for name in engines if line not in OWN or name in ("ghostlane", "previous")]
 
 
 def server_line(line):
@@ -45,10 +62,6 @@ def server_line(line):
 def inside_tls(line):
     """Whether the connections it carries are TLS 1.3, as nearly all of a person's are."""
     return line not in (LISTS, PLAIN)
-
-
-class Unsupported(Exception):
-    """The engine has no such line."""
 
 
 def xray_stream(line, keys, server):
@@ -71,6 +84,7 @@ def xray_stream(line, keys, server):
         "xhttp": {"network": "xhttp", "xhttpSettings": {"host": REALITY_NAME, "path": PATH, "mode": "auto"}},
         "grpc": {"network": "grpc", "grpcSettings": {"serviceName": SERVICE}},
         "websocket": {"network": "ws", "wsSettings": {"host": TLS_NAME, "path": PATH}},
+        "httpupgrade": {"network": "httpupgrade", "httpupgradeSettings": {"host": TLS_NAME, "path": PATH}},
     }.get(line, {"network": "raw"})
     return dict(network, **security)
 
@@ -94,10 +108,14 @@ def server_inbound(line, port, keys):
 
 def outbound(line, keys):
     """The kind of the client's outbound, who it signs in as, and its stream: Xray-core and Ghostlane name them alike."""
-    if line == "hysteria2":
+    if line in ("hysteria2", "relay"):
         stream = {"network": "hysteria", "security": "tls",
                   "tlsSettings": {"serverName": TLS_NAME, "pinnedPeerCertSha256": keys["cert_sha256"]},
                   "hysteriaSettings": {"version": 2, "auth": keys["password"]}}
+        if line == "relay":
+            stream["finalmask"] = {"udp": [{"type": "relay", "settings": {
+                "service": "turn", "servers": ["turn:127.0.0.1:%d?transport=udp" % keys["relay_port"]],
+                "username": RELAY_USER, "password": keys["password"]}}]}
         return "hysteria", {"version": 2}, stream
     stream = xray_stream(line, keys, server=False)
     if line == "trojan":
@@ -157,6 +175,8 @@ def singbox_config(line, port, keys, socks_port, lists=None):
     elif line == "websocket":
         out.update(type="vless", uuid=keys["uuid"], tls=tls,
                    transport={"type": "ws", "path": PATH, "headers": {"Host": TLS_NAME}})
+    elif line == "httpupgrade":
+        out.update(type="vless", uuid=keys["uuid"], tls=tls, transport={"type": "httpupgrade", "host": TLS_NAME, "path": PATH})
     elif line == "trojan":
         out.update(type="trojan", password=keys["password"], tls=tls)
     elif line == "vmess":
@@ -195,6 +215,10 @@ def mihomo_config(line, port, keys, socks_port, lists=None):
         proxy.update({"type": "vless", "uuid": keys["uuid"], "network": "ws", "tls": True, "servername": TLS_NAME,
                       "skip-cert-verify": True, "client-fingerprint": "chrome",
                       "ws-opts": {"path": PATH, "headers": {"Host": TLS_NAME}}})
+    elif line == "httpupgrade":
+        proxy.update({"type": "vless", "uuid": keys["uuid"], "network": "ws", "tls": True, "servername": TLS_NAME,
+                      "skip-cert-verify": True, "client-fingerprint": "chrome",
+                      "ws-opts": {"path": PATH, "headers": {"Host": TLS_NAME}, "v2ray-http-upgrade": True}})
     elif line == "trojan":
         proxy.update({"type": "trojan", "password": keys["password"], "sni": TLS_NAME, "skip-cert-verify": True,
                       "client-fingerprint": "chrome"})
@@ -214,6 +238,33 @@ def mihomo_config(line, port, keys, socks_port, lists=None):
     return config
 
 
+def room(keys, **more):
+    """What both ends of a room are told: the same room, the same key, and the resolver that knows its host."""
+    return dict({"provider": "jitsi", "room": keys["room"], "key": keys["room_key"], "transport": "datachannel", "dns": "8.8.8.8:53"}, **more)
+
+
+def room_server(keys):
+    """The settings of olcRTC's server. It reads YAML, and JSON is YAML."""
+    told = room(keys)
+    return {"mode": "srv", "auth": {"provider": told["provider"]}, "room": {"id": told["room"]}, "crypto": {"key": told["key"]},
+            "net": {"transport": told["transport"], "dns": told["dns"]}}
+
+
+def room_session(keys, socks_port):
+    """The session file of a room, as the apps write it."""
+    told = room(keys, socks={"port": socks_port}, udp=False)
+    told["rooms"] = [told.pop("room")]
+    return {"version": 1, "room": told}
+
+
+def relay_command(port, keys, folder):
+    """The relay between, coturn: it takes the engine in with a name and a password and sends its datagrams on."""
+    return ["turnserver", "-n", "--listening-ip=127.0.0.1", "--relay-ip=127.0.0.1", "--listening-port=%d" % port,
+            "--lt-cred-mech", "--realm=" + TLS_NAME, "--user=%s:%s" % (RELAY_USER, keys["password"]), "--no-tls", "--no-dtls",
+            "--no-cli", "--allow-loopback-peers", "--relay-threads=2", "--log-file=stdout", "--simple-log",
+            "--pidfile=%s/relay.pid" % folder, "--userdb=%s/relay.db" % folder]
+
+
 def command(engine, program, line, port, keys, socks_port, folder, lists):
     """Writes the engine's settings into `folder` and returns the command that runs it. `lists` holds the routing lists."""
     build = {"ghostlane": ghostlane_session, "previous": ghostlane_session, "xray": xray_config,
@@ -223,7 +274,7 @@ def command(engine, program, line, port, keys, socks_port, folder, lists):
         lists = None
     line = server_line(line)
     with open(path, "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
-        json.dump(build(line, port, keys, socks_port, lists), f)
+        json.dump(room_session(keys, socks_port) if line == "olcrtc" else build(line, port, keys, socks_port, lists), f)
     if engine == "xray":
         return ["env", "XRAY_LOCATION_ASSET=%s" % (lists or folder), program, "run", "-c", path]
     if engine == "mihomo":
