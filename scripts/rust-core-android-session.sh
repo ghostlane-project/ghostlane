@@ -18,7 +18,8 @@
 #       the debug receiver's stop: tun0 and the service gone
 #   shell_fetch <label>  /  shellnet <args>
 #       the shell's GET of 192.0.2.1, through the tun, the line and the page
-#   say, fail, finish, app_pid, alive, tun_up, log_count, wait_session, dev
+#   say, fail, finish, app_pid, alive, tun_up, log_count, sessions_up,
+#   wait_session, dev
 #
 # With SESSION_DIAG=1 (the e2e legs) a red run says more: every start samples
 # the app's process for 24 s (each thread's name, the system call it sits in
@@ -108,6 +109,9 @@ app_pid() {
 alive() { [ -n "$1" ] && dev ls -d "/proc/$1" | grep -q "^/proc/$1\$"; }
 tun_up() { dev cat /proc/net/dev | grep -q 'tun0:'; }
 log_count() { adb logcat -d -s OlcboxVpnService:D 2> /dev/null | grep -c "$1"; }
+# The sessions that came up. A start that Android gives again, after the app's process
+# died, has its interface up before its line, and the app logs it as a reconnect.
+sessions_up() { log_count 'VPN tunnel established\|VPN transport reconnected'; }
 service_listed() { dev dumpsys activity services "$pkg" | grep -q "$service"; }
 
 # ShellNet (the test APK's) as a process of the shell's (uid 2000: the package the app
@@ -132,11 +136,11 @@ shell_fetch() {
   return 1
 }
 
-# Up when the service logged one more tunnel than <established> and tun0 exists.
+# Up when the service logged one more session than <established> and tun0 exists.
 wait_session() {
   local what=$1 seconds=$2 established=$3 i
   for i in $(seq 1 "$seconds"); do
-    if [ "$(log_count 'VPN tunnel established')" -gt "$established" ] && tun_up; then
+    if [ "$(sessions_up)" -gt "$established" ] && tun_up; then
       say "$what: the tunnel is up after ${i}s"
       return 0
     fi
@@ -237,7 +241,7 @@ EOF
 session_start() {
   local established verb sampler=
   adb logcat -c || true
-  established=$(log_count 'VPN tunnel established')
+  established=$(sessions_up)
   dev am broadcast -f 0x20 -n "$receiver" -a org.proofkit.app.DEBUG_START_VPN > "$out/start.txt"
   if [ "${SESSION_DIAG:-}" = 1 ]; then
     sample_start &

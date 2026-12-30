@@ -101,6 +101,7 @@ ask_moment reconnected
 
 # a system resolver asks an unanswered name again for a while
 sleep 15
+released
 ghostlane disconnect || lk_die "disconnect failed"
 sleep 3
 ask_moment after
