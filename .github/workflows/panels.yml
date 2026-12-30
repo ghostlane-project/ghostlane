@@ -31,4 +31,4 @@ jobs:
         with:
           sparse-checkout: scripts/panels
       - name: Start it
-        run: bash scripts/panels/start.sh ${{ matrix.panel }}
+        run: python3 scripts/panels/lab.py up --work "$RUNNER_TEMP/lab" ${{ matrix.panel }}
