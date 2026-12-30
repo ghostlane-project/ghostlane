@@ -7,10 +7,12 @@ What S-UI, Remnawave, 3x-ui, RosPanel and ProofKit do for Ghostlane by themselve
 | S-UI 1.6.10 and later | [Its own QR code for Ghostlane](#s-ui) | Name, traffic, end date, refresh interval |
 | Remnawave | [A button on its subscription page](#a-remnawave-page) | Name, traffic, end date |
 | 3x-ui | [Your button](button.md), or the address pasted into the app | Traffic, end date, and the name once you have set it |
-| RosPanel later than 5.20.0 | [A button on its subscription page](#rospanel) | Name, traffic, end date, refresh interval, and the customer's page as your site |
+| RosPanel 5.21.0 and later | [A button on its subscription page](#rospanel) | Name, traffic, end date, refresh interval, and the customer's page as your site |
 | ProofKit | [A button on the customer's page](#proofkit), or a QR code | Name, traffic, end date, refresh interval, support, your site, the device limit, and why a list is closed |
 
 Every other panel works too when it serves a list of links: put [the button](button.md) on your page.
+
+Before every release Ghostlane is tried with these five, the first four in their newest versions: the app has to read the list as the panel was told, and a page has to open through every kind of server it connects to.
 
 ## S-UI
 
