@@ -976,7 +976,7 @@ jobs:
           git -C "$src" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
           test "$(git -C "$src" rev-parse HEAD)" = "$GHOSTLANE_CORE_COMMIT"
           toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' "$src/rust-toolchain.toml")"
-          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal --no-self-update
           (cd "$src" && cargo "+$toolchain" build --locked --release -p xray-cli)
           install -D -m 0755 "$src/target/release/xray-rust" ~/.cache/rust-core-cli/xray-rust
 

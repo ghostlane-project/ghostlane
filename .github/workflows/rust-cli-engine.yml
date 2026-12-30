@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' rust-toolchain.toml)"
-          rustup toolchain install "$toolchain" --profile minimal --component clippy --component rustfmt --no-self-update
+          ../scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal --component clippy --component rustfmt --no-self-update
           cargo --version
 
       - name: The Xray servers, by hash
@@ -199,7 +199,7 @@ jobs:
         run: |
           set -euo pipefail
           toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' rust-toolchain.toml)"
-          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          ../scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal --no-self-update
           cargo build --locked --example engine_client
           echo "ENGINE_CLIENT=$GITHUB_WORKSPACE/cli/target/debug/examples/engine_client" >> "$GITHUB_ENV"
 

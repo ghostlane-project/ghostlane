@@ -62,8 +62,8 @@ upx="${GHOSTLANE_UPX:-upx}"
 # the core's router environment for this target, from the same checkout
 export GHOSTLANE_CORE_SRC="${GHOSTLANE_CORE_SRC:-$core_out/src}"
 eval "$(bash "$root/scripts/build-ghostlane-router.sh" --env "$target")"
-rustup toolchain install "$ROUTER_NIGHTLY" --profile minimal --component rust-src --no-self-update > /dev/null
-[ -n "$ROUTER_BUILD_STD" ] || rustup target add --toolchain "$ROUTER_NIGHTLY" "$target" > /dev/null
+"$root/scripts/rustup-again.sh" toolchain install "$ROUTER_NIGHTLY" --profile minimal --component rust-src --no-self-update > /dev/null
+[ -n "$ROUTER_BUILD_STD" ] || "$root/scripts/rustup-again.sh" target add --toolchain "$ROUTER_NIGHTLY" "$target" > /dev/null
 
 (
   cd "$cli"

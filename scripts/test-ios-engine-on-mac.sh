@@ -224,7 +224,7 @@ bindings() {
   fi
   test "$(git -C "$src" rev-parse HEAD)" = "$commit"
   export PATH="$HOME/.cargo/bin:$PATH"
-  rustup toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --no-self-update > /dev/null
+  "$ROOT/scripts/rustup-again.sh" toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --no-self-update > /dev/null
   (cd "$src" && CARGO_TERM_COLOR=never cargo "+$GHOSTLANE_CORE_TOOLCHAIN" build --locked -p olc-ffi --features bindgen --bin uniffi-bindgen)
   gen="$out/gen"
   inc="$out/include"

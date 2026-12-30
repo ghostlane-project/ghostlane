@@ -255,7 +255,7 @@ jobs:
         run: |
           set -euo pipefail
           src="$(bash scripts/rust-core-checkout.sh "$RUNNER_TEMP/xray-rust" "$PIN_OVERRIDE" | tail -n 1)"
-          rustup toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --no-self-update
+          scripts/rustup-again.sh toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --no-self-update
           (cd "$src" && cargo "+$GHOSTLANE_CORE_TOOLCHAIN" build --locked --release -p xray-cli)
           install -D -m 0755 "$src/target/release/xray-rust" ~/.cache/rust-core-cli/xray-rust
 
