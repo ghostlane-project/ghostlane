@@ -34,13 +34,13 @@ class ProviderRoutingAtStartTest {
         )
     }
 
-    /** The user's routing alone is read for the rooms' DTLS choice and for nothing a session routes by. */
+    /** The user's routing alone is read for the rooms' DTLS choice and for how much the log says, and for nothing a session routes by. */
     @Test
     fun theDesktopBuildsNoSessionFromTheUsersRoutingAlone() {
         assertEquals(
             count(desktop, "getRoutingSettings()"),
-            count(desktop, "getRoutingSettings().olcrtcChromeDtls"),
-            "DesktopVpnManager.kt reads the user's routing settings for more than the rooms' DTLS choice"
+            count(desktop, "getRoutingSettings().olcrtcChromeDtls") + count(desktop, "getRoutingSettings().verboseDebugLogs"),
+            "DesktopVpnManager.kt reads the user's routing settings for more than the rooms' DTLS choice and the detailed log"
         )
         for (alone in listOf("getBundle().routing", "saved.routing")) {
             assertFalse(alone in desktop, "DesktopVpnManager.kt reads `$alone`, the routing without the list's plan")

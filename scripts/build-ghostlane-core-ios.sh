@@ -51,7 +51,7 @@ if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null || true)" != "$GHOSTLANE_CORE_C
 fi
 test "$(git -C "$src" rev-parse HEAD)" = "$GHOSTLANE_CORE_COMMIT"
 
-rustup toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal \
+"$HERE/rustup-again.sh" toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal \
     --target aarch64-apple-ios --target aarch64-apple-ios-sim >/dev/null
 cargo_="cargo +$GHOSTLANE_CORE_TOOLCHAIN"
 for target in aarch64-apple-ios aarch64-apple-ios-sim; do

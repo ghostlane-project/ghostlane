@@ -1185,7 +1185,7 @@ private fun SocksProxySettingsForm(
                 value = username,
                 onValueChange = onUsernameChanged,
                 label = stringResource(Res.string.field_username),
-                placeholder = "olcbox...",
+                placeholder = "ghostlane...",
                 enabled = enabled,
                 isError = username.isBlank(),
                 leadingIcon = Icons.Rounded.Person,

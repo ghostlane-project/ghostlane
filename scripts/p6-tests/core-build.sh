@@ -266,6 +266,7 @@ OWN = [
     "scripts/ghostlane-core-resolve.sh",
     "scripts/build-ghostlane-core-host.sh",
     "scripts/build-ghostlane-core-android.sh",
+    "scripts/rustup-again.sh",
     "scripts/build-hev-linux.sh",
     "scripts/build-hev-macos.sh",
     "scripts/xcode-pin.sh",

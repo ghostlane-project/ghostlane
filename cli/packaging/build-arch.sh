@@ -52,7 +52,7 @@ fi
 
 export GHOSTLANE_VERSION="${VERSION:-dev}"
 export GHOSTLANE_CRYPT_KEY_V1="${CRYPT_KEY_V1:-}"
-( cd "$cli" && rustup target add "$target" && cargo build --locked --release --target "$target" )
+( cd "$cli" && "$root/scripts/rustup-again.sh" target add "$target" && cargo build --locked --release --target "$target" )
 
 out="$cli/dist/linux-$arch"
 mkdir -p "$out"

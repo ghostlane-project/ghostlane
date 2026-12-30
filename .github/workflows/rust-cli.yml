@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' rust-toolchain.toml)"
           [ -n "$toolchain" ] || { echo "::error::cli/rust-toolchain.toml names no channel"; exit 1; }
-          rustup toolchain install "$toolchain" --profile minimal --component clippy --component rustfmt --no-self-update
+          ../scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal --component clippy --component rustfmt --no-self-update
           # run from cli/, cargo is that toolchain's
           version="$(cargo --version)"
           echo "$version"
@@ -137,7 +137,7 @@ jobs:
           set -euo pipefail
           toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' cli/rust-toolchain.toml)"
           [ -n "$toolchain" ] || { echo "::error::cli/rust-toolchain.toml names no channel"; exit 1; }
-          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal --no-self-update
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends clang lld llvm qemu-user-static
           bash scripts/build-hev-linux.sh --toolchain "$RUNNER_TEMP/musl" "$TARGET" > "$RUNNER_TEMP/cross.env"
@@ -149,7 +149,7 @@ jobs:
           GHOSTLANE_VERSION: 0.0.0
         run: |
           set -euo pipefail
-          rustup target add "$TARGET"
+          ../scripts/rustup-again.sh target add "$TARGET"
           cargo build --locked --release --target "$TARGET"
           file "target/$TARGET/release/ghostlane" || true
       - name: It runs

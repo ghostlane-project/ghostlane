@@ -261,7 +261,7 @@ fi
 target_flags=""
 for target in $todo; do target_flags="$target_flags --target $target"; done
 # shellcheck disable=SC2086
-rustup toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --no-self-update \
+"$HERE/rustup-again.sh" toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --no-self-update \
   --component rustfmt $target_flags > /dev/null
 # bindgen formats boring-sys's bindings with rustfmt, and boring-sys names its
 # ErrLib enum by reading that text (see build-ghostlane-core-android.sh). The

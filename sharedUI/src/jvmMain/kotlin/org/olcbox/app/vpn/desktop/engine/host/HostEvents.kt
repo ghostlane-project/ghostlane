@@ -246,4 +246,15 @@ internal object HostEvents {
         is HostEvent.Unreadable -> "a line that is not the engine's contract (${event.why})"
         is HostEvent.Version, is HostEvent.CheckConfig, is HostEvent.Answer -> null
     }
+
+    /**
+     * [event] of an engine started for one probe, as a line of the ordinary log, or null for one that is no news there: a start and an
+     * end that went well, and the core's own lines. A list of fifty servers is fifty such engines, and what became of a line that did
+     * not pass is said by the probe itself.
+     */
+    fun probeLine(event: HostEvent): String? = when (event) {
+        is HostEvent.Ready, is HostEvent.Bound, is HostEvent.Log -> null
+        is HostEvent.Ended -> if (event.reason == HostEndReason.Failed) logLine(event) else null
+        else -> logLine(event)
+    }
 }

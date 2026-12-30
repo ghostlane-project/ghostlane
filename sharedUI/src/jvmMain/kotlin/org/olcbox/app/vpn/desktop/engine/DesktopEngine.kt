@@ -85,7 +85,9 @@ internal class DesktopEngineHost(
     val log: (String) -> Unit,
     /** Where the Windows tun's core is read: the manager looks for what the system refused. */
     val windowsTunOutput: (String) -> Unit,
-    val session: SessionHooks
+    val session: SessionHooks,
+    /** Whether the user asked for the detailed log. */
+    val detailedLog: suspend () -> Boolean = { false },
 )
 
 /** Which engine a manager gets. One place, so that changing it touches no manager. */

@@ -533,8 +533,9 @@ def check_gate(doc):
     label = "gate.yml"
     on = triggers(doc)
     push = on.get("push") if isinstance(on.get("push"), dict) else {}
-    if push.get("branches") != ["**", "!rust/**"]:
-        bad.append("%s: a push starts the gate on every branch but those under rust/ (branches: '**', then '!rust/**')" % label)
+    if push.get("branches") != ["**", "!rust/**", "!dependabot/**"]:
+        bad.append("%s: a push starts the gate on every branch but those under rust/ and dependabot/ "
+                   "(branches: '**', then '!rust/**' and '!dependabot/**')" % label)
     if push.get("paths") != GATE_PATHS:
         bad.append("%s: the push trigger's paths are the pin's and the gate's own: %s" % (label, GATE_PATHS))
     dry = ((on.get("workflow_call") or {}).get("inputs") or {}).get("dry")
@@ -1493,8 +1494,10 @@ def selftest(release, gate, scripts):
          "job unit: can join a room (gate-run.sh run)"),
         ("today's legs with every secret taken out and their if cut",
          strip_suite, "job suite: can join a room (gate-run.sh run)"),
-        ("a push trigger without the rust/ exclusion",
+        ("a push trigger without the exclusions",
          lambda d: d[True if True in d else "on"]["push"].update({"branches": ["**"]}), "a push starts the gate on every branch but those under rust/"),
+        ("a push trigger without Dependabot's exclusion",
+         lambda d: d[True if True in d else "on"]["push"].update({"branches": ["**", "!rust/**"]}), "a push starts the gate on every branch but those under rust/"),
         ("the exclusion before the match",
          lambda d: d[True if True in d else "on"]["push"].update({"branches": ["!rust/**", "**"]}), "a push starts the gate on every branch but those under rust/"),
         ("legs that do not ask the caller",

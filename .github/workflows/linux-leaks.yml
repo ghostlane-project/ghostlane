@@ -133,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' cli/rust-toolchain.toml)"
-          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal --no-self-update
           (cd cli && cargo build --locked --release)
           mkdir -p cli/dist/linux-amd64
           install -m 0755 cli/target/release/ghostlane cli/dist/linux-amd64/ghostlane

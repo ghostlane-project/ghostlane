@@ -277,8 +277,10 @@ div[class*='codeBlockContainer'] { border: 1px solid var(--gl-line); box-shadow:
 .gl-lead { font-size: 1.25rem; color: var(--gl-dim); max-width: 32rem; }
 /* The phone, and on a wide screen a computer's window behind it. */
 .gl-devices { position: relative; justify-self: center; width: min(300px, 100%); }
-.gl-phone { position: relative; }
-.gl-devices img { display: block; width: 100%; height: auto; border: 1px solid var(--gl-line-strong); }
+/* The frames keep their place while a picture is on its way, and when it does not come. */
+.gl-window { aspect-ratio: 1; }
+.gl-phone { position: relative; aspect-ratio: 600 / 1301; }
+.gl-devices img { display: block; width: 100%; height: 100%; object-fit: cover; border: 1px solid var(--gl-line-strong); background: var(--gl-card); }
 .gl-phone img { border-radius: 36px; }
 .gl-window { display: none; }
 .gl-window img { border-radius: 14px; }

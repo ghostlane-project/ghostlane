@@ -95,9 +95,9 @@ if [ "$(git -C "$src" rev-parse HEAD 2>/dev/null || true)" != "$GHOSTLANE_CORE_C
 fi
 test "$(git -C "$src" rev-parse HEAD)" = "$GHOSTLANE_CORE_COMMIT"
 
-rustup toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --component rustfmt \
+"$HERE/rustup-again.sh" toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --component rustfmt \
     --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android >/dev/null
-rustup component add --toolchain "$GHOSTLANE_CORE_TOOLCHAIN" rustfmt >/dev/null
+"$HERE/rustup-again.sh" component add --toolchain "$GHOSTLANE_CORE_TOOLCHAIN" rustfmt >/dev/null
 # bindgen formats boring-sys's bindings with rustfmt; without one it writes the whole module on one
 # line with a space before every colon. boring-sys (5.5.0 to 5.6.0, build/main.rs
 # ensure_err_lib_enum_is_named) names ErrLib by finding "ERR_LIB_SSL:" in that text and, when it

@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' "$RUNNER_TEMP/core/rust-toolchain.toml")"
-          rustup toolchain install "$toolchain" --profile minimal
+          olcbox/scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal
           rustup default "$toolchain"
           sudo apt-get update -qq
           sudo apt-get install -y -qq cmake clang libclang-dev >/dev/null

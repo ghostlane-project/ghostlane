@@ -48,9 +48,13 @@ class HostServerNamesTest {
     private val besides = ConcurrentLinkedQueue<Beside>()
     private val asked = ConcurrentLinkedQueue<String>()
 
+    /** An engine that is gone takes its own folder away beside this walk, which throws where one goes from under it. */
     @AfterTest
     fun clean() {
-        scratch.toFile().deleteRecursively()
+        repeat(20) {
+            if (runCatching { scratch.toFile().deleteRecursively() }.getOrDefault(false)) return
+            Thread.sleep(50)
+        }
     }
 
     /** By itself the first asked is waited for as long as a slow machine takes to start a thread. */
