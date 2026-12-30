@@ -25,6 +25,7 @@ import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkBrand
 import org.olcbox.app.ui.components.kit.PkHeaderRow
 import org.olcbox.app.ui.components.kit.ThroughputWindow
+import org.olcbox.app.ui.components.ExpiryNoticeAskDialog
 import org.olcbox.app.ui.components.NotificationAskDialog
 import java.io.File
 import kotlin.test.Test
@@ -121,6 +122,8 @@ class TelevisionFocusTest {
         for (phone in listOf(Phone("small", 320, 568), Phone("large-text", 360, 740, 1.6f, "ru"), Phone("fa", 360, 740, 1f, "fa"))) {
             File(dir, "notification-ask-${phone.label}.png")
                 .writeBytes(renderPng(phone) { NotificationAskDialog(onContinue = {}, onLater = {}) })
+            File(dir, "expiry-notice-ask-${phone.label}.png")
+                .writeBytes(renderPng(phone) { ExpiryNoticeAskDialog(onContinue = {}) })
         }
     }
 
