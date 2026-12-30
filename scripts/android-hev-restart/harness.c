@@ -47,6 +47,16 @@
 //   gate-dropped   A connection the app resets while its question is open is
 //                  not dialled.
 //   gate-oldest    The oldest question is taken first.
+//   names          A question for a name that ends too early is not answered
+//                  and nothing past its end is read; nine long names in one
+//                  question are each answered under their own name.
+//   by-name        A datagram to the address hev made up for a name is
+//                  answered from that address, whatever the stack held.
+//   short-datagram A datagram too short to be one, from the SOCKS server, ends
+//                  nothing.
+//   second-config  What the second run's configuration leaves out is not what
+//                  the first run's said: no login, UDP by its other command.
+//   long-line      A log line longer than the logger's buffer ends with it.
 //   second-start   A start while a run is in progress, through the function
 //                  the JNI entry calls (olcbox_tun2socks_run.c). It is refused
 //                  and the run goes on. In the field: SIGABRT in netif_add.
@@ -64,7 +74,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -72,9 +84,15 @@
 #include <lwip/priv/tcp_priv.h>
 #include <lwip/udp.h>
 
+#include "hev-logger.h"
 #include "hev-main.h"
+#include "hev-mapped-dns.h"
+#include "hev-socks5-logger.h"
 #include "olcbox_flow_gate.h"
 #include "olcbox_tun2socks_run.h"
+
+// hev's own header for it is not among those it installs.
+void hev_socks5_logger_log(HevSocks5LoggerLevel level, const char *format, ...);
 
 // How long a stopped run may take to return. With nothing wrong it is a few
 // milliseconds; the service waits one second before it gives up on the thread.
@@ -102,6 +120,10 @@ static uint32_t synack_seq[PORTS];
 static int reset_seen[PORTS];
 static int tcp_data_seen[PORTS];
 static int udp_data_seen[PORTS];
+// Where the last datagram over UDP came from, address and port, and its last
+// four bytes.
+static uint8_t udp_source[PORTS][6];
+static uint8_t udp_tail[PORTS][4];
 
 static void failed(const char *format, ...) {
     va_list args;
@@ -143,6 +165,10 @@ static void put16(uint8_t *at, uint16_t value) {
 static void put32(uint8_t *at, uint32_t value) {
     put16(at, (uint16_t)(value >> 16));
     put16(at + 2, (uint16_t)value);
+}
+
+static int get16(const uint8_t *at) {
+    return at[0] << 8 | at[1];
 }
 
 static uint32_t get32(const uint8_t *at) {
@@ -220,20 +246,26 @@ static void app_sends_first_fragment(uint16_t id) {
 
 // One UDP datagram of an app. hev makes a session for it, which asks the
 // SOCKS server for an association before it sends anything.
-static void app_sends_datagram(int port) {
-    uint8_t packet[20 + 8 + 4] = {0};
+static void app_sends_datagram_to(const uint8_t *address, int to, int port, const void *data, size_t length) {
+    uint8_t packet[20 + 8 + 512] = {0};
+    size_t whole = 20 + 8 + length;
     packet[0] = 0x45;
-    packet[3] = sizeof packet;
+    put16(packet + 2, (uint16_t)whole);
     packet[8] = 64;
     packet[9] = IPPROTO_UDP;
     memcpy(packet + 12, (uint8_t[]){10, 0, 88, 88}, 4);
-    memcpy(packet + 16, (uint8_t[]){93, 184, 216, 34}, 4);
+    memcpy(packet + 16, address, 4);
     put16(packet + 20, (uint16_t)port);
-    put16(packet + 22, 4500);
-    put16(packet + 24, 8 + 4);
-    if (send(tun_apps, packet, sizeof packet, 0) != (ssize_t)sizeof packet) {
+    put16(packet + 22, (uint16_t)to);
+    put16(packet + 24, (uint16_t)(8 + length));
+    memcpy(packet + 28, data, length);
+    if (send(tun_apps, packet, whole, 0) != (ssize_t)whole) {
         failed("a datagram could not be written to the tun: %s", strerror(errno));
     }
+}
+
+static void app_sends_datagram(int port) {
+    app_sends_datagram_to((uint8_t[]){93, 184, 216, 34}, 4500, port, "ping", 4);
 }
 
 // Reads what hev has written to the tun, for up to [wait_ms], and notes it.
@@ -251,6 +283,9 @@ static void read_tun(int wait_ms) {
         wait_ms = 0;
         if (packet[9] == IPPROTO_UDP) {
             udp_data_seen[port] += (int)length - header - 8;
+            memcpy(udp_source[port], packet + 12, 4);
+            memcpy(udp_source[port] + 4, tcp, 2);
+            memcpy(udp_tail[port], packet + length - 4, 4);
             continue;
         }
         if (packet[9] != IPPROTO_TCP || length < 40) continue;
@@ -298,6 +333,17 @@ static int session_connects(void) {
     return accept(socks_listener, NULL, NULL);
 }
 
+// Reads a session's greeting, and answers the one login method it offers.
+static int session_greets(int session) {
+    struct timeval wait = {STEP_BOUND_MS / 1000, 0};
+    setsockopt(session, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
+    uint8_t greeting[3];
+    if (recv(session, greeting, sizeof greeting, MSG_WAITALL) != (ssize_t)sizeof greeting || greeting[0] != 5) {
+        failed("a session connected and did not greet the SOCKS server");
+    }
+    return greeting[2];
+}
+
 // Waits until hev's sessions have made [wanted] connections to the SOCKS
 // listener in all and each has sent its greeting. From then on each of them
 // waits for an answer that never comes.
@@ -308,19 +354,14 @@ static void wait_for_sessions(int wanted) {
             failed("%d of %d sessions reached the SOCKS server, and no other in %d ms",
                    socks_sessions, wanted, STEP_BOUND_MS);
         }
-        struct timeval wait = {STEP_BOUND_MS / 1000, 0};
-        setsockopt(session, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof wait);
-        uint8_t greeting[3];
-        if (recv(session, greeting, sizeof greeting, MSG_WAITALL) != (ssize_t)sizeof greeting || greeting[0] != 5) {
-            failed("a session connected and did not greet the SOCKS server");
-        }
+        session_greets(session);
         socks_sessions++;
     }
 }
 
 // HevTunnelConfig.yaml as the service writes it for an olcRTC location, the
 // timeouts included: they are what a session that outlives a stop waits for.
-static void write_config(void) {
+static void write_config(const char *udp, const char *login) {
     snprintf(config, sizeof config,
         "tunnel:\n"
         "  name: tun0\n"
@@ -331,8 +372,9 @@ static void write_config(void) {
         "socks5:\n"
         "  address: 127.0.0.1\n"
         "  port: %d\n"
-        "  udp: 'udp'\n"
+        "  udp: '%s'\n"
         "  pipeline: false\n"
+        "%s"
         "\n"
         "mapdns:\n"
         "  address: 1.1.1.1\n"
@@ -350,7 +392,7 @@ static void write_config(void) {
         "  udp-read-write-timeout: 60000\n"
         "  log-file: stderr\n"
         "  log-level: warn\n",
-        socks_port);
+        socks_port, udp, login);
 }
 
 // One run of hev, on a thread of its own as the service's "OlcboxTun2Socks".
@@ -559,6 +601,8 @@ static void early_exit(void) {
 // A SOCKS server that answers: no login, CONNECT and UDP ASSOCIATE, and
 // whatever comes over either is sent back. One thread a connection, each for
 // as long as hev keeps its end open.
+static atomic_int short_one_first;
+
 static void *socks_peer(void *arg) {
     int peer = (int)(intptr_t)arg;
     uint8_t bytes[2048];
@@ -598,6 +642,7 @@ static void *socks_peer(void *arg) {
                 struct sockaddr_in from;
                 socklen_t from_size = sizeof from;
                 ssize_t length = recvfrom(relay, bytes, sizeof bytes, 0, (struct sockaddr *)&from, &from_size);
+                if (atomic_load(&short_one_first)) sendto(relay, bytes, 3, 0, (struct sockaddr *)&from, from_size);
                 if (length > 0) sendto(relay, bytes, (size_t)length, 0, (struct sockaddr *)&from, from_size);
             }
         }
@@ -620,12 +665,16 @@ static void *socks_answers(void *arg) {
     return NULL;
 }
 
+static void start_socks_answers(void) {
+    pthread_t answers;
+    if (pthread_create(&answers, NULL, socks_answers, NULL) != 0) failed("no thread for the SOCKS server");
+}
+
 // What most of a phone's sessions are when a stop comes: past the handshake.
 // The echo of the connection's data is never acknowledged, so lwIP still holds
 // it, with the session's own buffer under it, when the session is ended.
 static void carrying(void) {
-    pthread_t answers;
-    if (pthread_create(&answers, NULL, socks_answers, NULL) != 0) failed("no thread for the SOCKS server");
+    start_socks_answers();
 
     for (int i = 0; i < 5; i++) {
         struct run run;
@@ -922,6 +971,154 @@ static void gate_oldest(void) {
     olcbox_flow_gate_close(1);
 }
 
+// [bytes] at the very end of a page with nothing readable behind it: whoever
+// reads past the last of them crashes.
+static uint8_t *at_the_edge(const uint8_t *bytes, size_t length) {
+    size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    uint8_t *pages = mmap(NULL, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (pages == MAP_FAILED || mprotect(pages + page, page, PROT_NONE) != 0) failed("no page to put a question on");
+    return memcpy(pages + page - length, bytes, length);
+}
+
+// One question for the IPv4 address of a name of [letters] times [letter].
+static size_t put_question(uint8_t *at, char letter, int letters) {
+    at[0] = (uint8_t)letters;
+    memset(at + 1, letter, (size_t)letters);
+    at[1 + letters] = 0;
+    put16(at + 2 + letters, 1);
+    put16(at + 4 + letters, 1);
+    return (size_t)letters + 6;
+}
+
+static void names(void) {
+    HevMappedDNS *dns = hev_mapped_dns_new(0x64400000, (int)0xffc00000, 100);
+    uint8_t message[600] = {0x12, 0x34, 1, 0, 0, 1};
+    uint8_t answer[1200];
+    size_t starts[9], length = 12 + put_question(message + 12, 'a', 3);
+
+    for (size_t cut = 1; cut < length; cut++) {
+        int got = hev_mapped_dns_handle(dns, at_the_edge(message, cut), (int)cut, answer, sizeof answer);
+        if (got >= 0) failed("%zu of a question's %zu bytes were answered with %d", cut, length, got);
+    }
+    int got = hev_mapped_dns_handle(dns, at_the_edge(message, length), (int)length, answer, sizeof answer);
+    if (got != (int)length + 16) failed("a whole question was answered with %d", got);
+
+    // The last of them begin past byte 255 of the message.
+    message[5] = 9;
+    length = 12;
+    for (int i = 0; i < 9; i++) {
+        starts[i] = length;
+        length += put_question(message + length, (char)('a' + i), 40);
+    }
+    got = hev_mapped_dns_handle(dns, at_the_edge(message, length), (int)length, answer, sizeof answer);
+    if (got != (int)length + 9 * 16 || get16(answer + 6) != 9) failed("nine questions were answered with %d", got);
+    for (int i = 0; i < 9; i++) {
+        int points = get16(answer + length + 16 * (size_t)i) & 0x3fff;
+        if (points != (int)starts[i]) failed("the answer to question %d is under byte %d, not %zu", i + 1, points, starts[i]);
+    }
+}
+
+static void wait_for_datagram(int port, const uint8_t *from, int from_port) {
+    long long until = now_ms() + STEP_BOUND_MS;
+    int at = port - FIRST_PORT;
+    while (!udp_data_seen[at]) {
+        if (now_ms() > until) failed("nothing came back over UDP to port %d in %d ms", port, STEP_BOUND_MS);
+        read_tun(20);
+    }
+    if (memcmp(udp_source[at], from, 4) != 0 || get16(udp_source[at] + 4) != from_port) {
+        failed("the answer to port %d came from %d.%d.%d.%d:%d", port, udp_source[at][0], udp_source[at][1],
+               udp_source[at][2], udp_source[at][3], get16(udp_source[at] + 4));
+    }
+}
+
+static void by_name(void) {
+    static const uint8_t mapped_dns[4] = {1, 1, 1, 1};
+    uint8_t question[64] = {0x12, 0x34, 1, 0, 0, 1};
+    struct run run;
+    start_socks_answers();
+    start(&run);
+    for (int i = 0; i < 8; i++) {
+        int port = FIRST_PORT + 10 * i;
+        size_t length = 12 + put_question(question + 12, (char)('a' + i), 5);
+        app_sends_datagram_to(mapped_dns, 53, port + 1, question, length);
+        wait_for_datagram(port + 1, mapped_dns, 53);
+        const uint8_t *address = udp_tail[port + 1 - FIRST_PORT];
+        if (address[0] != 100 || address[1] != 64) failed("a name was given %d.%d", address[0], address[1]);
+        app_sends_datagram_to(address, 4500, port + 2, "ping", 4);
+        wait_for_datagram(port + 2, address, 4500);
+        if (memcmp(udp_tail[port + 2 - FIRST_PORT], "ping", 4) != 0) failed("another datagram came back");
+    }
+    stop(&run, "eight datagrams by name, there and back");
+    nothing_is_left("the stop");
+}
+
+static void short_datagram(void) {
+    struct run run;
+    atomic_store(&short_one_first, 1);
+    start_socks_answers();
+    start(&run);
+    app_sends_datagram(FIRST_PORT + 1);
+    wait_for_datagram(FIRST_PORT + 1, (uint8_t[]){93, 184, 216, 34}, 4500);
+    if (udp_data_seen[1] != 4) failed("%d bytes came back, not 4", udp_data_seen[1]);
+    stop(&run, "a flow whose first answer was too short");
+}
+
+static void second_config(void) {
+    struct run run;
+    uint8_t request[4];
+
+    write_config("udp", "  username: 'lab'\n  password: 'lab'\n");
+    start(&run);
+    app_opens(FIRST_PORT + 1);
+    wait_for_synack(FIRST_PORT + 1);
+    app_acknowledges(FIRST_PORT + 1);
+    int method = session_greets(session_connects());
+    if (method != 2) failed("a run with a login offered method %d", method);
+    stop(&run, "a run with a login, UDP by an association");
+
+    write_config("tcp", "");
+    start(&run);
+    app_sends_datagram(FIRST_PORT + 101);
+    int session = session_connects();
+    method = session_greets(session);
+    if (method != 0) failed("a run without a login offered method %d", method);
+    if (send(session, "\x05\x00", 2, MSG_NOSIGNAL) != 2 ||
+        recv(session, request, sizeof request, MSG_WAITALL) != (ssize_t)sizeof request) {
+        failed("the session asked for nothing");
+    }
+    if (request[1] != 5) failed("a run whose UDP goes over TCP asked with command %d", request[1]);
+    stop(&run, "the run after it, with neither");
+}
+
+static void long_line(void) {
+    static char line[3000];
+    const char *dir = getenv("TMPDIR");
+    memset(line, 'x', sizeof line - 1);
+    for (int socks5 = 0; socks5 < 2; socks5++) {
+        char path[512];
+        struct stat written;
+        snprintf(path, sizeof path, "%s/hev-log-XXXXXX", dir && dir[0] ? dir : "/tmp");
+        int file = mkstemp(path);
+        if (file < 0) failed("no file for the log: %s", strerror(errno));
+        if (socks5) {
+            hev_socks5_logger_init(HEV_SOCKS5_LOGGER_WARN, path);
+            hev_socks5_logger_log(HEV_SOCKS5_LOGGER_WARN, "%s", line);
+            hev_socks5_logger_fini();
+        } else {
+            hev_logger_init(HEV_LOGGER_WARN, path);
+            hev_logger_log(HEV_LOGGER_WARN, "%s", line);
+            hev_logger_fini();
+        }
+        if (fstat(file, &written) != 0) failed("the log could not be looked at: %s", strerror(errno));
+        unlink(path);
+        close(file);
+        // "[2026-12-30 11:20:00] [W] ", the buffer less its last byte, a new line.
+        if (written.st_size != 22 + 4 + 1023 + 1) {
+            failed("a line of %zu letters was written as %lld bytes", sizeof line - 1, (long long)written.st_size);
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     static const struct {
         const char *name;
@@ -942,6 +1139,11 @@ int main(int argc, char **argv) {
         {"gate-unanswered", gate_unanswered},
         {"gate-dropped", gate_dropped},
         {"gate-oldest", gate_oldest},
+        {"names", names},
+        {"by-name", by_name},
+        {"short-datagram", short_datagram},
+        {"second-config", second_config},
+        {"long-line", long_line},
     };
     int tun[2];
 
@@ -957,7 +1159,7 @@ int main(int argc, char **argv) {
     tun_hev = tun[0];
     tun_apps = tun[1];
     open_socks_listener();
-    write_config();
+    write_config("udp", "");
 
     for (size_t i = 0; argc == 2 && i < sizeof cases / sizeof cases[0]; i++) {
         if (strcmp(argv[1], cases[i].name) != 0) continue;
@@ -967,6 +1169,6 @@ int main(int argc, char **argv) {
         printf("ok: %s\n", cases[i].name);
         return 0;
     }
-    fprintf(stderr, "harness restart | reuse | first | leftover | many-runs | carrying | fragment | early-exit | fresh-session | dead-tun | second-start\n");
+    fprintf(stderr, "harness restart | reuse | first | leftover | many-runs | carrying | fragment | early-exit | fresh-session | dead-tun | second-start | names | by-name | short-datagram | second-config | long-line\n");
     return 2;
 }

@@ -25,7 +25,8 @@ trap 'rm -rf "$work"' EXIT
 cases=("$@")
 if [ "${#cases[@]}" -eq 0 ]; then
   cases=(restart reuse first leftover many-runs carrying fragment early-exit fresh-session dead-tun second-start \
-         gate-restart gate-unanswered gate-dropped gate-oldest)
+         gate-restart gate-unanswered gate-dropped gate-oldest \
+         names by-name short-datagram second-config long-line)
 fi
 
 # What the wrapper answers a start beside a run with is a number the service
@@ -45,7 +46,10 @@ cp -R "$jni/hev-socks5-tunnel" "$work/hev"
 # cases would run the objects of that earlier build, whatever the sources say
 # now. The copy is cleaned first.
 # REV_ID: the copy is no git checkout, and the Makefile would ask git for one.
-if ! { make -C "$work/hev" clean REV_ID=test && make -C "$work/hev" -j2 static REV_ID=test; } > "$work/build.log" 2>&1; then
+# CFLAGS: a variable nobody has written yet holds a pattern here, where on a
+# phone it holds what the stack had: most often zero, and now and then not.
+if ! { make -C "$work/hev" clean REV_ID=test &&
+       make -C "$work/hev" -j2 static REV_ID=test CFLAGS=-ftrivial-auto-var-init=pattern; } > "$work/build.log" 2>&1; then
   cat "$work/build.log"
   echo "hev-socks5-tunnel did not build"
   exit 1
@@ -57,6 +61,9 @@ hev="$work/hev"
 "${CC:-cc}" -O1 -g -Wall -Wextra -pthread \
   -I"$jni" \
   -I"$hev/src" \
+  -I"$hev/src/misc" \
+  -I"$hev/src/core/include" \
+  -I"$hev/third-part/hev-task-system/include" \
   -I"$hev/third-part/lwip/src/include" \
   -I"$hev/third-part/lwip/src/ports/include" \
   -o "$work/harness" \
