@@ -684,6 +684,7 @@
     <string name="import_confirm_more">и ещё %1$d</string>
     <string name="import_confirm_room">комната на %1$s</string>
     <string name="import_confirm_own_list_body">Добавить список серверов из:\n%1$s</string>
+    <string name="import_confirm_spare">Если этот адрес не ответит, список будет запрошен по адресу:\n%1$s</string>
     <string name="import_confirm_unprotected">Этот адрес не защищён: любой по пути может подменить серверы в этом списке.</string>
     <string name="import_left_out">Добавлены только первые %1$d серверов. В списке их больше.</string>
     <string name="import_added_left_out">Добавлено: %1$d. Пропущено: %2$d (%3$s).</string>

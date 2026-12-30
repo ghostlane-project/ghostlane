@@ -144,13 +144,18 @@ object ImportLink {
         )
     }
 
-    /** [value] when it is an http or https address with a host, without its fragment. */
+    /**
+     * [value] when it is an http or https address with a host, without its
+     * fragment, but for the spare address a list writes there ([ListAddress]).
+     */
     private fun httpAddress(value: String?): String? {
         val address = value?.trim()?.substringBefore('#') ?: return null
         val rest = listOf("https://", "http://").firstOrNull { address.startsWith(it, ignoreCase = true) }
             ?.let { address.substring(it.length) } ?: return null
         val host = rest.takeWhile { it != '/' && it != '?' }.substringAfterLast('@')
-        return address.takeIf { host.isNotEmpty() && address.none { it.isWhitespace() } }
+        if (host.isEmpty() || address.any { it.isWhitespace() }) return null
+        val spare = ListAddress.of(value.trim()).spare ?: return address
+        return "$address#?fallback-url=${percentEncode(spare)}"
     }
 
     private fun queryValue(query: String, key: String): String? =

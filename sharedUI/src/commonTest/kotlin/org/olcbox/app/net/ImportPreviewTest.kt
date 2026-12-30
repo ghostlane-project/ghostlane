@@ -49,4 +49,15 @@ class ImportPreviewTest {
         assertEquals(listOf("a.example.test:443", "b.example.test:443", "a.example.test:8443"), preview.hosts)
         assertEquals(1, ImportPreview.of("vless://11111111-1111-1111-1111-111111111111@a.example.test:443#A").count)
     }
+
+    /** A list's address may name a spare one behind `#`: the question names both hosts. */
+    @Test
+    fun aSpareAddressIsNamedBesideTheMainOne() {
+        val preview = ImportPreview.of(
+            "https://sub.example.test/abc#Name?fallback-url=https%3A%2F%2Fspare.example.test%2Fabc"
+        )
+        assertEquals("sub.example.test", preview.host)
+        assertEquals("spare.example.test", preview.spareHost)
+        assertNull(ImportPreview.of("https://sub.example.test/abc#Name").spareHost)
+    }
 }
