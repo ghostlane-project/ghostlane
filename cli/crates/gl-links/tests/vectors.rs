@@ -121,7 +121,7 @@ fn every_link_case_is_parsed_or_refused_as_the_vector_says() {
         };
         // A hop or a relay the vector does not say is one the port must not read.
         let extras: &[&str] = match group {
-            "hy2" => &["hop", "relay"],
+            "hy2" => &["hop", "relay", "noise"],
             "vless" => &[
                 "disguise",
                 "spiderX",
@@ -129,6 +129,7 @@ fn every_link_case_is_parsed_or_refused_as_the_vector_says() {
                 "pin",
                 "verifyName",
                 "alpn",
+                "fragment",
             ],
             _ => &[],
         };

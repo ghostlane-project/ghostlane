@@ -6,6 +6,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -59,14 +61,14 @@ object ServerConfigs {
         val taken = configs.filter { it.servers.size == 1 }.mapTo(mutableSetOf()) { it.servers.single().link("") }
         return configs.flatMap { config ->
             val only = config.servers.singleOrNull()
-            if (only != null) return@flatMap listOf(only.link(config.remarks.ifEmpty { only.name }))
+            if (only != null) return@flatMap listOf(only.link(config.described(config.remarks.ifEmpty { only.name })))
             var numbered = 0
             config.servers.filter { taken.add(it.link("")) }.map { server ->
                 val name = server.name.ifEmpty {
                     numbered++
                     if (config.remarks.isEmpty() || numbered == 1) config.remarks else "${config.remarks} $numbered"
                 }
-                server.link(name)
+                server.link(config.described(name))
             }
         }
     }
@@ -74,22 +76,65 @@ object ServerConfigs {
     /** The obfuscations of Hysteria 2 a link can say, and none. */
     private val OBFUSCATIONS = setOf("", "salamander", "gecko")
 
-    private class Config(val remarks: String, val servers: List<Server>)
+    /** [description] is Happ's `meta.serverDescription`, the caption under the server's name. */
+    private class Config(val remarks: String, val servers: List<Server>, val description: String) {
+        /** [name] with the caption as links carry it, `?serverDescription=` and the base64 of its UTF-8. */
+        @OptIn(ExperimentalEncodingApi::class)
+        fun described(name: String): String = if (description.isEmpty()) {
+            name
+        } else {
+            "$name?serverDescription=" + Base64.Default.encode(description.encodeToByteArray())
+        }
+    }
+
+    /** More than a caption shows, and no more of a stranger's text than that. */
+    private const val MAX_DESCRIPTION = 200
+
+    /** The first [MAX_DESCRIPTION] characters, a pair of surrogates counted as one and never cut. */
+    private fun captionOf(config: JsonObject): String {
+        val text = (config.obj("meta")["serverDescription"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty().trim()
+        var end = 0
+        var count = 0
+        while (end < text.length && count < MAX_DESCRIPTION) {
+            end += if (text[end].isHighSurrogate() && text.getOrNull(end + 1)?.isLowSurrogate() == true) 2 else 1
+            count++
+        }
+        return text.substring(0, end)
+    }
 
     private fun readConfig(config: JsonObject): Config {
         val outbounds = config.objects("outbounds")
         val direct = outbounds.filter { it.text("protocol") == "freedom" || it.text("type") == "direct" }
             .mapTo(mutableSetOf()) { it.text("tag") }
         val hops = outbounds.mapNotNull { it.xrayHop().takeIf { hop -> hop.isNotEmpty() && hop !in direct } }.toSet()
+        val fragments = outbounds.mapNotNull { it.fragmenting() }.toMap()
         val servers = outbounds.mapNotNull { outbound ->
             when {
                 "protocol" in outbound ->
-                    if (outbound.xrayHop() in hops || outbound.text("tag") in hops) null else xrayServer(outbound)
+                    if (outbound.xrayHop() in hops || outbound.text("tag") in hops) {
+                        null
+                    } else {
+                        xrayServer(outbound, fragments[outbound.xrayHop()])
+                    }
                 outbound.text("detour").let { it.isEmpty() || it in direct } -> singBoxServer(outbound)
                 else -> null
             }
         }
-        return Config(config.text("remarks"), servers)
+        return Config(config.text("remarks"), servers, captionOf(config))
+    }
+
+    /**
+     * The tag and the fragment of a freedom outbound that only cuts what goes
+     * through it: a server that dials through one is no chain, and the cutting
+     * is that server's line's. One that sends elsewhere does more than cut.
+     */
+    private fun JsonObject.fragmenting(): Pair<String, String>? {
+        val settings = obj("settings")
+        if (text("protocol") != "freedom" || xrayHop().isNotEmpty() || settings.text("redirect").isNotEmpty()) return null
+        if (settings.text("proxyProtocol") !in setOf("", "0")) return null
+        val fragment = settings["fragment"]?.let { it as? JsonObject }?.let(Fragment::ofFreedom)
+            ?: masksOf(obj("streamSettings").obj("finalmask"), hysteria = false)?.fragment
+        return fragment?.let { text("tag") to it }
     }
 
     /** The outbound an Xray outbound dials through, empty for none. */
@@ -113,7 +158,7 @@ object ServerConfigs {
 
     // Xray
 
-    private fun xrayServer(outbound: JsonObject): Server? {
+    private fun xrayServer(outbound: JsonObject, dialedThrough: String?): Server? {
         val settings = outbound.obj("settings")
         val at = settings.objects("vnext").firstOrNull() ?: settings.objects("servers").firstOrNull() ?: settings
         val user = at.objects("users").firstOrNull() ?: at
@@ -167,13 +212,23 @@ object ServerConfigs {
             gecko = masks.gecko,
             hop = masks.hop,
             relay = masks.relay,
+            fragment = if (protocol == "hysteria2") null else masks.fragment ?: dialedThrough,
+            noise = masks.noise,
             tls = tls,
             transport = if (protocol == "hysteria2") Transport("tcp") else xrayTransport(stream) ?: return null,
         ).takeIf { it.canBeSaid() }
     }
 
     /** What a link can say of Xray's `finalmask`. */
-    internal class Masks(val obfs: String, val gecko: Boolean, val hop: PortHop?, val relay: Relay?)
+    internal class Masks(
+        val obfs: String,
+        val gecko: Boolean,
+        val hop: PortHop?,
+        val relay: Relay?,
+        /** A TCP line's [Fragment], and a QUIC line's noise: the client's own, and never a reason to refuse. */
+        val fragment: String? = null,
+        val noise: UdpNoise? = null,
+    )
 
     /**
      * The masks of an Xray `finalmask`, from a config or from a link's `fm=`;
@@ -188,10 +243,14 @@ object ServerConfigs {
         var hop: PortHop? = null
         var hopMask = false
         var relay: Relay? = null
+        var noise: UdpNoise? = null
+        var salamander = false
+        var noiseFirst = false
         for (mask in finalmask.objects("udp")) {
             val settings = mask.obj("settings")
             when (mask.text("type").lowercase()) {
                 "salamander" -> {
+                    salamander = true
                     obfs = settings.text("password")
                     gecko = saysSizes(settings.text("packetSize"))
                 }
@@ -202,7 +261,10 @@ object ServerConfigs {
                         hop = PortHop.of(settings.text("remotePorts"), settings.text("interval"))
                     }
                 }
-                "noise" -> Unit
+                "noise" -> if (hysteria && noise == null) {
+                    noise = Noise.ofMask(settings)
+                    noiseFirst = !salamander
+                }
                 // One relay, of a service that takes a room: `turn`, with its servers, is not carried.
                 "relay" -> if (hysteria) {
                     if (relay != null) return null
@@ -219,7 +281,14 @@ object ServerConfigs {
         // A fragment is cut by the client alone; any other mask the server has to know.
         // Hysteria 2 runs over QUIC and never meets a TCP one.
         if (!hysteria && finalmask.objects("tcp").any { it.text("type").lowercase() != "fragment" }) return null
-        return Masks(obfs, gecko, hop.takeIf { relay == null }, relay)
+        val fragment = finalmask.objects("tcp").firstOrNull { it.text("type").lowercase() == "fragment" }
+            ?.takeIf { !hysteria }
+            ?.let { Fragment.ofMask(it.obj("settings")) }
+        return Masks(
+            obfs, gecko, hop.takeIf { relay == null }, relay,
+            fragment = fragment,
+            noise = noise?.copy(beforeSalamander = noiseFirst && salamander),
+        )
     }
 
     /** Salamander's `packetSize`: a size or a range of them, and Gecko where its upper bound is above 0. */
@@ -508,6 +577,10 @@ object ServerConfigs {
         val hop: PortHop? = null,
         /** The relay a Hysteria 2 line goes through. */
         val relay: Relay? = null,
+        /** The line's [Fragment], or null. */
+        val fragment: String? = null,
+        /** A Hysteria 2 line's noise, or null. */
+        val noise: UdpNoise? = null,
         val tls: Tls?,
         val transport: Transport,
     ) {
@@ -528,7 +601,7 @@ object ServerConfigs {
             }
             val at = if (':' in host && !host.startsWith("[")) "[$host]" else host
             val query = when (protocol) {
-                "ss" -> emptyList()
+                "ss" -> fragmentQuery()
                 "hysteria2" -> listOf(
                     "sni" to tls?.sni,
                     "obfs" to if (obfs.isEmpty()) "" else if (gecko) "gecko" else "salamander",
@@ -537,18 +610,42 @@ object ServerConfigs {
                     // A Hysteria 2 link names one pin.
                     "pinSHA256" to tls?.pin?.substringBefore(','),
                     "mport" to hop?.ports,
-                    // `mport` has no place for the interval: it goes as the mask.
-                    "fm" to hop?.interval?.let { interval ->
-                        """{"udp":[{"type":"udphop","settings":{"mode":"intervalRemote","remotePorts":"${hop.ports}","interval":"$interval"}}]}"""
-                    },
+                    // `mport` has no place for the interval, nor the link for noise: they go as masks.
+                    "fm" to udpMasks(),
                     "relay" to relay?.let { "${it.service}:${it.room}" },
                 )
-                else -> streamQuery()
+                else -> streamQuery() + fragmentQuery()
             }.filter { !it.second.isNullOrEmpty() }
                 .joinToString("&") { (key, value) -> "$key=${percentEncode(value.orEmpty())}" }
             return "$protocol://$user@$at:$port" +
                 (if (query.isEmpty()) "" else "?$query") +
                 (if (name.isEmpty()) "" else "#${percentEncode(name)}")
+        }
+
+        /** `fragment=` where it can say the mask, else the mask itself. */
+        private fun fragmentQuery(): List<Pair<String, String?>> {
+            val value = fragment?.let(Fragment::linkValue)
+            val asMask = fragment?.takeIf { value == null }?.let { maskList("tcp", listOf("fragment" to it)) }
+            return listOf("fragment" to value, "fm" to asMask)
+        }
+
+        /** A Hysteria 2 link's `fm=`: its noise, in its place beside Salamander, and a hop with an interval. */
+        private fun udpMasks(): String {
+            val masks = mutableListOf<Pair<String, String>>()
+            noise?.let { noise ->
+                masks += "noise" to noise.settings
+                if (noise.beforeSalamander && obfs.isNotEmpty()) {
+                    masks += "salamander" to buildJsonObject { put("password", obfs) }.toString()
+                }
+            }
+            if (hop?.interval != null) {
+                masks += "udphop" to buildJsonObject {
+                    put("mode", "intervalRemote")
+                    put("remotePorts", hop.ports)
+                    put("interval", hop.interval)
+                }.toString()
+            }
+            return if (masks.isEmpty()) "" else maskList("udp", masks)
         }
 
         private fun streamQuery(): List<Pair<String, String?>> {
@@ -599,7 +696,8 @@ object ServerConfigs {
                 "sni" to tls?.sni.orEmpty(),
                 "alpn" to tls?.alpn.orEmpty().joinToString(","),
                 "fp" to tls?.fingerprint.orEmpty(),
-            ) + listOf("pcs" to tls?.pin.orEmpty(), "vcn" to tls?.verifyName.orEmpty()).filter { it.second.isNotEmpty() }
+            ) + (listOf("pcs" to tls?.pin.orEmpty(), "vcn" to tls?.verifyName.orEmpty()) + fragmentQuery().map { it.first to it.second.orEmpty() })
+                .filter { it.second.isNotEmpty() }
             val json = fields.joinToString(",", "{", "}") { (key, value) -> "\"$key\":${JsonPrimitive(value)}" }
             return "vmess://" + Base64.Default.encode(json.encodeToByteArray())
         }

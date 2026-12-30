@@ -5,7 +5,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 
 use crate::json::{strings, Json, Object};
-use crate::spec::{HttpDisguise, Transport, Vless};
+use crate::spec::{HttpDisguise, Spec, Transport, Vless};
 use crate::text::{if_blank, trim};
 
 /// The names [`hello_name`] answers as they are.
@@ -294,6 +294,66 @@ pub fn pin_vless(spec: &Vless, address: &str) -> Vless {
         transport,
         ..spec.clone()
     }
+}
+
+/// The fragment `spec`'s config is written with: none for a line that has
+/// none, and for one the core refuses it on, which is then dialled without it.
+/// The core cuts no TLS hello where there is no TLS, and nothing of an XHTTP
+/// line that runs over QUIC or downloads by a second connection.
+pub fn fragment_for(spec: &Spec) -> Option<&str> {
+    let (fragment, has_tls) = match spec {
+        Spec::Vless(s) => {
+            if splits_xhttp(s) {
+                return None;
+            }
+            (
+                &s.fragment,
+                !(s.plain && crate::text::is_blank(&s.public_key)),
+            )
+        }
+        Spec::Trojan(s) => (&s.fragment, true),
+        Spec::Vmess(s) => (&s.fragment, s.tls.is_some()),
+        Spec::Shadowsocks(s) => (&s.fragment, false),
+        Spec::Socks(s) => (&s.fragment, false),
+        Spec::Hysteria2(_) => return None,
+    };
+    fragment
+        .as_deref()
+        .filter(|fragment| has_tls || !cuts_tls_hello(fragment))
+}
+
+fn json_of(text: &str) -> Option<serde_json::Value> {
+    serde_json::from_str(text).ok()
+}
+
+fn cuts_tls_hello(fragment: &str) -> bool {
+    json_of(fragment).is_some_and(|mask| mask["packets"] == "tlshello")
+}
+
+fn splits_xhttp(spec: &Vless) -> bool {
+    let Transport::Xhttp { extra, .. } = &spec.transport else {
+        return false;
+    };
+    let over_quic = crate::text::is_blank(&spec.public_key) && !spec.plain && spec.alpn == ["h3"];
+    let downloads = extra
+        .as_deref()
+        .and_then(json_of)
+        .is_some_and(|extra| !extra["downloadSettings"].is_null());
+    over_quic || downloads
+}
+
+/// `finalmask` with the one TCP mask, last under `streamSettings`; nothing
+/// without a fragment.
+pub fn put_fragment(spec: &Spec, stream: &mut Object) {
+    let Some(fragment) = fragment_for(spec) else {
+        return;
+    };
+    let mut mask = Object::new();
+    mask.put("type", "fragment");
+    mask.put("settings", Json::Raw(fragment.to_string()));
+    let mut finalmask = Object::new();
+    finalmask.put("tcp", Json::Array(vec![mask.into()]));
+    stream.put("finalmask", finalmask);
 }
 
 /// A VLESS outbound's `protocol` and `settings`: one server, one user.

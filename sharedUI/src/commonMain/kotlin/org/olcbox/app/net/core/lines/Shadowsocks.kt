@@ -5,6 +5,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.core.CoreLine
+import org.olcbox.app.net.core.CoreSupport
+import org.olcbox.app.net.core.putFragment
 
 /**
  * Shadowsocks over TCP and UDP: the AEAD ciphers (SIP004) and the 2022 ones
@@ -109,5 +111,6 @@ internal object Shadowsocks : CoreLine {
             put("address", spec.host); put("port", spec.port)
             put("method", method(spec)); put("password", spec.password)
         }
+        CoreSupport.fragmentFor(spec)?.let { putJsonObject("streamSettings") { putFragment(it) } }
     }
 }

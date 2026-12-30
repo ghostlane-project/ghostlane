@@ -5,6 +5,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
+import org.olcbox.app.net.core.putFragment
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.putLinkTls
 import org.olcbox.app.net.core.putTransport
@@ -53,6 +54,7 @@ internal object WebTunnel : CoreLine {
                 verifyName = spec.verifyName,
                 insecure = spec.insecure,
             )
+            putFragment(CoreSupport.fragmentFor(spec))
         }
     }
 }

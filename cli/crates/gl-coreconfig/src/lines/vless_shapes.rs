@@ -8,8 +8,8 @@ use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::{Spec, Transport, Vless};
 use crate::support::{
-    certificate_refusal, encryption_refusal, flow_refusal, hello_name, pin_vless, put_link_tls,
-    put_transport, put_vless, TlsOut, DISGUISE_WITH_VISION,
+    certificate_refusal, encryption_refusal, flow_refusal, hello_name, pin_vless, put_fragment,
+    put_link_tls, put_transport, put_vless, TlsOut, DISGUISE_WITH_VISION,
 };
 use crate::text::is_blank;
 
@@ -139,6 +139,7 @@ impl Line for VlessShapes {
                 &mut stream,
             );
         }
+        put_fragment(spec, &mut stream);
         out.put("streamSettings", stream);
     }
 }

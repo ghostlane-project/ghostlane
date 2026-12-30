@@ -12,6 +12,7 @@ pub mod configs;
 pub mod crypt1;
 pub mod import;
 pub mod list;
+pub mod masks;
 pub mod olcrtc;
 pub mod share;
 pub mod text;

@@ -2116,6 +2116,417 @@
       "group": "hy2",
       "line": "hysteria2://p@203.0.113.9:443?SNI=s.example&Insecure=1&PINSHA256=ab#E",
       "name": "hy2-keys-in-any-case"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u",
+        "fragment": "{\"packets\":\"1-3\",\"length\":\"50-100\",\"delay\":\"10-20\",\"maxSplit\":\"8\"}"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&fragment=100-50,10-20,1-3,8#E",
+      "name": "vless-fragment-happ"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u",
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"3\",\"delay\":\"1\"}"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&fragment=3,1,TLSHello#E",
+      "name": "vless-fragment-tlshello"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u",
+        "fragment": "{\"length\":\"5\",\"delay\":\"0\"}"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&Fragment=5,0,#E",
+      "name": "vless-fragment-every-write"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&fragment=0,1,tlshello#E",
+      "name": "vless-fragment-out-of-bounds"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&fragment=3,1,3-1#E",
+      "name": "vless-fragment-packets-backwards"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&fragment=3,1001,tlshello#E",
+      "name": "vless-fragment-delay-too-long"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&fragment=3,1#E",
+      "name": "vless-fragment-half"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u",
+        "fragment": "{\"packets\":\"tlshello\",\"delay\":\"5\",\"lengths\":[\"10-20\",\"30\"]}"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&fm=%7B%22tcp%22%3A%5B%7B%22type%22%3A%22fragment%22%2C%22settings%22%3A%7B%22packets%22%3A%22TLSHello%22%2C%22lengths%22%3A%5B%2210-20%22%2C30%5D%2C%22delay%22%3A5%2C%22maxSplit%22%3A0%2C%22unknown%22%3A1%7D%7D%5D%7D#E",
+      "name": "vless-fm-fragment"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u",
+        "fragment": "{\"packets\":\"tlshello\",\"length\":\"7\",\"delay\":\"2\"}"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&fragment=7,2,tlshello&fm=%7B%22tcp%22%3A%5B%7B%22type%22%3A%22fragment%22%2C%22settings%22%3A%7B%22length%22%3A%221%22%2C%22delay%22%3A%221%22%7D%7D%5D%7D#E",
+      "name": "vless-fragment-before-fm"
+    },
+    {
+      "expect": {
+        "fingerprint": "chrome",
+        "flow": "",
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "plain": false,
+        "port": 443,
+        "publicKey": "",
+        "shortID": "",
+        "sni": "s.example",
+        "transport": {
+          "host": "",
+          "kind": "tcp",
+          "mode": "",
+          "path": ""
+        },
+        "uuid": "u"
+      },
+      "group": "vless",
+      "line": "vless://u@203.0.113.9:443?security=tls&sni=s.example&fm=%7B%22tcp%22%3A%5B%7B%22type%22%3A%22fragment%22%2C%22settings%22%3A%7B%22packets%22%3A%22tlshello%22%2C%22length%22%3A%2220000%22%7D%7D%5D%7D#E",
+      "name": "vless-fm-fragment-unreadable"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example",
+        "noise": {
+          "settings": "{\"noise\":[{\"rand\":\"50-100\",\"delay\":\"10-16\"}]}"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&noises=rand,50-100,10-16,ip#E",
+      "name": "hy2-noises"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example",
+        "noise": {
+          "settings": "{\"noise\":[{\"type\":\"str\",\"packet\":\"hello\",\"delay\":\"5\"}]}"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&noises=str,hello,5#E",
+      "name": "hy2-noises-str"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example",
+        "noise": {
+          "settings": "{\"noise\":[{\"type\":\"hex\",\"packet\":\"0a0b\"}]}"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&noises=hex,0a0b,0#E",
+      "name": "hy2-noises-hex"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example",
+        "noise": {
+          "settings": "{\"noise\":[{\"type\":\"base64\",\"packet\":\"+/8=\",\"delay\":\"1\"}]}"
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&noises=base64,-_8,1,ipv4#E",
+      "name": "hy2-noises-base64-url"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&noises=hex,abc,5#E",
+      "name": "hy2-noises-unreadable"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&noises=rand,5,1,everyone#E",
+      "name": "hy2-noises-unknown-family"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&fragment=3,1,tlshello#E",
+      "name": "hy2-fragment-is-not-for-quic"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "pass1",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example",
+        "noise": {
+          "settings": "{\"reset\":\"30\",\"noise\":[{\"rand\":\"10\",\"randRange\":\"0-9\"},{\"packet\":[1,2],\"delay\":\"3\"}]}",
+          "beforeSalamander": true
+        }
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22noise%22%2C%22settings%22%3A%7B%22reset%22%3A30%2C%22noise%22%3A%5B%7B%22rand%22%3A10%2C%22randRange%22%3A%220-9%22%7D%2C%7B%22type%22%3A%22array%22%2C%22packet%22%3A%5B1%2C2%5D%2C%22delay%22%3A%223%22%7D%5D%7D%7D%2C%7B%22type%22%3A%22salamander%22%2C%22settings%22%3A%7B%22password%22%3A%22pass1%22%7D%7D%5D%7D#E",
+      "name": "hy2-fm-noise-before-salamander"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22noise%22%2C%22settings%22%3A%7B%22script%22%3A%22x%22%2C%22noise%22%3A%5B%7B%22rand%22%3A5%7D%5D%7D%7D%5D%7D#E",
+      "name": "hy2-fm-noise-script"
+    },
+    {
+      "expect": {
+        "host": "203.0.113.9",
+        "insecure": false,
+        "label": "E",
+        "obfsPassword": "",
+        "password": "p",
+        "pinSHA256": "",
+        "port": 443,
+        "sni": "s.example"
+      },
+      "group": "hy2",
+      "line": "hysteria2://p@203.0.113.9:443?sni=s.example&fm=%7B%22udp%22%3A%5B%7B%22type%22%3A%22noise%22%2C%22settings%22%3A%7B%22noise%22%3A%5B%7B%22rand%22%3A5000%7D%5D%7D%7D%5D%7D#E",
+      "name": "hy2-fm-noise-too-long"
     }
   ]
 }

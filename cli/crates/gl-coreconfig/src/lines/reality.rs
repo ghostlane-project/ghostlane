@@ -5,8 +5,8 @@ use super::{not_mine, Line};
 use crate::json::Object;
 use crate::spec::{Spec, Transport, Vless};
 use crate::support::{
-    encryption_refusal, flow_refusal, hello_name, mldsa_refusal, pin_vless, put_reality,
-    put_transport, put_vless, DISGUISE_WITH_VISION,
+    encryption_refusal, flow_refusal, hello_name, mldsa_refusal, pin_vless, put_fragment,
+    put_reality, put_transport, put_vless, DISGUISE_WITH_VISION,
 };
 use crate::text::is_blank;
 
@@ -110,6 +110,7 @@ impl Line for Reality {
             s.mldsa65_verify.as_deref(),
             &mut stream,
         );
+        put_fragment(spec, &mut stream);
         out.put("streamSettings", stream);
     }
 }
