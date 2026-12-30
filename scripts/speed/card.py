@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The speed table of a release's page.
 
-  card.py <version> <run url> <results.json>...
+  card.py [--some] <version> <run url> <results.json>...
 
 Reads what speed.py wrote, one file or several, and prints the section. Names and versions come from engines.json and
 lines.py, and out of the results only numbers are taken, so nothing a measured program did can put a word on the page.
 In a row the best number is bold, whoever it belongs to, and so is every other within three per cent of it. A line no
 engine carried is left out, one that Ghostlane alone did not carry is not; without Ghostlane's numbers for the first
-line, VLESS + Reality, there is no section for a release and the exit status is 1.
+line, VLESS + Reality, there is no section for a release and the exit status is 1. --some is for a run of some lines
+by hand: its section has what was measured.
 """
 import json
 import math
@@ -194,10 +195,11 @@ def card(version, run_url, results, engines, most=None):
         "(https://github.com/{0}/blob/v{1}/scripts/speed/lines.py), [how it is measured](https://github.com/{0}/blob/v{1}/docs/speed.md) "
         "and [the run these numbers are from]({2}); every single try is in `ghostlane-speed-results.json` below.".format(REPO, version, run_url), "",
     ]
-    more = []
-    for number in FOLDED:
-        more += [by_line(results, measured, number, short), ""]
-    parts += folded("Every number by protocol", more[:-1])
+    if measured:
+        more = []
+        for number in FOLDED:
+            more += [by_line(results, measured, number, short), ""]
+        parts += folded("Every number by protocol", more[:-1])
     before = against_before(results, measured + [line for line in speed_lines.OWN if carried(results, line)])
     if before:
         parts += folded("Against the release before", [
@@ -239,12 +241,13 @@ def whole(version, run_url, files, engines):
 
 
 def main():
-    if len(sys.argv) < 4:
-        sys.exit(__doc__)
-    if middle(read(sys.argv[3:]), FIRST, COLUMNS[0], "many_gbit") is None:
+    args = sys.argv[1:]
+    some = args[:1] == ["--some"]
+    version, run_url, *files = args[some:] if len(args) - some > 2 else sys.exit(__doc__)
+    if not some and middle(read(files), FIRST, COLUMNS[0], "many_gbit") is None:
         sys.exit("no numbers for Ghostlane on %s: no table" % speed_lines.LINES[FIRST][0])
     with open(os.path.join(HERE, "engines.json")) as f:
-        text = whole(sys.argv[1], sys.argv[2], sys.argv[3:], json.load(f))
+        text = whole(version, run_url, files, json.load(f))
     print(text, end="")
 
 

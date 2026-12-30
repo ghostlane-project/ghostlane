@@ -2,8 +2,8 @@ name: Speed
 
 # How fast the engine is beside three others, and beside the release before it (docs/speed.md). The release calls it
 # with the program it has just built, puts the table on its page and stops when a line no longer works; by hand it
-# measures a release that is out, in a fork as well. No secret, nothing written: the numbers are an artifact and the
-# run's summary.
+# measures a release that is out, in a fork as well, or a commit of the core against that release. No secret, nothing
+# written: the numbers are an artifact and the run's summary.
 on:
   workflow_call:
     inputs:
@@ -25,14 +25,46 @@ on:
         description: Only these lines of scripts/speed/lines.py, comma-separated, such as relay (every one when left empty)
         type: string
         required: false
+      core:
+        description: A commit of the core, 40 digits, to measure in that release's place; the release is what it is held against
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
+  # Built the way the one that ships is.
+  commit:
+    name: The engine of a commit
+    if: inputs.core
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ inputs.core }}
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
+          GHOSTLANE_MUSL_TOOLCHAIN_DIR: ${{ runner.temp }}/musl
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends cmake clang lld llvm libclang-dev >/dev/null
+          bash scripts/build-ghostlane-core-host.sh out x86_64-unknown-linux-musl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: speed-engine
+          path: out/bin/x86_64-unknown-linux-musl
+          if-no-files-found: error
+          retention-days: 7
+
   measure:
     name: ${{ matrix.lines }}
-    if: inputs.lines != 'olcrtc'
+    needs: commit
+    if: ${{ !cancelled() && !failure() && inputs.lines != 'olcrtc' }}
     strategy:
       fail-fast: false
       matrix:
@@ -53,6 +85,12 @@ jobs:
         with:
           name: Ghostlane-cli-linux
           path: built
+      - name: The engine of the commit
+        if: inputs.core
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: speed-engine
+          path: now
 
       - name: The programs
         env:
@@ -60,6 +98,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I scripts/speed/speed.py fetch engines
+          if [ -d now ]; then
+            chmod +x now/ghostlane-engine
+            python3 -I scripts/speed/speed.py release before ${VERSION:+--version "$VERSION"}
+            exit
+          fi
           if [ -d built ]; then
             mkdir now
             tar -xzf "$(find built -name "ghostlane-cli-$VERSION-linux-amd64.tar.gz")" -C now
@@ -122,6 +165,7 @@ jobs:
         id: core
         env:
           GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ inputs.core }}
         run: |
           set -euo pipefail
           pin() {
@@ -129,7 +173,10 @@ jobs:
               sed -n 's/^GHOSTLANE_CORE_COMMIT=\([0-9a-f]\{40\}\)$/\1/p'
           }
           before="$(python3 -I scripts/speed/speed.py latest ${VERSION:+--version "$VERSION"} --before)"
-          if [ "$RELEASED" = true ]; then
+          if [ -n "$COMMIT" ]; then
+            now="$COMMIT"
+            before="$(python3 -I scripts/speed/speed.py latest ${VERSION:+--version "$VERSION"})"
+          elif [ "$RELEASED" = true ]; then
             now="$(pin "$(python3 -I scripts/speed/speed.py latest ${VERSION:+--version "$VERSION"})")"
           else
             now="$(scripts/ghostlane-core-resolve.sh | sed -n 's/^GHOSTLANE_CORE_COMMIT=//p')"
@@ -261,11 +308,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SOME: ${{ inputs.lines && '--some' }}
         run: |
           set -euo pipefail
           if [ -z "$VERSION" ]; then VERSION="$(python3 -I scripts/speed/speed.py latest)"; fi
           mkdir table
-          python3 -I scripts/speed/card.py "$VERSION" "$RUN" numbers/*/results.json > table/speed-table.md
+          python3 -I scripts/speed/card.py ${SOME:+"$SOME"} "$VERSION" "$RUN" numbers/*/results.json > table/speed-table.md
           cat table/speed-table.md >> "$GITHUB_STEP_SUMMARY"
           # Every try as it was measured, with the versions and the sums of what was measured.
           jq -s --arg version "$VERSION" --arg run "$RUN" --slurpfile engines scripts/speed/engines.json \

@@ -71,6 +71,16 @@ class Card(unittest.TestCase):
                                    folder + "/results.json"], capture_output=True, text=True)
         self.assertEqual((1, ""), (done.returncode, done.stdout))
 
+    def test_a_run_of_some_lines_has_the_table_of_those(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for lines, words in (({"trojan": results()["reality"]}, "| Trojan + TLS | "), ({"relay": {"ghostlane": engine()}}, "Ghostlane's own")):
+                with open(folder + "/results.json", "w") as f:
+                    json.dump({"lines": lines}, f)
+                done = subprocess.run([sys.executable, "-I", os.path.join(HERE, "card.py"), "--some", "1.0.999", "https://example.com/run",
+                                       folder + "/results.json"], capture_output=True, text=True)
+                self.assertEqual((0, ""), (done.returncode, done.stderr))
+                self.assertIn(words, done.stdout)
+
     def test_the_command_on_the_page_measures_the_release_of_the_page(self):
         text = a_card(results())
         self.assertIn("--branch v1.0.999 ", text)

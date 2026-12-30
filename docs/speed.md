@@ -30,7 +30,9 @@ you stop it half way; then the table has what was finished.
 
 Without a computer: fork the repository, open *Actions*, choose *Speed* and
 press *Run workflow*. It is the same workflow, on the same kind of machine, that
-measures our releases.
+measures our releases. *lines* there takes a few protocols instead of all, and *core* a
+commit of [the core](https://github.com/ghostlane-project/xray-rust): that commit is then
+built and held against the release.
 
 | File | What it is |
 | --- | --- |
