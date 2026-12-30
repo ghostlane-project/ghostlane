@@ -534,8 +534,66 @@ def rospanel(lab):
     ]}
 
 
-TITLES = {"s-ui": "S-UI", "3x-ui": "3x-ui", "remnawave": "Remnawave", "rospanel": "RosPanel"}
-PANELS = {"s-ui": s_ui, "3x-ui": three_x_ui, "remnawave": remnawave, "rospanel": rospanel}
+# ---- Marzban (Xray) --------------------------------------------------------------------------------------------------
+
+
+def marzban(lab):
+    host, image = f"marzban.{DOMAIN}", "gozargah/marzban:latest"
+    says, password = lab.says("Marzban"), secrets.token_urlsafe(16)
+    settings = {
+        "UVICORN_PORT": "12800", "SUDO_USERNAME": "lab", "SUDO_PASSWORD": password,
+        "XRAY_SUBSCRIPTION_URL_PREFIX": f"https://{host}:{FRONT_PORT}", "SUB_PROFILE_TITLE": says["name"],
+        "SUB_SUPPORT_URL": says["support"], "SUB_UPDATE_INTERVAL": str(says["interval"]),
+    }
+    # On the machine's own network, as its installer puts it: without a certificate it answers this machine alone.
+    version = docker("marzban", image, "--network", "host", "-v", f"{lab.certs}:/certs:ro",
+                     *[a for k, v in settings.items() for a in ("-e", f"{k}={v}")])
+    api = Api("http://127.0.0.1:12800", host=host)
+    api.headers["Authorization"] = "Bearer " + until("Marzban lets its admin in", 90, lambda: api(
+        "POST", "/api/admin/token", form={"username": "lab", "password": password})["access_token"])
+    private, _ = x25519()
+
+    def reality(network, **more):
+        return {"network": network, "security": "reality", **more, "realitySettings": {
+            "show": False, "xver": 0, "dest": f"{REALITY_SITE}:443", "serverNames": [REALITY_SITE], "privateKey": private,
+            "shortIds": ["0123456789abcdef"]}}
+
+    def tls(network, **more):
+        return {"network": network, "security": "tls", **more, "tlsSettings": {
+            "certificates": [{"certificateFile": "/certs/self.pem", "keyFile": "/certs/self.key"}]}}
+
+    kinds = [
+        ("vless-reality", "vless", {"decryption": "none"}, reality("tcp")),
+        ("vless-grpc-reality", "vless", {"decryption": "none"}, reality("grpc", grpcSettings={"serviceName": "lab"})),
+        ("vless-xhttp-reality", "vless", {"decryption": "none"}, reality("xhttp", xhttpSettings={"path": "/lab", "mode": "auto"})),
+        ("vmess-ws", "vmess", {}, {"network": "ws", "security": "none", "wsSettings": {"path": "/vm"}}),
+        ("ss", "shadowsocks", {"network": "tcp,udp"}, None),
+        # Read and not dialled: this panel's links have no place for a certificate's pin, and ours is one it signed itself.
+        ("tls-vless-ws", "vless", {"decryption": "none"}, tls("ws", wsSettings={"path": "/ws"})),
+        ("tls-trojan", "trojan", {}, tls("tcp")),
+    ]
+    api("PUT", "/api/core/config", {
+        "log": {"loglevel": "warning"},
+        "inbounds": [{"tag": tag, "listen": "0.0.0.0", "port": 24001 + n, "protocol": protocol, "settings": {"clients": [], **more},
+                      **({"streamSettings": stream} if stream else {})} for n, (tag, protocol, more, stream) in enumerate(kinds)],
+        "outbounds": [{"tag": "DIRECT", "protocol": "freedom"}, {"tag": "BLOCK", "protocol": "blackhole"}],
+        "routing": {"rules": []}})
+    api("PUT", "/api/hosts", {tag: [{"remark": tag, "address": host}] for tag, *_ in kinds})
+    ended, lists = int(time.time()) - 86400, []
+    for name, expiry in (("lab", lab.expires), ("lab-ended", ended)):
+        address = api("POST", "/api/user", {
+            "username": name, "status": "active", "expire": expiry, "data_limit": lab.total, "data_limit_reset_strategy": "no_reset", "inbounds": {},
+            "proxies": {"vless": {"flow": "xtls-rprx-vision"}, "vmess": {}, "trojan": {}, "shadowsocks": {"method": "chacha20-ietf-poly1305"}},
+        })["subscription_url"]
+        # The provider's site is the customer's own page there. It has no notice to send.
+        expect = lab.expect("Marzban", expires=expiry, page=address)
+        del expect["announce"]
+        lists.append({"id": "customer" if name == "lab" else "ended", "add": address, "device": lab.phone, "expect": expect})
+    return {"version": version, "host": host, "port": 12800, "servers": [k[0] for k in kinds], "dial": "^(?!tls-)", "lists": lists}
+
+
+TITLES = {"s-ui": "S-UI", "3x-ui": "3x-ui", "remnawave": "Remnawave", "rospanel": "RosPanel", "marzban": "Marzban"}
+PANELS = {"s-ui": s_ui, "3x-ui": three_x_ui, "remnawave": remnawave, "rospanel": rospanel, "marzban": marzban}
 
 
 # ---- the HTTPS in front of the lists ---------------------------------------------------------------------------------

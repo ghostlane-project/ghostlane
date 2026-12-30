@@ -19,7 +19,7 @@ scenarios S0 to S7, their limits and the report format are the engine's: `docs/g
 | `suite` | the engine's own clients (`cli` and `mobile` flavours), one leg per provider: `jitsi`, `mtslink` | live |
 | `fakes` | the shipped `ghostlane-engine` (client `rust`) against fake SaluteJazz, VK Calls, MTS Link, DION and Kontur Talk | none |
 | `rust_live` | the shipped `ghostlane-engine` in live rooms, S0 to S3: `dion`, `ktalk`, `vkteams`, `bitrix24`; `ktalk` also runs S8R, the relay cell, on a second build with a test relay | live |
-| `panels` | the newest S-UI, 3x-ui, Remnawave and RosPanel, each with a customer, and a test subscription on ProofKit: the app reads the list as the panel was told, and a page comes through its servers ([The panels](#the-panels)) | none |
+| `panels` | the newest S-UI, 3x-ui, Remnawave, RosPanel and Marzban, each with a customer, and a test subscription on ProofKit: the app reads the list as the panel was told, and a page comes through its servers ([The panels](#the-panels)) | none |
 | `verdict` | merges the reports, compares with the previous release, leak-checks, uploads `Ghostlane-gate-report`, decides | none |
 
 The Go engine pinned in `scripts/cores-pins.sh` is what the server side runs; no app ships
