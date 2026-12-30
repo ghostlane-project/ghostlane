@@ -267,17 +267,37 @@ browsers_warm() {
     "--user-data-dir=$profile.chrome" --dump-dom about:blank > /dev/null 2>&1 || true
 }
 
-# A browser as a person has it: it opens the moment's own name.
+# Where a page of this moment has to be seen: a control's on the way out, the first moment's behind the
+# tunnel at the far side. No other has to be.
+seen_in() { # moment
+  case "$1" in
+    ctl | after) echo "$WORK/way.pcap" ;;
+    up) echo "$WORK/sink.jsonl" ;;
+  esac
+}
+
+# A browser as a person has it: it opens the moment's own name. A fresh Firefox now and then opens no page at
+# all (browsers.py), so one whose page has to be seen and was not is started anew, up to five times.
 browser() { # moment who command...
-  local moment="$1" who="$2" mark start profile
+  local moment="$1" who="$2" mark start profile where number
+  local -a command
   shift 2
   mark="$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import marks; print(marks.make_mark("http", *sys.argv[2:]))' \
     "$LK_DIR" "$moment" "$RUN" "$who")"
-  # a profile of its own: a browser that finds another copy of itself at work hands it the page and goes
-  profile="$(sudo -u "$ASKER" mktemp -d /tmp/gl-lk-browser.XXXXXX)"
-  if [ "$who" = chrome ]; then set -- "$@" "--user-data-dir=$profile"; else set -- "$1" --no-remote --profile "$profile" "${@:2}"; fi
+  where="$(seen_in "$moment")"
   start="$(date +%s.%N)"
-  sudo -u "$ASKER" timeout -k 2 15 "$@" "http://$mark.example.com/" > /dev/null 2>&1 || true
+  for number in 1 2 3 4 5; do
+    # a profile of its own: a browser that finds another copy of itself at work hands it the page and goes
+    profile="$(sudo -u "$ASKER" mktemp -d /tmp/gl-lk-browser.XXXXXX)"
+    if [ "$who" = chrome ]; then command=("$@" "--user-data-dir=$profile"); else command=("$1" --no-remote --profile "$profile" "${@:2}"); fi
+    sudo -u "$ASKER" timeout -k 2 15 "${command[@]}" "http://$mark.example.com/" > /dev/null 2>&1 || true
+    # the recording has a packet up to a second after it went by
+    for _ in $(seq "${SEEN_TRIES:-6}"); do
+      if [ -z "$where" ] || grep -qaiF -- "$mark" "$where"; then break 2; fi
+      sleep 0.5
+    done
+    lk_say "$who start $number in $moment: its page was not seen"
+  done
   printf '{"run":"%s","moment":"%s","kind":"http","as":"%s","mark":"%s","status":"sent","start":%s,"end":%s,"flows":[]}\n' \
     "$RUN" "$moment" "$who" "$mark" "$start" "$(date +%s.%N)" >> "$WORK/asked.jsonl"
 }

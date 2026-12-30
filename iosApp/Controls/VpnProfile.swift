@@ -56,6 +56,12 @@ enum VpnProfile {
         mark(manager, stopped: nil)
         // Another VPN may have taken this one's place.
         manager.isEnabled = true
+        // 1.0.561 had the system hold the tunnel's routes, and nothing reached
+        // the engine with that (`ProfileFlags`, which the app writes).
+        if let proto = manager.protocolConfiguration as? NETunnelProviderProtocol, proto.enforceRoutes {
+            proto.enforceRoutes = false
+            manager.protocolConfiguration = proto
+        }
         // The kill switch of the last start is still in the profile: a stop
         // lowers on-demand alone (the app's `apply(killSwitch:)` writes both).
         if (manager.protocolConfiguration as? NETunnelProviderProtocol)?.includeAllNetworks == true {

@@ -73,7 +73,7 @@ olcrtc://ktalk?datachannel@acme.ktalk.ru/first#<key>%server-key=<server key>$DE 
 2. Run `olcrtc -server-key server.yaml`. It prints the server's key, 64 hex characters.
 3. Write it into the link behind the room's key, as above. Rooms in `##rooms:` take the key of their line.
 
-The app then connects to that server only, and says so when another one answers. Keep a copy of the file: with a new one the server has another key, and the link has to change. Ghostlane before 1.0.562 reads past the server's key.
+The app then connects to that server only, and says so when another one answers. Keep a copy of the file: with a new one the server has another key, and the link has to change. Ghostlane before 1.0.563 reads past the server's key.
 
 ## Comment lines and spare rooms
 
