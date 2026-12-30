@@ -80,7 +80,7 @@ const config: Config = {
     attributes: {},
     innerHTML: '<style>[role="tabpanel"][hidden]{display:block !important}[role="tablist"]{display:none !important}.gl-tabname{display:block !important;font-weight:600}</style>',
   }],
-  clientModules: [require.resolve('./src/search-landmark.js')],
+  clientModules: [require.resolve('./src/search-landmark.js'), require.resolve('./src/pictures-again.mjs')],
   presets: [[
     'classic',
     {
