@@ -1,12 +1,13 @@
-<p align="right"><b>Русский</b> · <a href="README.en.md">English</a></p>
+<p align="right"><b>English</b> · <a href="README.ru.md">Русский</a></p>
 
-<!-- Картинки рисует tools/store-pictures из экранов самого приложения: широкая для
-     компьютера, высокая для телефона и приложения GitHub (<img> для тех, кто не читает <source>). -->
+<!-- The pictures are drawn by tools/store-pictures from the app's own screens: the wide
+     one for a computer, the tall one for a phone and the GitHub app (the <img>, for
+     whatever does not read <source>). -->
 <p align="center">
-  <a href="https://ghostlane-project.github.io/ru/">
+  <a href="https://ghostlane-project.github.io/">
     <picture>
-      <source media="(min-width: 768px)" srcset="docs/readme/hero-wide-ru.webp">
-      <img src="docs/readme/hero-phone-ru.webp" width="100%" alt="Ghostlane. Туннель внутри видеозвонка. iPhone, Android, Windows, Mac и Linux. Приложение на компьютере в светлой теме и на телефоне в тёмной.">
+      <source media="(min-width: 768px)" srcset="docs/readme/hero-wide.webp">
+      <img src="docs/readme/hero-phone.webp" width="100%" alt="Ghostlane. A tunnel inside a video call. iPhone, Android, Windows, Mac and Linux. The app on a computer in its light look and on a phone in its dark one.">
     </picture>
   </a>
 </p>
@@ -14,187 +15,191 @@
 <h1 align="center">Ghostlane</h1>
 
 <p align="center">
-  <b>VPN-клиент с открытым кодом для телефона, компьютера, телевизора и роутера.</b><br>
-  olcRTC, WebTunnel, VLESS Reality, XHTTP, Hysteria2, Trojan, Shadowsocks и VMess в одном приложении.<br>
-  Бесплатно, без аккаунта, без аналитики и рекламы.
+  <b>An open-source VPN client for phones, computers, televisions and routers.</b><br>
+  olcRTC, WebTunnel, VLESS Reality, XHTTP, Hysteria2, Trojan, Shadowsocks and VMess in one app.<br>
+  Free, with no account, no analytics and no ads.
 </p>
 
-<!-- Кнопки магазинов: официальные, без изменений (docs/badges/). App Store первым и
-     чёрный, как просит Apple, когда рядом другие магазины. Ширина, а не высота: GitHub
-     ставит картинкам height:auto. 168 px дают кнопку Apple высотой 56 px, 190 px кнопку
-     Google той же высоты, как просит Google. -->
+<!-- Store badges: the owners' official artwork, unmodified (docs/badges/). The App
+     Store badge comes first and in black, as Apple asks when other stores' badges
+     are beside it. Widths, not heights: GitHub sets height:auto on README images.
+     168 px shows Apple's badge 56 px tall; Google's PNG carries a transparent
+     margin, so 217 px shows its badge 56 px tall too, as Google asks (the same
+     size or larger). -->
 <p align="center">
-  <a href="https://apps.apple.com/app/id6795355210"><img src="docs/badges/app-store-badge-ru.svg" alt="Загрузите в App Store" width="168" align="middle"></a>
+  <a href="https://apps.apple.com/app/id6795355210"><img src="docs/badges/app-store-badge.svg" alt="Download on the App Store" width="168" align="middle"></a>
   &nbsp;
-  <a href="https://play.google.com/store/apps/details?id=org.proofkit.app"><img src="docs/badges/google-play-badge-ru.png" alt="Скачать из Google Play" width="190" align="middle"></a>
+  <a href="https://play.google.com/store/apps/details?id=org.proofkit.app"><img src="docs/badges/google-play-badge.png" alt="Get it on Google Play" width="217" align="middle"></a>
 </p>
 
 <p align="center">
-  <a href="https://ghostlane-project.github.io/ru/"><img src="docs/badges/guide-ru.webp" alt="Руководство" width="228" align="middle"></a>
-  <a href="https://opencollective.com/ghostlane/donate"><img src="docs/badges/support-project-ru.webp" alt="Поддержать проект" width="228" align="middle"></a>
+  <a href="https://ghostlane-project.github.io/"><img src="docs/badges/guide.webp" alt="Guide" width="228" align="middle"></a>
+  <a href="https://opencollective.com/ghostlane/donate"><img src="docs/badges/support-project.webp" alt="Support the project" width="228" align="middle"></a>
 </p>
 
 <p align="center">
-  Для компьютера, телевизора и роутера: <a href="#скачать">все файлы</a>. Уже пользуетесь? <a href="https://ghostlane-project.github.io/ru/whats-new/">Что нового</a>
+  For a computer, a television or a router: <a href="#download">every file</a>. Already use it? <a href="https://ghostlane-project.github.io/whats-new/">What's new</a>
 </p>
 
-<!-- Значки лежат в этом репозитории: нарисованный чужим сервисом ломается вместе с ним.
-     Номера версии среди них нет, GitHub показывает последний выпуск рядом с этой страницей. -->
+<!-- The small badges are files of this repository: one drawn by another service is a
+     broken image here whenever that service is down. The version is not among them;
+     GitHub shows the latest release beside this page. -->
 <p align="center">
-  <a href="LICENSE"><img src="docs/badges/license-mit.svg" alt="Лицензия: MIT"></a>
-  <a href="https://opencollective.com/ghostlane"><img src="docs/badges/funding.svg" alt="Поддержка: Open Collective"></a>
+  <a href="LICENSE"><img src="docs/badges/license-mit.svg" alt="License: MIT"></a>
+  <a href="https://opencollective.com/ghostlane"><img src="docs/badges/funding.svg" alt="Funding: Open Collective"></a>
 </p>
 
-## Начать за минуту
+## Start in a minute
 
-1. **Поставьте приложение**: [App Store](https://apps.apple.com/app/id6795355210), [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) или [файл для вашей системы](#скачать).
-2. **Добавьте список серверов**: ссылку, QR-код или файл, который дал ваш провайдер ([как это сделать](https://ghostlane-project.github.io/ru/guide/add-servers/)).
-3. **Нажмите «Подключиться».** Система один раз спросит разрешение, дальше хватает одного нажатия.
+1. **Install the app**: the [App Store](https://apps.apple.com/app/id6795355210), [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) or [the file for your system](#download).
+2. **Add a server list** by link, QR code or file: your provider gives you one ([how to add it](https://ghostlane-project.github.io/guide/add-servers/)).
+3. **Press Connect.** The system asks for permission once; after that it is one tap.
 
-Не подключается? [Вот что проверить](https://ghostlane-project.github.io/ru/guide/troubleshooting/).
+It does not connect? [Here is what to check](https://ghostlane-project.github.io/guide/troubleshooting/).
 
 <p align="center">
-  <a href="https://ghostlane-project.github.io/ru/guide/features/">
+  <a href="https://ghostlane-project.github.io/guide/features/">
     <picture>
-      <source media="(min-width: 768px)" srcset="docs/readme/gallery-wide-ru.webp">
-      <img src="docs/readme/gallery-phone-ru.webp" width="100%" alt="Восемь экранов приложения. Туннель внутри видеозвонка. Туннель, похожий на сайт. Тёмная тема ночью, светлая днём. Сервер упал: приложение возьмёт другой. Видно, где есть места. Решайте, что идёт через VPN. VPN пропал: ничего не утечёт. Ваш список серверов в одно нажатие.">
+      <source media="(min-width: 768px)" srcset="docs/readme/gallery-wide.webp">
+      <img src="docs/readme/gallery-phone.webp" width="100%" alt="Eight screens of the app. A tunnel inside a video call. A tunnel that looks like a website. Dark at night, light by day. One server is down: it takes the next. See the seats before you join. Choose what goes through. The VPN drops: nothing gets out. Bring your own server list.">
     </picture>
   </a>
 </p>
 
-## Почему Ghostlane
+## Why Ghostlane
 
-- **Туннель внутри видеозвонка.** olcRTC ведёт трафик через комнату сервиса встреч, и в сети виден обычный звонок. Сколько в комнате свободных мест, видно до входа.
-- **Туннель, похожий на сайт.** WebTunnel, Reality и XHTTP со стороны выглядят как заход на обычную страницу.
-- **Само находит рабочий сервер.** Если один способ не прошёл, [умное подключение](https://ghostlane-project.github.io/ru/guide/main-screen/) пробует следующий, потом другой сервер вашего списка, и говорит об этом.
-- **Быстрое.** Ядро написано на Rust. Таблица со скоростью и памятью каждого протокола лежит на странице [каждого выпуска](https://github.com/ghostlane-project/ghostlane/releases), а скрипт, которым её меряют, открыт: [docs/speed.md](docs/speed.md).
-- **Ничего мимо туннеля.** [Блокировка без VPN](https://ghostlane-project.github.io/ru/guide/kill-switch/) (kill switch) есть на iPhone, Mac, Windows и Linux, на Android её держит сама система. Перед выпуском сборки для Android, Windows, Mac и Linux проверяются на утечки, DNS в том числе.
-- **Ваши правила.** [Какие сайты](https://ghostlane-project.github.io/ru/guide/routing/) идут через VPN, а какие напрямую; на Android и Windows ещё и какие приложения.
-- **Тёмная и светлая тема**, кнопка в Пункте управления iPhone, «Команды» и Siri, плитка в шторке Android. Русский, английский, китайский и персидский языки.
+- **A tunnel inside a video call.** olcRTC carries your traffic through a room of a meeting service, and what the network sees is a call. You see how many seats a room has left before you join.
+- **A tunnel that looks like a website.** WebTunnel, Reality and XHTTP look like a visit to an ordinary page.
+- **Smart connect finds the server that works.** When one way does not get through, the app tries the next one, then another server of your list, and [tells you](https://ghostlane-project.github.io/guide/main-screen/).
+- **One tap to connect, and fast.** The core is written in Rust. The page of [every release](https://github.com/ghostlane-project/ghostlane/releases) has a table of each protocol's speed and memory, and the script that measures it is open: [docs/speed.md](docs/speed.md).
+- **Nothing beside the tunnel.** The [kill switch](https://ghostlane-project.github.io/guide/kill-switch/) is on iPhone, Mac, Windows and Linux; on Android the system's always-on VPN does it. Before a release, the Android, Windows, Mac and Linux builds are checked for leaks, DNS among them.
+- **Your rules.** [Which sites](https://ghostlane-project.github.io/guide/routing/) go through the VPN and which go direct; on Android and Windows, which apps too.
+- **A dark and a light look**, a button in the iPhone's Control Centre, Shortcuts and Siri, a tile on Android. English, Russian, Chinese and Persian.
 
-## Руководство
+## The guide
 
-Всё, что умеет приложение, описано на сайте: **[ghostlane-project.github.io/ru](https://ghostlane-project.github.io/ru/)**. Он обновляется вместе с каждым выпуском.
+Everything the app does is on the site: **[ghostlane-project.github.io](https://ghostlane-project.github.io/)**. It is brought up to date with every release.
 
-- **Начать**: [установить](https://ghostlane-project.github.io/ru/guide/install/), [добавить серверы](https://ghostlane-project.github.io/ru/guide/add-servers/), [главный экран](https://ghostlane-project.github.io/ru/guide/main-screen/), [обновления](https://ghostlane-project.github.io/ru/guide/update/)
-- **Настроить**: [какие сайты идут через VPN](https://ghostlane-project.github.io/ru/guide/routing/), [блокировка без VPN](https://ghostlane-project.github.io/ru/guide/kill-switch/), [раздать VPN дома](https://ghostlane-project.github.io/ru/guide/sharing/), [все настройки](https://ghostlane-project.github.io/ru/guide/settings/)
-- **Разобраться**: [если не работает](https://ghostlane-project.github.io/ru/guide/troubleshooting/), [протоколы](https://ghostlane-project.github.io/ru/guide/protocols/), [что есть на какой системе](https://ghostlane-project.github.io/ru/guide/features/), [что нового](https://ghostlane-project.github.io/ru/whats-new/)
+- **Begin**: [install](https://ghostlane-project.github.io/guide/install/), [add servers](https://ghostlane-project.github.io/guide/add-servers/), [the main screen](https://ghostlane-project.github.io/guide/main-screen/), [updates](https://ghostlane-project.github.io/guide/update/)
+- **Set up**: [which sites use the VPN](https://ghostlane-project.github.io/guide/routing/), [the kill switch](https://ghostlane-project.github.io/guide/kill-switch/), [share the VPN at home](https://ghostlane-project.github.io/guide/sharing/), [every setting](https://ghostlane-project.github.io/guide/settings/)
+- **Look up**: [if it does not work](https://ghostlane-project.github.io/guide/troubleshooting/), [protocols](https://ghostlane-project.github.io/guide/protocols/), [what works on which system](https://ghostlane-project.github.io/guide/features/), [what's new](https://ghostlane-project.github.io/whats-new/)
 
-## Скачать
+## Download
 
-| Система | Откуда |
+| System | Where it comes from |
 | --- | --- |
-| iPhone, iPad | [App Store](https://apps.apple.com/app/id6795355210) или [TestFlight](https://testflight.apple.com/join/sU7aTHQv) |
-| Android, Android TV | [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app) или [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk) (отдельный APK для `armeabi-v7a` есть в [выпусках](https://github.com/ghostlane-project/ghostlane/releases)) |
-| macOS | DMG для [процессоров Apple](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) (M1 и новее) или [Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg), подписан и проверен Apple |
-| Windows | [Установщик](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe) или [MSI](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.msi); версия без установки в [выпусках](https://github.com/ghostlane-project/ghostlane/releases) |
-| Linux | [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): разрешите запуск («Свойства», «Исполняемый», или `chmod +x`) и откройте |
-| Сервер Linux | `ghostlane-cli`, служба без экрана: [docs/cli.md](docs/cli.md) (по-английски) |
-| Роутер | [Выпуски](https://github.com/ghostlane-project/ghostlane/releases): та же служба пакетами для Entware (Keenetic) и OpenWrt (`.ipk` и `.apk`, которые начинаются с `ghostlane_`, это для OpenWrt, а не для Android), mipsel и ARM64; на MikroTik RouterOS 7 работает образ контейнера. Какой файл для какого роутера: [docs/routers.md](docs/routers.md) (по-английски) |
+| iPhone, iPad | The [App Store](https://apps.apple.com/app/id6795355210), or [TestFlight](https://testflight.apple.com/join/sU7aTHQv) |
+| Android, Android TV | [Google Play](https://play.google.com/store/apps/details?id=org.proofkit.app), or the [APK](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-universal.apk) (`armeabi-v7a` alone: on [Releases](https://github.com/ghostlane-project/ghostlane/releases)) |
+| macOS | A signed and notarised DMG for [Apple chips](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-arm64.dmg) (M1 and later) or for [Intel](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-mac-x64.dmg) |
+| Windows | The [installer](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.exe) or the [MSI](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-win-x64.msi); a portable zip is on [Releases](https://github.com/ghostlane-project/ghostlane/releases) |
+| Linux | The [AppImage](https://github.com/ghostlane-project/ghostlane/releases/latest/download/Ghostlane-linux-x64.AppImage): allow the file to run (Properties, Executable, or `chmod +x`) and open it |
+| Linux servers | `ghostlane-cli`, a headless daemon: [docs/cli.md](docs/cli.md) |
+| Routers | [Releases](https://github.com/ghostlane-project/ghostlane/releases): the same daemon as packages for Entware (Keenetic) and for OpenWrt (the `.ipk` and `.apk` files that start with `ghostlane_` are for OpenWrt, not for Android), on mipsel and ARM64; MikroTik RouterOS 7 runs the container image. Which file for which router: [docs/routers.md](docs/routers.md) |
 
-В TestFlight выпуск приходит первым, в App Store после проверки Apple. Команду для Linux можно
-поставить и из подписанных [репозиториев apt и dnf](https://ghostlane-project.github.io/ghostlane/)
-или образом Docker (`ghcr.io/ghostlane-project/ghostlane-cli`). Пакеты для роутеров проверены
-в эмуляции, на настоящем роутере ещё нет: считайте первую установку пробной. Всё, кроме сборки
-для App Store, собирает GitHub на виду, с суммами SHA256 и подтверждением происхождения.
+TestFlight gets a release first; the App Store follows after Apple's review. The Linux
+command also comes from signed [apt and dnf repositories](https://ghostlane-project.github.io/ghostlane/)
+and as a Docker image (`ghcr.io/ghostlane-project/ghostlane-cli`). The router packages are
+checked under emulation and not yet on a physical router: treat the first install as a test.
+Everything except the App Store build is made by the release workflow on GitHub and published
+with SHA256 sums and a build provenance attestation.
 
-## Протоколы
+## Protocols
 
-| Протокол | На что похож |
+| Protocol | Looks like |
 | --- | --- |
-| olcRTC | видеозвонок на сервисе встреч, [на каких](https://ghostlane-project.github.io/ru/guide/protocols/#olcrtc-и-сервисы-встреч) |
-| [WebTunnel](https://ghostlane-project.github.io/ru/guide/protocols/#webtunnel) | заход на обычный сайт |
-| VLESS с Reality или TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | протокол, который работает на вашем сервере |
+| olcRTC | a video call on a meeting service, [which ones](https://ghostlane-project.github.io/guide/protocols/#olcrtc-and-the-meeting-services) |
+| [WebTunnel](https://ghostlane-project.github.io/guide/protocols/#webtunnel) | a visit to an ordinary website |
+| VLESS with Reality or TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the protocol your server runs |
 
-Приложение открывает и списки, сделанные для других клиентов: ссылки, Clash, JSON от sing-box и Xray. Что нужно каждому протоколу: [протоколы](https://ghostlane-project.github.io/ru/guide/protocols/).
+The app also opens lists made for other clients: links, Clash, the JSON of sing-box and Xray. What each protocol needs: [protocols](https://ghostlane-project.github.io/guide/protocols/).
 
-Ghostlane это клиент, а не сервис: своих серверов у него нет, список даёт провайдер.
+Ghostlane is a client, not a service: it has no servers of its own, and a list comes from a provider.
 
-## Для провайдеров
+## For providers
 
-Список, который вы уже раздаёте, открывается как есть, вместе с трафиком, сроком и ссылкой на
-поддержку. [Начать за пять шагов](https://ghostlane-project.github.io/ru/providers/start/),
-[панели](https://ghostlane-project.github.io/ru/providers/panels/),
-[кнопка для сайта и бота](https://ghostlane-project.github.io/ru/providers/button/).
+The list you already serve opens as it is, with its quota, its end date and your support
+link. [Five steps to begin](https://ghostlane-project.github.io/providers/start/),
+[panels](https://ghostlane-project.github.io/providers/panels/),
+[a button for your site and bot](https://ghostlane-project.github.io/providers/button/).
 
-<!-- Провайдеры, которые проверяют приложение: значки и слова те же, что в репозиториях
-     olcRTC и ядра. Значки лежат в docs/badges/partners/, текст в них контурами, поэтому они
-     везде одинаковы. Ширина, а не высота, как у кнопок магазинов: 138 px и 159 px дают
-     40 px высоты. Обе ссылки ведут наружу, поэтому Marketing URL в App Store это
-     docs/features.md, а не эта страница. -->
-<p align="center">Спасибо провайдерам, которые помогают проверять Ghostlane: их списки открываются как есть.</p>
+<!-- The providers who test the app, with the badges and the words of the olcRTC and core
+     repositories. The badges are docs/badges/partners/, drawn for these pages; their text is
+     outlines, so they look the same everywhere. Widths, not heights, as for the store badges
+     above: 138 px and 159 px show both 40 px tall. The two link out, so the App Store
+     listing's Marketing URL is docs/features.md and not this page. -->
+<p align="center">Thanks to these VPN providers, who help test Ghostlane. Their server lists open in the app as they are.</p>
 
 <p align="center">
-  <a href="https://proofkit.org/?utm_source=github"><img src="docs/badges/partners/proofkit-testing-partner.svg" width="138" align="middle" alt="Партнёр по проверке: proofkit.org"></a>
+  <a href="https://proofkit.org/?utm_source=github"><img src="docs/badges/partners/proofkit-testing-partner.svg" width="138" align="middle" alt="Testing partner: proofkit.org"></a>
   &nbsp;
-  <a href="https://xrayreality.org"><img src="docs/badges/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Партнёр по проверке: xrayreality.org"></a>
+  <a href="https://xrayreality.org"><img src="docs/badges/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Testing partner: xrayreality.org"></a>
 </p>
 
-## Безопасность и конфиденциальность
+## Security and privacy
 
-- Ни аккаунта, ни аналитики, ни рекламы. Обновляя список, приложение говорит его провайдеру, какое это устройство: [политика конфиденциальности](docs/privacy.md).
-- О дыре в безопасности пишите закрыто, как сказано в [SECURITY.md](SECURITY.md), а не в issue.
-- Туннель скрывает от сети, что вы делаете. Анонимным он не делает.
+- No account, no analytics, no ads. When the app refreshes a list, it tells the list's provider which device it is: [privacy policy](docs/privacy.md).
+- A security problem goes through the private channel in [SECURITY.md](SECURITY.md), never an issue.
+- A tunnel hides what you do from the network. It does not make you anonymous.
 
-## Проект
+## The project
 
-Три репозитория: [приложение](https://github.com/ghostlane-project/ghostlane) (этот),
-[ядро](https://github.com/ghostlane-project/xray-rust) на Rust, которое ведёт трафик в каждой
-сборке, и [движок](https://github.com/ghostlane-project/olcrtc) olcRTC на Go, который работает
-на серверах. Приложение выросло из [olcbox](https://github.com/alananisimov/olcbox).
+Three repositories: the [app](https://github.com/ghostlane-project/ghostlane) (this one),
+the [core](https://github.com/ghostlane-project/xray-rust), in Rust, that carries the traffic
+in every build, and the [engine](https://github.com/ghostlane-project/olcrtc), olcRTC in Go,
+which servers run. The app grew out of [olcbox](https://github.com/alananisimov/olcbox).
 
-Перед сборкой выпуска проверка гонит настоящий трафик через настоящие сервисы встреч, её отчёт
-приложен к выпуску. Если выпуск сделан без неё, об этом и о причине сказано в его описании.
+Before a release is built, a test moves real traffic through real meeting services, and its
+report is attached to the release. A release made without it says so, and why, in its notes.
 
-[Собрать из исходников](https://ghostlane-project.github.io/dev/building/),
-[участвовать](CONTRIBUTING.md), [вопросы и ошибки](docs/support.ru.md),
-[кто ведёт проект](GOVERNANCE.md), [все документы](docs/README.md).
+[Build from source](https://ghostlane-project.github.io/dev/building/),
+[contribute](CONTRIBUTING.md), [questions and bugs](SUPPORT.md),
+[who runs it](GOVERNANCE.md), [every document](docs/README.md).
 
-## Поддержать
+## Funding
 
-<!-- Широкая карточка для компьютера, высокая для телефона и приложения GitHub, как и
-     картинки выше. Такая же стоит на странице организации. -->
+<!-- The wide card for a wide page, the tall one for a phone and the GitHub app, as for
+     the pictures above. The same card is on the organisation's page. -->
 <p align="center">
   <a href="https://opencollective.com/ghostlane/donate">
     <picture>
-      <source media="(min-width: 768px)" srcset="docs/readme/support-wide-ru.webp">
-      <img src="docs/readme/support-phone-ru.webp" width="100%" alt="Бесплатно для всех. Живёт благодаря вам. Деньги идут на телефоны для проверки, серверы, на которых проверяется каждый выпуск, и аудит. Поддержать разово или каждый месяц.">
+      <source media="(min-width: 768px)" srcset="docs/readme/support-wide.webp">
+      <img src="docs/readme/support-phone.webp" width="100%" alt="Free for everyone. Kept going by you. Gifts go to test phones, the servers every release is checked on, and audits. Support it, once or monthly.">
     </picture>
   </a>
 </p>
 
-> **Здесь ничего не продаётся.** Ни приложение, ни доступ, ни конфигурации, ни
-> списки серверов, ни поддержка. Проект принимает только добровольное
-> финансирование, через [Open Collective](https://opencollective.com/ghostlane), и
-> тратит его открыто: см. [FUNDING.md](FUNDING.md).
+> **Nothing is sold here.** Not the app, not access, not configurations, not server
+> lists, not support. The project takes only voluntary funding, through
+> [Open Collective](https://opencollective.com/ghostlane), and spends it in the open:
+> see [FUNDING.md](FUNDING.md).
 
-Каждый взнос и каждая трата видны на Open Collective. Globvent Inc. публикует мобильные
-приложения и ничего из этих денег не получает.
+Every contribution and expense is public on Open Collective. Globvent Inc. publishes the
+mobile apps and receives none of that money.
 
-## Лицензия и правовая информация
+## Licence and legal
 
-MIT, `cli/` тоже: [LICENSE](LICENSE). Ядро под MPL-2.0 (его части для olcRTC под Apache-2.0),
-движок под Apache-2.0. Что внутри приложения: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT, `cli/` included: [LICENSE](LICENSE). The core is MPL-2.0 (its olcRTC crates Apache-2.0),
+the engine Apache-2.0. What ships inside: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-### Правовое уведомление
+### Legal notice
 
-Программа предназначена только для разработки, проверки и исследований.
+This software is intended for development, testing and research purposes only.
 
-Проект не даёт никаких гарантий относительно:
-- доступности сети
-- совместимости с отдельными сервисами
-- соответствия внешним ограничениям
+The project does not provide any guarantees regarding:
+- availability of network access
+- compatibility with specific services
+- compliance with any external restrictions
 
-За то, как используется программа, отвечает только пользователь, и он обязан соблюдать действующие законы.
+Users are solely responsible for how they use this software and must comply with applicable laws.
 
-### Ограничения использования
+### Usage restrictions
 
-Программа не предназначена для обхода ограничений доступа и нарушения действующих законов.
-Проект не поддерживает и не поощряет такое использование.
+This software is not intended to be used for bypassing access restrictions or violating applicable laws.
+The project does not support or encourage such use.
 
-### Товарные знаки
+### Trademarks
 
-App Store это товарный знак Apple Inc., зарегистрированный в США и других
-странах. Google Play и логотип Google Play это товарные знаки Google LLC.
-Кнопки магазинов выше сделаны самими владельцами, стоят здесь без изменений и
-ведут на страницы этого приложения.
+App Store is a trademark of Apple Inc., registered in the U.S. and other
+countries. Google Play and the Google Play logo are trademarks of Google LLC.
+The store badges above are their owners' official artwork, used unmodified to
+link to this app's pages.

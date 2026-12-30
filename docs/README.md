@@ -1,6 +1,6 @@
 # Documentation
 
-The documentation is a site: **<https://ghostlane-project.github.io/>** ([по-русски](https://ghostlane-project.github.io/ru/)). Its sources are in [`site/`](site/). [Back to the README](../README.en.md) ([по-русски](../README.MD)).
+The documentation is a site: **<https://ghostlane-project.github.io/>** ([по-русски](https://ghostlane-project.github.io/ru/)). Its sources are in [`site/`](site/). [Back to the README](../README.MD) ([по-русски](../README.ru.md)).
 
 ## Use the app
 
