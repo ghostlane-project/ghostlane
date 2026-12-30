@@ -3135,7 +3135,7 @@ class RustClient(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/gate-fakes.yml", block)
         self.assertNotIn("secrets", block)
         verdict = gate.split("\n  verdict:\n", 1)[1]
-        self.assertRegex(verdict.split("\n", 3)[1], r"needs: \[resolve, unit, suite, fakes, rust_live\]")
+        self.assertRegex(verdict.split("\n", 3)[1], r"needs: \[resolve, unit, suite, fakes, rust_live, panels\]")
         self.assertIn("gate-merge-reports.py rust", verdict)
         self.assertIn('--dry "$DRY"', verdict)
         self.assertIn("--fakes-result", verdict)
