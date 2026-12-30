@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - name: Build
         env:
-          GHOSTLANE_CORE_PIN_OVERRIDE: 321841587bb717ab80c4c8bb17f40ab3934f5b9f
+          GHOSTLANE_CORE_PIN_OVERRIDE: 0cc1d112753ee7ff516ac8f4fbb41b5e211f0e0e
           GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
           GHOSTLANE_MUSL_TOOLCHAIN_DIR: ${{ runner.temp }}/musl
         run: |
@@ -36,18 +36,17 @@ jobs:
   probe:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {lines: grpc}
-          - {lines: "grpc,websocket"}
-          - {lines: "websocket,httpupgrade"}
+          - {lines: "reality,plain"}
           - {lines: "vmess,shadowsocks"}
-          - {lines: "shadowsocks,vmess"}
-          - {lines: relay, more: "--orders DU --quota 30 --rounds 5"}
-          - {lines: relay, more: "--orders DU --rounds 5"}
+          - {lines: "websocket,httpupgrade"}
+          - {lines: "xhttp,trojan"}
+          - {lines: "grpc,websocket", more: "--orders U"}
+          - {lines: "grpc,reality", more: "--orders UD"}
     name: ${{ matrix.lines }} ${{ matrix.more }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -66,12 +65,11 @@ jobs:
           python3 -I scripts/speed/speed.py fetch engines
           python3 -I scripts/speed/speed.py release now
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends bpftrace coturn
-          sudo systemctl disable --now coturn
+          sudo apt-get install -y -qq --no-install-recommends bpftrace
       - name: Probe
         env:
           MEASURED: ${{ matrix.lines }}
-          MORE: ${{ matrix.more }}
+          MORE: ${{ matrix.more || '--orders UD' }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086

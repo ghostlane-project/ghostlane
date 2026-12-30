@@ -19,13 +19,17 @@ import speed  # noqa: E402
 
 CALLS = ("write", "writev", "sendto", "sendmsg", "sendmmsg", "read", "readv", "recvfrom", "recvmsg", "recvmmsg", "splice", "epoll_wait",
          "epoll_pwait", "futex", "getrandom", "nanosleep")
-SIZES = {
-    "grpc": ("GL_GRPC", (8183, 16376, 32759, 65527, 131063)),
-    "websocket": ("GL_WS", (4088, 16376, 32752, 65535)),
-    "httpupgrade": ("GL_NONE", (0,)),
-    "vmess": ("GL_BATCH", (16384, 32768, 65536)),
-    "shadowsocks": ("GL_BATCH", (16384, 32768, 65536)),
-    "relay": ("GL_NONE", (0,)),
+# what the lab's engine is told, by the direction and by the line
+KNOBS = {
+    "U": ["", "GL_NOTSENT=65536", "GL_NOTSENT=131072", "GL_NOTSENT=262144", "GL_INLOWAT=65536", "GL_NOTSENT=131072 GL_INLOWAT=65536", "GL_SNDBUF=262144", "GL_FLUSH=1"],
+    "D": ["", "GL_FLUSH=1", "GL_RCVLOWAT=32768", "GL_RCVLOWAT=65536", "GL_RCVLOWAT=131072", "GL_RCVLOWAT=262144", "GL_RCVLOWAT=65536 GL_INNOTSENT=131072"],
+}
+MORE = {
+    ("grpc", "U"): ["GL_GRPC=16367", "GL_GRPC=16367 GL_NOTSENT=131072", "GL_GRPC=32759 GL_H2=16375"],
+    ("xhttp", "U"): ["GL_H2=16375", "GL_H2=16375 GL_NOTSENT=131072"],
+    ("websocket", "U"): ["GL_WS=1048576", "GL_WS=1048576 GL_NOTSENT=131072"],
+    ("reality", "U"): ["GL_TURN=131072", "GL_TURN=4194304", "XRAY_BUF_SPLICE=no"],
+    ("reality", "D"): ["GL_TURN=131072", "GL_TURN=4194304"],
 }
 
 
@@ -103,37 +107,36 @@ def main():
     print(speed.machine(), "| the engine on", engine_cpu, "| the load on", load_cpu, "| the servers on", server_cpus)
     speed.Way.socks = socks_port
     for line in args.lines.split(","):
-        knob, sizes = SIZES.get(line, ("GL_NONE", (0,)))
-        variants = [("released", None)] + [("lab", size) for size in sizes]
-        if line not in speed_lines.OWN:
-            variants += [(n, None) for n in ("singbox", "xray", "mihomo")]
         server = speed.start_server(line, engines, keys, server_port, folder, server_cpus)
         for order in args.orders:
+            variants = [("released", "")] + [("lab", told) for told in KNOBS[order] + MORE.get((line, order), [])]
+            if line not in speed_lines.OWN:
+                variants += [(n, "") for n in ("singbox", "xray", "mihomo")]
             found, seen = {v: [] for v in variants}, {}
             for number in range(args.rounds):
                 first = number * 2 % len(variants)
-                for name, size in variants[first:] + variants[:first]:
+                for name, told in variants[first:] + variants[:first]:
                     log = "%s/%s-%s.log" % (folder, line, name)
                     kind = "ghostlane" if name in ("released", "lab") else name
                     command = speed_lines.command(kind, programs[name], line, server_port, keys, socks_port, folder, folder)
-                    if size:
-                        command = ["env", "%s=%d" % (knob, size)] + command
+                    if told:
+                        command = ["env"] + told.split() + command
                     speed.give(folder)
                     try:
                         result, calls = one(line, order, command, ports[0], engine_cpu, log, server, number == args.rounds - 1, args.quota)
                     except RuntimeError as e:
                         print("%s, %s: %s" % (line, name, e))
                         continue
-                    found[(name, size)].append(result)
+                    found[(name, told)].append(result)
                     if calls:
-                        seen[(name, size)] = calls
+                        seen[(name, told)] = calls
             print("\n=== %s, %s" % (line, {"U": "one upload", "D": "one download"}[order]) + (", the engine has %d %% of its processor" % args.quota if args.quota else ""))
             for variant, tries in found.items():
                 if not tries:
                     continue
                 m = {k: statistics.median(t[k] for t in tries) for k in tries[0]}
-                print("%-22s %6.2f Gbit/s (%s) | client %.2f of a core, %.2f s/GB (user %.2f, system %.2f) | server %.2f cores, %.2f s/GB (user %.2f, system %.2f)" % (
-                    variant[0] + (" %d" % variant[1] if variant[1] else ""), m["gbit"], " ".join("%.2f" % t["gbit"] for t in tries),
+                print("%-46s %6.2f Gbit/s (%s) | client %.2f of a core, %.2f s/GB (user %.2f, system %.2f) | server %.2f cores, %.2f s/GB (user %.2f, system %.2f)" % (
+                    " ".join(variant), m["gbit"], " ".join("%.2f" % t["gbit"] for t in tries),
                     m["busy"], m["c_usag"], m["c_user"], m["c_syst"], m["server_busy"], m["s_usag"], m["s_user"], m["s_syst"]))
                 for side in "cs":
                     row = ["%s %d/s of %d" % (call, v.get("n", 0) / 2, v.get("b", 0) / max(1, v.get("n", 0)))
