@@ -560,7 +560,7 @@ class Browsers(unittest.TestCase):
                     ["bash", "-euo", "pipefail", "-c", '. "$0/linux-world.sh"; RUN=r1; sudo() { shift 2; "$@"; }; '
                      'browser "$1" firefox firefox --headless; rm -rf $(sed -E "s/.*--profile ([^ ]+).*/\\1/" "$WORK/starts")',
                      HERE, moment],
-                    env={"PATH": work + ":" + os.environ["PATH"], "WORK": work, "OPENS_AT": str(opens_at),
+                    env={"PATH": work + ":" + os.environ["PATH"], "WORK": work, "OPENS_AT": str(opens_at), "SEEN_TRIES": "1",
                          "SEEN": "way.pcap" if moment == "ctl" else "sink.jsonl"},
                     capture_output=True, text=True, timeout=60)
                 self.assertEqual(0, done.returncode, done.stderr)

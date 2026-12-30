@@ -291,7 +291,11 @@ browser() { # moment who command...
     profile="$(sudo -u "$ASKER" mktemp -d /tmp/gl-lk-browser.XXXXXX)"
     if [ "$who" = chrome ]; then command=("$@" "--user-data-dir=$profile"); else command=("$1" --no-remote --profile "$profile" "${@:2}"); fi
     sudo -u "$ASKER" timeout -k 2 15 "${command[@]}" "http://$mark.example.com/" > /dev/null 2>&1 || true
-    if [ -z "$where" ] || grep -qaiF -- "$mark" "$where"; then break; fi
+    # the recording has a packet up to a second after it went by
+    for _ in $(seq "${SEEN_TRIES:-6}"); do
+      if [ -z "$where" ] || grep -qaiF -- "$mark" "$where"; then break 2; fi
+      sleep 0.5
+    done
     lk_say "$who start $number in $moment: its page was not seen"
   done
   printf '{"run":"%s","moment":"%s","kind":"http","as":"%s","mark":"%s","status":"sent","start":%s,"end":%s,"flows":[]}\n' \
