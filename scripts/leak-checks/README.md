@@ -45,7 +45,9 @@ On a runner without IPv6, give it an address and a default route before the cont
 
 `known.json` holds what is allowed outside, each with its reason:
 `[{"kind": "lan", "moment": "tun", "why": "the local network stays reachable"}]`.
-An exception that is not seen fails the run, so the list only shrinks.
+An exception that is not seen fails the run, so the list only shrinks. `"as": "firefox"` holds it to one
+asker, `"only": "https-record"` to one shape of the question (its look-up of the HTTPS record), and
+`"sometimes": true` is for what a program does now and then: its absence is no failure.
 
 ## How to read a red run
 

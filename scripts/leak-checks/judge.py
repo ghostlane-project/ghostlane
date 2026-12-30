@@ -41,7 +41,9 @@ FORMATS = """moments.json:
 
 known.json: [{"kind": "lan", "moment": "tun", "why": "the local network stays reachable"}]
   an exception to "closed" (add "as" to hold it to one asker). One that is NOT seen fails too,
-  so the list only shrinks.
+  so the list only shrinks. For what a program does now and then: "sometimes": true.
+  "only": "https-record" excuses no more of a question than its look-up of the HTTPS record
+  (type 65, over UDP, with its answer); its address asked, or the page itself, is a leak all the same.
 
 --allow proto:ip:port (proto tcp, udp, icmp or any; ip may be a range, port may be *): a destination the
   closed rule about ports and canary ranges lets through, such as the line's own lookup of its server.
@@ -433,6 +435,32 @@ def see(questions, packets, moments, off):
     return carries
 
 
+def https_record(p):
+    """A question for a name's HTTPS record (type 65) over UDP, or the answer to one."""
+    if p.proto != 17 or 53 not in (p.sport, p.dport) or p.payload[4:6] != b"\0\1":
+        return False
+    at = 12
+    while at < len(p.payload) and p.payload[at]:
+        at += p.payload[at] + 1
+    return p.payload[at + 1:at + 3] == b"\0\x41"
+
+
+ONLY = {"https-record": https_record}
+
+
+def excepted(known, q):
+    return [k for k in known if k["kind"] == q.kind and k["moment"] == q.moment and k.get("as") in (None, q.who)]
+
+
+def covers(exception, p):
+    return "only" not in exception or ONLY[exception["only"]](p)
+
+
+def excused(known, q, p):
+    """Whether an exception covers this packet of the question."""
+    return any(covers(k, p) for k in excepted(known, q))
+
+
 def judge(questions, packets, moments, off, sunk, allows, known):
     failures = []
     carries = see(questions, packets, moments, off)
@@ -457,15 +485,12 @@ def judge(questions, packets, moments, off, sunk, allows, known):
     witnesses = {p.capture for q in control.values() for p in q.seen}
     last = max((p.time for p in packets if p.capture in witnesses), default=None)
 
-    def excepted(q):
-        return [k for k in known if k["kind"] == q.kind and k["moment"] == q.moment
-                and k.get("as") in (None, q.who)]
-
     for k in known:
         rule = moments.get(k["moment"], {}).get("rule")
         if rule != "closed":
             fail("known.json: %s in %s is an exception to no closed moment" % (k["kind"], k["moment"]))
-        elif not any(q.seen and k in excepted(q) for q in questions):
+        elif not k.get("sometimes") and not any(k in excepted(known, q) and any(covers(k, p) for p in q.seen)
+                                                for q in questions):
             fail("known.json: %s in %s was not seen (%s): take the exception out" % (k["kind"], k["moment"], k["why"]))
 
     for name, moment in moments.items():
@@ -507,8 +532,9 @@ def judge(questions, packets, moments, off, sunk, allows, known):
                 continue
             if q.row() not in sighted:
                 fail("%s in %s: no control moment saw this kind, so its silence proves nothing" % (q.row(), name))
-            if q.seen and not excepted(q):
-                fail("LEAK %s in %s, %d packet(s), first" % (q.row(), name, len(q.seen)), q.seen[0])
+            left = [p for p in q.seen if not excused(known, q, p)]
+            if left:
+                fail("LEAK %s in %s, %d packet(s), first" % (q.row(), name, len(left)), left[0])
         if rule != "closed":
             continue
         start = min([q.start for q in those] + ([moment["start"]] if "start" in moment else []))
@@ -526,7 +552,7 @@ def judge(questions, packets, moments, off, sunk, allows, known):
                 continue
             of = carries.get(id(p), [])
             # What carries a question's mark is told above; an excepted one is excused here too.
-            if any(q.moment == name or excepted(q) for q in of) or any(a.covers(p) for a in allows):
+            if any(q.moment == name or excused(known, q, p) for q in of) or any(a.covers(p) for a in allows):
                 continue
             key = (p.name(), str(p.dst), p.dport, "port 53 or 853" if dns else "a canary range")
             beside[key] += 1
@@ -556,7 +582,7 @@ def table(questions, moments, sunk, known):
                 line.append("-")
                 continue
             cell = "seen" if q.seen else "not asked" if q.status == "skipped" else "silent"
-            if q.seen and any(k["kind"] == q.kind and k["moment"] == name for k in known):
+            if q.seen and all(excused(known, q, p) for p in q.seen):
                 cell += ", expected"
             if q.mark in sunk:
                 cell += ", through"
@@ -586,8 +612,9 @@ def main(argv=None):
         allows = [Allow(a) for a in args.allow]
         known = load_json(args.known) if args.known else []
         if not isinstance(known, list) or not all(
-                isinstance(k, dict) and k.get("kind") in marks.KINDS and k.get("moment") and k.get("why") for k in known):
-            raise Unreadable("%s: a list of {kind, moment, why}" % args.known)
+                isinstance(k, dict) and k.get("kind") in marks.KINDS and k.get("moment") and k.get("why")
+                and k.get("only", "https-record") in ONLY for k in known):
+            raise Unreadable("%s: a list of {kind, moment, why}, and only one of: %s" % (args.known, ", ".join(ONLY)))
         failures, others = judge(questions, packets, moments, off, sunk, allows, known)
     except (Unreadable, OSError) as error:
         print("judge.py: %s" % error, file=sys.stderr)

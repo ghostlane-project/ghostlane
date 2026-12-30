@@ -296,6 +296,12 @@ json.dump(known, open(work + "/known.json", "w"))
 json.dump({"moments": [{"name": "pctl", "rule": "control"},
                        {"name": "proxy", "rule": "closed", "through": ["http"]},
                        {"name": "pafter", "rule": "control"}]}, open(work + "/moments-proxy.json", "w"))
+# Before it looks for a proxy, Firefox asks the system for the HTTPS record of a page opened over http://: now
+# and then, and whichever proxies are set. No setting of the Mac holds it; the guide says so (kill-switch.md,
+# "What a proxy does not cover").
+json.dump([{"kind": "http", "as": "firefox", "moment": "proxy", "only": "https-record", "sometimes": True,
+            "why": "Firefox asks for the HTTPS record of an http:// page before it looks for a proxy"}],
+          open(work + "/known-proxy.json", "w"))
 PY
 
 failed=0
@@ -306,7 +312,7 @@ echo "#### mac-leaks: proxy mode" >> "$summary"
 # The proxy mode makes no claim about what does not read the setting, the system's own names among
 # it: a browser's question is known by its mark.
 py "$here/judge.py" --capture "$work/proxy.pcap" --asked "$work/asked-proxy.jsonl" \
-  --moments "$work/moments-proxy.json" --sink "$work/sink.jsonl" --summary "$summary" \
+  --moments "$work/moments-proxy.json" --sink "$work/sink.jsonl" --known "$work/known-proxy.json" --summary "$summary" \
   --allow 'udp:0.0.0.0/0:53' --allow 'tcp:0.0.0.0/0:53' --allow 'udp:::/0:53' --allow 'tcp:::/0:53' || failed=1
 [ "$failed" -eq 0 ] || die "something left beside the tunnel, or the check could not see"
 say "passed"

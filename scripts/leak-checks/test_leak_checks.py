@@ -263,6 +263,39 @@ class Verdicts(Judged):
         self.assertIn("seen, expected", self.passes(self.whole_run(["lan"], leaked=["lan"], known=known)))
         self.fails(self.whole_run(["lan"], known=known), "lan in tun was not seen", "take the exception out")
 
+    def test_an_exception_can_be_for_one_shape_of_one_askers_question(self):
+        """Firefox in proxy mode: at some starts it asks for a page's HTTPS record itself, and nothing else."""
+        known = [{"kind": "http", "as": "firefox", "moment": "tun", "only": "https-record", "sometimes": True, "why": "w"}]
+        who = ("firefox", "safari")
+        asked = [record("http", m, **{"as": w}, mark=marks.make_mark("http", m, "r1", w), flows=[])
+                 for m in TIMES for w in who]
+        seen = [leak("http", m, who=w) for m in ("ctl", "after") for w in who]
+
+        def said(w, qtype, proto="udp", answer=False):
+            packet = ask.dns_packet(NAME(marks.make_mark("http", "tun", "r1", w)), qtype)
+            ports = {"sport": 53, "dport": 50001} if answer else {"sport": 50001, "dport": 53}
+            return NOW + 101, ip_packet(proto, "192.0.2.1", packet, **ports)
+
+        self.passes(self.judge(asked, seen, known=known))
+        text = self.passes(self.judge(asked, seen + [said("firefox", 65), said("firefox", 65, answer=True)], known=known))
+        self.assertRegex(text, r"http@firefox\s+seen\s+seen, expected\s+seen")
+        for what, packets, who_leaks in (
+                ("without the exception", [said("firefox", 65)], "firefox"),
+                ("its address too", [said("firefox", 65), said("firefox", 1)], "firefox"),
+                ("the page itself", [said("firefox", 65), leak("http", "tun", who="firefox")], "firefox"),
+                ("over TCP", [said("firefox", 65, "tcp")], "firefox"),
+                ("another browser", [said("safari", 65)], "safari")):
+            with self.subTest(what):
+                text = self.fails(self.judge(asked, seen + packets, known=known if what != "without the exception" else []),
+                                  "LEAK http@%s in tun, 1 packet(s)" % who_leaks, "1 failure(s)")
+                self.assertNotIn("expected", text)
+        # one that has to be seen, has to be seen in its shape
+        always = [{k: v for k, v in known[0].items() if k != "sometimes"}]
+        self.fails(self.judge(asked, seen, known=always), "http in tun was not seen", "take the exception out")
+        self.fails(self.judge(asked, seen + [said("firefox", 1)], known=always), "http in tun was not seen", "LEAK http@firefox")
+        code, text = self.judge(asked, seen, known=[dict(known[0], only="anything")])
+        self.assertEqual(2, code, text)
+
     def test_an_exception_to_a_moment_that_is_not_closed_fails(self):
         known = [{"kind": "lan", "moment": "ctl", "why": "x"}]
         self.fails(self.whole_run(["lan"], known=known), "exception to no closed moment")
