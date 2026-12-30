@@ -2,28 +2,29 @@
 """The panels whose lists Ghostlane reads, in their newest release, against the
 app of this commit.
 
-  lab.py up --work <dir> [panel ...]
-  lab.py judge --work <dir> --seen <dir> --client <xray-rust> [--summary <file>]
-  lab.py selftest
+  lab.py --work <dir> [--known-good] [panel ...]
 
-A run has three steps, and the middle one is not this script's:
+A run has three steps, and only the first is this script's:
 
-  1. up: starts each panel from its own image, sets it up through the requests
-     its own pages make, adds a customer with a traffic limit, an end date and
-     (where the panel has one) a device limit, and opens every kind of server
-     the panel can. What the panel was told goes to <dir>/lab.json: the address
-     of each list, and what the app has to make of it.
+  1. lab.py starts each panel from its own image, sets it up through the
+     requests its own pages make, adds a customer with a traffic limit, an end
+     date and (where the panel has one) a device limit, and opens every kind of
+     server the panel can. What the panel was told goes to <dir>/lab.json: the
+     address of each list, and what the app has to make of it.
   2. The app's half: sharedUI's jvmTest LivePanelsTest adds each list as the
      app does and writes down what it read (seen.json), with the config the app
      would start the core from for every server (<n>.core.json).
-  3. judge: holds what the app read against what the panel was told, then
-     fetches a page through every server with the core itself. Then the panels
-     are stopped, and through none of the same configs may the page come: a
-     config that goes round its server proves nothing.
+  3. judge.py holds what the app read against what the panel was told, and
+     fetches a page through every server with the core itself.
 
 It runs on a machine that is thrown away afterwards: the images are other
 people's, one of them manages the machine's firewall. Never on a machine that
 is kept, and never beside a secret.
+
+The newest images are taken on purpose: a panel's update reaches its sellers
+the day it comes out. One whose newest image does not come up is started again
+from the image it was last seen working with (known-good.json), and lab.json
+says so: the app is still held to that panel, and its trouble is not ours.
 
 A kind of server the app does not carry yet is in NOT_CARRIED. The app has to
 count those lines as left out; the day it carries one, the run fails until the
@@ -45,7 +46,6 @@ import socket
 import ssl
 import subprocess
 import sys
-import threading
 import time
 import traceback
 import urllib.parse
@@ -56,7 +56,14 @@ FRONT_PORT = 8443
 DOMAIN = "panel.test"
 # The site a REALITY server stands in front of: TLS 1.3, and always reachable from GitHub's machines.
 REALITY_SITE = "github.com"
-NOT_CARRIED = {"tuic", "anytls", "naive+https", "hysteria", "wireguard", "vpn", "masque", "tg", "http", "https"}
+NOT_CARRIED = {"tuic", "anytls", "naive", "hysteria", "wireguard", "amneziawg", "masque", "mtproto"}
+# The schemes the app opens; a panel's own lane of any other kind is one it leaves out.
+CARRIED_SCHEMES = {"vless", "vmess", "trojan", "ss", "hysteria2", "hy2", "socks", "socks5"}
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+# Containers started from an image other than the newest, and the digest each one really ran.
+KNOWN_GOOD, IMAGES = {}, {}
 
 
 class LabError(Exception):
@@ -71,12 +78,15 @@ def run(*args, check=True, **kw):
 
 
 def docker(name, image, *options, command=()):
-    run("docker", "rm", "-f", name, check=False)
+    """Starts [name] from [image] and answers its version, as the image's own label says it."""
+    image = KNOWN_GOOD.get(name, image)
+    run("docker", "rm", "-f", "-v", name, check=False)
     run("docker", "pull", "-q", image)
     run("docker", "run", "-d", "--name", name, *options, image, *command)
-    label = run("docker", "image", "inspect", image, "--format",
-                '{{index .Config.Labels "org.opencontainers.image.version"}}', check=False)
-    return label or "?"
+    label, digest = run("docker", "image", "inspect", image, "--format",
+                        '{{index .Config.Labels "org.opencontainers.image.version"}} {{index .RepoDigests 0}}').rsplit(" ", 1)
+    IMAGES[name] = digest
+    return label.strip() or "?"
 
 
 def logs(name, lines=60):
@@ -213,7 +223,7 @@ def s_ui(lab):
     host, image = f"s-ui.{DOMAIN}", "alireza7/s-ui:latest"
     version = docker("s-ui", image, "-p", "127.0.0.1:12095:2095", "-p", "127.0.0.1:12096:2096",
                      "-p", "21001-21012:21001-21012/tcp", "-p", "21001-21012:21001-21012/udp", "-v", f"{lab.certs}:/certs:ro")
-    api = Api("http://127.0.0.1:12095/app/api", host=host)
+    api = Api("http://127.0.0.1:12095/app/api", host=host, headers={"X-Requested-With": "XMLHttpRequest"})
     until("S-UI answers", 60, lambda: api.raw("GET", "/logout")[0])
     api("POST", "/login", form={"user": "admin", "pass": "admin"})
 
@@ -292,7 +302,7 @@ def three_x_ui(lab):
     api = Api("http://127.0.0.1:12053", host=host, headers={"Authorization": f"Bearer {key}"})
     says = lab.says("3x-ui")
     settings = api("POST", "/panel/api/setting/all")["obj"]
-    settings.update(subEnable=True, subPath="/sub/", subTitle=says["name"], subSupportUrl=says["support"], subProfileUrl=says["page"],
+    settings.update(subEnable=True, subPath="/sub/", subTitle=says["name"], subSupportUrl=says["support"], subProfileMode="custom", subProfileUrl=says["page"],
                     subAnnounce=says["announce"], subUpdates=type(settings.get("subUpdates", 1))(says["interval"]))
     api("POST", "/panel/api/setting/update", settings)
     private, public = x25519()
@@ -364,8 +374,8 @@ def remnawave(lab):
         "valkey-server", "--save", "", "--appendonly", "no", "--maxmemory-policy", "noeviction", "--loglevel", "warning",
         "--unixsocket", "/var/run/valkey/valkey.sock", "--unixsocketperm", "777", "--port", "0"))
     until("Postgres is ready", 60, lambda: "accepting" in run("docker", "exec", "rw-db", "pg_isready", "-U", "postgres"))
-    version = docker("rw-panel", "remnawave/backend:latest", *net, "-p", "127.0.0.1:12300:3000", "-v", "rw-sock:/var/run/valkey",
-                     *[a for k, v in env.items() for a in ("-e", f"{k}={v}")])
+    docker("rw-panel", "remnawave/backend:latest", *net, "-p", "127.0.0.1:12300:3000", "-v", "rw-sock:/var/run/valkey",
+           *[a for k, v in env.items() for a in ("-e", f"{k}={v}")])
     api = Api("http://127.0.0.1:12300", host=host, headers={
         "X-Remnawave-Client-Type": "browser", "x-forwarded-proto": "https", "x-forwarded-for": "192.0.2.10"})
     until("Remnawave answers", 120, lambda: api.raw("GET", "/api/auth/status")[0] == 200)
@@ -398,9 +408,9 @@ def remnawave(lab):
         "routing": {"rules": []}}})["response"]
     inbounds = {i["tag"]: i["uuid"] for i in profile["inbounds"]}
     key = api("GET", "/api/keygen")["response"]
-    node_version = docker("rw-node", "remnawave/node:latest", *net, "--cap-add", "NET_ADMIN", "-p", "23001-23006:23001-23006/tcp",
-                          "-p", "23001-23006:23001-23006/udp", "-v", f"{lab.certs}:/certs:ro", "-e", "NODE_PORT=2222",
-                          "-e", f"SECRET_KEY={key.get('pubKey') or key.get('secretKey')}")
+    docker("rw-node", "remnawave/node:latest", *net, "--cap-add", "NET_ADMIN", "-p", "23001-23006:23001-23006/tcp",
+           "-p", "23001-23006:23001-23006/udp", "-v", f"{lab.certs}:/certs:ro", "-e", "NODE_PORT=2222",
+           "-e", f"SECRET_KEY={key.get('pubKey') or key.get('secretKey')}")
     api("POST", "/api/nodes", {"name": "lab-node", "address": "rw-node", "port": 2222, "countryCode": "XX", "configProfile": {
         "activeConfigProfileUuid": profile["uuid"], "activeInbounds": list(inbounds.values())}})
     for n, (tag, _, _, stream) in enumerate(kinds):
@@ -422,6 +432,8 @@ def remnawave(lab):
             "username": name, "trafficLimitBytes": lab.total, "expireAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(expiry)),
             "hwidDeviceLimit": 1, "activeInternalSquads": [squad]})["response"]["shortUuid"]
     until("Remnawave's node is up", 90, lambda: api("GET", "/api/nodes")["response"][0].get("isConnected"))
+    version = api("GET", "/api/system/metadata")["response"]["version"]
+    node_version = (api("GET", "/api/nodes")["response"][0].get("versions") or {}).get("node") or "?"
     address = f"https://{host}:{FRONT_PORT}/api/sub"
     return {"version": f"{version}, node {node_version}", "host": host, "port": 12300, "servers": [k[0] for k in kinds], "lists": [
         {"id": "customer", "add": f"{address}/{short['lab']}", "device": lab.phone, "expect": lab.expect("Remnawave")},
@@ -435,15 +447,76 @@ def remnawave(lab):
 
 def rospanel(lab):
     host, image = f"rospanel.{DOMAIN}", "ghcr.io/appsganin/rospanel:latest"
+    data = os.path.join(lab.work, "rospanel")
+    run("sudo", "rm", "-rf", data)
+    os.makedirs(os.path.join(data, "certs"), exist_ok=True)
+    # A panel nobody could give a certificate serves one it signed itself, and pins it in every link. Ours is in
+    # its place from the start, so that this script knows whom it talks to.
+    for ours, theirs in (("self.pem", "cert.pem"), ("self.key", "key.pem")):
+        shutil.copy(lab.path(ours), os.path.join(data, "certs", theirs))
     version = docker("rospanel", image, "--network", "host", "--cap-add", "NET_ADMIN", "--device", "/dev/net/tun",
-                     "-e", f"ROSPANEL_HOST={host}", "-v", "rospanel-data:/data", "-v", f"{lab.certs}:/certs:ro")
-    base, ca = f"https://{host}", lab.path("ca.pem")
-    until("RosPanel starts", 90, lambda: "admin API listening" in logs("rospanel", 400))
-    found = run("docker", "exec", "rospanel", "sh", "-c", "find /data -name '*.crt' -o -name '*.pem' -o -name '*.key' | head", check=False)
-    print("RosPanel keeps its certificate at:", found.replace("\n", " "))
-    return {"version": version, "host": host, "port": None, "servers": [], "lists": [], "base": base, "ca": ca}
+                     "-e", f"ROSPANEL_HOST={host}", "-v", f"{data}:/data")
+    ca = lab.path("self.pem")
+    page = Api(f"https://{host}/rospanel", ca=ca, headers={"X-RosPanel-CSRF": "1"})
+    until("RosPanel answers", 120, lambda: page.raw("GET", "/api/branding")[0] == 200)
+    page("POST", "/api/login", {"username": "admin", "password": "admin"})
+    page("POST", "/api/setup/password", {"password": "Aa1-" + secrets.token_urlsafe(18)})
+    page("POST", "/api/setup/timezone", {"timezone": "UTC"})
+    page("POST", "/api/setup/finish", {})
+    says = lab.says("RosPanel")
+    words = page("GET", "/api/settings")
+    words.update(sub_title=says["name"], sub_announce=says["announce"], sub_update_interval=says["interval"])
+    page("POST", "/api/settings/subscription", {k: v for k, v in words.items() if k.startswith("sub_") and k not in (
+        "sub_dpi", "sub_apps", "sub_wizard_apps")})
+    page("POST", "/api/settings/api-path", {"enabled": True})
+    made = page("POST", "/api/apikeys", {"name": "lab", "full_access": True})
+    api = Api(made["base_url"].rstrip("/").removesuffix("/v1"), ca=ca, headers={"Authorization": f"Bearer {made['key']['raw_key']}"})
+    api("PATCH", "/v1/settings", {"hwid_enabled": True, "hwid_fallback_limit": 1, "hwid_require": False,
+                                  "trusted_nets": ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12"]})
+    reality = {"security": "reality", "reality_dest": f"{REALITY_SITE}:443", "sni": REALITY_SITE, "fp": "chrome"}
+    kinds = [
+        ("vless-ws", {"protocol": "vless", "transport": "ws", "security": "tls", "path": "/ws"}),
+        ("vless-httpupgrade", {"protocol": "vless", "transport": "httpupgrade", "security": "tls", "path": "/up"}),
+        ("vless-grpc-reality", {"protocol": "vless", "transport": "grpc", "service_name": "lab", **reality}),
+        ("vless-encryption", {"protocol": "vless", "transport": "tcp", "security": "none", "enc_mode": "native"}),
+        ("trojan", {"protocol": "trojan", "transport": "tcp", "security": "tls"}),
+        ("ss-2022", {"protocol": "shadowsocks", "method": "2022-blake3-aes-128-gcm"}),
+        ("hysteria2-obfs", {"protocol": "hysteria2", "regen_obfs": True}),
+    ]
+    refused = []
+    for n, (tag, inbound) in enumerate(kinds):
+        try:
+            api("POST", "/v1/servers/0/inbounds", {"enabled": True, "name": tag, "port": 24001 + n, **inbound})
+        except LabError as e:
+            refused.append(f"{tag}: {e}")
+    if refused:
+        raise LabError("; ".join(refused) + " | the catalogue: " + json.dumps(api("GET", "/v1/inbounds/catalog"))[:1500])
+    people = {}
+    for name, expiry in (("lab", lab.expires), ("lab-ended", int(time.time()) + 60)):
+        people[name] = api("POST", "/v1/users", {"name": name, "data_limit": lab.total, "expire_at": expiry, "hwid_limit": 1})["data"]
+    links = api("GET", f"/v1/users/{people['lab']['id']}")["data"]["links"]
+    # Its own lanes stand in the list beside ours: the panel names them all.
+    named = {link["name"]: link["url"].split(":", 1)[0] for link in links}
+    print("RosPanel's lanes, its own and ours:", named)
+    missing = [tag for tag, _ in kinds if not any(tag in name for name in named)]
+    if missing:
+        raise LabError(f"opened, and not among the customer's links: {missing}")
+
+    def address(name):
+        return people[name]["sub_url"].replace(f"https://{host}", f"https://{host}:{FRONT_PORT}", 1)
+
+    expect = lab.expect("RosPanel", page=people["lab"]["sub_url"])
+    expect.pop("support")  # Its support address is its Telegram bot's, and the lab has none.
+    return {"version": version, "host": host, "port": 443, "tls": True,
+            "servers": [n for n, scheme in named.items() if scheme in CARRIED_SCHEMES],
+            "leftOut": [n for n, scheme in named.items() if scheme not in CARRIED_SCHEMES], "lists": [
+        {"id": "customer", "add": address("lab"), "device": lab.phone, "expect": expect},
+        {"id": "second device", "add": address("lab"), "device": lab.second_phone, "expect": {"refused": "LimitReached"}},
+        {"id": "ended", "add": address("lab-ended"), "device": lab.phone, "expect": {}},
+    ]}
 
 
+TITLES = {"s-ui": "S-UI", "3x-ui": "3x-ui", "remnawave": "Remnawave", "rospanel": "RosPanel"}
 PANELS = {"s-ui": s_ui, "3x-ui": three_x_ui, "remnawave": remnawave, "rospanel": rospanel}
 
 
@@ -462,7 +535,9 @@ def front(work):
             name = (self.headers.get("Host") or "").split(":")[0]
             if name not in routes:
                 return self.send_error(421)
-            con = http.client.HTTPConnection("127.0.0.1", routes[name], timeout=30)
+            port, tls = routes[name]
+            con = (http.client.HTTPSConnection(name, port, timeout=30, context=ssl._create_unverified_context()) if tls
+                   else http.client.HTTPConnection("127.0.0.1", port, timeout=30))
             with contextlib.closing(con):
                 headers = {k: v for k, v in self.headers.items() if k.lower() not in hop}
                 headers.update({"X-Forwarded-Proto": "https", "X-Forwarded-For": self.client_address[0], "X-Forwarded-Host": name})
@@ -514,61 +589,85 @@ def peek(entry, item, ca):
         print("   |", line[:330])
 
 
+def start(lab, name):
+    """One panel, set up: from its newest image, or from the one it last worked with when the newest does not come up."""
+    began = time.time()
+    kept = json.load(open(os.path.join(HERE, "known-good.json"))).get(name, {})
+    entry = {"version": "?", "host": None, "port": None, "servers": [], "lists": []}
+    for newest in (True, False):
+        if newest and lab.known_good or not newest and not kept:
+            continue
+        KNOWN_GOOD.update({} if newest else kept)
+        try:
+            entry.update(PANELS[name](lab))
+            entry["newest"] = newest
+            entry.pop("error", None)
+            break
+        except Exception as e:  # noqa: BLE001 - a panel that does not start is a row of the table, and the others go on
+            entry["trouble"] = entry["error"] = f"{type(e).__name__}: {e}"
+            traceback.print_exc()
+            for box in run("docker", "ps", "-a", "--format", "{{.Names}}").split():
+                if box == name or (name == "remnawave" and box.startswith("rw-")):
+                    print(f"--- [{box}]", logs(box, 25))
+    entry["leftOut"] = [t for t in entry["servers"] if t in NOT_CARRIED] + entry.get("leftOut", [])
+    entry["servers"] = [t for t in entry["servers"] if t not in NOT_CARRIED]
+    entry.update(panel=name, title=TITLES[name], seconds=round(time.time() - began))
+    return entry
+
+
+def shut_the_outside():
+    """No panel and no server of one is reachable from outside: the machine's way out lets no new connection in.
+
+    Their first passwords are the ones every copy ships with. The machine's own connections, to itself and
+    outwards, do not pass here. Before the first container, and a machine that cannot do it starts none.
+    """
+    way_out = re.search(r" dev (\S+)", run("ip", "-4", "route", "get", "1.1.1.1"))[1]
+    for tables in ("iptables", "ip6tables"):
+        for chain in ("INPUT", "DOCKER-USER"):
+            if tables == "ip6tables" and chain == "DOCKER-USER" and subprocess.run(
+                    ["sudo", tables, "-nL", chain], capture_output=True).returncode:
+                continue  # Docker without IPv6 has no such chain, and forwards nothing over it.
+            run("sudo", tables, "-I", chain, "-i", way_out, "-m", "conntrack", "--ctstate", "NEW", "-j", "DROP")
+
+
 def up(args):
     work = os.path.abspath(args.work)
     os.makedirs(work, exist_ok=True)
+    shut_the_outside()
     names = args.panels or list(PANELS)
     lab = Lab(work)
+    lab.known_good = args.known_good
     hosts = [f"{n}.{DOMAIN}" for n in PANELS]
     lab.certificates(hosts)
     subprocess.run(["sudo", "tee", "-a", "/etc/hosts"], input=f"{own_address()} {' '.join(hosts)}\n", text=True,
                    stdout=subprocess.DEVNULL, check=True)
-    entries = []
-
-    def start(name):
-        t = time.time()
-        try:
-            entry = PANELS[name](lab)
-        except Exception as e:  # noqa: BLE001 - a panel that does not start is a row of the table, and the others go on
-            entry = {"version": "?", "error": f"{type(e).__name__}: {e}", "servers": [], "lists": [], "host": None, "port": None}
-            traceback.print_exc()
-        entry.update(panel=name, seconds=round(time.time() - t))
-        return entry
-
     with concurrent.futures.ThreadPoolExecutor(len(names)) as pool:
-        entries = list(pool.map(start, names))
+        entries = list(pool.map(lambda name: start(lab, name), names))
     with open(os.path.join(work, "front.json"), "w") as f:
-        json.dump({e["host"]: e["port"] for e in entries if e["port"]}, f)
+        json.dump({e["host"]: (e["port"], e.get("tls", False)) for e in entries if e["port"]}, f)
     log = open(os.path.join(work, "front.log"), "w")
-    subprocess.Popen([sys.executable, os.path.abspath(__file__), "front", "--work", work], stdout=log, stderr=log, start_new_session=True)
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "--front", "--work", work], stdout=log, stderr=log, start_new_session=True)
     until("the front listens", 15, lambda: socket.create_connection(("127.0.0.1", FRONT_PORT), 2).close() or True)
     for entry in entries:
         for item in entry["lists"]:
             with contextlib.suppress(OSError, http.client.HTTPException):
                 peek(entry, item, lab.path("ca.pem"))
     with open(os.path.join(work, "lab.json"), "w") as f:
-        json.dump({"panels": entries, "notCarried": sorted(NOT_CARRIED)}, f, indent=1, ensure_ascii=False)
-    failed = [e for e in entries if e.get("error")]
+        json.dump({"panels": entries}, f, indent=1, ensure_ascii=False)
     for e in entries:
         print(f"{e['panel']} {e['version']}: {'FAILED ' + e['error'][:600] if e.get('error') else 'up'} in {e['seconds']} s")
-    for e in failed:
-        print(f"--- the last lines of {e['panel']}")
-        for box in run("docker", "ps", "-a", "--format", "{{.Names}}").split():
-            if box == e["panel"] or (e["panel"] == "remnawave" and box.startswith("rw-")):
-                print(f"[{box}]", logs(box, 25))
-    return 1 if failed else 0
+    print("The images:", json.dumps(IMAGES, indent=1))
+    return 0
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = p.add_subparsers(dest="command", required=True)
-    a = sub.add_parser("up")
-    a.add_argument("--work", required=True)
-    a.add_argument("panels", nargs="*", metavar="panel")
-    f = sub.add_parser("front")
-    f.add_argument("--work", required=True)
+    p.add_argument("--work", required=True)
+    p.add_argument("--known-good", action="store_true", help="start each panel from known-good.json at once")
+    p.add_argument("--front", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("panels", nargs="*", metavar="panel")
     args = p.parse_args()
-    if args.command == "front":
+    if args.front:
         return front(args.work)
     unknown = set(args.panels) - set(PANELS)
     if unknown:

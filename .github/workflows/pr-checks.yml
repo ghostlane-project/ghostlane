@@ -459,6 +459,10 @@ jobs:
       - name: Speed table
         run: python3 -I scripts/test_speed.py
 
+      # What the panels' judge calls wrong, and that its control reaches no server.
+      - name: Judge of the panels
+        run: python3 -I scripts/panels/test_judge.py
+
       # The judge of the leak checks: captures built in memory, the askers against the sink on loopback.
       - name: Leak check tools
         run: python3 -I scripts/leak-checks/test_leak_checks.py

@@ -2213,18 +2213,30 @@ class Wiring(unittest.TestCase):
         end = re.search(r"\n(?:      - name: |  [A-Za-z0-9_-]+:\n)", rest)
         return rest[:end.start()] if end else rest
 
+    def test_other_peoples_images_never_run_beside_a_secret(self):
+        text = self.read("panels.yml")
+        lab, proofkit = text.split("\n  lab:\n", 1)[1].split("\n  proofkit:\n", 1)
+        self.assertIn("scripts/panels/lab.py", lab)
+        self.assertEqual(1, text.count("secrets."))
+        self.assertIn("LIST: ${{ secrets.PANELS_PROOFKIT_LIST }}\n", proofkit)
+        self.assertNotIn("lab.py", proofkit)
+        self.assertNotRegex(proofkit, "docker|--stacktrace")
+        self.assertIn("\npermissions:\n  contents: read\n\n", text)
+
     def test_gate_hands_a_secret_only_to_its_own_providers_leg(self):
         gate = self.read("gate.yml")
         # The Rust client's live call hands three of them on, by their own names,
         # and nothing else of gate.yml reads one without the leg's provider.
-        live = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0]
+        live, panels = gate.split("\n  rust_live:\n", 1)[1].split("\n  verdict:\n", 1)[0].split("\n  panels:\n", 1)
+        self.assertEqual(["PANELS_PROOFKIT_LIST: ${{ secrets.PANELS_PROOFKIT_LIST }}"],
+                         [line.strip() for line in panels.splitlines() if "secrets." in line])
         handed = re.findall(r"^      (GATE_[A-Z0-9_]+): \$\{\{ secrets\.(GATE_[A-Z0-9_]+) \}\}$", live, re.M)
         # The live legs of DION, Kontur Talk, VK Teams and Bitrix24 are on in the release gate; the others stay held.
         self.assertEqual([(name, name) for name in self.LIVE_RELEASE], handed)
         self.assertEqual(len(self.LIVE_RELEASE), live.count("secrets."))
         self.assertIn("providers: dion,ktalk,vkteams,bitrix24\n", live)
         self.assertIn("--providers dion,ktalk,vkteams,bitrix24\n", gate)
-        uses = [line.strip() for line in gate.replace(live, "").splitlines() if "secrets." in line]
+        uses = [line.strip() for line in gate.replace(live, "").replace(panels, "").splitlines() if "secrets." in line]
         self.assertTrue(uses)
         for line in uses:
             m = re.fullmatch(r"(GATE_[A-Z_]+): \$\{\{ matrix\.provider == '([a-z]+)' && secrets\.(GATE_[A-Z_]+) \|\| '' \}\}", line)
@@ -2533,6 +2545,30 @@ class RustClient(unittest.TestCase):
         self.assertTrue(marker["failures"][0].startswith("did not run: the vkcalls/rust live run: it wrote no report"), marker)
         r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
         self.assertEqual(1, r.returncode)
+
+    def test_panels_that_did_not_pass_fail_the_verdict(self):
+        self.all_green()
+        self.put_live("jitsi", self.live_report("jitsi"))
+        rep = self.fold_live(self.fold(self.go_report()), "jitsi")
+        green = ("--fakes-result", "success", "--rust-live-result", "success")
+        self.assertEqual(0, self.decide(rep, *green, "--panels-result", "success").returncode)
+        for result in ("failure", "cancelled", "skipped"):
+            r = self.decide(rep, *green, "--panels-result", result)
+            self.assertEqual(1, r.returncode)
+            self.assertIn(f"::error title=Release gate::the panels: {result}", r.stdout)
+
+    def test_the_panels_stand_in_the_report_with_the_release_that_was_tried(self):
+        rows = self.root / "panels"
+        rows.mkdir()
+        (rows / "lab.json").write_text(json.dumps([
+            {"panel": "S-UI", "release": "1.7.2", "passed": True, "came": 8, "kinds": 8, "left out": "tuic"},
+            {"panel": "RosPanel", "release": "5.21.0", "passed": False, "came": 7, "kinds": 8, "left out": "none"}]))
+        (rows / "proofkit.json").write_text("not a report")
+        buf = StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(0, merge.main(["panels", "--panels-dir", str(rows)]))
+        self.assertIn("| S-UI | 1.7.2 | passed | 8 of 8 |\n| RosPanel | 5.21.0 | **failed** | 7 of 8 |\n", buf.getvalue())
+        self.assertIn("proofkit.json: not a report of the panels", buf.getvalue())
 
     def test_a_live_report_of_another_provider_target_or_client_is_rejected(self):
         self.all_green()

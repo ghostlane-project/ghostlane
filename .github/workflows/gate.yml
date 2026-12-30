@@ -28,6 +28,11 @@ name: Release gate
 # included: it is the dry run's only leg. The verdict folds its reports into
 # the gate report as the client `rust` and fails a report that has none.
 #
+# The panels: the `panels` job (panels.yml) starts the newest releases of the
+# panels the documentation names, and holds the lists they hand out, and every
+# server in them, against what the app of this commit makes of them. The verdict
+# writes a row for each into the report.
+#
 # Dry: a run that may join no live room walks no leg and writes the skipped
 # report with one fixed reason. That is a release that signs nothing (the
 # caller passes dry), and any run of the gate's own on a branch under rust/,
@@ -102,6 +107,9 @@ on:
       GATE_BITRIX24_SESSION:
         required: false
       GATE_BITRIX24_GUESTS:
+        required: false
+      # A test subscription on ProofKit's network, for the panels job alone.
+      PANELS_PROOFKIT_LIST:
         required: false
   workflow_dispatch:
     inputs:
@@ -451,9 +459,20 @@ jobs:
       GATE_BITRIX24_SESSION: ${{ secrets.GATE_BITRIX24_SESSION }}
       GATE_BITRIX24_GUESTS: ${{ secrets.GATE_BITRIX24_GUESTS }}
 
+  # The panels sellers hand out lists from: .github/workflows/panels.yml. It
+  # joins no room, but one of its jobs reads a test subscription, so the call
+  # carries the suite's three guards.
+  panels:
+    name: Panels
+    needs: resolve
+    if: ${{ needs.resolve.outputs.skip != 'true' && !inputs.dry && !(!inputs.mode && startsWith(github.ref, 'refs/heads/rust/')) }}
+    uses: ./.github/workflows/panels.yml
+    secrets:
+      PANELS_PROOFKIT_LIST: ${{ secrets.PANELS_PROOFKIT_LIST }}
+
   verdict:
     name: Verdict
-    needs: [resolve, unit, suite, fakes, rust_live]
+    needs: [resolve, unit, suite, fakes, rust_live, panels]
     if: ${{ !cancelled() && needs.resolve.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -589,6 +608,17 @@ jobs:
           python3 olcbox/scripts/gate-merge-reports.py rust-live --report gate/gate-report.json \
             --live-dir rustlive --providers dion,ktalk,vkteams,bitrix24
 
+      # A row for each panel, with the release of it that was tried. A job that
+      # wrote none is said in the report, and has failed the gate already.
+      - name: Download the panels' reports
+        if: ${{ !cancelled() && needs.resolve.outputs.skip != 'true' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: panels-report-*
+          path: panels
+          merge-multiple: true
+
       - name: The previous release's report
         id: prev
         if: ${{ !cancelled() && needs.resolve.outputs.skip != 'true' }}
@@ -615,6 +645,7 @@ jobs:
               --unit-result "$UNIT_RESULT" --suite-result "$SUITE_RESULT" --run-url "$RUN_URL"
             olcbox/scripts/gate-run.sh render "$report"
             echo
+            python3 olcbox/scripts/gate-merge-reports.py panels --panels-dir panels
           } > "$md"
           regression=false
           if [ -s "$RUNNER_TEMP/previous.json" ]; then
@@ -674,6 +705,7 @@ jobs:
           SUITE_RESULT: ${{ needs.suite.result }}
           FAKES_RESULT: ${{ needs.fakes.result }}
           RUST_LIVE_RESULT: ${{ needs.rust_live.result }}
+          PANELS_RESULT: ${{ needs.panels.result }}
           RUST_OUTCOME: ${{ steps.rust.outcome }}
           RUSTLIVE_OUTCOME: ${{ steps.rustlive.outcome }}
           REGRESSION: ${{ steps.md.outputs.regression }}
@@ -697,5 +729,6 @@ jobs:
           fi
           python3 olcbox/scripts/gate-merge-reports.py decide --report gate/gate-report.json \
             --skip "$SKIP" --dry "$DRY" --fakes-result "$FAKES_RESULT" --rust-live-result "$RUST_LIVE_RESULT" \
+            --panels-result "$PANELS_RESULT" \
             --unit-result "$UNIT_RESULT" --suite-result "$SUITE_RESULT" \
             --regression "${REGRESSION:-false}" --severity "$SEVERITY" "${steps[@]}"
