@@ -22,7 +22,7 @@ on:
         type: boolean
         default: false
       pin:
-        description: Build the Rust core CLI at this commit (40 hex) instead of the pin in scripts/ghostlane-core-pin.sh, and check the reference configs with it
+        description: Build the Rust core at this commit (40 hex) instead of the pin in scripts/ghostlane-core-pin.sh, for the reference configs and, with ios_extension, for the iPhone's extension
         type: string
         default: ''
   pull_request:
@@ -768,6 +768,8 @@ jobs:
     name: iPhone tunnel extension
     runs-on: xcode-27
     timeout-minutes: 75
+    env:
+      GHOSTLANE_CORE_PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The release's Xcode (release.yml, build-ios).
@@ -801,7 +803,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: sharedUI/build/generated/rust-core/ios
-          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}${{ env.GHOSTLANE_CORE_PIN_OVERRIDE && format('-{0}', env.GHOSTLANE_CORE_PIN_OVERRIDE) || '' }}
       # A file nothing references is not in the bundle,
       # and until 2026-10-20 the manifest was such a file.
       - name: The privacy manifest is a plist, and one of the app's resources

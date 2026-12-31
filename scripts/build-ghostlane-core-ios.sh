@@ -2,7 +2,8 @@
 # build-ghostlane-core-ios.sh <output-dir>
 #
 # Builds GhostlaneCore.xcframework, the packet tunnel extension's only engine
-# library, at the pin in scripts/ghostlane-core-pin.sh:
+# library, at the pin in scripts/ghostlane-core-pin.sh or at
+# GHOSTLANE_CORE_PIN_OVERRIDE (a dispatch's `pin`):
 #   - ghostlane-core (`--locked --release -p ghostlane-core`) for
 #     aarch64-apple-ios (the device) and aarch64-apple-ios-sim (the simulator,
 #     arm64 only: the extension target excludes x86_64 there), with the
@@ -27,6 +28,11 @@ mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/ghostlane-core-pin.sh
 . "$HERE/ghostlane-core-pin.sh"
+# A dispatch with pin=<sha> builds another commit of the core: the resolver
+# refuses anything but a full hash.
+GHOSTLANE_CORE_COMMIT="$(bash "$HERE/ghostlane-core-resolve.sh" "${GHOSTLANE_CORE_PIN_OVERRIDE:-}" |
+    sed -n 's/^GHOSTLANE_CORE_COMMIT=//p')"
+[ -n "$GHOSTLANE_CORE_COMMIT" ]
 export PATH="$HOME/.cargo/bin:$PATH"
 
 profile="shipped"
