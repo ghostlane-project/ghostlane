@@ -396,8 +396,8 @@ PY
 }
 
 say "the room is joined before any tunnel"
-expect "no block stands yet" "$(ask '{"verb":"status"}')" '^ok=True state=idle hold=False protocol=6 '
-expect "the helper starts the room's program, with no tunnel" "$(ask "$(request_line "$PROGRAM" "$LOG" "$EXT" "$EXT_PORT" "$IF" "$ROOM_PORT")")" '^ok=True state=idle hold=False protocol=6 line=[1-9][0-9]* '
+expect "no block stands yet" "$(ask '{"verb":"status"}')" '^ok=True state=idle hold=False protocol=7 '
+expect "the helper starts the room's program, with no tunnel" "$(ask "$(request_line "$PROGRAM" "$LOG" "$EXT" "$EXT_PORT" "$IF" "$ROOM_PORT")")" '^ok=True state=idle hold=False protocol=7 line=[1-9][0-9]* '
 LPID=$(line_pid)
 expect "it runs in the group the block will let out" "$(ps -o gid= -p "$LPID" | tr -d ' ')" "^$GROUP\$"
 wait_until 15 log_has "$LOG" '"line": "held"'
@@ -406,7 +406,7 @@ wait_until 10 log_has "$LOG" '"line": "tick 2"'
 expect "it is carrying" "$(ticks)" '^[2-9]$|^[1-9][0-9]+$'
 
 say "the tunnel starts behind the block"
-expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=6 line=[1-9][0-9]* '
+expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=7 line=[1-9][0-9]* '
 TPID=$(tunnel_pid)
 before=$(ticks)
 sleep 5
@@ -421,9 +421,9 @@ expect "the same user, outside the group, is refused there" "$(as_user curl -s -
 expect "what is routed into the tun still goes" "$(route -n get "$TARGET" 2>/dev/null | awk '/interface:/{print $2}')" '^utun239$'
 
 say "nothing left behind"
-expect "the helper ends the program" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=6 line=0 '
+expect "the helper ends the program" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=7 line=0 '
 expect "it is gone" "$(wait_until 8 gone "$LPID" && echo gone || echo there)" '^gone$'
-expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=6 line=0 '
+expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=7 line=0 '
 expect "no rule stands" "$(pfctl -a "$ANCHOR" -s rules 2>/dev/null | grep -c .)" '^0$'
 
 kill -9 "$ECHO" 2>/dev/null

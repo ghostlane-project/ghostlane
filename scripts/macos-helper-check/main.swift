@@ -23,6 +23,10 @@
 // script here more often than not, and a copy of a script keeps no signature:
 // there only the names asked for are held to what the release signs.
 //
+// With HELPER_SOCKET set it listens there too, with the daemon's own code
+// (Serve.swift), and takes whoever connects as the engine: what an engine asks
+// for over the socket, the utun, comes with a descriptor, which no pipe carries.
+//
 //   helper-check <unused> [<uid that asks> [<hev-socks5-tunnel>]]
 //
 // The first argument is where the sing-box of the helper's old tunnel was
@@ -50,6 +54,11 @@ signal(SIGTERM, SIG_IGN)
 let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: DispatchQueue.global())
 termination.setEventHandler { daemon.shutDown() }
 termination.resume()
+
+if let path = ProcessInfo.processInfo.environment["HELPER_SOCKET"] {
+    guard let listener = listenForClients(at: path) else { exit(1) }
+    Thread { acceptClients(on: listener, for: daemon, peer: { _ in .engine }) }.start()
+}
 
 // A line that begins "@<pid> " is asked by that process, as the socket would name it.
 while var line = readLine(strippingNewline: true) {
