@@ -24,6 +24,7 @@ COLUMNS = ("ghostlane", "singbox", "xray", "mihomo")
 BEFORE = "previous"
 FIRST = next(iter(speed_lines.LINES))
 LISTS = speed_lines.LISTS
+VPN = speed_lines.VPN
 LEVEL = 0.03  # two numbers this close are called equal
 DASH = "–"
 REPO = "ghostlane-project/ghostlane"
@@ -58,6 +59,10 @@ FIRST_TABLE = (
     (LISTS, "starting_mib", "Memory while that list loads, MB"),
     (FIRST, "start_ms", None),
     (LISTS, "start_ms", "From start to the first byte with that list, ms"),
+    (VPN, "many_gbit", "VPN mode: eight downloads at once, Gbit/s"),
+    (VPN, "up_gbit", "VPN mode: upload, Gbit/s"),
+    (VPN, "down_cpu", "VPN mode: processor time for 1 GB down, seconds"),
+    (VPN, "peak_mib", "VPN mode: memory with eight downloads, MB"),
 )
 FOLDED = ("down_gbit", "up_gbit", "page_ms", "down_cpu", "up_cpu", "many_cpu", "rest_mib", "peak_mib", "open_mib", "start_ms")
 # the table of Ghostlane's own transports, a column for each: the number, its heading, digits and what it is multiplied by
@@ -156,8 +161,8 @@ def card(version, run_url, results, engines, most=None):
     """The section. `most` is what the load moved with no engine between: one download, one upload, eight downloads."""
     short = ["Ghostlane"] + [engines[e]["title"] for e in COLUMNS[1:]]
     names = ["Ghostlane %s" % version] + ["%s %s" % (engines[e]["title"], engines[e]["version"]) for e in COLUMNS[1:]]
-    measured = [line for line in [*speed_lines.LINES, speed_lines.PLAIN] if carried(results, line)]
-    protocols = [line for line in measured if line != speed_lines.PLAIN]
+    measured = [line for line in [*speed_lines.LINES, VPN, speed_lines.PLAIN] if carried(results, line)]
+    protocols = [line for line in measured if line in speed_lines.LINES]
     first = []
     for line, number, name in FIRST_TABLE:
         values = [middle(results, line, e, number) for e in COLUMNS]
@@ -207,8 +212,10 @@ def card(version, run_url, results, engines, most=None):
     parts += folded("How it is measured", [
         "Again for every release, on GitHub's machines: the source every Ghostlane app is built from, and the others, each in its own release "
         "for Linux and set up as its documentation says, with nothing tuned. One program runs at a time and has one processor thread. The server "
-        "is the official one of its kind on the same machine, so no network is in the numbers. What is carried is HTTPS, as nearly all of a "
-        "person's traffic is. Each number is the middle one of several tries. Memory is what the engine itself holds; inside a phone app any of "
+        "is the official one of its kind. It stands in a network of its own on the same machine, as on another computer with a cable between, "
+        "so no real line is in the numbers. What is carried is HTTPS, as nearly all of a "
+        "person's traffic is. In VPN mode the system hands the engine the packets of programs that know of no proxy. "
+        "Each number is the middle one of several tries. Memory is what the engine itself holds; inside a phone app any of "
         "them may be told to hold less, at the price of more work. A phone is not Linux on a server: some engines have ways through the kernel "
         "there that others do not, so take the order from here and not the numbers. The list of 1.8 million sites is the largest one in the "
         "public [routing lists](https://github.com/%s) many people load, with the largest list of addresses beside it, each engine reading it "

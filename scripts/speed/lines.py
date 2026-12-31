@@ -2,9 +2,13 @@
 
 One line is one way to reach a server. Every engine gets the settings its own documentation gives for that
 line, with nothing tuned: a SOCKS5 port on 127.0.0.1 without a password, no sniffing, errors alone in the log, one
-outbound. The routing lists go to each in the form its own project made for large ones."""
+outbound. The routing lists go to each in the form its own project made for large ones. In VPN mode the port is
+replaced by an interface of the system."""
 import json
 import os
+
+# where the servers are: an address of the other computer that speed.py makes, out of TEST-NET-3, which nobody has
+SERVER = "203.0.113.1"
 
 TLS_NAME = "speed.example.com"
 REALITY_NAME = "reality.example.com"
@@ -35,13 +39,18 @@ OWN = {
     "olcrtc": ("olcRTC inside a video call (Jitsi)", "olcrtc"),
 }
 RELAY_USER = "speed"
-# not protocols: the first line with the routing lists loaded, and the first line carrying what is not HTTPS
+# not protocols: the first line with the routing lists loaded, the first line carrying what is not HTTPS, and the first
+# line in VPN mode, where the system hands the engine the packets of programs that know of no proxy
 LISTS = "lists"
 PLAIN = "plain"
+VPN = "vpn"
+TUN = "gl-speed-tun"
+TUN_IP = "198.18.0.1"  # out of the range for measurements
 
 
 def title(line):
-    return {LISTS: "The routing lists", PLAIN: LINES[next(iter(LINES))][0] + ", not HTTPS inside"}.get(line) or {**LINES, **OWN}[line][0]
+    first = LINES[next(iter(LINES))][0]
+    return {LISTS: "The routing lists", PLAIN: first + ", not HTTPS inside", VPN: first + ", VPN mode"}.get(line) or {**LINES, **OWN}[line][0]
 
 
 def server_kind(line):
@@ -56,7 +65,12 @@ def carriers(line, engines):
 
 def server_line(line):
     """The line whose server serves this one."""
-    return next(iter(LINES)) if line in (LISTS, PLAIN) else line
+    return next(iter(LINES)) if line in (LISTS, PLAIN, VPN) else line
+
+
+def makes_its_tunnel(engine):
+    """Whether it makes the interface of VPN mode itself. Ghostlane's app makes one and leaves it to the engine."""
+    return engine not in ("ghostlane", "previous")
 
 
 def inside_tls(line):
@@ -102,7 +116,7 @@ def server_inbound(line, port, keys):
         if line == "reality":
             client["flow"] = "xtls-rprx-vision"
         kind, settings = "vless", {"clients": [client], "decryption": "none"}
-    return {"tag": line, "listen": "127.0.0.1", "port": port, "protocol": kind, "settings": settings,
+    return {"tag": line, "listen": SERVER, "port": port, "protocol": kind, "settings": settings,
             "streamSettings": xray_stream(line, keys, server=True)}
 
 
@@ -114,7 +128,7 @@ def outbound(line, keys):
                   "hysteriaSettings": {"version": 2, "auth": keys["password"]}}
         if line == "relay":
             stream["finalmask"] = {"udp": [{"type": "relay", "settings": {
-                "service": "turn", "servers": ["turn:127.0.0.1:%d?transport=udp" % keys["relay_port"]],
+                "service": "turn", "servers": ["turn:%s:%d?transport=udp" % (SERVER, keys["relay_port"])],
                 "username": RELAY_USER, "password": keys["password"]}}]}
         return "hysteria", {"version": 2}, stream
     stream = xray_stream(line, keys, server=False)
@@ -136,7 +150,7 @@ def xray_config(line, port, keys, socks_port, lists=None):
         "log": {"loglevel": "error", "access": "none"},
         "inbounds": [{"tag": "in", "listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
                       "settings": {"auth": "noauth", "udp": False}, "sniffing": {"enabled": False}}],
-        "outbounds": [{"tag": "out", "protocol": kind, "settings": dict(user, address="127.0.0.1", port=port), "streamSettings": stream}],
+        "outbounds": [{"tag": "out", "protocol": kind, "settings": dict(user, address=SERVER, port=port), "streamSettings": stream}],
     }
     if lists:
         config["outbounds"].append({"tag": "direct", "protocol": "freedom"})
@@ -152,7 +166,7 @@ def ghostlane_session(line, port, keys, socks_port, lists=None):
     out = core["outbounds"][0]
     kind, user, _ = outbound(line, keys)
     if kind in ("vless", "vmess"):
-        out["settings"] = {"vnext": [{"address": "127.0.0.1", "port": port, "users": [user]}]}
+        out["settings"] = {"vnext": [{"address": SERVER, "port": port, "users": [user]}]}
     elif kind == "trojan":
         out["settings"] = {"servers": [out["settings"]]}
     elif kind == "shadowsocks":
@@ -161,7 +175,7 @@ def ghostlane_session(line, port, keys, socks_port, lists=None):
 
 
 def singbox_config(line, port, keys, socks_port, lists=None):
-    out = {"tag": "out", "server": "127.0.0.1", "server_port": port}
+    out = {"tag": "out", "server": SERVER, "server_port": port}
     tls = {"enabled": True, "server_name": TLS_NAME, "insecure": True, "utls": {"enabled": True, "fingerprint": "chrome"}}
     reality = {"enabled": True, "server_name": REALITY_NAME, "utls": {"enabled": True, "fingerprint": "chrome"},
                "reality": {"enabled": True, "public_key": keys["public"], "short_id": keys["short_id"]}}
@@ -198,7 +212,7 @@ def singbox_config(line, port, keys, socks_port, lists=None):
 
 def mihomo_config(line, port, keys, socks_port, lists=None):
     """mihomo reads YAML, and JSON is YAML."""
-    proxy = {"name": "out", "server": "127.0.0.1", "port": port}
+    proxy = {"name": "out", "server": SERVER, "port": port}
     reality = {"tls": True, "servername": REALITY_NAME, "client-fingerprint": "chrome",
                # an Xray server since 26.7 answers only a hello with this key share; mihomo sends it when told to
                "reality-opts": {"public-key": keys["public"], "short-id": keys["short_id"], "support-x25519mlkem768": True}}
@@ -238,6 +252,23 @@ def mihomo_config(line, port, keys, socks_port, lists=None):
     return config
 
 
+def in_vpn_mode(engine, config):
+    """The same settings with the system's tunnel in the place of the port. What an engine's documentation leaves to it
+    is left to it: the size of its packets, and how it takes them apart where the project recommends nothing."""
+    if engine == "xray":
+        config["inbounds"] = [{"tag": "in", "protocol": "tun", "port": 0, "settings": {"name": TUN}}]
+    elif engine == "singbox":
+        config["inbounds"] = [{"type": "tun", "tag": "in", "interface_name": TUN, "address": [TUN_IP + "/30"], "auto_route": False}]
+    elif engine == "mihomo":
+        for port in ("socks-port", "bind-address"):
+            del config[port]
+        config["tun"] = {"enable": True, "device": TUN, "stack": "mixed", "auto-route": False, "auto-detect-interface": False}
+    else:
+        config["core"]["inbounds"] = [{"tag": "in", "protocol": "tun"}]
+        config["tunnel"] = {"interface": TUN}
+    return config
+
+
 def room(keys, **more):
     """What both ends of a room are told: the same room, the same key, and the resolver that knows its host."""
     return dict({"provider": "jitsi", "room": keys["room"], "key": keys["room_key"], "transport": "datachannel", "dns": "8.8.8.8:53"}, **more)
@@ -259,9 +290,9 @@ def room_session(keys, socks_port):
 
 def relay_command(port, keys, folder):
     """The relay between, coturn: it takes the engine in with a name and a password and sends its datagrams on."""
-    return ["turnserver", "-n", "--listening-ip=127.0.0.1", "--relay-ip=127.0.0.1", "--listening-port=%d" % port,
+    return ["turnserver", "-n", "--listening-ip=" + SERVER, "--relay-ip=" + SERVER, "--listening-port=%d" % port,
             "--lt-cred-mech", "--realm=" + TLS_NAME, "--user=%s:%s" % (RELAY_USER, keys["password"]), "--no-tls", "--no-dtls",
-            "--no-cli", "--allow-loopback-peers", "--relay-threads=2", "--log-file=stdout", "--simple-log",
+            "--no-cli", "--relay-threads=2", "--log-file=stdout", "--simple-log",
             "--pidfile=%s/relay.pid" % folder, "--userdb=%s/relay.db" % folder]
 
 
@@ -272,9 +303,11 @@ def command(engine, program, line, port, keys, socks_port, folder, lists):
     path = "%s/%s-%s.json" % (folder, line, engine)
     if line != LISTS:
         lists = None
-    line = server_line(line)
+    settings = room_session(keys, socks_port) if line == "olcrtc" else build(server_line(line), port, keys, socks_port, lists)
+    if line == VPN:
+        settings = in_vpn_mode(engine, settings)
     with open(path, "w", opener=lambda name, flags: os.open(name, flags, 0o600)) as f:
-        json.dump(room_session(keys, socks_port) if line == "olcrtc" else build(line, port, keys, socks_port, lists), f)
+        json.dump(settings, f)
     if engine == "xray":
         return ["env", "XRAY_LOCATION_ASSET=%s" % (lists or folder), program, "run", "-c", path]
     if engine == "mihomo":

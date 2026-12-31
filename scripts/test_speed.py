@@ -112,6 +112,16 @@ class Card(unittest.TestCase):
         self.assertEqual(2, text.count("| Hysteria 2 through a TURN relay |"), "its table, and against the release before")
         self.assertIn("+23 %", text)
 
+    def test_vpn_mode_stands_with_the_first_line_and_not_among_the_protocols(self):
+        found = results()
+        self.assertNotIn("| VPN mode", a_card(found))
+        found["vpn"] = copy.deepcopy(found["reality"])
+        text = a_card(found)
+        self.assertIn("| **6.6** | 3.0 | 3.0 | 3.0 |", self.row(text, "VPN mode: eight downloads at once, Gbit/s"))
+        page, by_protocol = text.split("Every number by protocol")
+        self.assertNotIn("| VLESS + Reality, VPN mode |", page)
+        self.assertIn("| VLESS + Reality, VPN mode |", by_protocol)
+
     def test_memory_is_told_in_megabytes(self):
         self.assertIn("| 5.2 |", self.row(a_card(results()), "Memory at rest, MB").replace("**", ""))
 
@@ -233,6 +243,12 @@ class Releases(unittest.TestCase):
         self.assertIsNone(speed.before("1.0.99", known))
 
 
+class OtherComputer(unittest.TestCase):
+    def test_processors_as_the_kernel_reads_them(self):
+        for cpus, said in (("0", "1"), ("2,3", "c"), ("1,33", "2,00000002"), ("63", "80000000,00000000")):
+            self.assertEqual(said, speed.mask(cpus))
+
+
 class Settings(unittest.TestCase):
     def test_both_ends_of_a_room_are_told_the_same(self):
         server, client = lines.room_server(KEYS), lines.room_session(KEYS, 1080)["room"]
@@ -243,7 +259,7 @@ class Settings(unittest.TestCase):
 
     def test_every_engine_has_settings_for_every_line(self):
         with tempfile.TemporaryDirectory() as folder:
-            for line in [*lines.LINES, lines.PLAIN, lines.LISTS, *lines.OWN]:
+            for line in [*lines.LINES, lines.PLAIN, lines.VPN, lines.LISTS, *lines.OWN]:
                 for name in lines.carriers(line, speed.CLIENTS):
                     command = lines.command(name, "program", line, 4430, KEYS, 1080, folder, "/lists")
                     self.assertIn("program", command)
@@ -253,6 +269,9 @@ class Settings(unittest.TestCase):
                         text = json.dumps(json.load(f))
                     self.assertIn("4430", text)
                     self.assertEqual(line == lines.LISTS, "/lists" in text + " ".join(command), (name, line))
+                    self.assertEqual(line != "olcrtc", lines.SERVER in text, (name, line))
+                    self.assertEqual(line == lines.VPN, "1080" not in text, "a port in VPN mode, or none beside it: %s, %s" % (name, line))
+                    self.assertEqual(line == lines.VPN, lines.TUN in text, (name, line))
 
     def test_every_program_is_held_to_its_sum(self):
         for name, one in speed.engines().items():
