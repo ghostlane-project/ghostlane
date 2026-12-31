@@ -74,6 +74,9 @@ internal sealed interface HostEvent {
         val target: String,
     ) : HostEvent
 
+    /** `tunnel`: the system's interface [interfaceName] was taken, or is gone ([taken] false). */
+    data class Tunnel(val interfaceName: String, val taken: Boolean) : HostEvent
+
     /** A finding of `check-config`, or of a session that was accepted with a remark. */
     data class Diagnostic(val severity: HostSeverity, val source: HostSource, val path: String?, val message: String)
 
@@ -118,7 +121,7 @@ internal sealed interface HostEvent {
 internal object HostEvents {
     /** Every kind the parser reads, as `event` names it. */
     val KINDS: List<String> = listOf(
-        "version", "check_config", "bound", "warning", "ready", "session_opened", "log",
+        "version", "check_config", "bound", "tunnel", "warning", "ready", "session_opened", "log",
         "probe", "olc_check", "olc_ping", "error", "ended"
     )
 
@@ -161,6 +164,7 @@ internal object HostEvents {
             )
             "check_config" -> HostEvent.CheckConfig(boolean("ok"), array("diagnostics").map { diagnostic(it) })
             "bound" -> HostEvent.Bound(string("interface"))
+            "tunnel" -> HostEvent.Tunnel(string("interface"), boolean("taken"))
             "warning" -> HostEvent.Warning(word("source", HostSource.entries), stringOrNull("path"), string("message"))
             "ready" -> HostEvent.Ready(array("inbounds").map { inbound(it) })
             "session_opened" -> HostEvent.SessionOpened(string("room"), string("session_id"))
@@ -237,6 +241,9 @@ internal object HostEvents {
         is HostEvent.Log -> "${event.source.word}: ${event.line}"
         is HostEvent.Warning -> "${event.source.word} warning${event.path?.let { " at $it" }.orEmpty()}: ${event.message}"
         is HostEvent.Bound -> "the sockets leave by ${event.interfaceName}"
+        is HostEvent.Tunnel ->
+            if (event.taken) "the tunnel's interface ${event.interfaceName} is taken"
+            else "the tunnel's interface ${event.interfaceName} is gone"
         is HostEvent.Ready -> "ready: " + event.inbounds.joinToString(", ") { "${it.tag ?: "(no tag)"} on ${it.address}" }
         is HostEvent.SessionOpened -> "a room session opened"
         is HostEvent.Ended -> "ended (${event.reason.word})" +
@@ -253,7 +260,7 @@ internal object HostEvents {
      * not pass is said by the probe itself.
      */
     fun probeLine(event: HostEvent): String? = when (event) {
-        is HostEvent.Ready, is HostEvent.Bound, is HostEvent.Log -> null
+        is HostEvent.Ready, is HostEvent.Bound, is HostEvent.Tunnel, is HostEvent.Log -> null
         is HostEvent.Ended -> if (event.reason == HostEndReason.Failed) logLine(event) else null
         else -> logLine(event)
     }

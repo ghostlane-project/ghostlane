@@ -364,6 +364,7 @@ class DesktopVpnManager private constructor(
             session = object : SessionHooks {
                 override fun lineDied(what: String) = restartBehindTunForEngine(what)
                 override fun wayOutChanged(interfaceName: String?) = restartBehindTunOnNewWayOut(interfaceName)
+                override fun tunnelTaken(taken: Boolean) = engineTunnelSaid(taken)
             },
             detailedLog = { locationsRepository.getRoutingSettings().verboseDebugLogs },
         )
@@ -383,6 +384,9 @@ class DesktopVpnManager private constructor(
     private var macTunActive = false
 
     // Unified client: the engine's cores for vless/hy2/xhttp locations. The
+    // Whether the engine that runs now holds the interface of the tunnel it serves, as it said.
+    @Volatile private var engineHasTunnel = false
+
     // tun/PAC targets `activeCorePort` when a core is active (null = olcrtc's
     // own SOCKS port).
     private var activeCorePort: Int? = null
@@ -409,7 +413,12 @@ class DesktopVpnManager private constructor(
          */
         val resolvers: List<String>?,
         /** Whether the first line was a room: the tun was told so, and goes on believing it. */
-        val startedInRoom: Boolean
+        val startedInRoom: Boolean,
+        /**
+         * Whether the Linux tunnel is served by the line's core itself, so that every line of the
+         * session has a core and is told the interface. False where hev stands in front of a port.
+         */
+        val coreTunnel: Boolean = false
     )
 
     /**
@@ -1004,6 +1013,12 @@ class DesktopVpnManager private constructor(
                 stopDesktopCores()
                 frontPort = allocateCorePort().let { if (it == socksSettings.port) allocateVerifyPort(it) else it }
             }
+            // In the Linux tunnel a line of the core serves the system's tunnel itself; hev is left
+            // for a room with no core in front of it. The port beside such a tunnel demands a login.
+            val coreTunnel = desktopMode == DesktopMode.LinuxTun && (!isOlcrtc || frontInRoom)
+            engineHasTunnel = false
+            val tunnelName = LinuxTunController.TUN_NAME.takeIf { coreTunnel }
+            val sessionLogin = outsideLogin ?: if (coreTunnel) loginOfItsOwn() else null
             // Which core processes the line cannot do without, as whoever
             // starts them says it; none for a room reached directly.
             var coresAlive: (() -> Boolean)? = null
@@ -1066,7 +1081,7 @@ class DesktopVpnManager private constructor(
                         dtlsProfile = dtlsProfile,
                         dnsServer = ownResolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
                         front = frontPort?.takeIf { frontInRoom }?.let {
-                            RoomFront.of(it, outsideLogin, coreRouting as Routing.Rules, verboseLogs)
+                            RoomFront.of(it, sessionLogin, coreRouting as Routing.Rules, verboseLogs, tunnelName)
                         },
                         bindToWayOut = desktopMode == DesktopMode.LinuxTun || desktopMode == DesktopMode.MacTun
                     )
@@ -1088,7 +1103,7 @@ class DesktopVpnManager private constructor(
                         activeCorePort = port
                         addLog("front before olcRTC ready on 127.0.0.1:$port")
                     } else if (coreRouting is Routing.Rules) {
-                        frontPort = startOlcRtcFront(socksSettings, coreRouting, verboseLogs, login = outsideLogin)
+                        frontPort = startOlcRtcFront(socksSettings, coreRouting, verboseLogs, login = sessionLogin)
                         coresAlive = engine.line.frontAlive
                     }
                 } else {
@@ -1096,9 +1111,10 @@ class DesktopVpnManager private constructor(
                         location, effectiveSocksPort, coreRouting, verboseLogs,
                         besideTun = desktopMode == DesktopMode.LinuxTun,
                         bindsToWayOut = desktopMode == DesktopMode.LinuxTun || desktopMode == DesktopMode.MacTun,
-                        login = outsideLogin,
+                        login = sessionLogin,
                         resolvers = ownResolvers,
-                        byHelper = lineByHelper
+                        byHelper = lineByHelper,
+                        tunnel = tunnelName
                     )
                 }
             }
@@ -1121,8 +1137,8 @@ class DesktopVpnManager private constructor(
                     // the Rust engine it does in the tunnel too).
                     frontPort ?: effectiveSocksPort,
                     requestGeneration,
-                    // What hev has to send: the session's endpoint, as the tun's
-                    // outbound sends it on the other systems.
+                    // What hev has to send where it stands: the session's endpoint.
+                    coreTunnel = coreTunnel,
                     login = LineSupervision.endpointOf(
                         isOlcrtc = isOlcrtc,
                         linePort = effectiveSocksPort,
@@ -1210,8 +1226,8 @@ class DesktopVpnManager private constructor(
             val directToOlcrtc = isOlcrtc && frontPort == null
             // With programs kept outside the line, the listener the tunnel signs in to demands the
             // session's own login, and so does the check.
-            val checkUser = outsideLogin?.username ?: if (directToOlcrtc) socksSettings.username else ""
-            val checkPassword = outsideLogin?.password ?: if (directToOlcrtc) socksSettings.password else ""
+            val checkUser = sessionLogin?.username ?: if (directToOlcrtc) socksSettings.username else ""
+            val checkPassword = sessionLogin?.password ?: if (directToOlcrtc) socksSettings.password else ""
             channelProxy = SubscriptionFetchProxy(
                 socksSettings.host,
                 frontPort ?: effectiveSocksPort,
@@ -1289,9 +1305,10 @@ class DesktopVpnManager private constructor(
                         frontPort = frontPort,
                         username = socksSettings.username,
                         password = socksSettings.password
-                    ).let { if (outsideLogin != null) it.copy(login = outsideLogin) else it },
+                    ).let { if (sessionLogin != null) it.copy(login = sessionLogin) else it },
                     resolvers = ownResolvers,
-                    startedInRoom = isOlcrtc
+                    startedInRoom = isOlcrtc,
+                    coreTunnel = coreTunnel
                 ),
                 entry = active,
                 location = location,
@@ -1308,7 +1325,7 @@ class DesktopVpnManager private constructor(
                 windowsTunInterface = if (desktopMode == DesktopMode.WindowsTun) windowsTunInterface else null,
                 coresAlive = coresAlive,
                 // The login a core or a front is started again with, where the session made one.
-                login = outsideLogin
+                login = sessionLogin
             )
             sessionLine = line
             setStatus(VpnStatus.Connected)
@@ -1345,12 +1362,34 @@ class DesktopVpnManager private constructor(
         }
     }
 
-    private suspend fun startLinuxTun(socksPort: Int, requestGeneration: Long, login: SocksLogin?) {
+    private suspend fun startLinuxTun(socksPort: Int, requestGeneration: Long, login: SocksLogin?, coreTunnel: Boolean) {
+        tunProcess = if (coreTunnel) startEngineTunnel(socksPort, requestGeneration) else startHevTunnel(socksPort, requestGeneration, login)
+
+        if (requestGeneration != generation) {
+            throw CancellationException("Desktop start superseded")
+        }
+
+        startTunLogReader(tunProcess ?: error("the tunnel's process is missing"))
+        tunnelTraffic = LinuxTunTraffic()
+    }
+
+    private suspend fun startEngineTunnel(socksPort: Int, requestGeneration: Long): Process {
+        val uid = runCatching { LinuxTunController.userOf(Files.readString(Path.of("/proc/self/status"))) }.getOrNull()
+            ?: error("the user this app runs as could not be read, and the tunnel's interface is made for it")
+        return linuxTunController.startForEngine(
+            LinuxTunController.EngineTunnel(uid) { engineHasTunnel },
+            socksPort,
+            killSwitch = _socksProxySettings.value.killSwitch,
+            abandoned = { requestGeneration != generation }
+        )
+    }
+
+    private suspend fun startHevTunnel(socksPort: Int, requestGeneration: Long, login: SocksLogin?): Process {
         val hevBinary = DesktopNativeAssets.resolveHevSocks5TunnelBinary()
         // Root runs only a copy that has the hash of the program this build carries.
         val hevSha256 = LinuxRoot.bundledSha256("native/${DesktopNativeAssets.hevSocks5TunnelFileName()}")
             ?: error("this build carries no hev-socks5-tunnel, and root runs nothing else")
-        tunProcess = linuxTunController.start(
+        return linuxTunController.start(
             hevBinary,
             hevSha256,
             socksPort,
@@ -1359,13 +1398,26 @@ class DesktopVpnManager private constructor(
             password = login?.password.orEmpty(),
             abandoned = { requestGeneration != generation }
         )
+    }
 
-        if (requestGeneration != generation) {
-            throw CancellationException("Desktop start superseded")
+    /** [SessionHooks.tunnelTaken]: an interface that is gone ends the tunnel as hev's death does. */
+    private fun engineTunnelSaid(taken: Boolean) {
+        engineHasTunnel = taken
+        if (taken) return
+        scope.launch {
+            mutex.withLock {
+                if (sessionLine?.session?.coreTunnel != true) return@withLock
+                val tunnel = tunProcess ?: return@withLock
+                if (linuxTunController.engineLost(tunnel)) addLog("Linux TUN: the tunnel's interface is gone")
+            }
         }
+    }
 
-        startTunLogReader(tunProcess ?: error("hev-socks5-tunnel process is missing"))
-        tunnelTraffic = LinuxTunTraffic()
+    /** Whether the engine that was just started took the standing tunnel's interface, within the wait. */
+    private suspend fun awaitEngineTunnel(): Boolean {
+        val deadline = System.currentTimeMillis() + ENGINE_TUNNEL_WAIT_MS
+        while (!engineHasTunnel && System.currentTimeMillis() < deadline) delay(ENGINE_TUNNEL_POLL_MS)
+        return engineHasTunnel
     }
 
     /**
@@ -1473,14 +1525,13 @@ class DesktopVpnManager private constructor(
 
     /** The login a session's core demands while programs are kept outside the line; null with none. */
     private fun outsideAppsLogin(outsideApps: List<String>): SocksLogin? =
-        if (outsideApps.isEmpty()) {
-            null
-        } else {
-            SocksLogin(
-                "ghostlane-${DesktopSocksProxySettings.randomToken(8)}",
-                DesktopSocksProxySettings.randomToken(24)
-            )
-        }
+        if (outsideApps.isEmpty()) null else loginOfItsOwn()
+
+    /** A login made for one session, never stored. */
+    private fun loginOfItsOwn(): SocksLogin = SocksLogin(
+        "ghostlane-${DesktopSocksProxySettings.randomToken(8)}",
+        DesktopSocksProxySettings.randomToken(24)
+    )
 
     private suspend fun awaitWindowsTunTraffic(
         requestGeneration: Long,
@@ -1723,7 +1774,8 @@ class DesktopVpnManager private constructor(
         bindsToWayOut: Boolean = besideTun,
         login: SocksLogin? = null,
         resolvers: List<String>? = null,
-        byHelper: Boolean = false
+        byHelper: Boolean = false,
+        tunnel: String? = null
     ): () -> Boolean {
         val raw = location.rawLink ?: error("core location has no link")
         val spec = org.olcbox.app.net.LinkParser.parse(raw) ?: error("unparseable core link")
@@ -1740,6 +1792,7 @@ class DesktopVpnManager private constructor(
             else -> null
         }
         markLineStart()
+        engineHasTunnel = false
         val started = engine.line.start(
             LineRequest(
                 spec = spec,
@@ -1755,7 +1808,8 @@ class DesktopVpnManager private constructor(
                 bindInterface = windowsWayOut,
                 anotherPort = ::allocateVerifyPort,
                 runner = macOsTunController.takeIf { byHelper },
-                beforeLaunch = { server, second -> spareServersPastTun(heldServers(location.rawLink, server, second)) }
+                beforeLaunch = { server, second -> spareServersPastTun(heldServers(location.rawLink, server, second)) },
+                tunnel = tunnel
             )
         )
         lineStartDone()
@@ -2325,6 +2379,8 @@ class DesktopVpnManager private constructor(
                         if (roomLaunch.saysReady(line)) {
                             ready.complete(Unit)
                         }
+
+                        roomLaunch.saysTunnel(line)?.let(::engineTunnelSaid)
 
                         if (roomLaunch.saysFailed(line)) {
                             startupFailure.complete(roomLaunch.said(line))
@@ -3076,7 +3132,11 @@ class DesktopVpnManager private constructor(
         if (!rulesApply && rulesHome == DesktopRulesHome.Core) addLog(ExternalModule.RULES_NOT_APPLIED)
         // What the session was built with: its tunnel signs in as it was told to when it started.
         val outsideApps = if (rulesApply) session.built.outsideApps else emptyList()
-        val coreRouting: Routing = if ((rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty()) {
+        // Behind a tunnel a core serves, a room gets a core in front whatever the rules say.
+        val coreTunnelRoom = session.coreTunnel && isOlcrtc
+        val coreRouting: Routing = if (
+            (rulesHome == DesktopRulesHome.Core && rulesApply) || outsideApps.isNotEmpty() || (coreTunnelRoom && rulesApply)
+        ) {
             // Read again, for the network may be another by now; a Mac's tunnel hides the machine's
             // servers, and there they are the ones the session read before it.
             val machinesResolvers = DesktopDnsResolver.ownServers().ifEmpty { session.resolvers.orEmpty() }
@@ -3088,6 +3148,10 @@ class DesktopVpnManager private constructor(
             Routing.Global
         }
         val fronted = isOlcrtc && coreRouting is Routing.Rules
+        // The external module's line has no core to serve the tunnel: it cannot stand behind this one.
+        check(!coreTunnelRoom || (fronted && engine.room.frontInRoomFor(location))) {
+            "this line has no core to serve the tunnel"
+        }
         val engineSettings = when {
             !fronted -> LineConfigs.engineSettings(socks, endpoint)
             // Behind a front the engine keeps the port in the settings, unless
@@ -3313,7 +3377,8 @@ class DesktopVpnManager private constructor(
                                 line.desktopMode == DesktopMode.MacTun,
                             login = line.login,
                             resolvers = line.session.resolvers,
-                            byHelper = line.runByHelper()
+                            byHelper = line.runByHelper(),
+                            tunnel = line.tunnelName()
                         )
                     } else if (line.frontPort != null && frontRouting is Routing.Rules) {
                         startOlcRtcFront(
@@ -3327,6 +3392,15 @@ class DesktopVpnManager private constructor(
                     stopDesktopCores()
                     throw e
                 }
+            }
+            // A line that runs without the tunnel's interface carries nothing of the machine's,
+            // whatever its port answers: it is stopped, for the next attempt to start anew.
+            if (line.session.coreTunnel && !awaitEngineTunnel()) {
+                val running = process
+                process = null
+                stopDesktopCores()
+                stopProcess(running)
+                error("the engine did not take ${LinuxTunController.TUN_NAME}")
             }
             // For a line that runs and carries nothing: the program that takes
             // its connections over may have been heard of only since it started.
@@ -3976,6 +4050,7 @@ class DesktopVpnManager private constructor(
     private suspend fun startLineEngine(line: SessionLine, requestGeneration: Long) {
         val ready = CompletableDeferred<Unit>()
         val startupFailure = CompletableDeferred<String>()
+        engineHasTunnel = false
         val started = startOlcRtcProcessWithFallback(
             location = line.location,
             socksSettings = line.socksSettings,
@@ -3987,7 +4062,9 @@ class DesktopVpnManager private constructor(
             dtlsProfile = line.dtlsProfile,
             dnsServer = line.session.resolvers?.let(DesktopDnsResolver::engineServers) ?: DesktopDnsResolver.current(),
             front = (line.coreRouting as? Routing.Rules)?.let { rules ->
-                line.frontPort?.takeIf { engine.room.frontInRoomFor(line.location) }?.let { RoomFront.of(it, line.login, rules, line.verboseLogs) }
+                line.frontPort?.takeIf { engine.room.frontInRoomFor(line.location) }?.let {
+                    RoomFront.of(it, line.login, rules, line.verboseLogs, line.tunnelName())
+                }
             },
             bindToWayOut = line.desktopMode == DesktopMode.LinuxTun || line.desktopMode == DesktopMode.MacTun
         )
@@ -4039,6 +4116,9 @@ class DesktopVpnManager private constructor(
 
     /** Whether this line's program is the Mac helper's to run: in a tunnel, so that the hold lets it out. */
     private fun SessionLine.runByHelper(): Boolean = desktopMode == DesktopMode.MacTun
+
+    /** The interface a line of this session is told to serve, or null where its core serves none. */
+    private fun SessionLine.tunnelName(): String? = LinuxTunController.TUN_NAME.takeIf { session.coreTunnel }
 
     /** What a restart leaves in place, as the log names it. */
     private fun SessionLine.heldName(): String =
@@ -4259,6 +4339,10 @@ class DesktopVpnManager private constructor(
          * waited under the mutex, and only after a first no, so it is short.
          */
         const val MAC_TUN_RECHECK_MS = 1_000L
+
+        /** How long a line started behind a tunnel is given to take its interface. */
+        const val ENGINE_TUNNEL_WAIT_MS = 10_000L
+        const val ENGINE_TUNNEL_POLL_MS = 100L
         /** The longest a dead core goes unnoticed. */
         const val CORE_WATCH_INTERVAL_MS = 2_000L
         /**

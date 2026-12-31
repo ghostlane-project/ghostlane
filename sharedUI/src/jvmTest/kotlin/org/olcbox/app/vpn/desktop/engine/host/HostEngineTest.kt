@@ -77,6 +77,7 @@ class HostEngineTest {
         bind: String? = null,
         runner: LineRunner? = null,
         beforeLaunch: suspend (String, String?) -> Unit = { _, _ -> },
+        tunnel: String? = null,
     ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(link)),
         kind = "Vless",
@@ -90,11 +91,14 @@ class HostEngineTest {
         anotherPort = { error("a line of one process asks for no second port") },
         runner = runner,
         beforeLaunch = beforeLaunch,
+        tunnel = tunnel,
     )
 
     private val noName: ServerAddress = { host, _, _ -> error("asked for $host") }
 
     private val log = mutableListOf<String>()
+
+    private val tunnelSaid = mutableListOf<Boolean>()
 
     private val host = DesktopEngineHost(
         log = { line -> synchronized(log) { log += line } },
@@ -102,6 +106,9 @@ class HostEngineTest {
         session = object : SessionHooks {
             override fun lineDied(what: String) {}
             override fun wayOutChanged(interfaceName: String?) {}
+            override fun tunnelTaken(taken: Boolean) {
+                synchronized(tunnelSaid) { tunnelSaid += taken }
+            }
         },
     )
 
@@ -136,6 +143,53 @@ class HostEngineTest {
         val account = settings.getValue("accounts").jsonArray.single().jsonObject
         assertEquals("session-user", account.getValue("user").jsonPrimitive.content)
         assertEquals("session-pass", account.getValue("pass").jsonPrimitive.content)
+    }
+
+    @Test
+    fun aLineToldATunnelServesItBesideItsPortAndNamesItInTheSession() = runTest {
+        val login = SocksLogin("session-user", "session-pass")
+        val line = HostSession.line(request(reality, login = login, tunnel = "ghostlane-app0"), noName) { null }
+        val core = Json.parseToJsonElement(line.core).jsonObject
+        val inbounds = core.getValue("inbounds").jsonArray.map { it.jsonObject }
+        assertEquals(
+            listOf("in" to "socks", "tun" to "tun"),
+            inbounds.map { it.getValue("tag").jsonPrimitive.content to it.getValue("protocol").jsonPrimitive.content },
+        )
+        assertEquals("password", inbounds.first().getValue("settings").jsonObject.getValue("auth").jsonPrimitive.content)
+        // What the system asks at port 53 is answered by the core, from the tunnel as from the port.
+        val names = core.getValue("routing").jsonObject.getValue("rules").jsonArray.map { it.jsonObject }
+            .single { it["outboundTag"]?.jsonPrimitive?.content == "dns-out" && "port" in it }
+        assertEquals(listOf("in", "tun"), names.getValue("inboundTag").jsonArray.map { it.jsonPrimitive.content })
+
+        val session = Json.parseToJsonElement(HostSession.text(line.core, bind = line.bind, tunnel = line.tunnel)).jsonObject
+        assertEquals("ghostlane-app0", session.getValue("tunnel").jsonObject.getValue("interface").jsonPrimitive.content)
+        assertFalse("tunnel" in Json.parseToJsonElement(HostSession.text(line.core)).jsonObject)
+
+        // The port beside a tunnel is not left open to the machine's programs.
+        assertFailsWith<IllegalStateException> {
+            HostSession.line(request(reality, tunnel = "ghostlane-app0"), noName) { null }
+        }
+    }
+
+    @Test
+    fun whatTheEngineSaysOfTheTunnelReachesTheSession() = runTest {
+        if (!posix()) return@runTest
+        val program = standIn(
+            protocol = 1,
+            run = listOf(
+                SERVES[0],
+                """    echo '{"event":"tunnel","interface":"ghostlane-app0","taken":true}'""",
+                """    echo '{"event":"tunnel","interface":"ghostlane-app0","taken":false}'""",
+                "    cat > /dev/null",
+            ),
+        )
+        val engine = HostEngine(host, binary = { program }, sessionParent = sessions, serverAddress = noName)
+        engine.line.start(request(reality, login = SocksLogin("u", "p"), tunnel = "ghostlane-app0"))
+        val deadline = System.currentTimeMillis() + 5_000
+        while (synchronized(tunnelSaid) { tunnelSaid.size } < 2 && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        engine.line.stopNow()
+        assertEquals(listOf(true, false), synchronized(tunnelSaid) { tunnelSaid.toList() })
+        assertTrue("the tunnel's interface ghostlane-app0 is gone" in logText(), logText())
     }
 
     @Test

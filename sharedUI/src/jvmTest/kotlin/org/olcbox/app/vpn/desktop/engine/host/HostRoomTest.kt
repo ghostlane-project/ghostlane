@@ -122,6 +122,23 @@ class HostRoomTest {
     }
 
     @Test
+    fun aFrontBehindATunnelServesItAndTheSessionNamesTheInterface() {
+        val login = SocksLogin("front-user", "front-pass")
+        val front = RoomFront(20808, login, rules(RoutingMode.Global), verboseLogs = false, tunnel = "ghostlane-app0")
+        val text = session(request(front), bind = "eth0")
+        assertEquals("ghostlane-app0", text.getValue("tunnel").jsonObject.getValue("interface").jsonPrimitive.content)
+        val core = text.getValue("core").jsonObject
+        val tags = core.getValue("inbounds").jsonArray.map { it.jsonObject.getValue("tag").jsonPrimitive.content }
+        assertEquals(listOf("in", "tun"), tags)
+        val names = core.getValue("routing").jsonObject.getValue("rules").jsonArray.map { it.jsonObject }
+            .single { it["outboundTag"]?.jsonPrimitive?.content == "dns-out" && "port" in it }
+        assertEquals(listOf("in", "tun"), names.getValue("inboundTag").jsonArray.map { it.jsonPrimitive.content })
+        assertFailsWith<IllegalStateException> {
+            HostRoomSession.text(request(RoomFront(20808, null, rules(RoutingMode.Global), false, tunnel = "ghostlane-app0")), null)
+        }
+    }
+
+    @Test
     fun aFrontThatTheCoreRefusesIsRefusedBeforeAnythingIsWritten() {
         val blocked = RoomFront(20808, null, rules(RoutingMode.BlockedOnly), verboseLogs = false)
         val said = assertFailsWith<IllegalStateException> { HostRoomSession.text(request(blocked), null) }
@@ -239,6 +256,9 @@ class HostRoomTest {
         assertEquals("ghostlane-engine: failed: room: the room did not answer the handshake", launch.said(failed))
         assertEquals("ghostlane-engine: room: joined", launch.said(log))
         assertEquals("Segmentation fault", launch.said("Segmentation fault"), "what is not an event is printed as it came")
+        assertEquals(true, launch.saysTunnel("""{"event":"tunnel","interface":"ghostlane-app0","taken":true}"""))
+        assertEquals(false, launch.saysTunnel("""{"event":"tunnel","interface":"ghostlane-app0","taken":false}"""))
+        assertNull(launch.saysTunnel(ready))
     }
 
     @Test

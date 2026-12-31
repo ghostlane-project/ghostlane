@@ -87,7 +87,7 @@ internal class HostEngine(
 
     override val line: LineEngine = HostLine(
         host.log, binary, address, defaultInterface, sessionParent, lanSettings, lanNetworkProblem,
-        lanPortHeld, names,
+        lanPortHeld, names, host.session::tunnelTaken,
     )
     override val room: RoomEngine = HostRoom(binary, host.log, defaultInterface, module)
     override val probes: ProbeEngine =
@@ -125,6 +125,8 @@ internal object HostSession {
         val lan: CoreInbound.Lan?,
         val geodataDir: String? = null,
         val setsLeftOut: Boolean = false,
+        /** The interface of the system's tunnel the engine is to serve, or null. */
+        val tunnel: String? = null,
     )
 
     /** The words a refused line is reported in, before what the builder says of it. */
@@ -171,14 +173,19 @@ internal object HostSession {
                 SocksLogin(lanSettings.lanUsername, lanSettings.lanPassword),
             )
         } else null
-        val plan = CoreInbound.Plan(CoreInbound.Proxy(request.port, request.login), lan)
+        val own = if (request.tunnel == null) {
+            CoreInbound.Proxy(request.port, request.login)
+        } else {
+            CoreInbound.System(request.port, request.login ?: refuse(CoreInbound.LOGIN_REFUSAL))
+        }
+        val plan = CoreInbound.Plan(own, lan)
         CoreInbound.refusal(plan)?.let { refuse(it) }
         val core = try {
             CoreInbound.build(spec, plan, handed.routing, geodata, request.verboseLogs, refilterDat = blockedOnly)
         } catch (e: IllegalArgumentException) {
             refuse(e.message ?: "the core refuses this config")
         }
-        return Line(spec, core, bind, named, lan, geodataPath, handed.setsLeftOut)
+        return Line(spec, core, bind, named, lan, geodataPath, handed.setsLeftOut, request.tunnel)
     }
 
     /**
@@ -193,13 +200,16 @@ internal object HostSession {
         return CoreDns.directResolvers(named ?: DirectDns.Servers(emptyList()))
     }
 
-    /** The session file: protocol 1, the halves given, and the interface to bind to. */
-    fun text(core: String?, room: String? = null, bind: String? = null, geodataDir: String? = null): String = buildJsonObject {
+    /** The session file: protocol 1, the halves given, the interface to bind to and the tunnel's to serve. */
+    fun text(
+        core: String?, room: String? = null, bind: String? = null, geodataDir: String? = null, tunnel: String? = null
+    ): String = buildJsonObject {
         put("version", HostAssets.PROTOCOL)
         core?.let { put("core", Json.parseToJsonElement(it)) }
         room?.let { put("room", Json.parseToJsonElement(it)) }
         bind?.let { name -> putJsonObject("bind") { put("interface", name) } }
         geodataDir?.let { put("geodata_dir", it) }
+        tunnel?.let { name -> putJsonObject("tunnel") { put("interface", name) } }
     }.toString()
 
     private fun refuse(why: String): Nothing = throw IllegalStateException("$REFUSED: $why")
@@ -219,6 +229,7 @@ private class HostLine(
     private val lanNetworkProblem: () -> String?,
     private val lanPortHeld: (CoreInbound.Lan) -> Boolean,
     private val names: HostServerNames,
+    private val tunnelTaken: (Boolean) -> Unit = {},
 ) : LineEngine {
     @Volatile private var current: HostProcess? = null
     @Volatile private var checked: Path? = null
@@ -278,8 +289,11 @@ private class HostLine(
         }
         val download = CoreLines.downloadServer(line.spec)
         request.beforeLaunch(line.spec.host, download)
-        val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir)
-        val onEvent = { event: HostEvent -> HostEvents.logLine(event)?.let { log("$NAME: $it") } ?: Unit }
+        val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir, tunnel = line.tunnel)
+        val onEvent = { event: HostEvent ->
+            HostEvents.logLine(event)?.let { log("$NAME: $it") }
+            if (event is HostEvent.Tunnel) tunnelTaken(event.taken)
+        }
         val onStderr = { text: String -> log("$NAME: $text") }
         val run = if (runner == null) {
             HostProcess.run(program, session, onEvent, onStderr, sessionParent).also { current = it }

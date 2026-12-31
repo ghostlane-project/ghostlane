@@ -77,6 +77,12 @@ internal interface SessionHooks {
      * started again, bound to what is there now.
      */
     fun wayOutChanged(interfaceName: String?)
+
+    /**
+     * The engine that serves the system's tunnel took its interface ([taken]),
+     * or lost it because it is gone.
+     */
+    fun tunnelTaken(taken: Boolean) {}
 }
 
 /** What an engine is given by the manager it serves. */
@@ -147,7 +153,12 @@ internal class LineRequest(
      * second server its answers come from where it has one, and waited for
      * before the line's program runs.
      */
-    val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> }
+    val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> },
+    /**
+     * The interface of the system's tunnel, where the line's core serves it
+     * itself; [login] is then demanded on [port]. Null where it does not.
+     */
+    val tunnel: String? = null
 )
 
 /**
@@ -280,14 +291,18 @@ internal class RoomFront(
     val routing: Routing.Rules,
     val verboseLogs: Boolean,
     /** The lists of a bypass's region, which are written into the front inline; null under any other policy. */
-    val geodata: XrayGeodata.Lists? = null
+    val geodata: XrayGeodata.Lists? = null,
+    /** As [LineRequest.tunnel]: the interface the front serves beside its port. */
+    val tunnel: String? = null
 ) {
     companion object {
         /** A front with the lists [routing]'s policy needs, read here because reading them suspends. */
-        suspend fun of(port: Int, login: SocksLogin?, routing: Routing.Rules, verboseLogs: Boolean): RoomFront {
+        suspend fun of(
+            port: Int, login: SocksLogin?, routing: Routing.Rules, verboseLogs: Boolean, tunnel: String? = null
+        ): RoomFront {
             val effective = CoreRouting.effective(routing) as? Routing.RuleBased
             val lists = (effective?.policy as? Routing.Policy.Bypass)?.let { XrayGeodata.lists(it.region) }
-            return RoomFront(port, login, routing, verboseLogs, lists)
+            return RoomFront(port, login, routing, verboseLogs, lists, tunnel)
         }
     }
 }
@@ -312,6 +327,9 @@ internal interface RoomLaunch {
 
     /** [line] says this start has failed for good. */
     fun saysFailed(line: String): Boolean
+
+    /** [line] says the program took the system's tunnel (true) or lost it (false); null for any other line. */
+    fun saysTunnel(line: String): Boolean? = null
 
     /** [line] as the log and a failure say it; what the program printed when it needs no reading. */
     fun said(line: String): String = line

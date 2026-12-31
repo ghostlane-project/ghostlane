@@ -48,12 +48,81 @@ class LinuxTunSessionTest {
         asked += mode
         val program = LinuxRootTest().testProgram(work.resolve("root"))
         val args = command.drop(5).toMutableList()
-        if (mode == "hev") {
+        var run = program
+        if (mode == "tun") {
+            // uid, clear, up, gone, stop: the up script stands the interface's routes in, the last two take them out.
+            args[1] = "echo clear >> $ran"
+            args[2] = "echo up >> $ran; : > $up; echo 'ghostlane: up'"
+            args[3] = "echo gone >> $ran; rm -f $up"
+            args[4] = "echo stop >> $ran; rm -f $up"
+            run = program.replace("PATH=/usr/local/sbin", "PATH=${stubs()}:/usr/local/sbin")
+        } else if (mode == "hev") {
             listOf("up", "down", "gone", "stop").forEachIndexed { at, name -> args[2 + at] = "echo $name >> $ran" }
         } else {
             args[1] = "#!/bin/sh\necho cleanup >> $ran"
         }
-        listOf("/bin/sh", "-c", "$before exec /bin/sh -c \"\$0\" \"\$@\"", program, "ghostlane-root", mode) + args
+        listOf("/bin/sh", "-c", "$before exec /bin/sh -c \"\$0\" \"\$@\"", run, "ghostlane-root", mode) + args
+    }
+
+    /** An `ip` for root's program: it keeps whether the interface was made, and touches nothing. */
+    private fun stubs(): Path = work.resolve("stubs").also { dir ->
+        Files.createDirectories(dir)
+        val ip = dir.resolve("ip")
+        Files.writeString(
+            ip,
+            "#!/bin/sh\ncase \"\$*\" in\n  'link show'*) [ -e $made ] ;;\n" +
+                "  'tuntap add '*) : > $made ;;\n  'link del '*) rm -f $made ;;\nesac\n"
+        )
+        ip.toFile().setExecutable(true)
+    }
+
+    private val made = work.resolve("interface-made")
+
+    private fun engineController(privilege: (List<String>) -> List<String> = granted(), readyTimeoutMs: Long = 10_000) =
+        controller(privilege, readyTimeoutMs, present = { if (Files.exists(made)) setOf("ghostlane-app0") else emptySet() })
+
+    @Test
+    fun theEnginesTunnelIsUpOnceTheEngineHasTheInterfaceAndAsksForOnePassword(): Unit = runBlocking {
+        linux()
+        var taken = false
+        val controller = engineController()
+        val started = System.currentTimeMillis()
+        val tunnel = LinuxTunController.EngineTunnel("1000") {
+            taken.also { taken = System.currentTimeMillis() - started > 300 }
+        }
+        val process = controller.startForEngine(tunnel, 1080)
+        assertTrue(taken, "up before the engine had the interface")
+        controller.stop(process)
+        assertEquals(listOf("tun"), asked)
+        assertEquals(listOf("up", "stop"), scripts())
+        assertFalse(Files.exists(made), "the interface outlived the stop")
+    }
+
+    @Test
+    fun anEngineThatDoesNotTakeTheInterfaceIsAFailedConnect(): Unit = runBlocking {
+        linux()
+        val controller = engineController(readyTimeoutMs = 700)
+        val failed = assertFailsWith<IllegalStateException> {
+            controller.startForEngine(LinuxTunController.EngineTunnel("1000") { false }, 1080)
+        }
+        assertEquals("the engine did not take ghostlane-app0", failed.message)
+        assertEquals(listOf("up", "stop"), scripts())
+    }
+
+    @Test
+    fun anInterfaceTheEngineLostEndsTheTunnelAsHevsDeathDoes(): Unit = runBlocking {
+        linux()
+        val controller = engineController()
+        val process = controller.startForEngine(LinuxTunController.EngineTunnel("1000") { true }, 1080)
+        // said by an engine on its way out while the interface stands: nothing happens
+        assertFalse(controller.engineLost(process))
+        assertTrue(process.isAlive)
+        Files.delete(made)
+        assertTrue(controller.engineLost(process))
+        assertTrue(process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS), "root's program did not end")
+        assertEquals(listOf("up", "gone"), scripts())
+        controller.stop(process)
+        assertEquals(listOf("tun"), asked, "the stop after it asked again")
     }
 
     private fun refusing(exit: Int): (List<String>) -> List<String> = { command ->

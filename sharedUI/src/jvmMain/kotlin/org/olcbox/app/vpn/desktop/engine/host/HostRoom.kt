@@ -96,6 +96,7 @@ internal class HostRoom(
 
             override fun saysReady(line: String): Boolean = HostEvents.parse(line) is HostEvent.Ready
             override fun saysFailed(line: String): Boolean = HostRoomSession.failed(HostEvents.parse(line))
+            override fun saysTunnel(line: String): Boolean? = (HostEvents.parse(line) as? HostEvent.Tunnel)?.taken
             override fun said(line: String): String = HostRoomSession.said(line)
         }
     }
@@ -164,14 +165,28 @@ internal object HostRoomSession {
     fun text(request: RoomRequest, bind: String?, geodataDir: String? = null, guestStore: String? = null): String {
         val roomLogin = SocksLogin(request.socksUser, request.socksPass)
         val core = request.front?.let { front ->
-            val plan = CoreInbound.Plan(CoreInbound.Proxy(front.port, front.login))
+            val own = if (front.tunnel == null) {
+                CoreInbound.Proxy(front.port, front.login)
+            } else {
+                CoreInbound.System(
+                    front.port,
+                    front.login ?: throw IllegalStateException("${HostSession.REFUSED}: ${CoreInbound.LOGIN_REFUSAL}"),
+                )
+            }
+            val plan = CoreInbound.Plan(own)
             val refilterDat = geodataDir != null && blockedOnly(request)
             CoreRoomFront.refusal(plan, roomLogin, front.routing, refilterDat = refilterDat)?.let {
                 throw IllegalStateException("${HostSession.REFUSED}: $it")
             }
             CoreRoomFront.build(plan, roomLogin, front.routing, front.geodata, front.verboseLogs, refilterDat = refilterDat)
         }
-        return HostSession.text(core = core, room = half(request, roomLogin, fronted = core != null, guestStore).toString(), bind = bind, geodataDir = geodataDir)
+        return HostSession.text(
+            core = core,
+            room = half(request, roomLogin, fronted = core != null, guestStore).toString(),
+            bind = bind,
+            geodataDir = geodataDir,
+            tunnel = request.front?.tunnel,
+        )
     }
 
     /**
@@ -182,7 +197,9 @@ internal object HostRoomSession {
         val front = request.front ?: return request to null
         val handed = front.routing.withSetsHanded(setsDir)
         if (!handed.setsLeftOut) return request to handed.geodataDir
-        val left = RoomFront(front.port, front.login, handed.routing as Routing.Rules, front.verboseLogs, front.geodata)
+        val left = RoomFront(
+            front.port, front.login, handed.routing as Routing.Rules, front.verboseLogs, front.geodata, front.tunnel
+        )
         return request.copy(front = left) to null
     }
 

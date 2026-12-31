@@ -30,6 +30,22 @@ class LinuxTunControllerTest {
         assertEquals(0, check.waitFor(), said)
     }
 
+    @Test
+    fun theInterfaceIsMadeForTheUserTheAppRunsAs() {
+        assertEquals("1000", LinuxTunController.userOf("Name:\tjava\nUid:\t1000\t0\t0\t0\nGid:\t5\t5\t5\t5\n"))
+        assertEquals(null, LinuxTunController.userOf("Name:\tjava\n"))
+        assertEquals(null, LinuxTunController.userOf("Uid:\t1000;reboot\n"))
+    }
+
+    // An engine takes a leftover interface as soon as it sees it: ending what holds the tun must not end that.
+    @Test
+    fun endingWhatHoldsTheTunSparesTheEngine() {
+        assertTrue("(ghostlane-engin*) ;;" in LinuxTunController.tunnelEndLines())
+        // and before hev is started over an engine's interface, it goes only from behind a standing block
+        val drop = LinuxTunController.dropUnderBlockLine()
+        assertTrue(drop.indexOf("dev ${LinuxTunController.KILL_SWITCH_DEVICE}") in 0 until drop.indexOf("ip link del"), drop)
+    }
+
     // What hev was given before the Rust engine, to the byte: the Go engines'
     // tunnel is not changed by it.
     @Test

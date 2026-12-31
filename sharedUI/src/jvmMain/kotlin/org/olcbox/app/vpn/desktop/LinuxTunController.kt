@@ -116,6 +116,30 @@ internal class LinuxTunController(
     val holdsTraffic: Boolean
         get() = held && !routesInstalled
 
+    /** The tunnel the engine serves itself: whose its interface is made, and whether the engine has it. */
+    class EngineTunnel(val uid: String, val taken: () -> Boolean)
+
+    /** What the tunnel's packets are read by. */
+    private sealed interface Reader {
+        class Hev(val binary: Path, val sha256: String, val username: String, val password: String, val udp: Udp) : Reader
+        class Engine(val tunnel: EngineTunnel) : Reader
+    }
+
+    /**
+     * The tunnel for a session whose engine serves it ([EngineTunnel]): root
+     * makes the interface and puts the routes into it, and the engine takes it.
+     * It is up once the routes stand and the engine has said it holds the
+     * interface. [socksPort] is the engine's port, by which a tunnel left from
+     * before is asked whether anything is behind it.
+     */
+    suspend fun startForEngine(
+        tunnel: EngineTunnel,
+        socksPort: Int,
+        killSwitch: Boolean = false,
+        abandoned: () -> Boolean = { false }
+    ): Process = bringUp(Reader.Engine(tunnel), socksPort, killSwitch, abandoned)
+
+    /** The tunnel with hev in front of a SOCKS port, for a session with no core to serve it. */
     suspend fun start(
         hevBinary: Path,
         /**
@@ -133,6 +157,13 @@ internal class LinuxTunController(
         udp: Udp = Udp.Associate,
         /** True once the person has given this start up, which may be while the password is asked for. */
         abandoned: () -> Boolean = { false }
+    ): Process = bringUp(Reader.Hev(hevBinary, hevSha256, username, password, udp), socksPort, killSwitch, abandoned)
+
+    private suspend fun bringUp(
+        reader: Reader,
+        socksPort: Int,
+        killSwitch: Boolean,
+        abandoned: () -> Boolean
     ): Process {
         refused = false
         // Over a block that is being held the scripts are the kill switch's,
@@ -150,7 +181,9 @@ internal class LinuxTunController(
         // taken ("Device or resource busy"), so no connect gets through until
         // it is gone. Ending it needs root, which here is one more password,
         // in the one case where nothing else would do.
-        if (tunExists()) {
+        // Not asked here for the engine's tunnel: root's program takes an
+        // interface of the name away itself, with the one password.
+        if (reader is Reader.Hev && tunExists()) {
             addLog("Linux TUN: a tunnel process from before still holds the tun; ending it first")
             // What follows decides. Before the kill switch's scripts, the
             // switch being on or its block held, only the process is ended
@@ -167,7 +200,7 @@ internal class LinuxTunController(
             // Not the engines, either way: the one this session started is
             // running by now.
             val ending = if (withSwitch) {
-                LinuxRoot.cleanup(endTunnelScriptContent(), LinuxRoot.Then.Keep)
+                LinuxRoot.cleanup(endTunnelScriptContent() + dropUnderBlockLine() + "\n", LinuxRoot.Then.Keep)
             } else {
                 LinuxRoot.cleanup(
                     cleanupScriptText(
@@ -200,14 +233,6 @@ internal class LinuxTunController(
                 )
             }
         }
-        val config = configContent(
-            socksPort = socksPort,
-            postUpScript = LinuxRoot.UP_SCRIPT,
-            preDownScript = LinuxRoot.DOWN_SCRIPT,
-            username = username,
-            password = password,
-            udp = udp
-        )
         startedWithKillSwitch = withSwitch
         removeOldRootFiles()
         Files.writeString(portNotePath(), socksPort.toString())
@@ -216,34 +241,64 @@ internal class LinuxTunController(
         val stopAsked = if (withSwitch) stopAskedPath().toString() else null
         val naming = enginesNaming()
         val gone = downScriptContent(LinuxRoot.RP_FILTER_STATE, stopAskedPath = stopAsked)
-        val command = LinuxRoot.hev(
-            hevSource = hevBinary.toString(),
-            hevSha256 = hevSha256,
-            upScript = upScriptContent(LinuxRoot.RP_FILTER_STATE, withSwitch),
-            downScript = downScriptContent(
-                LinuxRoot.RP_FILTER_STATE,
-                stopAskedPath = stopAsked,
-                endsRunDir = LinuxRoot.RUN_DIR
-            ),
-            goneScript = if (naming != null) withEnginesEnded(gone, naming) else gone,
-            stopScript = cleanupScriptText(
-                removeBlockDevice = withSwitch || blockDeviceExists(),
-                endTunnel = false,
-                endEngines = true
-            )
+        val goneScript = if (naming != null) withEnginesEnded(gone, naming) else gone
+        val stopScript = cleanupScriptText(
+            removeBlockDevice = withSwitch || blockDeviceExists(),
+            endTunnel = false,
+            endEngines = true
         )
+        val upScript = upScriptContent(LinuxRoot.RP_FILTER_STATE, withSwitch)
+        val command: List<String>
+        val stdin: String
+        when (reader) {
+            is Reader.Hev -> {
+                command = LinuxRoot.hev(
+                    hevSource = reader.binary.toString(),
+                    hevSha256 = reader.sha256,
+                    upScript = upScript,
+                    downScript = downScriptContent(
+                        LinuxRoot.RP_FILTER_STATE,
+                        stopAskedPath = stopAsked,
+                        endsRunDir = LinuxRoot.RUN_DIR
+                    ),
+                    goneScript = goneScript,
+                    stopScript = stopScript
+                )
+                val config = configContent(
+                    socksPort = socksPort,
+                    postUpScript = LinuxRoot.UP_SCRIPT,
+                    preDownScript = LinuxRoot.DOWN_SCRIPT,
+                    username = reader.username,
+                    password = reader.password,
+                    udp = reader.udp
+                )
+                stdin = config + "\n" + LinuxRoot.CONFIG_END + "\n"
+            }
+            is Reader.Engine -> {
+                // What an earlier run left under the name, as above: with the switch only the
+                // process that holds it is ended and every rule stays.
+                val clear = if (withSwitch) {
+                    endTunnelScriptContent()
+                } else {
+                    cleanupScriptText(removeBlockDevice = blockDeviceExists(), endTunnel = true, endEngines = false)
+                }
+                command = LinuxRoot.tun(reader.tunnel.uid, clear, upScript, goneScript, stopScript)
+                stdin = LinuxRoot.CONFIG_END + "\n"
+            }
+        }
         val asRoot = privilege(command)
         // Nothing is asked of an app that is root already.
         val asks = asRoot != command
-        val process = startPrivilegedProcess(asRoot, stdin = config + "\n" + LinuxRoot.CONFIG_END + "\n")
+        val process = startPrivilegedProcess(asRoot, stdin = stdin)
         // Not over one that is still alive: a hev that could not be ended holds
         // the tun, the new one exits on finding it taken, and the one to
         // remember is the one that holds it.
         if (ownTunnel?.isAlive != true) ownTunnel = process
+        val program = if (reader is Reader.Hev) "hev-socks5-tunnel" else "the tunnel's program"
         try {
-            waitForRoot(process, asks, abandoned)
+            val said = waitForRoot(process, asks, abandoned, program)
             supervisor = process
-            waitForTunReady(process)
+            waitForTunReady(process, said, program, (reader as? Reader.Engine)?.tunnel)
             routesInstalled = true
             addLog("Linux TUN connected on $TUN_NAME")
             val armed = withSwitch && killSwitchRouteExists()
@@ -446,7 +501,9 @@ internal class LinuxTunController(
         // from the top of the file, since each is put right under the shebang.
         val naming = enginesNaming().takeIf { endEngines }
         val withEngines = if (naming != null) withEnginesEnded(removal, naming) else removal
-        return if (endTunnel) withTunnelEnded(withEngines) else withEngines
+        val whole = if (endTunnel) withTunnelEnded(withEngines) else withEngines
+        // The engine's interface outlives its holder. Last: its routes are gone by now.
+        return whole + "\nip link del $TUN_NAME 2>/dev/null || true"
     }
 
     /**
@@ -465,7 +522,7 @@ internal class LinuxTunController(
      * there: what follows the line is the log reader's, and the wait can be
      * given up.
      */
-    private suspend fun waitForRoot(process: Process, asks: Boolean, abandoned: () -> Boolean) {
+    private suspend fun waitForRoot(process: Process, asks: Boolean, abandoned: () -> Boolean, program: String): String {
         val said = ByteArrayOutputStream()
         val output = process.inputStream
         val deadline = System.currentTimeMillis() + PASSWORD_TIMEOUT_MS
@@ -481,23 +538,31 @@ internal class LinuxTunController(
                 }
                 if (!process.isAlive) {
                     said.write(output.readBytes())
-                    if (ready()) return
-                    failedBeforeTheTunnel(process.exitValue(), said.toString(Charsets.UTF_8))
+                    if (ready()) return beforeReady(said)
+                    failedBeforeTheTunnel(process.exitValue(), said.toString(Charsets.UTF_8), program)
                 }
                 if (System.currentTimeMillis() > deadline) error("the password was not given in time")
                 delay(TUN_READY_POLL_MS)
             }
+            return beforeReady(said)
         } finally {
             if (asks) askingForPassword(false)
         }
     }
 
-    private fun failedBeforeTheTunnel(exit: Int, output: String): Nothing {
+    /** What root's program said on the way to being ready, the up script's words among it. */
+    private fun beforeReady(said: ByteArrayOutputStream): String =
+        said.toString(Charsets.UTF_8).lineSequence()
+            .filterNot { it == LinuxRoot.ROOT || it == LinuxRoot.READY }
+            .filter { it.isNotBlank() }
+            .joinToString("") { it + "\n" }
+
+    private fun failedBeforeTheTunnel(exit: Int, output: String, program: String): Nothing {
         val words = output.lineSequence().filterNot { it == LinuxRoot.ROOT }.joinToString("\n").trim()
         refusalOf(exit, output)?.let { throw it }
         error(
             buildString {
-                append("hev-socks5-tunnel exited before $TUN_NAME was ready")
+                append("$program exited before $TUN_NAME was ready")
                 if (words.isNotBlank()) append(": ").append(words)
             }
         )
@@ -509,9 +574,11 @@ internal class LinuxTunController(
      * the failure of the connect: the rule alone may be an earlier session's
      * block, and is no proof of this one.
      */
-    private suspend fun waitForTunReady(process: Process) {
+    private suspend fun waitForTunReady(process: Process, before: String, program: String, engine: EngineTunnel?) {
         val deadline = System.currentTimeMillis() + readyTimeoutMs
         val said = ByteArrayOutputStream()
+        said.write(before.toByteArray(Charsets.UTF_8))
+        var routed = false
         val output = process.inputStream
         fun read() {
             while (output.available() > 0) {
@@ -531,21 +598,34 @@ internal class LinuxTunController(
             if (!alive) {
                 error(
                     buildString {
-                        append("hev-socks5-tunnel exited before $TUN_NAME was ready")
+                        append("$program exited before $TUN_NAME was ready")
                         if (words.isNotBlank()) append(": ").append(words.trim())
                     }
                 )
             }
-            if (words.lineSequence().any { it == UP_SAID } &&
+            routed = words.lineSequence().any { it == UP_SAID } &&
                 interfaceExists(TUN_NAME) && routeRuleExists() && routeTableExists()
-            ) {
+            if (routed && engine?.taken?.invoke() != false) {
                 logSaid(words)
                 return
             }
             delay(TUN_READY_POLL_MS)
         }
         logSaid(said.toString(Charsets.UTF_8))
-        error("$TUN_NAME routes were not installed")
+        error(if (routed) "the engine did not take $TUN_NAME" else "$TUN_NAME routes were not installed")
+    }
+
+    /**
+     * The engine says it lost the interface. When the interface is really gone,
+     * root's program is let go: it takes the rest down as for an app that is
+     * gone, the kill switch's block staying, and its end is the tunnel's, which
+     * is watched as hev's is. False when the interface still stands: the engine
+     * that said so was one on its way out.
+     */
+    suspend fun engineLost(process: Process): Boolean {
+        if (interfaceExists(TUN_NAME)) return false
+        runCatching { process.outputStream.close() }
+        return true
     }
 
     private fun logSaid(words: String) {
@@ -735,6 +815,13 @@ internal class LinuxTunController(
         val TUN_NAMES = listOf(TUN_NAME, OLD_TUN_NAME)
         const val TUN_MTU = 1500
         const val TUN_IPV4_ADDRESS = "10.0.88.88"
+
+        /** The user this app runs as, out of `/proc/self/status`: whom the engine's interface is made for. */
+        internal fun userOf(status: String): String? =
+            status.lineSequence().firstOrNull { it.startsWith("Uid:") }
+                ?.removePrefix("Uid:")?.trim()?.split(Regex("\\s+"))?.firstOrNull()
+                ?.takeIf { uid -> uid.isNotEmpty() && uid.all(Char::isDigit) }
+
         const val MAPDNS_ADDRESS = "1.1.1.1"
         const val MAPDNS_NETWORK = "100.64.0.0"
         const val MAPDNS_NETMASK = "255.192.0.0"
@@ -1230,6 +1317,9 @@ internal class LinuxTunController(
          * as root, which is the only place it can be done from when the app
          * itself is not root.
          *
+         * The app's own engine is left alone: it takes an interface of the name
+         * as soon as there is one, and gives it up when the interface goes.
+         *
          * The process is found by what it holds, not by its name or its
          * binary's path: the kernel says of every open tun descriptor which
          * device it is attached to (`iff:` in `/proc/<pid>/fdinfo`). It is
@@ -1253,7 +1343,9 @@ internal class LinuxTunController(
             if [ "${'$'}#" -eq 0 ]; then
               attempt=0
               while [ "${'$'}attempt" -lt 5 ]; do
-                holders=${'$'}(grep -rlsE '^iff:[[:space:]]*($TUN_NAME|$OLD_TUN_NAME)${'$'}' /proc/[0-9]*/fdinfo 2>/dev/null | cut -d/ -f3 | sort -u)
+                holders=${'$'}(grep -rlsE '^iff:[[:space:]]*($TUN_NAME|$OLD_TUN_NAME)${'$'}' /proc/[0-9]*/fdinfo 2>/dev/null | cut -d/ -f3 | sort -u | while read -r pid; do
+                  case ${'$'}(cat /proc/"${'$'}pid"/comm 2>/dev/null) in (ghostlane-engin*) ;; (*) echo "${'$'}pid" ;; esac
+                done)
                 [ -n "${'$'}holders" ] || break
                 case "${'$'}attempt" in
                   0) sig=INT ;;
@@ -1329,6 +1421,14 @@ internal class LinuxTunController(
             val shebang = script.substringBefore('\n')
             return shebang + "\n" + engineEndLines(naming) + "\n" + script.substringAfter('\n')
         }
+
+        /**
+         * An engine's interface outlives whoever held it, and hev is not started over one. It is
+         * taken away only while the block's route stands behind its own, so that nothing is let out.
+         */
+        internal fun dropUnderBlockLine(): String =
+            "ip route show table $ROUTE_TABLE 2>/dev/null | grep -q 'dev $KILL_SWITCH_DEVICE' && " +
+                "ip link del $TUN_NAME 2>/dev/null || true"
 
         /** Ends the tunnel's process and removes nothing: for a start over a tunnel left from before. */
         internal fun endTunnelScriptContent(): String = "#!/bin/sh\n" + tunnelEndLines() + "\n"
