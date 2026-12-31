@@ -521,6 +521,12 @@ class Records:
                 select.select([], [conn], [], conn.gettimeout())
 
 
+def at_once(conn):
+    """Has small pieces leave as they are written, as web servers and browsers do. Otherwise each waits until the other
+    side acknowledges the one before, for 40 ms, and a page through any engine takes that long at least."""
+    conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+
 SPACE = bytearray(1 << 20)
 
 
@@ -543,6 +549,7 @@ def payload(port, folder):
 
     def serve(conn):
         try:
+            at_once(conn)
             if conn.recv(1, socket.MSG_PEEK) == b"\x16":
                 conn = context.wrap_socket(conn, server_side=True)
                 conn.sendall(conn.recv(1))
@@ -612,9 +619,10 @@ CLIENT = nobody_checks()
 
 def reach(port, timeout):
     """A connection to the payload through the SOCKS5 port of the engine; past every engine when there is no such port."""
+    conn = socket.create_connection(("127.0.0.1", Way.socks) if Way.socks else (PAYLOAD_IP, port), timeout=timeout)
+    at_once(conn)
     if not Way.socks:
-        return socket.create_connection((PAYLOAD_IP, port), timeout=timeout)
-    conn = socket.create_connection(("127.0.0.1", Way.socks), timeout=timeout)
+        return conn
     try:
         conn.sendall(b"\x05\x01\x00")
         if read_exactly(conn, 2) != b"\x05\x00":

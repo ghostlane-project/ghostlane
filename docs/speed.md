@@ -57,6 +57,9 @@ do not hold a table of then against one of now.)
 One turn starts the engine twice. First: its start, the first answer, a rest,
 and 500 connections held open. Then, fresh again: one download, one upload, and
 eight downloads at once with a small page fetched again and again beside them.
+The page's server and its reader send small pieces at once, as web servers and
+browsers do. (Up to 1.0.564 they did not, and a page took 40 ms longer through
+any engine: as long as a system puts an acknowledgment off.)
 Once more with the largest public routing lists loaded, each engine reading them
 in the compact form its project has for that: there only the start and the memory
 count.
