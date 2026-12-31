@@ -27,26 +27,35 @@ enum TunPlatform {
         static let address6 = "fdfe:dcba:9876::1"
         static let prefix6 = 126
         static let mtu = 9000
-        // The resolvers the tun advertises. Every query to them travels
-        // through hev to the engine: the Rust core's routing sends port 53
-        // to its `dns` outbound (fake addresses for A, the rest forwarded
-        // through the line; core.json), and the olcRTC client answers a
-        // port-53 datagram over a smux stream. OpenDNS rather than 1.1.1.1
+        // The resolvers the tun advertises. In front of the Rust core and of
+        // the external module every query to them travels through hev to the
+        // engine: the core's routing sends port 53 to its `dns` outbound
+        // (fake addresses for A, the rest forwarded through the line;
+        // core.json). In front of a room hev answers the first itself
+        // (`resolvers`), and nobody is asked. OpenDNS rather than 1.1.1.1
         // or 8.8.8.8, which iOS knows as encrypted-DNS providers and quietly
-        // upgrades to DoT/DoH past port 53. OpenDNS refuses whole countries
-        // (France: a room whose exit stands there opened no site, #314), so
-        // in a room the client asks whichever operator works from there in
-        // place of these two: olc-client's TUN_RESOLVERS names them and
-        // changes with this line.
+        // upgrades to DoT/DoH past port 53.
+        // A query that still reaches the olcRTC client (an app asking one of
+        // them by itself, over TCP) goes to whichever operator works from the
+        // exit, since OpenDNS refuses whole countries (France: a room whose
+        // exit stands there opened no site, #314): olc-client's TUN_RESOLVERS
+        // names these two and changes with this line.
         // (172.19.0.2, which only sing-box answered, went with sing-box in
         // step C.)
         static let dnsThroughSocks = ["208.67.222.222", "208.67.220.220"]
+
+        /// The resolvers for one start. Where hev answers names itself
+        /// (`TunArrangement.hevAnswersNames`) there is one, the address it
+        /// answers at: a second would be a way past it, back to the lookup
+        /// through the room.
+        static func resolvers(hevAnswers: Bool) -> [String] {
+            hevAnswers ? Array(dnsThroughSocks.prefix(1)) : dnsThroughSocks
+        }
     }
 
     /// The settings the tun is brought up with. `dns` names the resolvers the
-    /// system is told to use; every query to them travels through hev to the
-    /// engine (`Tun.dnsThroughSocks`).
-    static func tunnelSettings(dns: [String] = Tun.dnsThroughSocks) -> NEPacketTunnelNetworkSettings {
+    /// system is told to use (`Tun.resolvers`).
+    static func tunnelSettings(dns: [String]) -> NEPacketTunnelNetworkSettings {
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: Tun.address)
         let ipv4 = NEIPv4Settings(addresses: [Tun.address], subnetMasks: [Tun.mask])
         ipv4.includedRoutes = [NEIPv4Route.default()]
@@ -58,10 +67,10 @@ enum TunPlatform {
         // networks do, every connection to an AAAA address then left directly,
         // at the phone's own address, with the VPN shown as connected. That is
         // the leak the desktop tun had and closed the same way
-        // (docs/dev/macos-tunnel-daemon.md, "The tun claims IPv6"). On the paths
-        // where hev fronts Xray or olcRTC the resolver is a public one and
-        // answers AAAA as it finds them, so there it was the ordinary case,
-        // not a corner.
+        // (docs/dev/macos-tunnel-daemon.md, "The tun claims IPv6"). Where a
+        // public resolver answered AAAA as it found them, as in a room until
+        // hev answered its names, it was the ordinary case, not a corner; an
+        // app that brings an IPv6 address of its own still is one.
         //
         // What happens to the packets once they are here is the engine's
         // business. hev-socks5-tunnel takes IPv6 TCP and UDP for any address,

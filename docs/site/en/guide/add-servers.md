@@ -15,7 +15,7 @@ If your provider's page has a Ghostlane button, press it. The app asks before it
 | A TV or a device without a camera, and a phone in your hand | **From your phone**: scan the code with the phone on the same network, paste the link and press **Send** |
 | Lists you added before | **Update server lists** fetches them again |
 
-A link made for another app works too. Paste it as it is. On Android you can also share a link, or the text of a config up to 64 KB, from another app to Ghostlane.
+A link made for another app works too. Paste it as it is. If you used Clash or Mihomo until now, see [Coming from Clash](from-clash.md). On Android you can also share a link, or the text of a config up to 64 KB, from another app to Ghostlane.
 
 A list added by its address also refreshes by itself while the app runs, at your interval or a shorter one your provider asks for. A refresh that fails keeps the old list. Text you pasted and files you opened are added once and do not refresh: when the provider changes them, add them again. To pass your list to another device, open **Settings**, **My server lists**, **QR/share** ([more](sharing.md#give-your-list-to-another-device)).
 

@@ -445,6 +445,43 @@ hev_config_parse_doc (yaml_document_t *doc)
     return 0;
 }
 
+/*
+ * A run in a process that already had one starts from the defaults: a key the
+ * new configuration leaves out is not the last one's.
+ */
+static void
+hev_config_reset (void)
+{
+    memset (tun_ipv4_address, 0, sizeof (tun_ipv4_address));
+    memset (tun_ipv6_address, 0, sizeof (tun_ipv6_address));
+    memset (tun_post_up_script, 0, sizeof (tun_post_up_script));
+    memset (tun_pre_down_script, 0, sizeof (tun_pre_down_script));
+    memset (tun_name, 0, sizeof (tun_name));
+    memset (log_file, 0, sizeof (log_file));
+    memset (pid_file, 0, sizeof (pid_file));
+    memset (&srv, 0, sizeof (srv));
+
+    tun_mtu = 8500;
+    multi_queue = 0;
+
+    mapdns_address = 0;
+    mapdns_port = 0;
+    mapdns_network = 0;
+    mapdns_netmask = 0;
+    mapdns_cache_size = 0;
+
+    max_session_count = 0;
+    task_stack_size = 86016;
+    tcp_buffer_size = 65536;
+    udp_recv_buffer_size = 524288;
+    udp_copy_buffer_nums = 10;
+    connect_timeout = 10000;
+    tcp_read_write_timeout = 300000;
+    udp_read_write_timeout = 60000;
+    limit_nofile = 65535;
+    log_level = HEV_LOGGER_WARN;
+}
+
 int
 hev_config_init_from_file (const char *config_path)
 {
@@ -452,6 +489,8 @@ hev_config_init_from_file (const char *config_path)
     yaml_document_t doc;
     FILE *fp;
     int res = -1;
+
+    hev_config_reset ();
 
     if (!yaml_parser_initialize (&parser))
         goto exit;
@@ -486,6 +525,8 @@ hev_config_init_from_str (const unsigned char *config_str,
     yaml_parser_t parser;
     yaml_document_t doc;
     int res = -1;
+
+    hev_config_reset ();
 
     if (!yaml_parser_initialize (&parser))
         goto exit;

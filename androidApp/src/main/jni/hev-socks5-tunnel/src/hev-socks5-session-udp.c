@@ -63,6 +63,35 @@ task_io_yielder (HevTaskYieldType type, void *data)
     return res;
 }
 
+static size_t
+hev_socks5_session_udp_peer_size (const HevSocks5Addr *addr)
+{
+    return addr->atype == HEV_SOCKS5_ADDR_TYPE_IPV4 ? 1 + 4 + 2 : 1 + 16 + 2;
+}
+
+/* Whether the app wrote to @addr itself. A name is no such address. */
+static int
+hev_socks5_session_udp_is_peer (HevSocks5SessionUDP *self,
+                                const HevSocks5Addr *addr)
+{
+    unsigned int num = self->peers_seen;
+    unsigned int i;
+
+    if (addr->atype == HEV_SOCKS5_ADDR_TYPE_NAME)
+        return 0;
+
+    if (num > HEV_SOCKS5_SESSION_UDP_PEERS)
+        num = HEV_SOCKS5_SESSION_UDP_PEERS;
+
+    for (i = 0; i < num; i++) {
+        if (!memcmp (self->peers[i], addr,
+                     hev_socks5_session_udp_peer_size (addr)))
+            return 1;
+    }
+
+    return 0;
+}
+
 static int
 hev_socks5_session_udp_fwd_f (HevSocks5SessionUDP *self, unsigned int num)
 {
@@ -135,8 +164,18 @@ hev_socks5_session_udp_fwd_b (HevSocks5SessionUDP *self, unsigned int num)
         err_t err;
         int ret;
 
-        if (self->addr && self->port) {
+        if (!msgv[i].addr || msgv[i].len == 0)
+            continue;
+
+        /* What a name's server answers comes from an address the app never
+         * saw: it is given the one made up for the name. What comes from an
+         * address the app wrote to itself keeps it: a call asks its STUN
+         * server by name and talks to the other side by address, over one
+         * socket. */
+        if (self->addr && self->port &&
+            !hev_socks5_session_udp_is_peer (self, msgv[i].addr)) {
             ip_2_ip4 (&saddr)->addr = self->addr;
+            saddr.type = IPADDR_TYPE_V4;
             port = self->port;
         } else {
             ret = hev_socks5_addr_into_lwip (msgv[i].addr, &saddr, &port);
@@ -196,6 +235,10 @@ udp_recv_handler (void *arg, struct udp_pcb *pcb, struct pbuf *p,
     if (frame->addr.atype == HEV_SOCKS5_ADDR_TYPE_NAME) {
         self->addr = ip_2_ip4 (&pcb->local_ip)->addr;
         self->port = pcb->local_port;
+    } else if (!hev_socks5_session_udp_is_peer (self, &frame->addr)) {
+        memcpy (self->peers[self->peers_seen % HEV_SOCKS5_SESSION_UDP_PEERS],
+                &frame->addr, hev_socks5_session_udp_peer_size (&frame->addr));
+        self->peers_seen++;
     }
 
     self->frames++;

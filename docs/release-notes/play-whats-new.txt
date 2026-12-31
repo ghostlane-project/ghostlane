@@ -1,0 +1,6 @@
+• A list made for another app works as it is: captions under the servers, its own settings, its rules and its spare address.
+• Every parameter of a server's link is read.
+• When a connection fails, "Contact provider" opens the support of your list's provider.
+• A list with a traffic limit says when it ends.
+• Calls: in some apps what the other side sent could be lost.
+• Android TV: the remote no longer pulls a sheet down at its first row.

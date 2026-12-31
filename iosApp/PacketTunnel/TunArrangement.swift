@@ -108,11 +108,30 @@ enum TunArrangement: Equatable {
         }
     }
 
+    /// Whether hev answers the system's questions about names itself: with an
+    /// address it made up, handing the engine the name once something connects
+    /// to that address, as it does on Android and the computers.
+    ///
+    /// For a room alone. The olcRTC client makes no addresses up, so here every
+    /// name was looked up through the room before its connection could start,
+    /// and of whichever public operator answered first from the exit. By its
+    /// name the exit finds the address itself, one crossing sooner, and the
+    /// room's direct rules see the name rather than an address. The core makes
+    /// its own up, by the line's rules (core.json); the external module answers
+    /// names as it was written to.
+    var hevAnswersNames: Bool {
+        switch self {
+        case .engineBehindHev(.olcrtc, _): return true
+        case .engineBehindHev(.core, _), .engineBehindHev(.ext, _), .refused: return false
+        }
+    }
+
     /// Whether the engine of `next` can take this one's place behind the hev
     /// that already runs, with the tunnel up throughout. hev reads its
     /// configuration once, and a second run of it in one process is not one
-    /// to count on, so the port, the login and the UDP mode have to be the
-    /// same: a line of the core for another, a room for another room. From
+    /// to count on, so the port, the login, the UDP mode and who answers names
+    /// have to be the same: a line of the core for another, a room for another
+    /// room, which so keeps the addresses the apps were given. From
     /// one kind to the other the tunnel is stopped and started. So is the
     /// external module's line, whose login is made anew for every start.
     func canBeReplaced(by next: TunArrangement) -> Bool {
@@ -120,7 +139,7 @@ enum TunArrangement: Equatable {
               case .engineBehindHev(let nextEngine, let nextSocks) = next,
               engine != .ext, nextEngine != .ext
         else { return false }
-        return socks == nextSocks && hevUdp == next.hevUdp
+        return socks == nextSocks && hevUdp == next.hevUdp && hevAnswersNames == next.hevAnswersNames
     }
 
     /// The name in the diagnostics and in the app's log: what runs, and

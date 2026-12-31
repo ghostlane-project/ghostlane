@@ -43,6 +43,11 @@ fi
 # no hash known for the tag and none given: refused too
 if PATH="$work/bin:$PATH" FAKE_ZIP="$work/good.zip" HEV_RELEASE_TAG=hev-unknown HEV_CACHE_DIR="$work/cache-c" bash "$tool" "$work/dest-c" >/dev/null 2>&1; then
   fail "a tag with no pinned hash was taken"; else pass "a tag with no pinned hash is refused"; fi
-# the real pin names a hash
-grep -q 'hev-socks5-tunnel-941c75810138-b1) WANT_SHA256="[0-9a-f]\{64\}"' "$tool" && pass "the current tag has a 64-hex pin" || fail "the current tag has no pin"
+# the real pin names a hash, and was made of the patches that are here
+# shellcheck source=scripts/hev-pins.sh
+. "$root/scripts/hev-pins.sh"
+grep -q "$HEV_TAG) WANT_SHA256=\"[0-9a-f]\{64\}\"" "$tool" && pass "the current tag has a 64-hex pin" || fail "the current tag, $HEV_TAG, has no pin"
+sum="$(cat "$root"/scripts/hev-patches-ios/*.patch | sha256sum | cut -d' ' -f1)"
+[ "$sum" = "$HEV_PATCHES_SHA256" ] && pass "the patches are the ones of build $HEV_BUILD" \
+  || fail "scripts/hev-patches-ios has the sum $sum, build $HEV_BUILD was made with $HEV_PATCHES_SHA256: another build number, and the library built anew"
 exit "$failed"

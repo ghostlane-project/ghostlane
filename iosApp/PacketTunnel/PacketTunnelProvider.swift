@@ -177,7 +177,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
         // Applied before the engine starts, so hev has a descriptor to take.
-        setTunnelNetworkSettings(TunPlatform.tunnelSettings()) { [weak self] error in
+        let dns = TunPlatform.Tun.resolvers(hevAnswers: arrangement.hevAnswersNames)
+        setTunnelNetworkSettings(TunPlatform.tunnelSettings(dns: dns)) { [weak self] error in
             if let error {
                 NetworkDiagnostics.record("tunnel settings failed domain=\((error as NSError).domain) code=\((error as NSError).code)")
                 self?.log.error("tunnel settings rejected: \(error.localizedDescription, privacy: .public)")
@@ -426,9 +427,17 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         guard let fd = TunDescriptor.find(in: packetFlow) else {
             throw Self.failure("no descriptor behind packetFlow")
         }
-        try HevTunnel.start(socks: socks, mtu: TunPlatform.Tun.mtu, udp: arrangement.hevUdp, tunFd: fd)
+        let answers = arrangement.hevAnswersNames
+        let resolvers = TunPlatform.Tun.resolvers(hevAnswers: answers)
+        try HevTunnel.start(
+            socks: socks,
+            mtu: TunPlatform.Tun.mtu,
+            udp: arrangement.hevUdp,
+            namesAt: answers ? resolvers.first : nil,
+            tunFd: fd
+        )
         let engine = arrangement.engineLabel
-        let dns = TunPlatform.Tun.dnsThroughSocks.joined(separator: ",")
+        let dns = resolvers.joined(separator: ",") + (answers ? " answered by hev" : "")
         NetworkDiagnostics.record("tun up: engine=\(engine) socks=127.0.0.1:\(socks.port) udp=\(arrangement.hevUdp) fd=\(fd) dns=\(dns)")
         mark("ready")
         log.info("hev-socks5-tunnel up, engine=\(engine, privacy: .public)")

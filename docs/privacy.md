@@ -79,9 +79,9 @@ room checks go through the connection, or are not made.
   are asked: Yandex, Quad9, Cloudflare or Google. With a private DNS provider
   chosen on an Android phone, your VPN server's name and the app's downloads are
   asked of that provider alone. On iPhone and iPad the system asks for the
-  downloads, of your network's own servers alone, and names you open through a
-  room are asked by the room's server: of OpenDNS, or of one of those four when
-  it does not answer.
+  downloads, of your network's own servers alone. Names you open through the
+  tunnel, a room included, go to the server with the connection, and the server
+  finds the address itself.
 - **A check that the tunnel works**, when a connection starts: one small HTTPS
   request to `1.1.1.1/cdn-cgi/trace` (or `cloudflare.com/cdn-cgi/trace`) through
   the tunnel. Its answer is the exit's address and country, which the app shows.

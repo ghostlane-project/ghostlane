@@ -12,13 +12,13 @@
 # adapter up and carries nothing). Built so, hev.exe imports only system DLLs; this script fails if msys-2.0.dll is named in it,
 # and the bundle has no Cygwin runtime.
 #
-# The tree is patched before it is built (scripts/hev-patches, in name order):
-# 0001 adds the socks5 key `source-in-username`, with which each session logs
-# in as `<username>~<t|u>~<port>~<ip>`, the program's own side of the flow, so
-# that the engine can tell which program a flow came from. Without the key hev
-# behaves as upstream. Only this script applies the patches: the iOS, Linux,
-# macOS and Android builds stay upstream's. A patch that does not apply cleanly
-# fails the build, and so does a tree that is neither pristine nor already patched.
+# The tree is patched before it is built (scripts/apply-hev-patches.sh with
+# scripts/hev-patches): 0001 adds the socks5 key `source-in-username`, with
+# which each session logs in as `<username>~<t|u>~<port>~<ip>`, the program's
+# own side of the flow, so that the engine can tell which program a flow came
+# from; without the key hev behaves as upstream. 0002 is what the patch says at
+# its head, and the other systems' hev has the same. scripts/test-hev-names.sh
+# runs the patched tree.
 #
 # Needs, on PATH: git, make (GNU Make 4.4), clang, an MSVC environment
 # (ilammy/msvc-dev-cmd, or a Developer prompt), curl, python3, sha256sum.
@@ -52,20 +52,9 @@ fi
 head="$(git -C "$src" rev-parse HEAD)"
 [ "$head" = "$HEV_COMMIT" ] || { echo "hev tag $HEV_TAG is $head, expected $HEV_COMMIT" >&2; exit 1; }
 
-patches="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hev-patches"
-applied=0
-for patch in "$patches"/*.patch; do
-  [ -f "$patch" ] || { echo "no patches in $patches" >&2; exit 1; }
-  if git -C "$src" apply --check "$patch" 2> /dev/null; then
-    git -C "$src" apply "$patch"
-    applied=$((applied + 1))
-  elif git -C "$src" apply --reverse --check "$patch" 2> /dev/null; then
-    echo "$(basename "$patch") is already applied to $src"
-  else
-    echo "$(basename "$patch") does not apply cleanly to hev $HEV_TAG ($HEV_COMMIT)" >&2
-    exit 1
-  fi
-done
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bash "$scripts/apply-hev-patches.sh" "$src" "$scripts/hev-patches"
+patches=("$scripts"/hev-patches/*.patch)
 
 echo "== hev-socks5-tunnel $HEV_TAG for x86_64 Windows (clang $(clang --version | sed -n 1p))"
 make -C "$src" -j"$(nproc 2> /dev/null || echo 2)"
@@ -79,7 +68,7 @@ fi
 # The patched key must be in the program: a hev.exe built from an unpatched tree
 # would read the key as unknown and never name a program's side.
 grep -qaF 'source-in-username' "$OUT/hev.exe" || { echo "hev.exe does not know source-in-username: the patch is not in the build" >&2; exit 1; }
-echo "HEV x86_64-pc-windows-msvc: $(wc -c < "$OUT/hev.exe" | tr -d ' ') bytes, tag $HEV_TAG ($HEV_COMMIT), $applied patch(es) applied, no msys-2.0.dll" | tee -a "$OUT/report.txt"
+echo "HEV x86_64-pc-windows-msvc: $(wc -c < "$OUT/hev.exe" | tr -d ' ') bytes, tag $HEV_TAG ($HEV_COMMIT) with ${#patches[@]} patches, no msys-2.0.dll" | tee -a "$OUT/report.txt"
 
 zip="$work/wintun.zip"
 curl --fail --location --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --proto '=https' --tlsv1.2 \

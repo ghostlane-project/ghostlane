@@ -27,7 +27,9 @@ Rooms
 • A room's link can name the key of its server. The app then takes no other.
 
 Servers
+• A list made for another app works as it is: the captions under its servers, its settings, its rules and its spare address.
 • Servers that went missing from a list without a word now appear, and adding a list says how many were left out and why.
+• Every parameter of a server's link is read.
 • More servers connect: VLESS with encryption, older VMess, Hysteria2 with the newer obfuscation.
 • Long VMess downloads no longer break off.
 • Hysteria2 servers with port hopping work, and pages start to open sooner over Hysteria2.
@@ -47,6 +49,8 @@ A clearer app
 • With no server yet, the screen says what to add and opens the guide on how. Adding a list says whether it worked, and if not, why.
 • A connection that fails says in your language what happened, and What to do opens the guide at that very message.
 • A list near its end can say so under its name and, with your permission, remind you in its last three days.
+• A list that has ended, or has no place for one more device, says so.
+• When a connection fails, Contact provider opens the support of your list's provider.
 • Settings are in four plain groups: General, Connection, Server lists, Help. Help opens the guide.
 • The camera screen speaks your language.
 • VoiceOver reads the buttons of every question by name.

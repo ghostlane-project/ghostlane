@@ -7,6 +7,10 @@
 # project's static library merged with its three static dependencies (lwIP,
 # yaml, hev-task-system) into one archive, so the extension links one library.
 #
+# The checkout is corrected before it is built (scripts/hev-patches-ios, each
+# patch says at its head what it is for); scripts/test-hev-names.sh runs the
+# corrected tree on Linux.
+#
 # Usage: build-hev-ios.sh <hev checkout, with submodules> <output dir>
 # Needs Xcode: xcrun, libtool, lipo, xcodebuild.
 set -euo pipefail
@@ -14,9 +18,11 @@ set -euo pipefail
 SRC="${1:?usage: build-hev-ios.sh <hev-socks5-tunnel checkout> <output-dir>}"
 OUT="${2:?usage: build-hev-ios.sh <hev-socks5-tunnel checkout> <output-dir>}"
 OUT="$(mkdir -p "$OUT" && cd "$OUT" && pwd)"
+scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SRC"
 test -f src/hev-main.h || { echo "$SRC is not a hev-socks5-tunnel checkout"; exit 1; }
 test -f third-part/lwip/Makefile || { echo "submodules missing: clone with --recursive"; exit 1; }
+bash "$scripts/apply-hev-patches.sh" . "$scripts/hev-patches-ios"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT

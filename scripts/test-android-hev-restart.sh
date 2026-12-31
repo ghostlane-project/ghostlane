@@ -6,6 +6,10 @@
 #
 #   scripts/test-android-hev-restart.sh            every case
 #   scripts/test-android-hev-restart.sh restart    the cases named
+#   HEV_TREE=<checkout> scripts/test-android-hev-restart.sh
+#       another tree of hev, with its submodules: the iPhone's library is
+#       upstream's own tree with the corrections of scripts/hev-patches-ios,
+#       and what they correct is held by the cases about names
 #
 # The vendored tree builds into itself (bin/, build/), so a copy of it is built
 # in a temporary directory and nothing is written to the checkout.
@@ -22,10 +26,14 @@ jni="$root/androidApp/src/main/jni"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+tree="${HEV_TREE:-$jni/hev-socks5-tunnel}"
 cases=("$@")
-if [ "${#cases[@]}" -eq 0 ]; then
+if [ "${#cases[@]}" -eq 0 ] && [ -n "${HEV_TREE:-}" ]; then
+  cases=(names by-name own-address two-senders)
+elif [ "${#cases[@]}" -eq 0 ]; then
   cases=(restart reuse first leftover many-runs carrying fragment early-exit fresh-session dead-tun second-start \
-         gate-restart gate-unanswered gate-dropped gate-oldest)
+         gate-restart gate-unanswered gate-dropped gate-oldest \
+         names by-name own-address two-senders short-datagram second-config long-line)
 fi
 
 # What the wrapper answers a start beside a run with is a number the service
@@ -38,31 +46,41 @@ if [ -z "$native_code" ] || [ "$native_code" != "$kotlin_code" ]; then
   exit 1
 fi
 
-cp -R "$jni/hev-socks5-tunnel" "$work/hev"
+cp -R "$tree" "$work/hev"
 # The copy takes with it whatever a build in the checkout left behind: bin/ and
 # build/, which the vendored .gitignore files keep out of git status. In a copy
 # an object is no older than its source, so make would compile nothing and the
 # cases would run the objects of that earlier build, whatever the sources say
 # now. The copy is cleaned first.
 # REV_ID: the copy is no git checkout, and the Makefile would ask git for one.
-if ! { make -C "$work/hev" clean REV_ID=test && make -C "$work/hev" -j2 static REV_ID=test; } > "$work/build.log" 2>&1; then
+# CFLAGS: a variable nobody has written yet holds a pattern here, where on a
+# phone it holds what the stack had: most often zero, and now and then not.
+if ! { make -C "$work/hev" clean REV_ID=test &&
+       make -C "$work/hev" -j2 static REV_ID=test CFLAGS=-ftrivial-auto-var-init=pattern; } > "$work/build.log" 2>&1; then
   cat "$work/build.log"
   echo "hev-socks5-tunnel did not build"
   exit 1
 fi
 
 hev="$work/hev"
+if [ -n "${HEV_TREE:-}" ]; then
+  ours=(-DUPSTREAM_HEV)
+else
+  ours=("$jni/olcbox_tun2socks_run.c" "$jni/olcbox_flow_gate.c")
+fi
 # Warnings are shown and not fatal: the runner's compiler is not the one this
 # was written with, and the harness is a test, not what ships.
 "${CC:-cc}" -O1 -g -Wall -Wextra -pthread \
   -I"$jni" \
   -I"$hev/src" \
+  -I"$hev/src/misc" \
+  -I"$hev/src/core/include" \
+  -I"$hev/third-part/hev-task-system/include" \
   -I"$hev/third-part/lwip/src/include" \
   -I"$hev/third-part/lwip/src/ports/include" \
   -o "$work/harness" \
   "$root/scripts/android-hev-restart/harness.c" \
-  "$jni/olcbox_tun2socks_run.c" \
-  "$jni/olcbox_flow_gate.c" \
+  "${ours[@]}" \
   "$hev/bin/libhev-socks5-tunnel.a" \
   "$hev/third-part/lwip/bin/liblwip.a" \
   "$hev/third-part/hev-task-system/bin/libhev-task-system.a" \
