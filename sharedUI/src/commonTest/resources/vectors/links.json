@@ -3297,6 +3297,16 @@
       },
       "group": "wg-list",
       "name": "wg-list-plain-and-amnezia-stay-two"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15#Junk\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=0&s3=0&s4=0&h1=1&h2=2&h3=3&h4=4#Junk%20again\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15#Junk"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-zeroes-and-own-message-types-written-or-left-out"
     }
   ]
 }

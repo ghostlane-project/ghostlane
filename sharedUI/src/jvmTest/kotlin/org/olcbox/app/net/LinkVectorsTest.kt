@@ -90,7 +90,7 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(192, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
+        assertEquals(193, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
 
     /** A WireGuard link that is a `.conf` file in base64: null links are a line left as it is. */
@@ -108,7 +108,7 @@ class LinkVectorsTest {
     /** A server a list writes twice is one row; two that differ on the wire are two. */
     @Test fun everyWireGuardListIsReadAsTheVectorSays() {
         val cases = links.list("cases").filter { it.str("group") == "wg-list" }
-        assertEquals(15, cases.size)
+        assertEquals(16, cases.size)
         for (vector in cases) {
             val read = ListReader.read(vector.str("body"), subscriptionUrl = "https://list.example/s")
             assertEquals(vector.wantedLinks(), read?.bundle?.locations?.map { it.rawLink }, vector.str("name"))
