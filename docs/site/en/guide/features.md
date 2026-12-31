@@ -11,7 +11,7 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 | Read a config of Xray, sing-box or Clash | yes | yes | yes | yes | yes | yes | from a list's address |
 | Scan a QR code | yes | no | yes | no | no | no | no |
 | Send a list from your phone | without a camera | yes | no | no | no | no | no |
-| VLESS with Reality, Hysteria2, XHTTP, olcRTC rooms | yes | yes | yes | yes | yes | yes | yes |
+| VLESS with Reality, Hysteria2 (also [through a relay](protocols.md#hysteria2-through-a-relay)), XHTTP, olcRTC rooms | yes | yes | yes | yes | yes | yes | yes |
 | VLESS over TLS, WebTunnel, Trojan, Shadowsocks, VMess, SOCKS5 | yes | yes | yes | yes | yes | yes | no |
 | Smart connect | yes | yes | yes | yes | yes | yes | own failover |
 | Lowest latency | yes | yes | yes | yes | yes | yes | no |

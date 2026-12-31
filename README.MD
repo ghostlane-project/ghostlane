@@ -82,6 +82,7 @@ It does not connect? [Here is what to check](https://ghostlane-project.github.io
 ## Why Ghostlane
 
 - **A tunnel inside a video call.** olcRTC carries your traffic through a room of a meeting service, and what the network sees is a call. You see how many seats a room has left before you join.
+- **Hysteria2 through a meeting service.** The app asks the service for a relay server and reaches your own server through it. Your connection goes to the meeting service, and [nothing changes on the server](https://ghostlane-project.github.io/guide/protocols/#hysteria2-through-a-relay).
 - **A tunnel that looks like a website.** WebTunnel, Reality and XHTTP look like a visit to an ordinary page.
 - **Smart connect finds the server that works.** When one way does not get through, the app tries the next one, then another server of your list, and [tells you](https://ghostlane-project.github.io/guide/main-screen/).
 - **One tap to connect, and fast.** The core is written in Rust. The page of [every release](https://github.com/ghostlane-project/ghostlane/releases) has a table of each protocol's speed and memory, and the script that measures it is open: [docs/speed.md](docs/speed.md).
@@ -121,10 +122,11 @@ with SHA256 sums and a build provenance attestation.
 | Protocol | Looks like |
 | --- | --- |
 | olcRTC | a video call on a meeting service, [which ones](https://ghostlane-project.github.io/guide/protocols/#olcrtc-and-the-meeting-services) |
+| [Hysteria2 through a relay](https://ghostlane-project.github.io/guide/protocols/#hysteria2-through-a-relay) | QUIC to a relay server of a meeting service |
 | [WebTunnel](https://ghostlane-project.github.io/guide/protocols/#webtunnel) | a visit to an ordinary website |
 | VLESS with Reality or TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the protocol your server runs |
 
-The app also opens lists made for other clients: links, Clash, the JSON of sing-box and Xray. What each protocol needs: [protocols](https://ghostlane-project.github.io/guide/protocols/).
+The app also opens lists made for other clients: links, the JSON of sing-box and Xray, and Clash ([coming from Clash](https://ghostlane-project.github.io/guide/from-clash/)). What each protocol needs: [protocols](https://ghostlane-project.github.io/guide/protocols/).
 
 Ghostlane is a client, not a service: it has no servers of its own, and a list comes from a provider.
 
