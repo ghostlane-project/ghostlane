@@ -2146,7 +2146,7 @@
   },
   {
    "name": "clash-what-no-link-can-say",
-   "text": "proxies:\n- {name: no 0, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, dialer-proxy: Other}\n- {name: no 1, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, encryption: another-seal.native.0rtt.KEY}\n- {name: no 2, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: http, http-opts: {method: GET}}\n- {name: no 3, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: kcp}\n- {name: no 4, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, reality-opts: {short-id: ab}}\n- {name: no 5, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, ech-opts: {enable: true, config: AAAA}}\n- {name: no 6, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, shadow-tls-opts: {password: x}}\n- {name: no 7, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, certificate: ./c.pem}\n- {name: no 8, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, download-settings: {server: b.example}}}\n- {name: no 9, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, session-placement: cookie}}\n- {name: no 10, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, x-padding-obfs-mode: true}}\n- {name: no 11, type: vmess, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, alterId: 0, cipher: auto, tls: true, reality-opts: {public-key: K}}\n- {name: no 12, type: trojan, server: a.example, port: 443, password: p, ss-opts: {enabled: true, method: aes-128-gcm, password: q}}\n- {name: no 13, type: ss, server: a.example, port: 443, cipher: aes-128-gcm, password: p, plugin: obfs, plugin-opts: {mode: tls}}\n- {name: no 14, type: hysteria2, server: a.example, port: 443, password: p, obfs: other, obfs-password: x}\n- {name: no 15, type: tuic, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, password: p}\n- {name: no 16, type: snell, server: a.example, port: 443, psk: p}\n- {name: no 17, type: vless, server: a.example, port: 0, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n- {name: no 18, type: vless, server: a.example, port: 443}\n- {name: no 19, type: vless, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n- just a text\n- {name: yes, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, dialer-proxy: DIRECT, ech-opts: {enable: false}, encryption: none}\n- {name: open, type: vless, server: a.example, port: 80, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n",
+   "text": "proxies:\n- {name: no 0, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, dialer-proxy: Other}\n- {name: no 1, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, encryption: another-seal.native.0rtt.KEY}\n- {name: no 2, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: http, http-opts: {method: GET}}\n- {name: no 3, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: kcp}\n- {name: no 4, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, reality-opts: {short-id: ab}}\n- {name: no 5, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, ech-opts: {enable: true, config: AAAA}}\n- {name: no 6, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, shadow-tls-opts: {password: x}}\n- {name: no 7, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, certificate: ./c.pem}\n- {name: no 8, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, download-settings: {server: b.example}}}\n- {name: no 9, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, session-placement: cookie}}\n- {name: no 10, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, network: xhttp, xhttp-opts: {path: /x, x-padding-obfs-mode: true}}\n- {name: no 11, type: vmess, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, alterId: 0, cipher: auto, tls: true, reality-opts: {public-key: K}}\n- {name: no 12, type: trojan, server: a.example, port: 443, password: p, ss-opts: {enabled: true, method: aes-128-gcm, password: q}}\n- {name: no 13, type: ss, server: a.example, port: 443, cipher: aes-128-gcm, password: p, plugin: obfs, plugin-opts: {mode: tls}}\n- {name: no 14, type: hysteria2, server: a.example, port: 443, password: p, obfs: other, obfs-password: x}\n- {name: no 15, type: tuic, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, password: p, dialer-proxy: Other}\n- {name: no 16, type: snell, server: a.example, port: 443, psk: p}\n- {name: no 17, type: vless, server: a.example, port: 0, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n- {name: no 18, type: vless, server: a.example, port: 443}\n- {name: no 19, type: vless, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n- just a text\n- {name: yes, type: vless, server: a.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, tls: true, servername: s.example, dialer-proxy: DIRECT, ech-opts: {enable: false}, encryption: none}\n- {name: open, type: vless, server: a.example, port: 80, uuid: b831381d-6324-4d53-ad4f-8cda48b30811}\n",
    "links": [
     "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:443?encryption=none&security=tls&sni=s.example&type=tcp#yes",
     "vless://b831381d-6324-4d53-ad4f-8cda48b30811@a.example:80?encryption=none&security=none&type=tcp#open"
@@ -3933,6 +3933,261 @@
    "text": "proxies:\n  - {name: V, type: vmess, server: v.example, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, alterId: 0, cipher: auto, tls: true, servername: s.example, skip-cert-verify: true}\n",
    "links": [
     "vmess://eyJ2IjoiMiIsInBzIjoiViIsImFkZCI6InYuZXhhbXBsZSIsInBvcnQiOiI0NDMiLCJpZCI6ImI4MzEzODFkLTYzMjQtNGQ1My1hZDRmLThjZGE0OGIzMDgxMSIsImFpZCI6IjAiLCJzY3kiOiJhdXRvIiwibmV0IjoidGNwIiwidHlwZSI6Im5vbmUiLCJob3N0IjoiIiwicGF0aCI6IiIsInRscyI6InRscyIsInNuaSI6InMuZXhhbXBsZSIsImFscG4iOiIiLCJmcCI6IiIsImFsbG93SW5zZWN1cmUiOiIxIn0="
+   ]
+  },
+  {
+   "name": "xray-tuic-anytls-wireguard-masque",
+   "config": {
+    "outbounds": [
+     {
+      "tag": "a tuic",
+      "protocol": "tuic",
+      "settings": {
+       "address": "a.example",
+       "port": 443,
+       "uuid": "00010203-0405-0607-0809-0a0b0c0d0e0f",
+       "password": "p w",
+       "congestion": "cubic",
+       "udpRelayMode": "quic",
+       "zeroRtt": true
+      },
+      "streamSettings": {
+       "network": "tuic",
+       "security": "tls",
+       "tlsSettings": {
+        "serverName": "s.example",
+        "alpn": [
+         "h3"
+        ],
+        "allowInsecure": true
+       }
+      }
+     },
+     {
+      "tag": "an anytls",
+      "protocol": "anytls",
+      "settings": {
+       "address": "a.example",
+       "port": 8443,
+       "password": "p@ss"
+      },
+      "streamSettings": {
+       "network": "raw",
+       "security": "reality",
+       "realitySettings": {
+        "serverName": "s.example",
+        "fingerprint": "firefox",
+        "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+        "shortId": "ab",
+        "spiderX": "/x"
+       }
+      }
+     },
+     {
+      "tag": "a wireguard",
+      "protocol": "wireguard",
+      "settings": {
+       "secretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+       "address": [
+        "10.0.0.2/32",
+        "fd00::2/128"
+       ],
+       "mtu": 1400,
+       "reserved": [
+        1,
+        2,
+        3
+       ],
+       "remoteDNS": [
+        "1.1.1.1"
+       ],
+       "peers": [
+        {
+         "publicKey": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+         "preSharedKey": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+         "endpoint": "[2001:db8::1]:51820",
+         "keepAlive": 25,
+         "allowedIPs": [
+          "0.0.0.0/0",
+          "::/0"
+         ]
+        }
+       ],
+       "amnezia": {
+        "jc": 4,
+        "jmin": 40,
+        "jmax": 70,
+        "s1": 15,
+        "h1": "100-200",
+        "i1": "<b 0xc7><r 16>"
+       }
+      }
+     },
+     {
+      "tag": "a masque",
+      "protocol": "masque",
+      "settings": {
+       "address": "a.example",
+       "port": 443
+      },
+      "streamSettings": {
+       "network": "masque",
+       "security": "tls",
+       "tlsSettings": {
+        "serverName": "s.example",
+        "alpn": [
+         "h2"
+        ]
+       },
+       "masqueSettings": {
+        "path": "/m",
+        "host": "h.example",
+        "user": "u",
+        "pass": "p w",
+        "headers": {
+         "B": "2",
+         "A": "1"
+        }
+       }
+      }
+     },
+     {
+      "tag": "direct",
+      "protocol": "freedom"
+     }
+    ]
+   },
+   "links": [
+    "tuic://00010203-0405-0607-0809-0a0b0c0d0e0f:p%20w@a.example:443?congestion_control=cubic&alpn=h3&sni=s.example&udp_relay_mode=quic&allow_insecure=1&zero_rtt_handshake=1#a%20tuic",
+    "anytls://p%40ss@a.example:8443?sni=s.example&fp=firefox&security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab&spx=%2Fx#an%20anytls",
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@[2001:db8::1]:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&presharedkey=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM%3D&address=10.0.0.2%2F32%2Cfd00%3A%3A2%2F128&dns=1.1.1.1&mtu=1400&keepalive=25&reserved=1%2C2%2C3&allowedips=0.0.0.0%2F0%2C%3A%3A%2F0&jc=4&jmin=40&jmax=70&s1=15&h1=100-200&i1=%3Cb%200xc7%3E%3Cr%2016%3E#a%20wireguard",
+    "masque://u:p%20w@a.example:443?security=tls&alpn=h2&sni=s.example&path=%2Fm&host=h.example&headers=%7B%22A%22%3A%221%22%2C%22B%22%3A%222%22%7D#a%20masque"
+   ]
+  },
+  {
+   "name": "sing-box-tuic-anytls-wireguard",
+   "config": {
+    "outbounds": [
+     {
+      "type": "tuic",
+      "tag": "a tuic",
+      "server": "a.example",
+      "server_port": 443,
+      "uuid": "00010203-0405-0607-0809-0a0b0c0d0e0f",
+      "password": "p",
+      "congestion_control": "new_reno",
+      "udp_relay_mode": "native",
+      "zero_rtt_handshake": true,
+      "tls": {
+       "enabled": true,
+       "server_name": "s.example",
+       "alpn": [
+        "h3"
+       ],
+       "insecure": true
+      }
+     },
+     {
+      "type": "anytls",
+      "tag": "an anytls",
+      "server": "a.example",
+      "server_port": 443,
+      "password": "p",
+      "tls": {
+       "enabled": true,
+       "server_name": "s.example",
+       "utls": {
+        "enabled": true,
+        "fingerprint": "safari"
+       }
+      }
+     },
+     {
+      "type": "anytls",
+      "tag": "no tls",
+      "server": "a.example",
+      "server_port": 443,
+      "password": "p"
+     },
+     {
+      "type": "wireguard",
+      "tag": "an older wireguard",
+      "server": "a.example",
+      "server_port": 51820,
+      "local_address": [
+       "10.0.0.2/32"
+      ],
+      "private_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+      "peer_public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+      "pre_shared_key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+      "reserved": [
+       1,
+       2,
+       3
+      ],
+      "mtu": 1300
+     },
+     {
+      "type": "direct",
+      "tag": "direct"
+     }
+    ],
+    "endpoints": [
+     {
+      "type": "wireguard",
+      "tag": "an endpoint",
+      "address": [
+       "10.0.0.3/32"
+      ],
+      "private_key": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+      "mtu": 1280,
+      "peers": [
+       {
+        "address": "b.example",
+        "port": 2,
+        "public_key": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+        "allowed_ips": [
+         "0.0.0.0/0"
+        ],
+        "persistent_keepalive_interval": 20,
+        "reserved": [
+         4,
+         5,
+         6
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "links": [
+    "tuic://00010203-0405-0607-0809-0a0b0c0d0e0f:p@a.example:443?congestion_control=new_reno&alpn=h3&sni=s.example&udp_relay_mode=native&allow_insecure=1&zero_rtt_handshake=1#a%20tuic",
+    "anytls://p@a.example:443?sni=s.example&fp=safari#an%20anytls",
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@a.example:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&presharedkey=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM%3D&address=10.0.0.2%2F32&mtu=1300&reserved=1%2C2%2C3#an%20older%20wireguard",
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@b.example:2?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.0.0.3%2F32&mtu=1280&keepalive=20&reserved=4%2C5%2C6&allowedips=0.0.0.0%2F0#an%20endpoint"
+   ]
+  },
+  {
+   "name": "clash-tuic-anytls-wireguard-masque",
+   "text": "proxies:\n- {name: a tuic, type: tuic, server: a.example, port: 443, uuid: 00010203-0405-0607-0809-0a0b0c0d0e0f, password: p, alpn: [h3], sni: s.example, skip-cert-verify: true, reduce-rtt: true, congestion-controller: cubic, udp-relay-mode: quic}\n- {name: a token, type: tuic, server: a.example, port: 443, token: abc}\n- {name: an anytls, type: anytls, server: a.example, port: 8443, password: p, sni: s.example, client-fingerprint: firefox, alpn: [h2], skip-cert-verify: true}\n- {name: an anytls reality, type: anytls, server: a.example, port: 1, password: p, sni: s.example, reality-opts: {public-key: jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0, short-id: ab}}\n- {name: a wireguard, type: wireguard, server: a.example, port: 51820, ip: 10.0.0.2, ipv6: 'fd00::2', private-key: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=, public-key: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=, pre-shared-key: AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=, allowed-ips: ['0.0.0.0/0'], reserved: [1, 2, 3], mtu: 1400, persistent-keepalive: 15, dns: [1.1.1.1], amnezia-wg-option: {jc: 3, h1: 5, i1: '<r 4>'}}\n- {name: two peers, type: wireguard, ip: 10.0.0.2, private-key: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=, peers: [{server: a.example, port: 1, public-key: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=}, {server: b.example, port: 2, public-key: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=}]}\n- {name: a masque, type: masque, server: a.example, port: 443, username: u, password: p, network: h2, sni: s.example, path: /m}\n- {name: warp, type: masque, server: a.example, port: 443, private-key: k, public-key: k}\n",
+   "links": [
+    "tuic://00010203-0405-0607-0809-0a0b0c0d0e0f:p@a.example:443?congestion_control=cubic&alpn=h3&sni=s.example&udp_relay_mode=quic&allow_insecure=1&zero_rtt_handshake=1#a%20tuic",
+    "tuic://abc@a.example:443?version=4#a%20token",
+    "anytls://p@a.example:8443?sni=s.example&fp=firefox&insecure=1&alpn=h2#an%20anytls",
+    "anytls://p@a.example:1?sni=s.example&security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=ab#an%20anytls%20reality",
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@a.example:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&presharedkey=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM%3D&address=10.0.0.2%2Cfd00%3A%3A2&dns=1.1.1.1&mtu=1400&keepalive=15&reserved=1%2C2%2C3&allowedips=0.0.0.0%2F0&jc=3&h1=5&i1=%3Cr%204%3E#a%20wireguard",
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@a.example:1?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.0.0.2#two%20peers",
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@b.example:2?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.0.0.2#two%20peers",
+    "masque://u:p@a.example:443?security=tls&alpn=h2&sni=s.example&path=%2Fm#a%20masque",
+    "masque://a.example:443?security=warp#warp"
+   ]
+  },
+  {
+   "name": "wg-quick-with-amnezia-and-two-peers",
+   "text": "[Interface]\nPrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\nAddress = 10.8.0.2/32, fd00::2/128\nDNS = 1.1.1.1, home.lan\nMTU = 1280\nJc = 4\nJmin = 40\nJmax = 70\nH1 = 100-200\nI1 = <b 0xc7><r 16>\n\n# Name = Berlin\n[Peer]\nPublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nPresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=\nAllowedIPs = 0.0.0.0/0\nAllowedIPs = ::/0\nEndpoint = [2001:db8::1]:51820\nPersistentKeepalive = 25\n\n[Peer]\nPublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nEndpoint = vpn.example:443\n",
+   "links": [
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@[2001:db8::1]:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&presharedkey=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM%3D&address=10.8.0.2%2F32%2C%20fd00%3A%3A2%2F128&dns=1.1.1.1%2C%20home.lan&mtu=1280&keepalive=25&allowedips=0.0.0.0%2F0%2C%3A%3A%2F0&jc=4&jmin=40&jmax=70&h1=100-200&i1=%3Cb%200xc7%3E%3Cr%2016%3E#Berlin",
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@vpn.example:443?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.0.2%2F32%2C%20fd00%3A%3A2%2F128&dns=1.1.1.1%2C%20home.lan&mtu=1280&jc=4&jmin=40&jmax=70&h1=100-200&i1=%3Cb%200xc7%3E%3Cr%2016%3E#vpn.example"
    ]
   }
  ]
