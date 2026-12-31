@@ -21,7 +21,7 @@ The same address goes on working in Clash. You can keep both apps, one of them c
 
 | In the Clash file | In Ghostlane |
 | --- | --- |
-| `proxies` | Servers of VLESS, VMess, Trojan, Shadowsocks and Hysteria2, under the names they have |
+| `proxies` | Servers of VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE, under the names they have. Cloudflare WARP's MASQUE is listed and does not connect |
 | `rules` | [Your provider's rules](routing.md#your-own-rules-and-your-providers), when the list comes from an `https://` address |
 | `geox-url` | The provider's own site and address lists |
 | `proxy-providers` | Not followed. Add its `url` as a list of its own |
@@ -38,7 +38,7 @@ A rule sends a site to one of three places: through the tunnel, straight out, or
 
 ## What Ghostlane does not have yet
 
-- TUIC, AnyTLS, WireGuard, Snell, SSR, the first Hysteria, and SOCKS and HTTP proxies. Such servers of a file are left out of the list.
+- Snell, SSR, the first Hysteria, and SOCKS and HTTP proxies. Such servers of a file are left out of the list.
 - Different servers for different sites at once.
 - Ready rule sets by link (`rule-providers`).
 

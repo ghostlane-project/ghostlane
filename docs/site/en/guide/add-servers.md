@@ -8,8 +8,9 @@ If your provider's page has a Ghostlane button, press it. The app asks before it
 
 | What you have | Press |
 | --- | --- |
-| A link to a server list, one server link (`vless://`, `hysteria2://`, `trojan://` and others) or an olcRTC room link | **Paste a link** |
+| A link to a server list, one server link (`vless://`, `hysteria2://`, `trojan://`, `wireguard://`, `vpn://` and others) or an olcRTC room link | **Paste a link** |
 | A config made for another app: Xray JSON, sing-box JSON or Clash YAML | Copy the whole text and press **Paste a link**, or save it as a file and press **Open a file** |
+| A WireGuard or AmneziaWG `.conf`, or a `vpn://` key | [The same two ways](#a-conf-file-and-a-vpn-key) |
 | A QR code (phones) | **Scan a QR code**. The camera is on only on that screen. |
 | A list saved as a file | **Open a file** |
 | A TV or a device without a camera, and a phone in your hand | **From your phone**: scan the code with the phone on the same network, paste the link and press **Send** |
@@ -61,16 +62,23 @@ On Android a press on a button made for v2rayNG, Hiddify, sing-box, Clash, Clash
 
 The [command-line client](../../../cli.md) does not open `ghostlane://crypt2` links.
 
+## A .conf file and a vpn:// key
+
+For a WireGuard or AmneziaWG `.conf`, copy its whole text and press **Paste a link**, or press **Open a file**. Each `[Peer]` with an `Endpoint` is a server of its own. It is named by `# Name = …`, or else by a comment right above or right below `[Peer]`; with neither, by its host.
+
+A `vpn://` key is pasted like a link. It may be AmneziaVPN's own, from which the app takes the WireGuard, AmneziaWG and Xray servers, or the one 3x-ui makes. A server with several ways to it gives several rows, the one in use first. A key of Amnezia's own service opens only in their app.
+
 ## What a list may hold
 
 | Format | Notes |
 | --- | --- |
-| Links, one to a line | `vless://`, `hysteria2://` or `hy2://`, `trojan://`, `ss://`, `vmess://`, `socks://`, `socks5://`, `olcrtc://`. Plain or base64. |
+| Links, one to a line | `vless://`, `hysteria2://` or `hy2://`, `trojan://`, `ss://`, `vmess://`, `socks://`, `socks5://`, `tuic://`, `anytls://`, `wireguard://` (or `wg://`, `awg://`, `amneziawg://`), `masque://`, `vpn://`, `olcrtc://`. Plain or base64. |
+| WireGuard or AmneziaWG `.conf` | One server for each `[Peer]` with an `Endpoint`. |
 | Xray config (JSON) | One config or an array of them, such as 3x-ui's `/json/…` or Remnawave's Xray JSON. |
 | sing-box config (JSON) | The servers are taken out of it. |
 | Clash config (YAML) | The servers, and the rules when the list comes from an `https://` address. |
 
-From a config of another app only the servers are taken: VLESS, VMess, Trojan, Shadowsocks and Hysteria2. Its DNS, inbounds and routing are not used, and a server the app cannot use is left out without a message. The JSON has to be a whole config with its `outbounds`; one outbound on its own is not read. The details are on [the providers' page](../providers/list.md#what-is-taken-from-a-whole-config).
+From a config of another app only the servers are taken: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE. Its DNS, inbounds and routing are not used, and a server the app cannot use is left out without a message. The JSON has to be a whole config with its `outbounds`; one outbound on its own is not read. The details are on [the providers' page](../providers/list.md#what-is-taken-from-a-whole-config).
 
 Which transports each link may use is on the [Protocols](protocols.md) page. A list the app can only partly read gives the servers it can read. The command-line client connects fewer kinds: see [the command line](../../../cli.md#what-a-list-may-hold).
 

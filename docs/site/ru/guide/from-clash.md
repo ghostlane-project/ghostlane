@@ -21,7 +21,7 @@
 
 | В файле Clash | В Ghostlane |
 | --- | --- |
-| `proxies` | Серверы VLESS, VMess, Trojan, Shadowsocks и Hysteria2 под их названиями |
+| `proxies` | Серверы VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, WireGuard, AmneziaWG и MASQUE под их названиями. MASQUE от Cloudflare WARP показывается и не подключается |
 | `rules` | [Правила провайдера](routing.md#свои-правила-и-правила-провайдера), если список пришёл с адреса `https://` |
 | `geox-url` | Собственные списки сайтов и адресов провайдера |
 | `proxy-providers` | Не читаются. Добавьте указанный там `url` отдельным списком |
@@ -38,7 +38,7 @@
 
 ## Чего в Ghostlane пока нет
 
-- TUIC, AnyTLS, WireGuard, Snell, SSR, первой Hysteria и прокси SOCKS и HTTP. Такие серверы из файла в список не попадают.
+- Snell, SSR, первой Hysteria и прокси SOCKS и HTTP. Такие серверы из файла в список не попадают.
 - Разных серверов для разных сайтов одновременно.
 - Готовых наборов правил по ссылке (`rule-providers`).
 

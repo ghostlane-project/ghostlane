@@ -21,7 +21,7 @@ Ghostlane از تنظیم Clash یا Mihomo شما چه برمی‌دارد، چ
 
 | در فایل Clash | در Ghostlane |
 | --- | --- |
-| `proxies` | سرورهای VLESS، ‏VMess، ‏Trojan، ‏Shadowsocks و Hysteria2 با همان نام‌ها |
+| `proxies` | سرورهای VLESS، ‏VMess، ‏Trojan، ‏Shadowsocks، ‏Hysteria2، ‏TUIC، ‏AnyTLS، ‏WireGuard، ‏AmneziaWG و MASQUE با همان نام‌ها. ‏MASQUE مربوط به Cloudflare WARP در فهرست می‌آید و وصل نمی‌شود |
 | `rules` | [قاعده‌های ارائه‌دهنده](routing.md#قوانین-خودتان-و-قوانین-ارائهدهنده)، وقتی فهرست از نشانی `https://` بیاید |
 | `geox-url` | فهرست‌های سایت و نشانی خود ارائه‌دهنده |
 | `proxy-providers` | دنبال نمی‌شود. `url` آن را جداگانه به‌عنوان یک فهرست بیفزایید |
@@ -38,7 +38,7 @@ Ghostlane از تنظیم Clash یا Mihomo شما چه برمی‌دارد، چ
 
 ## چه چیزی هنوز نیست
 
-- TUIC، ‏AnyTLS، ‏WireGuard، ‏Snell، ‏SSR، نسخهٔ اول Hysteria و پروکسی‌های SOCKS و HTTP. چنین سرورهایی به فهرست نمی‌آیند.
+- Snell، ‏SSR، نسخهٔ اول Hysteria و پروکسی‌های SOCKS و HTTP. چنین سرورهایی به فهرست نمی‌آیند.
 - سرورهای مختلف برای سایت‌های مختلف در یک زمان.
 - مجموعه‌های آمادهٔ قاعده با پیوند (`rule-providers`).
 

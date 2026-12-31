@@ -16,6 +16,11 @@ trojan://<password>@203.0.113.9:443?security=tls&sni=example.com#US
 ss://<base64 of method:password>@203.0.113.9:8388#FI
 vmess://<base64 of the JSON that v2rayN shares>
 socks5://<user>:<password>@203.0.113.9:1080#SE
+tuic://<uuid>:<password>@203.0.113.9:443?sni=example.com#DE · TUIC
+anytls://<password>@203.0.113.9:443?sni=example.com#DE · AnyTLS
+wireguard://<private key>@203.0.113.9:51820?publickey=<server key>&address=10.0.0.2%2F32#DE · WireGuard
+masque://<user>:<password>@203.0.113.9:443?sni=example.com#DE · MASQUE
+vpn://<key of AmneziaVPN or 3x-ui>
 olcrtc://ktalk?datachannel@acme.ktalk.ru/abcdefghijkl#<64 hex characters>$DE · olcRTC
 ```
 
@@ -28,6 +33,10 @@ hysteria2://<password>@203.0.113.9:443?sni=example.com&relay=dion:<room>#DE · R
 ```
 
 The app then reaches your ordinary Hysteria2 server through a relay it asks that service for. Only Ghostlane reads this, so give other apps a list without such lines. The app tries a relay line after your direct ones.
+
+## A .conf file
+
+The body may be a WireGuard or AmneziaWG `.conf`, as plain text. Each `[Peer]` with an `Endpoint` is a server of its own, named by `# Name = …`, or else by a comment right above or right below `[Peer]`; with neither, by its host. A `vpn://` line may stand in a list too and gives every server it holds: [Add your servers](../guide/add-servers.md#a-conf-file-and-a-vpn-key).
 
 ## olcRTC lines
 
@@ -77,7 +86,7 @@ Do not write `crypt=1` anywhere in the list's address: the app would then expect
 
 ## Whole configs
 
-Xray's JSON (one config or an array), a sing-box config and a Clash config are read too, and the servers are taken out of them. Send such a config as plain text: base64 is read only for a list of links.
+Xray's JSON (one config or an array), a sing-box config, a Clash config and a `.conf` are read too, and the servers are taken out of them. Send such a config as plain text: base64 is read only for a list of links.
 What is taken and what is left out is [below](#what-is-taken-from-a-whole-config); the rules of a Clash config become [routing](routing.md).
 
 ## What is taken from a whole config
@@ -85,7 +94,7 @@ What is taken and what is left out is [below](#what-is-taken-from-a-whole-config
 The servers are taken out of a whole config, under the names the config gives them: `name` in Clash, `tag` in Xray and sing-box, or `remarks` where the config holds one server or its tags say nothing (`proxy`, `proxy-1`). The DNS, the inbounds and the routing of the other app are its own, and are not used. A customer can also paste the text of such a config or open it as a file; it is then added once, does not refresh, and the rules of a Clash config are not taken.
 
 - A config that holds several servers is a group of the other app's. Its servers are listed one by one, without those the list also names on their own.
-- VLESS, VMess, Trojan, Shadowsocks and Hysteria2 servers are taken. SOCKS, HTTP, WireGuard and TUIC entries are left out; a SOCKS5 proxy can be sent as a `socks5://` link.
+- VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, WireGuard and MASQUE servers are taken; AmneziaWG's values come from a Clash config (`amnezia-wg-option`) or an Xray one (`amnezia`). sing-box's WireGuard endpoints are read too. SOCKS and HTTP entries are left out; a SOCKS5 proxy can be sent as a `socks5://` link.
 - A server is left out when a link could not say what it needs: a chain through another server, mKCP, QUIC as a transport, a Shadowsocks plugin, ECH.
 - The rest comes with the server: `extra` of XHTTP, a header disguise, the mode of gRPC, a certificate pin (`pinnedPeerCertSha256`, Clash's `fingerprint`) and `skip-cert-verify`. An outbound that only cuts the first packet (`freedom` with `fragment`, named in `dialerProxy`) becomes the server's own [`fragment`](links.md#the-first-packet-in-pieces).
 - VLESS encryption is read from an Xray config and from a Clash one, as it is from a [link](../guide/protocols.md).
