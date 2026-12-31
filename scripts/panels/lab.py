@@ -566,12 +566,12 @@ def marzban(lab):
         "XRAY_EXECUTABLE_PATH": "/var/lib/marzban/xray-core/xray",
     }
     # On the machine's own network, as its installer puts it: without a certificate it answers this machine alone.
-    version = docker("marzban", image, "--network", "host", "-v", f"{lab.certs}:/certs:ro",
-                     "-v", f"{newer_core(lab)}:/var/lib/marzban/xray-core:ro",
-                     *[a for k, v in settings.items() for a in ("-e", f"{k}={v}")])
+    docker("marzban", image, "--network", "host", "-v", f"{lab.certs}:/certs:ro",
+           "-v", f"{newer_core(lab)}:/var/lib/marzban/xray-core:ro", *[a for k, v in settings.items() for a in ("-e", f"{k}={v}")])
     api = Api("http://127.0.0.1:12800", host=host)
     api.headers["Authorization"] = "Bearer " + until("Marzban lets its admin in", 90, lambda: api(
         "POST", "/api/admin/token", form={"username": "lab", "password": password})["access_token"])
+    version = api("GET", "/api/system")["version"]
     private, public = x25519()
 
     def reality(network, **more):

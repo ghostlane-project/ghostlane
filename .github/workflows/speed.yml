@@ -300,6 +300,8 @@ jobs:
         with:
           pattern: speed-numbers-*
           path: numbers
+      # One part alone is unpacked without a folder of its own.
+      - run: if [ -f numbers/results.json ]; then mkdir numbers/only && mv numbers/results.json numbers/only/; fi
       - name: Against the release before
         id: judge
         run: python3 -I scripts/speed/barometer.py numbers/*/results.json >> "$GITHUB_STEP_SUMMARY"
