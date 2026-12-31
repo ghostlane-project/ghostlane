@@ -23,18 +23,15 @@ CALLS = ("write", "writev", "sendto", "sendmsg", "sendmmsg", "read", "readv", "r
 # what the lab's engine is told, by the direction and by the line
 # (BUFFER is the relay's own, in KiB; RMEM and WMEM are the most the kernel lets a socket's queues grow to, everybody's)
 KNOBS = {
-    "U": ["", "GL_INNODELAY=1"],
-    "D": ["", "GL_ARRIVAL=0", "GL_MAXMARK=128", "GL_ARRIVAL=1000", "GL_TURN=128"],
+    "U": ["", "GL_AES=ring", "GL_AES=awslc"],
+    "D": ["", "GL_ARRIVAL=0", "GL_AES=ring", "GL_AES=awslc"],
     # eight downloads with a small page beside them
-    "M": ["", "GL_TURN=0", "GL_TURN=256", "GL_TURN=128", "GL_TURN=64", "GL_ARRIVAL=0", "GL_ARRIVAL=0 GL_TURN=128", "GL_INNODELAY=1"],
+    "M": ["", "GL_TURN=0", "GL_TURN=256", "GL_TURN=128", "GL_TURN=64"],
 }
-MORE = {} and {
-    ("grpc", "U"): ["GL_GRPC=16367 GL_GRPC_TRUST=1", "GL_GRPC=16367 GL_GRPC_TRUST=1 GL_H2BUF=65536", "GL_GRPC=16367 GL_GRPC_TRUST=1 GL_H2BUF=131072",
-                    "GL_GRPC=16367 GL_GRPC_TRUST=1 GL_H2BUF=262144", "GL_GRPC_TRUST=1 GL_H2BUF=131072"],
-    ("httpupgrade", "U"): ["BUFFER=64", "BUFFER=32", "BUFFER=16", "RMEM=1048576 WMEM=1048576"],
-    ("plain", "U"): ["BUFFER=64", "BUFFER=32", "RMEM=1048576 WMEM=1048576"],
-    ("reality", "U"): ["XRAY_BUF_SPLICE=no", "RMEM=524288 WMEM=524288", "XRAY_BUF_SPLICE=no RMEM=524288 WMEM=524288", "RMEM=1048576 WMEM=4194304",
-                       "RMEM=6291456 WMEM=524288"],
+MORE = {
+    ("reality", "M"): ["GL_KTURN=0", "GL_KTURN=128", "GL_KTURN=256", "GL_KTURN=1024", "GL_KTURN=2048", "GL_ARRIVAL=0"],
+    ("grpc", "M"): ["GL_DTURN=512", "GL_DTURN=128", "GL_DTURN=128 GL_TURN=128", "GL_DTURN=256 GL_TURN=256"],
+    ("xhttp", "M"): ["GL_DTURN=512", "GL_DTURN=128", "GL_DTURN=128 GL_TURN=128", "GL_DTURN=256 GL_TURN=256"],
 }
 
 
@@ -64,7 +61,7 @@ def by_function(group, seconds):
     data = "/tmp/probe-perf.data"
     subprocess.run(["perf", "record", "-q", "-F", "2999", "-e", "cpu-clock", "-p", ",".join(str(pid) for pid in group.pids()), "-o", data,
                     "--", "sleep", str(seconds)], check=True, capture_output=True)
-    r = subprocess.run(["perf", "report", "-i", data, "--stdio", "--no-children", "-g", "none", "--sort", "symbol", "--percent-limit", "0.3"],
+    r = subprocess.run(["perf", "report", "-i", data, "--stdio", "--no-children", "-g", "none", "--sort", "symbol", "--percent-limit", "0.2"],
                        capture_output=True, text=True)
     return {" ".join(row.split()[1:]): float(row.split()[0].rstrip("%")) / 100 for row in r.stdout.splitlines() if re.match(r"\s+[\d.]+%", row)}
 
@@ -77,7 +74,7 @@ def compare(title, shares, cost):
         print("   (%d) %s, %.0f in all" % (number, " ".join(variant), cost[variant] * 1000))
     print("   " + " ".join("%6s" % ("(%d)" % n) for n in range(len(shares))))
     for f in names:
-        print("   " + " ".join("%6.0f" % (shares[v].get(f, 0) * cost[v] * 1000) for v in shares) + "  " + f[:90])
+        print("   " + " ".join("%6.0f" % (shares[v].get(f, 0) * cost[v] * 1000) for v in shares) + "  " + f[:140])
 
 
 def queues(told):
@@ -124,7 +121,7 @@ def one(line, order, command, port, engine_cpu, log, server, trace, quota, profi
                 raise RuntimeError("the page: " + wrong[-300:])
             page = float(said)
         calls = traced(group, server, 2) if trace else {}
-        shares = by_function(server, 4) if trace and profile else {}
+        shares = (by_function(server, 3), by_function(group, 5)) if trace and profile else {}
         load.stop()
         took, moved = t1 - t0, max((m1 - m0) / 1e9, 1e-9)
         return dict({"page": page, "gbit": moved * 8 / took, "busy": (c1["usage_usec"] - c0["usage_usec"]) / took, "server_busy": (s1["usage_usec"] - s0["usage_usec"]) / took},
@@ -173,6 +170,10 @@ def main():
             if line not in speed_lines.OWN:
                 variants += [(n, "") for n in ("singbox", "xray", "mihomo")]
             found, seen, shares = {v: [] for v in variants}, {}, {}
+            if (line, order) == ("reality", "M"):
+                variants = [v for v in variants if "GL_TURN" not in v[1]]
+                found = {v: [] for v in variants}
+            by_client = {}
             for number in range(args.rounds):
                 first = number * 2 % len(variants)
                 for name, told in variants[first:] + variants[:first]:
@@ -197,7 +198,7 @@ def main():
                         for key, value in was.items():
                             subprocess.run(["sysctl", "-qw", "%s=%s" % (key, " ".join(value))], check=True)
                     if by:
-                        shares[(name, told)] = by
+                        shares[(name, told)], by_client[(name, told)] = by
                     found[(name, told)].append(result)
                     if calls:
                         seen[(name, told)] = calls
@@ -218,6 +219,7 @@ def main():
                         print("            %s: %s" % ("client" if side == "c" else "server", ", ".join(row)))
             if shares:
                 compare("%s, %s: the server" % (line, order), shares, {v: statistics.median(t["s_usag"] for t in found[v]) for v in shares})
+                compare("%s, %s: the client" % (line, order), by_client, {v: statistics.median(t["c_usag"] for t in found[v]) for v in by_client})
             sys.stdout.flush()
         server.end()
 

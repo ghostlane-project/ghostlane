@@ -26,13 +26,13 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends cmake clang lld llvm libclang-dev >/dev/null
           bash scripts/build-ghostlane-core-host.sh out x86_64-unknown-linux-musl
-          for knob in GL_TURN GL_ARRIVAL GL_MAXMARK GL_INNODELAY; do
+          for knob in GL_TURN GL_KTURN GL_DTURN GL_ARRIVAL GL_MAXMARK GL_AES; do
             grep -a -q "$knob" out/bin/x86_64-unknown-linux-musl/ghostlane-engine || { echo "the engine has no $knob"; exit 1; }
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: speed-engine
-          path: out/bin/x86_64-unknown-linux-musl
+          path: out/symbols/x86_64-unknown-linux-musl
           if-no-files-found: error
           retention-days: 3
 
@@ -44,15 +44,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {lines: "shadowsocks", more: "--orders MD"}
-          - {lines: "vmess", more: "--orders MD"}
-          - {lines: "plain", more: "--orders MD"}
-          - {lines: "grpc", more: "--orders MDU"}
-          - {lines: "xhttp", more: "--orders MDU"}
-          - {lines: "websocket", more: "--orders MD"}
-          - {lines: "httpupgrade", more: "--orders MD"}
-          - {lines: "trojan", more: "--orders MD"}
-          - {lines: "reality", more: "--orders MD"}
+          - {lines: "xhttp", more: "--orders D --profile"}
+          - {lines: "grpc", more: "--orders D --profile"}
+          - {lines: "trojan", more: "--orders D --profile"}
+          - {lines: "websocket", more: "--orders D --profile"}
+          - {lines: "vmess", more: "--orders D --profile"}
+          - {lines: "shadowsocks", more: "--orders DU --profile"}
+          - {lines: "xhttp", more: "--orders U --profile"}
+          - {lines: "grpc", more: "--orders U --profile"}
+          - {lines: "reality", more: "--orders M --rounds 7"}
+          - {lines: "grpc", more: "--orders M --rounds 5"}
+          - {lines: "xhttp", more: "--orders M --rounds 4"}
+          - {lines: "shadowsocks", more: "--orders M --rounds 7"}
+          - {lines: "vmess", more: "--orders M --rounds 5"}
+          - {lines: "httpupgrade", more: "--orders M --rounds 5"}
+          - {lines: "websocket", more: "--orders M --rounds 5"}
     name: ${{ matrix.lines }} ${{ matrix.more }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -71,7 +77,8 @@ jobs:
           python3 -I scripts/speed/speed.py fetch engines
           python3 -I scripts/speed/speed.py release now
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends bpftrace
+          sudo apt-get install -y -qq --no-install-recommends bpftrace "linux-tools-$(uname -r)"
+          sudo sysctl -qw kernel.kptr_restrict=0 kernel.perf_event_paranoid=-1
       - name: Probe
         env:
           MEASURED: ${{ matrix.lines }}
