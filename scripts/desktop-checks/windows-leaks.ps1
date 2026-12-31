@@ -3,7 +3,8 @@
 # What leaves a Windows computer beside the tunnel, on a real Windows as an
 # administrator: the physical adapter is captured (pktmon) for the whole run,
 # WindowsLeakRealTest asks every kind of question at each moment of a session
-# with the real controller, hold and engine, and scripts/leak-checks/judge.py
+# with the real controller, hold and engine (the tunnel served by the engine's
+# core, then a short round with hev), and scripts/leak-checks/judge.py
 # decides. The network is made hostile first: routes a network could push,
 # some longer than the tunnel's, a public range that is "local" here, a
 # resolver on that range, and IPv6.
@@ -34,6 +35,7 @@ function Die($m) {
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { Die 'this check needs an administrator session' }
 if (-not $env:HEV_OUT -or -not (Test-Path (Join-Path $env:HEV_OUT 'hev.exe'))) { Die 'HEV_OUT must hold hev.exe' }
+if (-not (Test-Path (Join-Path $env:HEV_OUT 'wintun.dll'))) { Die 'HEV_OUT must hold wintun.dll, which the engine loads as hev does' }
 if (-not $env:GHOSTLANE_ENGINE -or -not (Test-Path $env:GHOSTLANE_ENGINE)) { Die 'GHOSTLANE_ENGINE must name the engine for Windows' }
 
 & python -I (Join-Path $checks 'test_leak_checks.py')
@@ -52,6 +54,11 @@ $oldAddress = (Resolve-DnsName -Name $OldConnectionHost -Type A | Where-Object {
 Test-NetConnection -ComputerName $gateway -InformationLevel Quiet -WarningAction SilentlyContinue | Out-Null
 $gatewayMac = (Get-NetNeighbor -InterfaceIndex $index -IPAddress $gateway | Select-Object -First 1).LinkLayerAddress
 if (-not $gatewayMac) { Die "no link-layer address for the gateway $gateway" }
+
+# The check's core looks names up there, outside the tunnel: without it the runner is lost once the tunnel is up.
+if (-not (Test-NetConnection -ComputerName 8.8.4.4 -Port 443 -InformationLevel Quiet -WarningAction SilentlyContinue)) {
+    Die 'this machine does not reach https://8.8.4.4, the resolver the check''s core uses'
+}
 
 $onLink = '192.0.2.10'
 $onLinkResolver = '192.0.2.53'
@@ -108,9 +115,9 @@ try {
     $env:LEAK_IFINDEX = "$index"
     $env:LEAK_SERVER = '203.0.113.9'
     $env:LEAK_LAN = $gateway
-    # The third is at the far end of the range the tunnel answers names from: a near one is given to a
-    # real name sooner or later, and then it is that name the engine asks for.
-    $env:LEAK_PUSHED = '203.0.113.77,1.1.1.1,100.127.0.7,192.0.2.77'
+    # The third and fourth are at the far ends of the ranges the tunnel answers names from (hev's, the
+    # core's): a near one is given to a real name sooner or later, and then it is that name that is asked for.
+    $env:LEAK_PUSHED = '203.0.113.77,1.1.1.1,100.127.0.7,198.19.255.7,192.0.2.77'
     $env:LEAK_OLD_CONNECTION = "${oldAddress}:$OldConnectionPort"
     $env:LEAK_RUNNER = (@(Get-Process -Name 'Runner.Listener', 'Runner.Worker' -ErrorAction SilentlyContinue | ForEach-Object { $_.Path }) -join ';')
 
@@ -123,6 +130,9 @@ try {
         $testRc = $LASTEXITCODE
     } finally {
         Pop-Location
+        $steps = Join-Path $out 'steps.log'
+        if (Test-Path $steps) { Say 'what the test did:'; Get-Content $steps | Write-Host }
+        else { Say 'the test wrote no step: it failed before its first moment' }
     }
     if (-not (Test-Path $xml)) { Die "Gradle wrote no result for $class (exit $testRc)" }
     [xml]$doc = Get-Content -Raw $xml
