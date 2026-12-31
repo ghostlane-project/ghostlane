@@ -49,22 +49,35 @@ jobs:
         told: [knobs]
         program: [knoblab.py]
         include:
+          - {lines: trojan, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: trojan, machine: 2, told: knobs, program: knoblab.py}
           - {lines: shadowsocks, machine: 1, told: knobs, program: knoblab.py}
           - {lines: shadowsocks, machine: 2, told: knobs, program: knoblab.py}
           - {lines: shadowsocks, machine: 3, told: knobs, program: knoblab.py}
           - {lines: httpupgrade, machine: 1, told: knobs, program: knoblab.py}
-          - {lines: httpupgrade, machine: 2, told: knobs, program: knoblab.py}
-          - {lines: trojan, machine: 1, told: knobs, program: knoblab.py}
-          - {lines: xhttp, machine: 1, told: knobs, program: knoblab.py}
-          - {lines: grpc, machine: 1, told: knobs, program: knoblab.py}
-          - {lines: vmess, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: reality, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: reality, machine: 2, told: knobs, program: knoblab.py}
           - {lines: plain, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: plain, machine: 2, told: knobs, program: knoblab.py}
+          - {lines: grpc, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: xhttp, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: xhttp, machine: 2, told: knobs, program: knoblab.py}
+          - {lines: vmess, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: hysteria2, machine: 1, told: knobs-quic, program: knoblab.py}
+          - {lines: hysteria2, machine: 2, told: knobs-quic, program: knoblab.py}
+          - {lines: tuic, machine: 1, told: knobs-quic, program: knoblab.py}
+          - {lines: anytls, machine: 1, told: knobs, program: knoblab.py}
           - {lines: wireguard, machine: 1, told: knobs-wg, program: knoblab.py}
           - {lines: wireguard, machine: 2, told: knobs-wg, program: knoblab.py}
           - {lines: wireguard, machine: 3, told: knobs-wg, program: knoblab.py}
-          - {lines: masque, machine: 1, told: knobs-wg, program: knoblab.py}
-          - {lines: masque, machine: 2, told: knobs-wg, program: knoblab.py}
+          - {lines: wireguard, machine: 4, told: knobs-wg, program: knoblab.py}
           - {lines: amneziawg, machine: 1, told: knobs-wg, program: knoblab.py}
+          - {lines: amneziawg, machine: 2, told: knobs-wg, program: knoblab.py}
+          - {lines: masque, machine: 1, told: knobs-masque, program: knoblab.py}
+          - {lines: masque, machine: 2, told: knobs-masque, program: knoblab.py}
+          - {lines: masque, machine: 3, told: knobs-masque, program: knoblab.py}
+          - {lines: vpn, machine: 1, told: knobs-vpn, program: vpnlab.py}
+          - {lines: vpn, machine: 2, told: knobs-vpn, program: vpnlab.py}
     name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -109,7 +122,7 @@ jobs:
           set -euo pipefail
           VARIANTS="$(tr '\n' ';' < "scripts/speed/$TOLD")"; export VARIANTS="${VARIANTS%;}"
           only=ghostlane,previous
-          case "$MEASURED" in vpn|wireguard|masque) only=ghostlane,xray;; amneziawg) only=ghostlane,mihomo;; esac
+          case "$MEASURED" in vpn|wireguard|masque) only=ghostlane,xray;; amneziawg) only=ghostlane,mihomo;; tuic|anytls) only=ghostlane,sing-box;; esac
           sudo --preserve-env=VARIANTS python3 -u "scripts/speed/$PROGRAM" measure --engines engines --ghostlane lab/ghostlane-engine \
             --previous before/ghostlane-engine --only "$only" --lines "$MEASURED" --tries 3 --seconds 1.5 --out results.json | tee said
           sed -n '/^### /,$p' said >> "$GITHUB_STEP_SUMMARY"
