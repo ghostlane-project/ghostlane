@@ -27,6 +27,9 @@ class LogScrubber(private val salt: Long) {
         // Links first: a crypt blob is base64 and could otherwise be picked apart by
         // the narrower rules below.
         out = CRYPT_LINK.replace(out, "<link>")
+        // These links hold keys whole, and a base64 one may carry the `/` that
+        // ends the authority the URL rule reads.
+        out = SERVER_LINK.replace(out, "<link>")
         out = UUID.replace(out, "<id>")
         // A relay line's room, in a link and in a core config, before the rules
         // that know a link by its host: a LAN or IPv6 host leaves its query.
@@ -182,6 +185,8 @@ class LogScrubber(private val salt: Long) {
         private const val FNV_PRIME = 1099511628211L           // 0x100000001b3
 
         private val CRYPT_LINK = Regex("""\b(?:olcrtc|happ|ghostlane)://crypt\d/\S+""")
+
+        private val SERVER_LINK = Regex("""(?i)\b(?:wireguard|wg|awg|amneziawg|vpn|tuic|anytls|masque)://[^\s"'<>]+""")
 
         private val UUID = Regex(
             """\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-""" +
