@@ -15,6 +15,7 @@ Which protocols the app connects over, and how it moves from one to another when
 | VMess |
 | SOCKS5, with a login or without; the app does not encrypt it |
 | XHTTP |
+| TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE: [how they differ](#tuic-anytls-wireguard-amneziawg-and-masque) |
 
 Two of them are Ghostlane's own work. The [relay](#hysteria2-through-a-relay) was written here.
 [olcRTC](#olcrtc-and-the-meeting-services) was begun by another project that has since closed:
@@ -24,6 +25,10 @@ the protocols servers everywhere speak.
 A link that asks for something the app cannot carry is left out at import
 rather than added as a server that can never connect: a Shadowsocks plugin or
 stream cipher, Trojan over Reality or XHTTP, VMess over XHTTP, mKCP or QUIC, SOCKS5 over TLS.
+So is a TUIC, AnyTLS, WireGuard or MASQUE link with no user or password where it needs one,
+or with no port (AnyTLS means 443). One that has them and still asks for what the app cannot
+do, such as TUIC version 4, Cloudflare WARP's MASQUE or a key that is none, is listed and
+says why when you connect it.
 Every parameter a link may have, and the ones the app does not read, are on
 [Link parameters](../providers/links.md).
 
@@ -64,6 +69,30 @@ pick it; smart connect and the lowest-latency choice do not move you to one.
 The table is what the apps connect with; a line the core refuses is not started,
 and the connect says why. The Linux command names its own set in
 [the command line](../../../cli.md#first-connection).
+
+## TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE
+
+Like the app's other protocols, these are written in Rust, in Ghostlane's own core.
+
+| Protocol | What it is | Needs UDP |
+| --- | --- | --- |
+| TUIC (version 5) | A proxy over QUIC. The link says the congestion control, the way datagrams go and whether to send early data | yes |
+| AnyTLS | A proxy over TCP, inside TLS or REALITY | no |
+| WireGuard | A plain VPN tunnel. Its handshake is easy to recognise, so a network that filters can block it by that | yes |
+| AmneziaWG | WireGuard disguised so that it is not recognised: junk packets, padding, headers of its own, packets before the handshake, and, in 3.x, header protection, random trailers and ranges of times. Every version up to 3.1 | yes |
+| MASQUE | An IP tunnel inside HTTP/3 or HTTP/2, of the kind Xray serves. Not Cloudflare WARP's | over HTTP/3 |
+
+Which one to choose is mostly a matter of what your server runs. Where a network lets no UDP
+through, TUIC, WireGuard, AmneziaWG and MASQUE over HTTP/3 do not work; AnyTLS does, and so
+does MASQUE with `alpn=h2`.
+
+A WireGuard or AmneziaWG server comes from a link, the text of a `.conf`, or a Clash,
+sing-box or Xray config; AmneziaWG's own values are read from a `.conf`, a link, a Clash or
+Xray config, or a `vpn://` key: AmneziaVPN's own (the WireGuard, AmneziaWG and Xray servers
+in it; a server with several ways to it gives several rows, the one in use first) or
+3x-ui's. A key of Amnezia's own service opens only in their app.
+[Add your servers](add-servers.md#a-conf-file-and-a-vpn-key) says how. Every parameter is on
+[Link parameters](../providers/links.md#tuic).
 
 ## WebTunnel
 
@@ -134,10 +163,10 @@ The app calls such a line Relay. It carries them since 1.0.559.
 One server list usually carries several. The app groups them by provider,
 filters by protocol, and remembers the exit last used.
 
-Hysteria2 rides QUIC, and a carrier that throttles or drops UDP leaves it
-connected and carrying nothing. On iOS the app asks the tunnel twice whether a
+Hysteria2, TUIC, WireGuard, AmneziaWG and MASQUE over HTTP/3 go over UDP, and a
+carrier that throttles or drops UDP leaves them connected and carrying nothing. On iOS the app asks the tunnel twice whether a
 few hundred bytes reach a well-known endpoint. On two failures it moves, once
-per connect, to a VLESS server that rides TCP: the same exit first, otherwise another
+per connect, to a server that rides TCP (VLESS, AnyTLS, or MASQUE over HTTP/2): the same exit first, otherwise another
 one of the same country in the same list, never another country. It says so in
 the log.
 

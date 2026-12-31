@@ -16,7 +16,8 @@
 
 <p align="center">
   <b>An open-source VPN client for phones, computers, televisions and routers.</b><br>
-  olcRTC, WebTunnel, VLESS Reality, XHTTP, Hysteria2, Trojan, Shadowsocks and VMess in one app.<br>
+  olcRTC, WebTunnel, VLESS Reality, XHTTP, Hysteria2, TUIC, AnyTLS, Trojan, Shadowsocks, VMess,<br>
+  WireGuard, AmneziaWG and MASQUE in one app.<br>
   Free, with no account, no analytics and no ads.
 </p>
 
@@ -125,8 +126,9 @@ with SHA256 sums and a build provenance attestation.
 | [Hysteria2 through a relay](https://ghostlane-project.github.io/guide/protocols/#hysteria2-through-a-relay) | QUIC to a relay server of a meeting service |
 | [WebTunnel](https://ghostlane-project.github.io/guide/protocols/#webtunnel) | a visit to an ordinary website |
 | VLESS with Reality or TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | the protocol your server runs |
+| [TUIC, AnyTLS, WireGuard, AmneziaWG, MASQUE](https://ghostlane-project.github.io/guide/protocols/#tuic-anytls-wireguard-amneziawg-and-masque) | the protocol your server runs |
 
-The app also opens lists made for other clients: links, the JSON of sing-box and Xray, and Clash ([coming from Clash](https://ghostlane-project.github.io/guide/from-clash/)). What each protocol needs: [protocols](https://ghostlane-project.github.io/guide/protocols/).
+The app also opens lists made for other clients: links, the JSON of sing-box and Xray, a `.conf` of WireGuard or AmneziaWG, and Clash ([coming from Clash](https://ghostlane-project.github.io/guide/from-clash/)). What each protocol needs: [protocols](https://ghostlane-project.github.io/guide/protocols/).
 
 Ghostlane is a client, not a service: it has no servers of its own, and a list comes from a provider.
 
