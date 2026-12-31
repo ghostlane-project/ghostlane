@@ -52,85 +52,16 @@ enum HevTunnel {
     /// is ending anyway and the thread goes with it.
     private static let stopGrace: TimeInterval = 3
 
-    /// The configuration, in hev's YAML. The numbers are hev's own low-memory
-    /// profile for iOS (task stack 20480 + tcp buffer 4096) and the session
-    /// count Tun2SocksKit ships with — the library most iOS clients use to
-    /// embed hev — rather than the README's 1200: each live session holds a
-    /// task stack, and 768 of them is already more than a phone opens.
-    ///
-    /// `tunnel.mtu` must match the tun's: hev sizes its read buffer by it.
-    /// No name or addresses: with a descriptor handed in, hev configures no
-    /// interface, and the system already brought this one up. Its lwIP takes
-    /// TCP and UDP for any destination, IPv4 or IPv6, and hands IPv6 to the
-    /// engine as an IPv6 SOCKS address. No `tunnel.icmp`: with it hev would
-    /// answer every ping itself, saying an address is up when nothing asked
-    /// it; without it ICMP goes nowhere, so ping gets no answer. Logs
-    /// go to stderr, which the provider points at engine.log before any
-    /// engine starts.
-    static func configuration(socks: Socks, mtu: Int, udp: String = "udp") -> String {
-        var lines = [
-            "tunnel:",
-            "  mtu: \(mtu)",
-            "socks5:",
-            "  port: \(socks.port)",
-            "  address: 127.0.0.1",
-            // 'udp' is SOCKS5 UDP ASSOCIATE (olcRTC); 'tcp' carries UDP in
-            // hev's TCP lane, which the Rust core's password inbound takes
-            // where it refuses an ASSOCIATE for 0.0.0.0:0
-            // (TunArrangement.hevUdp).
-            "  udp: '\(udp == "tcp" ? "tcp" : "udp")'",
-        ]
-        if let username = socks.username, !username.isEmpty {
-            lines.append("  username: '\(yamlQuoted(username))'")
-        }
-        if let password = socks.password, !password.isEmpty {
-            lines.append("  password: '\(yamlQuoted(password))'")
-        }
-        lines += [
-            "misc:",
-            "  task-stack-size: 24576",
-            "  tcp-buffer-size: 4096",
-            "  max-session-count: 768",
-            "  connect-timeout: 5000",
-            // TCP too: a connection with no bytes either way for a minute is
-            // closed. hev's default is five minutes; a minute is what the
-            // xhttp and olcRTC paths were measured with, and each session
-            // kept holds a task stack here and buffers in the engine behind.
-            // sing-box on its own tun had no such cut, so since 2026-11-13
-            // Reality, Hysteria2 and WebTunnel have it too.
-            // An app that keeps an idle connection open without keepalives (an SSH
-            // session, a long poll) sees it closed after a minute and redials.
-            "  read-write-timeout: 60000",
-            // UDP sessions idle for half a minute are gone: the system's
-            // resolver opens a new one per query, and at hev's default of a
-            // minute a speed test's lookups alone kept 117 associations
-            // alive in the engine behind (olcbox 1.0.428). Apps that keep
-            // a UDP binding alive do so with keepalives well inside 30 s.
-            // Paired with sing-box's `udp_timeout` of 30 s on its iOS SOCKS
-            // inbound (SingBoxConfig.IOS_SOCKS_UDP_TIMEOUT): sing-box does not
-            // notice hev closing an association and keeps it until its own
-            // timeout, so the two clocks are the same.
-            "  udp-read-write-timeout: 30000",
-            "  log-file: stderr",
-            "  log-level: warn",
-        ]
-        return lines.joined(separator: "\n") + "\n"
-    }
-
-    /// Single-quoted YAML escapes a quote by doubling it, and nothing else.
-    private static func yamlQuoted(_ value: String) -> String {
-        value.replacingOccurrences(of: "'", with: "''")
-    }
-
     /// Starts the tunnel on its own thread. Throws when hev returns within the
     /// grace, which is the only way it reports a configuration or descriptor
     /// it will not run with; otherwise the tunnel is up and stays up until
-    /// `stop()`.
-    static func start(socks: Socks, mtu: Int, udp: String = "udp", tunFd: Int32) throws {
+    /// `stop()`. `namesAt` is the resolver whose questions hev answers itself
+    /// (`HevConfiguration.yaml`), nil when they are the engine's.
+    static func start(socks: Socks, mtu: Int, udp: String, namesAt resolver: String?, tunFd: Int32) throws {
         guard thread == nil else {
             throw failure("hev-socks5-tunnel is already running")
         }
-        let config = Array(configuration(socks: socks, mtu: mtu, udp: udp).utf8)
+        let config = Array(HevConfiguration.yaml(socks: socks, mtu: mtu, udp: udp, namesAt: resolver).utf8)
         let done = DispatchSemaphore(value: 0)
         finished = done
         exitCode = nil

@@ -617,6 +617,11 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
         .filter(|sni| !sni.is_empty())
         .unwrap_or_else(|| query_value(q, "peer"))
         .to_string();
+    // Xray's own share links say it as `pcs`, as on every other line.
+    let pin_sha256 = Some(query_value(q, "pinsha256"))
+        .filter(|pin| !pin.trim().is_empty())
+        .unwrap_or_else(|| query_value(q, "pcs"))
+        .to_string();
     let insecure = ["insecure", "allowinsecure", "allow_insecure"]
         .iter()
         .any(|key| truthy(query_value(q, key)));
@@ -654,7 +659,7 @@ pub fn parse_hy2(line: &str) -> Result<Hy2Line, Refusal> {
         hop,
         relay,
         noise,
-        pin_sha256: query_value(q, "pinsha256").to_string(),
+        pin_sha256,
         verify_name: Some(query_value(q, "vcn").trim().to_string()).filter(|name| !name.is_empty()),
         insecure,
         label,

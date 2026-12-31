@@ -18,6 +18,10 @@
 #define HEV_SOCKS5_SESSION_UDP_CLASS(p) ((HevSocks5SessionUDPClass *)p)
 #define HEV_SOCKS5_SESSION_UDP_TYPE (hev_socks5_session_udp_class ())
 
+/* A SOCKS address and its port as they stand in a header: IPv6 is the longer. */
+#define HEV_SOCKS5_SESSION_UDP_PEER_SIZE (1 + 16 + 2)
+#define HEV_SOCKS5_SESSION_UDP_PEERS 16
+
 typedef struct _HevSocks5SessionUDP HevSocks5SessionUDP;
 typedef struct _HevSocks5SessionUDPClass HevSocks5SessionUDPClass;
 
@@ -33,6 +37,11 @@ struct _HevSocks5SessionUDP
     int frames;
     int addr;
     int port;
+
+    /* The last addresses the app wrote to that are no name's, and how many
+     * there have been. */
+    uint8_t peers[HEV_SOCKS5_SESSION_UDP_PEERS][HEV_SOCKS5_SESSION_UDP_PEER_SIZE];
+    unsigned int peers_seen;
 };
 
 struct _HevSocks5SessionUDPClass

@@ -1,5 +1,5 @@
 {
-  "about": "Answers of provider panels to a list request, as captured in a lab on 2026-11-29 (all data made up). status, headers and body are what was served; expect is what the app and the command-line client both make of it: servers (scheme, host, port, label), a refusal (kind: limit, no-device or blocked, or ended, traffic, paused or suspended for a list that `sub-closed` says is closed; reason: the provider's words, empty when it gave none) or a rejection (a non-2xx status that is no refusal). A case named 'made from the capture' is a capture with one thing changed. A case whose panel is 'made' is no capture: it is the answer docs/providers.md asks for.",
+  "about": "Answers of provider panels to a list request, as captured in a lab on 2026-11-29 and 2026-12-30 (all data made up). status, headers and body are what was served; expect is what the app and the command-line client both make of it: servers (scheme, host, port, label), a refusal (kind: limit, no-device or blocked, or ended, traffic, paused or suspended for a list that `sub-closed` says is closed; reason: the provider's words, empty when it gave none) or a rejection (a non-2xx status that is no refusal). A case named 'made from the capture' is a capture with one thing changed. A case whose panel is 'made' is no capture: it is the answer docs/providers.md asks for.",
   "cases": [
     {
       "name": "remna-normal",
@@ -905,6 +905,154 @@
             "label": "One"
           }
         ]
+      }
+    },
+    {
+      "name": "remna-ended",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "panels gate, ended",
+      "status": 200,
+      "headers": {
+        "subscription-userinfo": "upload=0; download=0; total=107374182400; expire=1798665596",
+        "x-hwid-active": "true",
+        "announce": "base64:0KDQsNCx0L7RgtGLINCyINGB0YPQsdCx0L7RgtGDLg==",
+        "support-url": "https://help.lab.example",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "320"
+      },
+      "body": "dmxlc3M6Ly8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDBAMC4wLjAuMDoxP2VuY3J5cHRpb249bm9uZSZ0eXBlPXRjcCZzZWN1cml0eT1ub25lIyVFMiU4QyU5QiUyMFN1YnNjcmlwdGlvbiUyMGV4cGlyZWQKdmxlc3M6Ly8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDBAMC4wLjAuMDoxP2VuY3J5cHRpb249bm9uZSZ0eXBlPXRjcCZzZWN1cml0eT1ub25lI0NvbnRhY3QlMjBzdXBwb3J0",
+      "expect": {
+        "refusal": {
+          "kind": "ended",
+          "reason": "⌛ Subscription expired · Contact support"
+        }
+      }
+    },
+    {
+      "name": "remna-traffic-used-up",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "made from the capture",
+      "status": 200,
+      "headers": {
+        "subscription-userinfo": "upload=1073741824; download=0; total=1073741824; expire=0",
+        "x-hwid-active": "true",
+        "announce": "base64:0KDQsNCx0L7RgtGLINCyINGB0YPQsdCx0L7RgtGDLg==",
+        "support-url": "https://help.lab.example",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "324"
+      },
+      "body": "dmxlc3M6Ly8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDBAMC4wLjAuMDoxP2VuY3J5cHRpb249bm9uZSZ0eXBlPXRjcCZzZWN1cml0eT1ub25lIyVGMCU5RiU5QSVBNyUyMFN1YnNjcmlwdGlvbiUyMGxpbWl0ZWQKdmxlc3M6Ly8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDBAMC4wLjAuMDoxP2VuY3J5cHRpb249bm9uZSZ0eXBlPXRjcCZzZWN1cml0eT1ub25lI0NvbnRhY3QlMjBzdXBwb3J0",
+      "expect": {
+        "refusal": {
+          "kind": "traffic",
+          "reason": "🚧 Subscription limited · Contact support"
+        }
+      }
+    },
+    {
+      "name": "remna-only-lines-that-say-something-with-nothing-run-out",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "made from the capture",
+      "status": 200,
+      "headers": {
+        "subscription-userinfo": "upload=0; download=0; total=1073741824; expire=0",
+        "x-hwid-active": "true",
+        "announce": "base64:0KDQsNCx0L7RgtGLINCyINGB0YPQsdCx0L7RgtGDLg==",
+        "support-url": "https://help.lab.example",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "328"
+      },
+      "body": "dmxlc3M6Ly8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDBAMC4wLjAuMDoxP2VuY3J5cHRpb249bm9uZSZ0eXBlPXRjcCZzZWN1cml0eT1ub25lIyVGMCU5RiU5QSVBQiUyMFN1YnNjcmlwdGlvbiUyMGRpc2FibGVkCnZsZXNzOi8vMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAwQDAuMC4wLjA6MT9lbmNyeXB0aW9uPW5vbmUmdHlwZT10Y3Amc2VjdXJpdHk9bm9uZSNDb250YWN0JTIwc3VwcG9ydA==",
+      "expect": {
+        "servers": []
+      }
+    },
+    {
+      "name": "remna-ended-one-line",
+      "panel": "Remnawave",
+      "version": "3.4.11",
+      "capture": "made from the capture",
+      "status": 200,
+      "headers": {
+        "subscription-userinfo": "upload=0; download=0; total=0; expire=1798665596",
+        "x-hwid-active": "true",
+        "announce": "base64:0KDQsNCx0L7RgtGLINCyINGB0YPQsdCx0L7RgtGDLg==",
+        "support-url": "https://help.lab.example",
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": "172"
+      },
+      "body": "dmxlc3M6Ly8wMDAwMDAwMC0wMDAwLTAwMDAtMDAwMC0wMDAwMDAwMDAwMDBAMC4wLjAuMDoxP2VuY3J5cHRpb249bm9uZSZ0eXBlPXRjcCZzZWN1cml0eT1ub25lIyVFMiU4QyU5QiUyMFN1YnNjcmlwdGlvbiUyMGV4cGlyZWQ=",
+      "expect": {
+        "refusal": {
+          "kind": "ended",
+          "reason": "⌛ Subscription expired"
+        }
+      }
+    },
+    {
+      "name": "rospanel-over-the-limit",
+      "panel": "RosPanel",
+      "version": "5.21.0",
+      "capture": "panels gate, second device",
+      "status": 403,
+      "headers": {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/plain; charset=utf-8"
+      },
+      "body": "Устройство не добавлено: у вас уже 1 из 1 устройств. Удалите ненужное или обратитесь в поддержку.",
+      "expect": {
+        "refusal": {
+          "kind": "limit",
+          "reason": "Устройство не добавлено: у вас уже 1 из 1 устройств. Удалите ненужное или обратитесь в поддержку."
+        }
+      }
+    },
+    {
+      "name": "pasarguard-over-the-limit",
+      "panel": "PasarGuard",
+      "version": "",
+      "capture": "made from its source",
+      "status": 403,
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": "{\"detail\":\"Device limit reached\"}",
+      "expect": {
+        "refusal": {
+          "kind": "limit",
+          "reason": "Device limit reached"
+        }
+      }
+    },
+    {
+      "name": "a-403-that-does-not-speak-of-the-device-is-rejected",
+      "panel": "made",
+      "version": "",
+      "capture": "made",
+      "status": 403,
+      "headers": {
+        "Content-Type": "text/plain; charset=UTF-8"
+      },
+      "body": "error code: 1020",
+      "expect": {
+        "rejected": 403
+      }
+    },
+    {
+      "name": "a-403-with-a-page-is-rejected",
+      "panel": "made",
+      "version": "",
+      "capture": "made",
+      "status": 403,
+      "headers": {
+        "Content-Type": "text/html; charset=UTF-8"
+      },
+      "body": "<html><title>Just a moment</title>Your device is being checked.</html>",
+      "expect": {
+        "rejected": 403
       }
     }
   ]

@@ -13,7 +13,8 @@ The parts, as the release uses them:
   speed.py fetch <dir>                    the other engines, the servers and the routing lists of engines.json
   speed.py release <dir> [--version V] [--before]
                                           Ghostlane's engine of a release: the latest one, V, or the one before V
-  speed.py latest                         prints the version of the latest one
+  speed.py latest [--version V] [--before]
+                                          prints the version of the latest one, or of the one before it or before V
   speed.py measure --engines <dir> --ghostlane <ghostlane-engine> --out <file.json>
                    [--previous <ghostlane-engine>] [--lines reality,...] [--tries 5] [--seconds 4]
   speed.py pins                           engines.json with the newest release of each project, for a person to look at
@@ -75,6 +76,7 @@ import lines as speed_lines  # noqa: E402
 PAYLOAD_IP = "198.51.100.7"  # TEST-NET-2 on lo: an address no engine takes for a private one
 CLIENTS = ("ghostlane", "previous", "singbox", "xray", "mihomo")
 PHASES = (("down", "D", 1), ("up", "U", 1), ("many", "D", 8))
+SLOW = 0.1  # Gbit/s: a line below it takes seconds to carry what was queued in it, and the next load would share it with that
 OPEN = 500  # connections held at once: a phone with a few busy apps has this many
 PAGE = 1 << 16
 REPO = "ghostlane-project/ghostlane"
@@ -82,6 +84,7 @@ RELEASE_KEY = os.path.join(HERE, "..", "..", "cli", "packaging", "cli-release.pu
 # a full TLS 1.3 record as it is on the wire: its head, 16 KB, the kind of what is in it and the tag
 RECORD = 5 + (1 << 14) + 17
 RECORDS = 64
+ROOM_HOST = "GATE_JITSI_HOSTS"  # where scripts/gate-jitsi.sh says its host is
 # out of the archive of sing-box's rule sets: the file it becomes, and its name there
 RULE_SETS = {"names.srs": "rule-set-geosite/geosite-%s.srs" % speed_lines.NAMES,
              "addresses.srs": "rule-set-geoip/geoip-%s.srs" % speed_lines.ADDRESSES}
@@ -645,7 +648,8 @@ def make_keys(xray, folder):
     with open(cert) as f:
         cert_sha256 = hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
     return {"private": private, "public": public, "short_id": "ab12cd34", "uuid": str(uuid.uuid4()), "password": os.urandom(12).hex(),
-            "ss_key": base64.b64encode(os.urandom(16)).decode(), "cert": cert, "cert_key": cert_key, "cert_sha256": cert_sha256,
+            "ss_key": base64.b64encode(os.urandom(16)).decode(), "relay_port": free_ports(1)[0], "cert": cert,
+            "room": "https://%s/speed%s" % (os.environ.get(ROOM_HOST), os.urandom(6).hex()), "room_key": os.urandom(32).hex(), "cert_key": cert_key, "cert_sha256": cert_sha256,
             "target": borrowed_site(folder)}
 
 
@@ -660,11 +664,15 @@ def free_ports(count):
 def start_server(line, programs, keys, port, folder, cpus):
     path, log = "%s/%s-server.json" % (folder, line), "%s/%s-server.log" % (folder, line)
     line = speed_lines.server_line(line)
-    kind = speed_lines.LINES[line][1]
+    kind = speed_lines.server_kind(line)
     if kind == "hysteria":
         settings = {"listen": "127.0.0.1:%d" % port, "tls": {"cert": keys["cert"], "key": keys["cert_key"]},
                     "auth": {"type": "password", "password": keys["password"]}}
         command = [programs + "/hysteria", "server", "-c", path]
+    elif kind == "olcrtc":
+        settings = speed_lines.room_server(keys)
+        # a build for tests alone goes to an address like the payload's, and only when it is told so
+        command = ["env", "OLCRTC_TEST_ALLOW_PRIVATE_TARGETS=1", programs + "/olcrtc", path]
     else:
         settings = {"log": {"loglevel": "error", "access": "none"}, "inbounds": [speed_lines.server_inbound(line, port, keys)],
                     # unless it is told so, an Xray server takes nobody to an address like the payload's
@@ -674,9 +682,11 @@ def start_server(line, programs, keys, port, folder, cpus):
         json.dump(settings, f)
     give(folder)
     group = Group("server")
-    process = group.run(command, cpus, log)
+    processes = [group.run(command, cpus, log)]
+    if line == "relay":
+        processes.append(group.run(speed_lines.relay_command(keys["relay_port"], keys, folder), cpus, log))
     time.sleep(1.5)
-    if process.poll() is not None:
+    if any(process.poll() is not None for process in processes):
         group.end()
         raise RuntimeError("its server did not start: " + tail(log))
     return group
@@ -739,6 +749,16 @@ def at_work(command, ports, cpus, seconds, log, page_cpus, line):
         group.end()
 
 
+def settle(cpu):
+    """Waits until the engine has carried what it still held of the load before, thirty seconds at most."""
+    until = time.monotonic() + 30
+    while time.monotonic() < until:
+        before = cpu()
+        time.sleep(0.5)
+        if cpu() - before < 0.004:
+            return
+
+
 def moving(group, ports, seconds, page_cpus, tls):
     """The load one way after another through whatever is there; without a group nothing is asked about it."""
     port, page_port = ports
@@ -768,6 +788,8 @@ def moving(group, ports, seconds, page_cpus, tls):
             raise RuntimeError("%s: %s" % (name, "; ".join(load.failed[:2]) or "nothing moved"))
         result[name + "_gbit"] = (moved1 - moved0) * 8 / 1e9 / (t1 - t0)
         result[name + "_cpu"] = (cpu1 - cpu0) / ((moved1 - moved0) / 1e9)
+        if group and result[name + "_gbit"] < SLOW:
+            settle(cpu)
     result["peak_mib"] = peak
     return result
 
@@ -879,9 +901,12 @@ def ceiling(ports, seconds):
 def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, server_cpus, folder):
     results = {"machine": machine(), "tries": args.tries, "seconds": args.seconds, "ceiling": ceiling(ports, args.seconds), "lines": {}}
     Way.socks = socks_port
-    clients = [name for name in CLIENTS if name in programs]
     lists = os.path.join(os.path.abspath(args.engines), speed_lines.LISTS)
     for line in args.lines.split(","):
+        if line in speed_lines.OWN and line not in own_lines():
+            say("%s: left out, what it needs is not here (docs/speed.md)" % line)
+            continue
+        clients = speed_lines.carriers(line, [name for name in CLIENTS if name in programs])
         table = results["lines"][line] = {name: {"tries": [], "failed": 0, "error": None} for name in clients}
         try:
             server = start_server(line, os.path.abspath(args.engines), keys, server_port, folder, server_cpus)
@@ -947,11 +972,20 @@ def run(args):
     say("every try is in %s, the settings and the logs in %s" % (args.out, args.work))
 
 
+def own_lines():
+    """Ghostlane's own lines that can be measured here: the relay's needs coturn, olcRTC's a video call, and engines.json
+    has neither."""
+    here = {"relay": shutil.which("turnserver"), "olcrtc": os.environ.get(ROOM_HOST)}
+    return [line for line in speed_lines.OWN if here[line]]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parts = parser.add_subparsers(dest="part", required=True)
     parts.add_parser("fetch").add_argument("folder")
-    parts.add_parser("latest")
+    newest = parts.add_parser("latest")
+    newest.add_argument("--version", help="take this one for the latest")
+    newest.add_argument("--before", action="store_true", help="the release before it")
     parts.add_parser("pins")
     reader = parts.add_parser("pages")  # what `measure` starts beside the eight downloads
     reader.add_argument("socks", type=int)
@@ -972,7 +1006,7 @@ def main():
     part.add_argument("--out", required=True)
     part.add_argument("--work", default="speed-work")
     for one_of in (whole, part):
-        one_of.add_argument("--lines", default=",".join([*speed_lines.LINES, speed_lines.PLAIN, speed_lines.LISTS]))
+        one_of.add_argument("--lines", default=",".join([*speed_lines.LINES, speed_lines.PLAIN, speed_lines.LISTS, *own_lines()]))
         one_of.add_argument("--tries", type=int, default=5)
         one_of.add_argument("--seconds", type=float, default=4)
     args = parser.parse_args()
@@ -983,7 +1017,8 @@ def main():
     elif args.part == "pages":
         pages(args.socks, args.port, args.seconds, args.tls)
     elif args.part == "latest":
-        print(latest())
+        version = args.version or latest()
+        print(before(version, releases()) or "" if args.before else version)
     elif args.part == "run":
         run(args)
     elif args.part == "release":

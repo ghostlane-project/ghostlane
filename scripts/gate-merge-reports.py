@@ -680,6 +680,27 @@ def rust_live(args):
     return 0
 
 
+def panels(args):
+    """The rows scripts/panels/judge.py wrote, as a table for the report's markdown."""
+    rows = []
+    for path in sorted(Path(args.panels_dir).glob("*.json")):
+        try:
+            rows += json.loads(path.read_text())
+        except (OSError, ValueError):
+            print(f"::warning title=Release gate::{path.name}: not a report of the panels")
+    print("**The panels**\n")
+    if not rows:
+        print("No panel was tried.\n")
+        return 0
+    print("Each in its newest release: the app reads its list as the panel was told, and opens a page through every kind of server in it.\n")
+    print("| Panel | Release | Result | Kinds of server a page came through |\n| --- | --- | --- | --- |")
+    for row in rows:
+        result = "passed" if row["passed"] else "**failed**"
+        print(f"| {md(row['panel'])} | {md(row['release'])} | {result} | {row['came']} of {row['kinds']} |")
+    print()
+    return 0
+
+
 def decide(args):
     reasons = []
     for step in args.step:
@@ -724,6 +745,8 @@ def decide(args):
     # not) leaves the job skipped, and the cells of the others say the rest.
     if args.rust_live_result and args.skip != "true" and args.rust_live_result in ("failure", "cancelled"):
         reasons.append(f"the {RUST} client's live legs: {args.rust_live_result}")
+    if args.panels_result and args.skip != "true" and args.panels_result != "success":
+        reasons.append(f"the panels: {args.panels_result}")
     if need:
         if args.fakes_result != "success":
             reasons.append(f"the {need} client on the fakes: {args.fakes_result or 'did not run'}")
@@ -808,6 +831,10 @@ def main(argv=None):
     j.add_argument("--provider", default="ktalk", help="the carrier, when the main report has no cell to name it")
     j.set_defaults(func=join_relay)
 
+    pa = sub.add_parser("panels")
+    pa.add_argument("--panels-dir", required=True, help="the directory scripts/panels/judge.py's reports are in")
+    pa.set_defaults(func=panels)
+
     d = sub.add_parser("decide")
     d.add_argument("--report", required=True)
     d.add_argument("--skip", default="false")
@@ -816,6 +843,7 @@ def main(argv=None):
     d.add_argument("--dry", default="false", help="the run is a dry one: the skipped report still needs the Rust client")
     d.add_argument("--fakes-result", default="", help="the fakes job's result")
     d.add_argument("--rust-live-result", default="", help="the live Rust legs' job result; empty asks for none")
+    d.add_argument("--panels-result", default="", help="the panels job's result; empty asks for none")
     d.add_argument("--rust-client", default=RUST, help="the client every gate report must carry; empty asks for none")
     d.add_argument("--regression", default="false")
     d.add_argument("--severity", default="warn")

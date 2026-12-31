@@ -51,6 +51,7 @@ if (hostDesktopOs == "windows") {
         group = "build"
         description = "Makes native/hev.exe and native/wintun.dll (scripts/build-hev-windows.sh, or GHOSTLANE_HEV_DIR)."
         inputs.file(hevScript)
+        inputs.file(rootProject.layout.projectDirectory.file("scripts/apply-hev-patches.sh"))
         inputs.dir(rootProject.layout.projectDirectory.dir("scripts/hev-patches"))
         inputs.property("prebuilt", prebuilt)
         outputs.files(hevExe, wintunDll)

@@ -33,7 +33,9 @@ It takes the servers out of the app and does not end a connection that is alread
 
 The command-line client shows your `announce`, or the same words as above without the date.
 
-Do not write the reason as the name of a server: the app would offer to connect to it.
+A panel that knows no such header is understood by its numbers. When `subscription-userinfo` says that the time or the traffic has run out, and every link in the body goes to `0.0.0.0` or an address of `192.0.2.0/24`, the list is closed as `ended` or `traffic`, and the names of the links stand for your `announce`. Remnawave answers so.
+
+In any other list do not write the reason as the name of a server: the app would offer to connect to it.
 
 ## A list that is not ready yet
 

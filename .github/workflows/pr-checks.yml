@@ -61,6 +61,7 @@ jobs:
       ios_extension: ${{ steps.paths.outputs.ios_extension }}
       ios_app: ${{ steps.paths.outputs.ios_app }}
       android_tun2socks: ${{ steps.paths.outputs.android_tun2socks }}
+      hev_names: ${{ steps.paths.outputs.hev_names }}
       rust_core: ${{ steps.paths.outputs.rust_core }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -112,6 +113,7 @@ jobs:
             echo 'ios_extension=true' >> "$GITHUB_OUTPUT"
             echo 'ios_app=true' >> "$GITHUB_OUTPUT"
             echo 'android_tun2socks=true' >> "$GITHUB_OUTPUT"
+            echo 'hev_names=true' >> "$GITHUB_OUTPUT"
             echo 'rust_core=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -179,6 +181,14 @@ jobs:
             echo 'android_tun2socks=true' >> "$GITHUB_OUTPUT"
           else
             echo 'android_tun2socks=false' >> "$GITHUB_OUTPUT"
+          fi
+          # The iPhone and Windows run upstream's hev with corrections of our
+          # own on it: the same step runs those two trees when a pin of theirs,
+          # a correction or the harness changed.
+          if grep -qE '^scripts/hev-patches(-ios)?/|^scripts/(hev-pins|build-hev-windows|apply-hev-patches|test-hev-names|test-android-hev-restart)\.sh$|^scripts/android-hev-restart/' <<< "$changed"; then
+            echo 'hev_names=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'hev_names=false' >> "$GITHUB_OUTPUT"
           fi
           # The Rust core reads and starts the core.json references (every
           # *core-*.json there, whatever kind of line it is for): when they,
@@ -250,6 +260,11 @@ jobs:
         if: ${{ !cancelled() && needs.scope.outputs.android_tun2socks == 'true' }}
         working-directory: olcbox
         run: scripts/test-android-hev-restart.sh
+
+      - name: The iPhone's and the Windows hev, on the cases about names
+        if: ${{ !cancelled() && needs.scope.outputs.hev_names == 'true' }}
+        working-directory: olcbox
+        run: scripts/test-hev-names.sh
 
       # Instrumented tests still exercise resource loading on a device, while
       # this cheap archive check protects every normal PR build as well.
@@ -458,6 +473,10 @@ jobs:
       # What the speed table says of numbers, and that every line has settings.
       - name: Speed table
         run: python3 -I scripts/test_speed.py
+
+      # What the panels' judge calls wrong, and that its control reaches no server.
+      - name: Judge of the panels
+        run: python3 -I scripts/panels/test_judge.py
 
       # The judge of the leak checks: captures built in memory, the askers against the sink on loopback.
       - name: Leak check tools

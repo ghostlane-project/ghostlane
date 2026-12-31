@@ -1,0 +1,225 @@
+name: Panels
+
+# The app of this commit against the panels the documentation names
+# (scripts/panels/). Each starts in its newest release and is given a customer
+# with every kind of server it has; its list has to read in the app as the
+# panel was told, and a page has to come through every server the app shows.
+#
+# The release gate calls this (.github/workflows/gate.yml), so nothing here
+# restores a cache. The panels' images are other people's: the job that runs
+# them holds no secret and keeps nothing of its machine. ProofKit is a service
+# with no image to start: another job, on another machine, reads a test
+# subscription of its own, and prints of it only what was wrong.
+on:
+  workflow_call:
+    secrets:
+      # Not required here: the job that needs it fails by name.
+      PANELS_PROOFKIT_LIST:
+        required: false
+  workflow_dispatch:
+    inputs:
+      pin:
+        description: A commit of the core to dial with instead of the pin (empty = the pin)
+        type: string
+        default: ''
+  pull_request:
+    paths:
+      - scripts/panels/**
+      - scripts/ghostlane-core-pin.sh
+      - .github/workflows/panels.yml
+      - sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/**
+      - sharedUI/src/commonMain/kotlin/org/olcbox/app/net/**
+      - sharedUI/src/jvmTest/kotlin/org/olcbox/app/data/datasource/LivePanelsTest.kt
+
+permissions:
+  contents: read
+
+# By the workflow that runs too: a gate calls this one, and a push or a run by
+# hand on the same branch must not end it.
+concurrency:
+  group: panels-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: The core
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Which commit of the core
+        env:
+          PIN: ${{ inputs.pin }}
+        run: bash scripts/ghostlane-core-resolve.sh "$PIN" | tee -a "$GITHUB_ENV"
+
+      # The pin's own code without the release's last pass over the whole
+      # program: minutes instead of a quarter of an hour, and no speed is
+      # measured here.
+      - name: Build xray-rust's CLI at the commit
+        env:
+          PIN: ${{ inputs.pin }}
+          CARGO_TERM_COLOR: never
+          CARGO_INCREMENTAL: "0"
+          CARGO_NET_RETRY: "5"
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: |
+          set -euo pipefail
+          src="$(bash scripts/rust-core-checkout.sh "$RUNNER_TEMP/xray-rust" "$PIN" | tail -n 1)"
+          scripts/rustup-again.sh toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --no-self-update
+          (cd "$src" && cargo "+$GHOSTLANE_CORE_TOOLCHAIN" build --locked --release -p xray-cli)
+          install -D -m 0755 "$src/target/release/xray-rust" "$RUNNER_TEMP/core/xray-rust"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: panels-core
+          path: ${{ runner.temp }}/core/xray-rust
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  lab:
+    name: S-UI, 3x-ui, Remnawave, RosPanel and Marzban
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Where LivePanelsTest reads the lab and writes what the app made of it.
+      SEEN: sharedUI/build/panels
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Start the panels
+        run: |
+          set -euo pipefail
+          python3 scripts/panels/lab.py --work "$RUNNER_TEMP/lab"
+          mkdir -p "$SEEN"
+          cp "$RUNNER_TEMP/lab/lab.json" "$SEEN/"
+
+      - uses: ./.github/actions/setup-jdk
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          # The action's default names a package Google's repository no longer has.
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-disabled: true
+
+      # The lists are served over HTTPS by names of the lab's own: the app
+      # believes some of a provider's words only from there. Its JVM is told to
+      # trust the lab's authority beside the usual ones.
+      # --rerun: the lab is no input Gradle knows of.
+      - name: The app reads the lists
+        run: |
+          set -euo pipefail
+          trust="$RUNNER_TEMP/trust"
+          install -m 0600 "$JAVA_HOME/lib/security/cacerts" "$trust"
+          keytool -importcert -noprompt -alias panels-lab -file "$RUNNER_TEMP/lab/certs/ca.pem" -keystore "$trust" -storepass changeit
+          export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$trust -Djavax.net.ssl.trustStorePassword=changeit"
+          ./gradlew :sharedUI:jvmTest --rerun --tests 'org.olcbox.app.data.datasource.LivePanelsTest' --stacktrace
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: panels-core
+          path: ${{ runner.temp }}/core
+
+      # A panel whose newest release does not come up is judged in the one
+      # before, with a warning; the daily run fails over it.
+      - name: As the panels were told, and a page through every server
+        run: |
+          set -euo pipefail
+          chmod +x "$RUNNER_TEMP/core/xray-rust"
+          python3 scripts/panels/judge.py --lab "$RUNNER_TEMP/lab/lab.json" --seen "$SEEN" \
+            --client "$RUNNER_TEMP/core/xray-rust" --summary "$GITHUB_STEP_SUMMARY" --report report/lab.json \
+            ${{ github.event_name == 'schedule' && '--newest' || '' }}
+
+      # A row a panel for the gate's report: names, releases and counts.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: panels-report-lab
+          path: report/lab.json
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: true
+
+      - name: What the panels said
+        if: failure()
+        run: |
+          for box in $(docker ps -a --format '{{.Names}}'); do
+            echo "::group::$box"; docker logs --tail 60 "$box" 2>&1 | cut -c1-400; echo "::endgroup::"
+          done
+
+  proofkit:
+    name: ProofKit
+    # A request from a fork, or from dependabot, is given no secret.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SEEN: sharedUI/build/panels
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: The test subscription
+        env:
+          LIST: ${{ secrets.PANELS_PROOFKIT_LIST }}
+        run: |
+          set -euo pipefail
+          [ -n "$LIST" ] || { echo "::error::the repository secret PANELS_PROOFKIT_LIST is not set"; exit 1; }
+          mkdir -p "$SEEN"
+          python3 scripts/panels/proofkit.py "$SEEN/lab.json"
+
+      - uses: ./.github/actions/setup-jdk
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-disabled: true
+
+      - name: The app reads the list
+        run: ./gradlew :sharedUI:jvmTest --rerun --tests 'org.olcbox.app.data.datasource.LivePanelsTest'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: panels-core
+          path: ${{ runner.temp }}/core
+
+      - name: As the service says, and a page through every kind of server
+        run: |
+          set -euo pipefail
+          chmod +x "$RUNNER_TEMP/core/xray-rust"
+          python3 scripts/panels/judge.py --lab "$SEEN/lab.json" --seen "$SEEN" \
+            --client "$RUNNER_TEMP/core/xray-rust" --summary "$GITHUB_STEP_SUMMARY" --report report/proofkit.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: panels-report-proofkit
+          path: report/proofkit.json
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: true
