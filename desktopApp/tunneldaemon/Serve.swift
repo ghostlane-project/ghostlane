@@ -19,9 +19,10 @@ func listenForClients(at path: String) -> Int32? {
 
     var address = sockaddr_un()
     address.sun_family = sa_family_t(AF_UNIX)
+    let room = MemoryLayout.size(ofValue: address.sun_path)
     withUnsafeMutablePointer(to: &address.sun_path) { pointer in
-        pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: address.sun_path)) { field in
-            _ = path.withCString { strncpy(field, $0, MemoryLayout.size(ofValue: address.sun_path) - 1) }
+        pointer.withMemoryRebound(to: CChar.self, capacity: room) { field in
+            _ = path.withCString { strncpy(field, $0, room - 1) }
         }
     }
     let size = socklen_t(MemoryLayout<sockaddr_un>.size)
