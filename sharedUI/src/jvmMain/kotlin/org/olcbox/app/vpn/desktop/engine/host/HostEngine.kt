@@ -308,7 +308,7 @@ private class HostLine(
         tunnel?.forget()
         val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir, tunnel = tunnel)
         val onEvent = { event: HostEvent ->
-            if (event is HostEvent.Tunnel && event.interfaceName == tunnel?.interfaceName) tunnel?.heard(event.taken)
+            if (tunnel != null && event is HostEvent.Tunnel && event.interfaceName == tunnel.interfaceName) tunnel.heard(event.taken)
             HostEvents.logLine(event)?.let { log("$NAME: $it") } ?: Unit
         }
         val onStderr = { text: String -> log("$NAME: $text") }
