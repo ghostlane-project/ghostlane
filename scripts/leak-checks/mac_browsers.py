@@ -31,7 +31,19 @@ SECONDS = 15
 AT_MOST = 60  # of one start
 
 
-def run_for(command, there):
+def end_all_of(scratch, seconds=10):
+    """Ends whatever still runs on the profile in [scratch], a folder that only one start of a browser is given.
+
+    Now and then Firefox goes on as a process of a group of its own: one lived through three moments of a run, and
+    asked for its page again when the VPN was switched off, which reads as a leak of the first of them."""
+    until = time.time() + seconds
+    while subprocess.run(["pkill", "-9", "-f", "--", scratch], stdout=subprocess.DEVNULL).returncode == 0:
+        if time.time() > until:
+            raise RuntimeError("a browser on %s does not end" % scratch)
+        time.sleep(0.2)
+
+
+def run_for(command, scratch, there):
     """Runs a browser for SECONDS, and longer while its question has to be seen somewhere ([there] is given) and is
     not there yet: on a slow machine a start can take longer than that. The end of the process is not the end of the
     browser: now and then Firefox goes on as another one, and asked the page of a control five seconds after the
@@ -53,11 +65,12 @@ def run_for(command, there):
         except OSError:
             pass  # nothing of it is left
         process.wait()
+        end_all_of(scratch)
 
 
 def chrome(url, scratch, there):
     run_for([CHROME, "--headless=new", "--disable-gpu", "--no-first-run", "--user-data-dir=" + scratch,
-             "--dump-dom", url], there)
+             "--dump-dom", url], scratch, there)
 
 
 def firefox(url, scratch, there):
@@ -65,7 +78,7 @@ def firefox(url, scratch, there):
         # Names asked over HTTPS could not be read in the control.
         f.write('user_pref("network.trr.mode", 5);\n')
     run_for([FIREFOX, "--headless", "--no-remote", "-profile", scratch,
-             "--screenshot", os.path.join(scratch, "page.png"), url], there)
+             "--screenshot", os.path.join(scratch, "page.png"), url], scratch, there)
 
 
 def safari(url, scratch, there):

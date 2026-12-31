@@ -68,6 +68,7 @@ class MacLeakDriverTest {
         var port = 0
         /** The tunnel the engine serves, as the line of the session was told of it; null under hev and in proxy mode. */
         var served: EngineTunnel? = null
+        /** As in the app: the port of a line whose engine serves the tunnel asks for a login, the one hev hands to does not. */
         val login = SocksLogin("leak-user", "leak-pass-${System.nanoTime()}")
 
         /** [byHelper]: in a tunnel the helper runs the engine; in proxy mode the app does. */
@@ -77,7 +78,7 @@ class MacLeakDriverTest {
                 LineRequest(
                     spec = requireNotNull(LinkParser.parse(link)) { "the check's link does not parse" },
                     kind = "Vless", port = port, routing = Routing.Global, verboseLogs = false,
-                    login = login.takeIf { byHelper },
+                    login = login.takeIf { served != null },
                     serverResolver = null, autoDetectInterface = true,
                     bindInterface = null,
                     anotherPort = { error("a line of one process asks for no second port") },
@@ -104,8 +105,9 @@ class MacLeakDriverTest {
             check(tunnel.helperNow().current) { "the helper is not this build's" }
             served = if (hev) null else tunnel.engineTunnel()
             startLine(s("link"))
+            val asked = login.takeIf { served != null }
             tunnel.start(
-                port, login.username, login.password, s("server"), s("server"),
+                port, asked?.username.orEmpty(), asked?.password.orEmpty(), s("server"), s("server"),
                 killSwitch = killSwitch, tunnel = served,
             )
             awaitTaken()
