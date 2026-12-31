@@ -12,6 +12,13 @@ VARIANTS = os.environ.get("VARIANTS", "").split(";")
 FOUND = {}
 
 
+def looked():
+    """What crossed the cable, and what each processor thread did: pieces in, bytes in, pieces out, and (idle, all) of each."""
+    row = next(r for r in open("/proc/self/net/dev") if r.strip().startswith(speed.NEAR + ":")).split(":")[1].split()
+    threads = [[int(n) for n in r.split()[1:]] for r in open("/proc/stat") if r.startswith("cpu") and r[3] != " "]
+    return int(row[1]), int(row[0]), int(row[9]), [(t[3] + t[4], sum(t[:8])) for t in threads]
+
+
 def one(port, tls):
     at, began = [], time.monotonic()
     step = lambda: at.append((time.monotonic() - began) * 1000)
@@ -58,9 +65,14 @@ def at_work(command, ports, cpus, seconds, log, page_cpus, line):
                     reader = subprocess.Popen(["taskset", "-c", page_cpus, sys.executable, "-I", os.path.abspath(__file__), "phases", str(speed.Way.socks or 0),
                                                str(ports[1]), str(seconds), str(int(tls))], stdout=subprocess.PIPE, text=True)
                 moved, cpu, at = sum(load.moved), group.cpu_seconds(), time.monotonic()
+                first = looked()
                 time.sleep(seconds)
+                last = looked()
                 took, bytes_, spent = time.monotonic() - at, sum(load.moved) - moved, group.cpu_seconds() - cpu
                 row[load_name] = (bytes_ * 8 / took / 1e9, spent / (bytes_ / 1e9), spent / took)
+                print("LINK %-10s %-40s %s %6.2f Gbit/s %.3f s/GB busy %.2f, %5.0f k/s of %5.1f KiB in, %5.0f k out, threads idle %s" % (
+                    name, variant, load_name, *row[load_name], (last[0] - first[0]) / took / 1e3, (last[1] - first[1]) / max(1, last[0] - first[0]) / 1024,
+                    (last[2] - first[2]) / took / 1e3, " ".join("%.2f" % ((b[0] - a[0]) / max(1, b[1] - a[1])) for a, b in zip(first[3], last[3]))), flush=True)
                 if reader:
                     row["page"] = [float(n) for n in reader.communicate(timeout=60)[0].split()]
                 load.stop()

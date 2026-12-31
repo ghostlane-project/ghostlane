@@ -44,8 +44,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lines: [reality, plain, websocket, httpupgrade, grpc, xhttp, trojan, vmess, shadowsocks, anytls]
-    name: ${{ matrix.lines }}
+        lines: [websocket]
+        machine: [1, 2, 3, 4, 5]
+    name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
