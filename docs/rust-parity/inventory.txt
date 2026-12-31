@@ -157,7 +157,7 @@ tunnel.supervise                     | m,l,w | docs/site/en/guide/features.md::r
 tunnel.switch-server                 | m,l,w | docs/site/en/guide/features.md::another server chosen while connected | Another server is started behind the tunnel without taking it down
 tunnel.verify                        | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/TunnelVerifier.kt::TunnelVerifier | A tunnel that came up is proven by a request through it, so a connected one that carries nothing is said
 tunnel.ipv6                          | i | docs/site/en/guide/features.md::the tunnel takes IPv6 as well as IPv4 | The iPhone's tunnel carries IPv6 as well as IPv4
-ios.tun-arrangement                  | i | iosApp/PacketTunnel/TunArrangement.swift::TunArrangement | How the extension arranges hev-socks5-tunnel in front of the core
+ios.tun-arrangement                  | i | iosApp/PacketTunnel/TunArrangement.swift::TunArrangement | What serves the tun of the extension: the core itself, or hev-socks5-tunnel in front of a room
 ios.physical-interface               | i | iosApp/PacketTunnel/PhysicalInterface.swift::PhysicalInterface | The extension's own traffic leaves by the right physical interface
 ios.direct-resolver                  | i | iosApp/PacketTunnel/DirectResolver.swift::DirectResolver | The extension resolves names on the network underneath
 ios.shortcuts                        | i | iosApp/iosApp/TunnelCommands.swift::GhostlaneShortcuts | Connect, disconnect and toggle from Shortcuts, Siri and the Action button
