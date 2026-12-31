@@ -187,6 +187,14 @@ class NativeLinksTest {
         assertEquals(listOf(1, 2, 3), read<OutboundSpec.WireGuard>(wireGuard("&reserved=AQID")).reserved)
     }
 
+    /** A base64 key may hold `+` and `/`, and some writers leave them as they stand. */
+    @Test fun aKeyWrittenBareKeepsItsPlusAndItsSlash() {
+        val key = "+/v7".repeat(10) + "+/s="
+        val read = read<OutboundSpec.WireGuard>("wireguard://$key@a.example:1?publickey=$key&presharedkey=$key")
+        assertEquals(listOf(key, key, key), listOf(read.secretKey, read.publicKey, read.preSharedKey))
+        assertNull(read.unsupported)
+    }
+
     @Test fun whatTheTunnelTakesIsKeptWithinIt() {
         val read = read<OutboundSpec.WireGuard>(
             wireGuard("&address=10.0.0.2,10.0.0.3,fd00::2,fd00::3&dns=lan,1.1.1.1,0.0.0.0&mtu=9000&keepalive=0&reserved=0,0,0"),

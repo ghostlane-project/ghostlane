@@ -52,6 +52,10 @@ internal object ProxyLinks {
         /** The first of [names] that says something, without the blanks around it. */
         operator fun get(vararg names: String): String? = names.firstNotNullOfOrNull { values[it]?.trim()?.takeIf { v -> v.isNotEmpty() } }
 
+        /** A base64 value: a query reads its `+` as a space, and one may begin or end it. */
+        fun key(vararg names: String): String? = names.firstNotNullOfOrNull { values[it]?.takeIf { v -> v.isNotEmpty() } }
+            ?.trim { it.isWhitespace() && it != ' ' }?.replace(' ', '+')
+
         fun flag(vararg names: String): Boolean = names.any { values[it] == "1" || values[it].equals("true", ignoreCase = true) }
 
         fun list(vararg names: String): List<String> =
@@ -183,20 +187,18 @@ internal object ProxyLinks {
         val port = link.port ?: return null
         val secret = percentDecode(link.user ?: return null)
         if (secret.isEmpty()) return null
-        // A key holds no space: one that does was written with its `+` as a query spells it.
-        fun key(vararg names: String): String? = link.get(*names)?.replace(' ', '+')
         return wireGuardSpec(
             secretKey = secret.replace(' ', '+'),
-            publicKey = key("publickey", "peerpublickey"),
+            publicKey = link.key("publickey", "peerpublickey"),
             host = link.host,
             port = port,
             tag = link.name.ifBlank { link.host },
-            preSharedKey = key("presharedkey", "psk"),
+            preSharedKey = link.key("presharedkey", "psk"),
             address = link.list("address", "ip", "localaddress"),
             dns = link.list("dns"),
             mtu = link["mtu"],
             keepAlive = link["keepalive", "persistentkeepalive"],
-            reserved = key("reserved"),
+            reserved = link.key("reserved"),
             allowedIps = link.list("allowedips"),
             amnezia = Amnezia.of { name -> link[name] },
         )
