@@ -1126,7 +1126,7 @@ def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, 
             continue
         Way.socks = None if line == speed_lines.VPN else socks_port
         payload_by(*(["via", speed_lines.SERVER] if speed_lines.server_kind(speed_lines.server_line(line)) == "olcrtc" else []))
-        clients = speed_lines.carriers(line, [name for name in CLIENTS if name in programs])
+        clients = speed_lines.carriers(line, [name for name in CLIENTS if name in programs and name in (args.only or name).split(",")])
         table = results["lines"][line] = {name: {"tries": [], "failed": 0, "error": None} for name in clients}
         try:
             server = start_server(line, os.path.abspath(args.engines), keys, server_port, folder, server_cpus)
@@ -1182,7 +1182,7 @@ def run(args):
     try:
         fetch(args.engines)
         args.ghostlane = release(base + "/ghostlane", version)
-        args.previous = None
+        args.previous = args.only = None
         if args.quick:
             args.lines, args.tries = next(iter(speed_lines.LINES)), 3
         give(base)
@@ -1229,6 +1229,7 @@ def main():
     part.add_argument("--engines", required=True)
     part.add_argument("--ghostlane", required=True)
     part.add_argument("--previous", help="the engine of the release before, measured beside the new one")
+    part.add_argument("--only", help="these engines alone, such as ghostlane,previous")
     part.add_argument("--out", required=True)
     part.add_argument("--work", default="speed-work")
     for one_of in (whole, part):

@@ -1824,9 +1824,9 @@ jobs:
             cli/dist/install.sh
 
   # How fast the engine just built is, beside three others and the release before
-  # (docs/speed.md): the table on the release's page. A measurement that fails
-  # leaves the page without its table; only a line that no longer works holds the
-  # release.
+  # (docs/speed.md): the table on the release's page. It holds the release when a
+  # line no longer works, when a number is worse than the release before or another
+  # engine has it, and when it could not be measured: run the failed jobs again then.
   speed:
     needs: [release_version, build-cli]
     if: ${{ !cancelled() && needs.build-cli.result == 'success' }}
@@ -3056,6 +3056,8 @@ jobs:
     # And only a run that signs: a dry run publishes nothing, and none of the
     # three publish jobs is reached in one.
     #
+    # And only one that is no slower than the release before (speed.yml).
+    #
     # And only a whole one: every build says success. A build GitHub drops
     # because no Mac came for it within a quarter of an hour is cancelled in the
     # run, yet !contains(needs.*.result, 'cancelled') let this job start (run
@@ -3073,7 +3075,7 @@ jobs:
       && needs.build-cli-router.result == 'success'
       && needs.build-android.result == 'success'
       && needs.build-ios.result == 'success'
-      && needs.speed.outputs.broken != 'true' }}
+      && needs.speed.result == 'success' }}
     concurrency:
       group: publish-${{ github.repository }}-${{ needs.release_version.outputs.nightly_tag }}
       cancel-in-progress: false

@@ -139,7 +139,15 @@ row than show a wrong one.
 1. `python3 -I scripts/speed/speed.py pins > new.json` prints `engines.json`
    with the newest release of each project. Look at it, put it in place, commit.
 2. The job `speed` of the release does the rest. Its summary begins with what
-   became worse or better. Worse stops nothing: somebody looks at it, and so with
-   one failed try among several. A protocol that failed twice, or not once worked,
-   while another engine carries it holds the release.
+   became worse or better.
+
+A release goes out only when no number in it is worse than the release before had, nor
+than another engine has. Worse means more than three per cent, and that even the best of
+our tries is behind the middle one of the other. One measurement can be wrong, so what
+looks worse is measured once more on the same machine, with nine tries, and holds the
+release when it is worse again. A number we decide to have worse stands in
+[`accepted.json`](../scripts/speed/accepted.json) with its reason, for one version alone.
+A protocol that failed twice, or not once worked, while another engine carries it holds
+the release as well; one failed try among several is told. So does a measurement that
+did not take place: the failed jobs are run again.
 

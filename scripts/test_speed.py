@@ -129,28 +129,68 @@ class Card(unittest.TestCase):
 
 
 class Barometer(unittest.TestCase):
-    def test_the_same_twice_is_nothing(self):
-        text, stop = barometer.summary(results(previous=engine(many_gbit=6.6, down_cpu=1.0)))
-        self.assertIn("Nothing changed", text)
-        self.assertFalse(stop)
+    SAME = dict(many_gbit=6.6, down_cpu=1.0)
 
-    def test_slower_is_worse_and_less_memory_is_better(self):
-        text, stop = barometer.summary(results(previous=engine(many_gbit=8.0, down_cpu=1.0, peak_mib=15.0)))
+    def test_the_same_twice_is_nothing(self):
+        text, stop, worse = barometer.summary(results(previous=engine(**self.SAME)))
+        self.assertIn("Nothing changed", text)
+        self.assertFalse(stop or worse)
+
+    def test_slower_than_the_release_before_holds_the_release(self):
+        found = results(previous=engine(many_gbit=8.0, down_cpu=1.0, peak_mib=15.0))
+        text, stop, worse = barometer.summary(found)
         self.assertIn("1 worse, 1 better.", text)
-        self.assertFalse(stop, "a person looks at it, the release goes on")
+        self.assertIn("| VLESS + Reality | Eight downloads at once, Gbit/s | 8.0 | 6.6 | -18 % | **worse**, not measured again |", text)
+        self.assertEqual((False, True), (stop, worse))
+        self.assertEqual((False, True), barometer.summary(found, found)[1:])
+
+    def test_what_is_worse_only_once_holds_nothing_and_is_told(self):
+        found, again = results(previous=engine(many_gbit=8.0, down_cpu=1.0)), results(previous=engine(many_gbit=6.5, down_cpu=1.0))
+        text, stop, worse = barometer.summary(found, again)
+        self.assertIn("not the second time (+2 %)", text)
+        self.assertIn("0 worse, 0 better.", text)
+        self.assertFalse(stop or worse)
+
+    def test_slower_than_another_engine_holds_the_release_too(self):
+        found = results(previous=engine(**self.SAME), xray=engine(up_gbit=3.5), mihomo=engine(up_gbit=4.0))
+        text, stop, worse = barometer.summary(found)
+        self.assertIn("| VLESS + Reality | Upload, Gbit/s | mihomo | 4.0 | 3.0 | -25 % | **worse**, not measured again |", text)
+        self.assertNotIn("| xray |", text, "the best of them is what it is held against")
+        self.assertEqual((False, True), (stop, worse))
+        self.assertFalse(barometer.summary(results(previous=engine(**self.SAME), xray=engine(up_gbit=3.05)))[2], "three per cent is level")
+
+    def test_a_number_a_version_may_have_worse_is_let_through_with_its_reason(self):
+        found = results(previous=engine(many_gbit=8.0, down_cpu=1.0))
+        text, _, worse = barometer.summary(found, found, {"reality many_gbit": "a safer handshake"})
+        self.assertIn("worse, accepted: a safer handshake", text)
+        self.assertFalse(worse)
+        with open(os.path.join(HERE, "accepted.json")) as f:
+            for version, numbers in json.load(f).items():
+                self.assertRegex(version, r"^1\.0\.[0-9]+$")
+                for name, reason in numbers.items():
+                    line, number = name.split(" ")
+                    self.assertIn(line, [*lines.LINES, *lines.OWN, lines.VPN, lines.PLAIN, lines.LISTS])
+                    self.assertIn(number, card.NUMBERS)
+                    self.assertTrue(reason.strip())
 
     def test_one_slow_try_is_no_change(self):
-        found = results(previous=engine(many_gbit=6.6, down_cpu=1.0))
+        found = results(previous=engine(**self.SAME))
         found["reality"]["ghostlane"]["tries"][0]["many_gbit"] = 2.0
         self.assertIn("Nothing changed", barometer.summary(found)[0])
 
+    def test_tries_on_both_sides_of_the_middle_are_no_change(self):
+        found = results(previous=engine(**self.SAME))
+        for number, speed_of_one in enumerate((3.0, 3.2, 6.7)):
+            found["reality"]["ghostlane"]["tries"][number]["many_gbit"] = speed_of_one
+        self.assertFalse(barometer.summary(found)[2])
+
     def test_a_line_only_we_fail_on_stops_the_release(self):
-        text, stop = barometer.summary(results(ghostlane={"tries": [], "failed": 2}))
+        text, stop, _ = barometer.summary(results(ghostlane={"tries": [], "failed": 2}))
         self.assertIn("**Broken: VLESS + Reality**", text)
         self.assertTrue(stop)
 
     def test_one_failed_try_is_told_and_holds_nothing(self):
-        text, stop = barometer.summary(results(ghostlane=engine(failed=1, tries=4)))
+        text, stop, _ = barometer.summary(results(ghostlane=engine(failed=1, tries=4)))
         self.assertIn("**Failed once: VLESS + Reality** (1 of its tries failed, 4 carried)", text)
         self.assertFalse(stop)
 
@@ -163,6 +203,27 @@ class Barometer(unittest.TestCase):
     def test_a_line_nobody_carries_says_nothing_of_us(self):
         nothing = {"tries": [], "failed": 2}
         self.assertFalse(barometer.summary({"reality": {e: copy.deepcopy(nothing) for e in ("ghostlane", "singbox", "xray", "mihomo")}})[1])
+
+    def test_the_job_is_told_what_to_measure_again_and_what_holds(self):
+        def told(*words, **outside):
+            done = subprocess.run([sys.executable, "-I", os.path.join(HERE, "barometer.py"), *words], capture_output=True, text=True,
+                                  env=dict(os.environ, **outside))
+            self.assertEqual((0, ""), (done.returncode, done.stderr))
+            return done.stdout
+
+        with tempfile.TemporaryDirectory() as folder:
+            good, bad = folder + "/good.json", folder + "/bad.json"
+            for name, many in ((good, 6.6), (bad, 8.0)):
+                with open(name, "w") as f:
+                    json.dump({"lines": results(previous=engine(many_gbit=many, down_cpu=1.0), xray=engine(up_gbit=3.0 if many < 7 else 4.0))}, f)
+            self.assertEqual("", told("--suspects", good))
+            self.assertEqual("reality ghostlane,previous,xray\n", told("--suspects", bad))
+            for again, said in (([], "true"), ([good], "false"), ([bad], "true")):
+                with open(folder + "/said", "w"):
+                    pass
+                told("--version", "", bad, "--again", *again, GITHUB_OUTPUT=folder + "/said")
+                with open(folder + "/said") as f:
+                    self.assertEqual("broken=false\nworse=%s\n" % said, f.read())
 
 
 class Carried(unittest.TestCase):
