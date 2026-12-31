@@ -97,8 +97,16 @@ impl Codes {
 }
 
 /// What the zlib stream `data` holds; none when it is no such stream, is cut
-/// short, does not match its checksum or holds more than `most` bytes.
-pub(crate) fn zlib(data: &[u8], most: usize) -> Option<Vec<u8>> {
+/// short, does not match its checksum or holds more than `left` bytes. What was
+/// unpacked of it, read or not, is taken off `left`.
+pub(crate) fn zlib(data: &[u8], left: &mut usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let whole = unpack(data, &mut out, *left);
+    *left = left.saturating_sub(out.len());
+    whole.map(|()| out)
+}
+
+fn unpack(data: &[u8], out: &mut Vec<u8>, most: usize) -> Option<()> {
     let (head, body) = data.split_first_chunk::<2>()?;
     let [method, flags] = head.map(u32::from);
     // Deflate, no dictionary, and the head's own check.
@@ -111,21 +119,20 @@ pub(crate) fn zlib(data: &[u8], most: usize) -> Option<Vec<u8>> {
         held: 0,
         count: 0,
     };
-    let mut out = Vec::new();
     loop {
         let last = bits.take(1)? == 1;
         match bits.take(2)? {
-            0 => stored(&mut bits, &mut out, most)?,
+            0 => stored(&mut bits, out, most)?,
             1 => {
                 let mut literals = [8u8; 288];
                 literals[144..256].fill(9);
                 literals[256..280].fill(7);
                 let codes = (Codes::new(&literals)?, Codes::new(&[5; 30])?);
-                packed(&mut bits, &mut out, most, &codes)?;
+                packed(&mut bits, out, most, &codes)?;
             }
             2 => {
                 let codes = codes(&mut bits)?;
-                packed(&mut bits, &mut out, most, &codes)?;
+                packed(&mut bits, out, most, &codes)?;
             }
             _ => return None,
         }
@@ -138,7 +145,7 @@ pub(crate) fn zlib(data: &[u8], most: usize) -> Option<Vec<u8>> {
     for _ in 0..4 {
         sum = sum << 8 | u32::from(bits.take(8)?);
     }
-    (adler(&out) == sum).then_some(out)
+    (adler(out) == sum).then_some(())
 }
 
 fn stored(bits: &mut Bits<'_>, out: &mut Vec<u8>, most: usize) -> Option<()> {
@@ -224,7 +231,6 @@ fn adler(bytes: &[u8]) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
 
@@ -260,6 +266,10 @@ mod tests {
         pk6praUilVPSayszaKe2tVO7VEhMZrdwZW8kbjP0Lhl6n5auQ9p1+xiyFVCL8S30yvXTPu5UKeLaWRItI5paqO1z\
         1UwlhXZoFYGWCgjt81uGlHY7HMncDBV52gfFCDWs7RQO+qirCNc+kHoK72mHfbWouFUkbR98rYSXkjYWM0S2Zm+2\
         Wgjtc0uUKqUdCquFt/8uuL8ZSDJF";
+
+    fn zlib(data: &[u8], mut most: usize) -> Option<Vec<u8>> {
+        super::zlib(data, &mut most)
+    }
 
     #[test]
     fn what_zlib_packs_is_unpacked() {

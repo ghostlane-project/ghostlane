@@ -11,13 +11,13 @@ internal object Inflate {
     /**
      * What the stream in [data] from [at] on holds. Null when it is no such
      * stream, is cut short, does not match its checksum or holds more than
-     * [most] bytes.
+     * [most] bytes. [spent] is told how much was unpacked of it, read or not.
      */
-    fun zlib(data: ByteArray, at: Int, most: Int): ByteArray? {
+    fun zlib(data: ByteArray, at: Int, most: Int, spent: (Int) -> Unit = {}): ByteArray? {
         if (!isZlib(data, at)) return null
+        val out = Out(most)
         return try {
             val bits = Bits(data, at + 2)
-            val out = Out(most)
             do {
                 val last = bits.take(1) == 1
                 when (bits.take(2)) {
@@ -35,6 +35,8 @@ internal object Inflate {
             out.bytes().takeIf { adler(it) == sum }
         } catch (_: Broken) {
             null
+        } finally {
+            spent(out.size)
         }
     }
 
@@ -71,7 +73,8 @@ internal object Inflate {
 
     private class Out(private val most: Int) {
         private var held = ByteArray(minOf(most, 4096))
-        private var size = 0
+        var size = 0
+            private set
 
         fun add(byte: Int) {
             if (size == most) throw Broken()

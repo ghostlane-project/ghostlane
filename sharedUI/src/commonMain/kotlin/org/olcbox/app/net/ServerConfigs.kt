@@ -65,17 +65,22 @@ object ServerConfigs {
      */
     private fun linksOf(configs: List<Config>): List<String> {
         val taken = configs.filter { it.servers.size == 1 }.mapTo(mutableSetOf()) { it.servers.single().link("") }
-        return configs.flatMap { config ->
+        // A name said once for a group stands in the link of each.
+        var length = 0
+        return configs.asSequence().flatMap { config ->
             val only = config.servers.singleOrNull()
-            if (only != null) return@flatMap listOf(only.link(config.described(config.remarks.ifEmpty { only.name })))
+            if (only != null) return@flatMap sequenceOf(only.link(config.described(config.remarks.ifEmpty { only.name })))
             var numbered = 0
-            config.servers.filter { taken.add(it.link("")) }.map { server ->
+            config.servers.asSequence().filter { taken.add(it.link("")) }.map { server ->
                 if (server.name.isNotEmpty()) return@map server.link(config.described(server.name))
                 numbered++
                 val number = if (config.remarks.isEmpty() || numbered == 1) "" else " $numbered"
                 server.link(config.described(config.remarks, number))
             }
-        }
+        }.takeWhile { link ->
+            length += link.length
+            length <= WgQuick.MAX_MADE_LINKS
+        }.toList()
     }
 
     /** The obfuscations of Hysteria 2 a link can say, and none. */

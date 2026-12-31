@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::configs::{self, obj, text};
 use crate::inflate;
-use crate::text::MAX_LIST_SERVERS;
+use crate::text::{MAX_LIST_SERVERS, MAX_MADE_LINKS};
 use crate::wgconf::links_of_conf;
 
 type Object = Map<String, Value>;
@@ -19,11 +19,17 @@ type Object = Map<String, Value>;
 const CONF: [&str; 2] = ["awg", "wireguard"];
 const XRAY: [&str; 2] = ["xray", "ssxray"];
 
-/// The bytes of a key as they were before they were packed.
-pub(crate) fn unpacked(bytes: Vec<u8>, most: usize) -> Vec<u8> {
+/// The longest resolver a key names: an address, with room to spare.
+const MAX_RESOLVER: usize = 64;
+/// The longest name of a server: each way to it is listed under it.
+const MAX_NAME: usize = 200;
+
+/// The bytes of a key as they were before they were packed; what was unpacked
+/// is taken off `left`.
+pub(crate) fn unpacked(bytes: Vec<u8>, left: &mut usize) -> Vec<u8> {
     let stream = bytes
         .get(4..)
-        .and_then(|stream| inflate::zlib(stream, most));
+        .and_then(|stream| inflate::zlib(stream, left));
     stream.unwrap_or(bytes)
 }
 
@@ -46,10 +52,24 @@ pub(crate) fn of_the_service(key: &str) -> bool {
 pub(crate) fn links(key: &str, name: &str) -> Option<Vec<String>> {
     let server = object(key)?;
     let ways = server.get("containers")?.as_array();
-    let said = [text(&server, "description"), name.to_string()]
+    let said = [
+        text(&server, "description"),
+        name.to_string(),
+        text(&server, "hostName"),
+    ];
+    let said = said
         .into_iter()
-        .find(|name| !name.is_empty())
-        .unwrap_or_else(|| text(&server, "hostName"));
+        .find(|name| !name.is_empty() && name.chars().count() <= MAX_NAME)
+        .unwrap_or_default();
+    // The resolvers are the app's own choice, which a `.conf` inside a key
+    // leaves open, as often as it likes.
+    let resolvers = ["dns1", "dns2"].map(|key| {
+        let mut said = text(&server, key);
+        if said.len() > MAX_RESOLVER {
+            said.clear();
+        }
+        said
+    });
     let used = text(&server, "defaultContainer");
     let mut ways: Vec<&Object> = ways
         .into_iter()
@@ -58,7 +78,8 @@ pub(crate) fn links(key: &str, name: &str) -> Option<Vec<String>> {
         .take(MAX_LIST_SERVERS)
         .collect();
     ways.sort_by_key(|way| text(way, "container") != used);
-    let mut links: Vec<String> = ways
+    let mut length = 0;
+    let links = ways
         .iter()
         .filter_map(|way| {
             let config = |names: [&str; 2]| {
@@ -66,23 +87,24 @@ pub(crate) fn links(key: &str, name: &str) -> Option<Vec<String>> {
                 configs.into_iter().find(|config| !config.is_empty())
             };
             match config(CONF) {
-                Some(config) => conf_links(&config, &server, &said),
+                Some(config) => conf_links(&config, &resolvers, &said),
                 None => xray_links(&config(XRAY)?, &said),
             }
         })
         .flatten()
-        .collect();
-    links.truncate(MAX_LIST_SERVERS);
-    Some(links)
+        .take(MAX_LIST_SERVERS)
+        .take_while(|link| {
+            length += link.len();
+            length <= MAX_MADE_LINKS
+        });
+    Some(links.collect())
 }
 
-fn conf_links(config: &str, server: &Object, name: &str) -> Option<Vec<String>> {
+fn conf_links(config: &str, [dns1, dns2]: &[String; 2], name: &str) -> Option<Vec<String>> {
     let conf = object(config).map_or_else(|| config.to_string(), |held| text(&held, "config"));
-    // The resolvers are the app's own choice, which a `.conf` inside a key
-    // leaves open.
     let conf = conf
-        .replace("$PRIMARY_DNS", &text(server, "dns1"))
-        .replace("$SECONDARY_DNS", &text(server, "dns2"));
+        .replace("$PRIMARY_DNS", dns1)
+        .replace("$SECONDARY_DNS", dns2);
     links_of_conf(&conf, name)
 }
 
@@ -103,6 +125,7 @@ mod tests {
     use crate::{decode_body, entries, parse_vless};
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use base64::Engine;
+    use serde_json::json;
 
     /// A server with three ways to it: OpenVPN, Xray and the one in use,
     /// AmneziaWG as the app sets it up today. The keys are bytes of 1 to 4. The
@@ -169,7 +192,7 @@ mod tests {
         let bytes = URL_SAFE_NO_PAD
             .decode(SHARED.trim_start_matches("vpn://"))
             .expect("base64");
-        let text = super::unpacked(bytes, 1 << 20);
+        let text = super::unpacked(bytes, &mut (1 << 20));
         assert_eq!(text.first(), Some(&b'{'));
         let plain = format!("vpn://{}", URL_SAFE_NO_PAD.encode(text));
         assert_eq!(links_of_vpn(&plain), links_of_vpn(SHARED));
@@ -183,5 +206,43 @@ mod tests {
             let short = &SHARED[..SHARED.len() - cut];
             assert_eq!(links_of_vpn(short), Err(VPN_NO_CONFIG), "{cut}");
         }
+    }
+    fn key(server: &serde_json::Value) -> String {
+        format!("vpn://{}", URL_SAFE_NO_PAD.encode(server.to_string()))
+    }
+
+    #[test]
+    fn a_resolver_is_no_longer_than_an_address() {
+        let conf = format!(
+            "[Interface]\nDNS = $PRIMARY_DNS, $SECONDARY_DNS\n[Peer]\nEndpoint = a.example:1\n{}",
+            "# $PRIMARY_DNS\n".repeat(1000)
+        );
+        let of = |dns: &str| {
+            let ways = json!([{"container": "awg", "awg": {"last_config": conf}}]);
+            links_of_vpn(&key(
+                &json!({"dns1": dns, "dns2": "1.0.0.1", "containers": ways}),
+            ))
+        };
+        let links = of("2001:db8::1").expect("links");
+        assert!(
+            links[0].contains("dns=2001%3Adb8%3A%3A1%2C%201.0.0.1"),
+            "{links:?}"
+        );
+        let links = of(&"1".repeat(60_000)).expect("a server with a resolver less");
+        assert!(links[0].contains("dns=%2C%201.0.0.1"), "{links:?}");
+    }
+
+    #[test]
+    fn what_the_ways_of_a_key_say_together_is_bounded() {
+        let conf = format!(
+            "[Interface]\nI1={}\n{}",
+            "a".repeat(8000),
+            "[Peer]\nEndpoint=a:1\n".repeat(500)
+        );
+        let way = json!({"container": "awg", "awg": {"last_config": conf}});
+        let links = links_of_vpn(&key(&json!({"containers": vec![way; 6]}))).expect("links");
+        let length = links.iter().map(String::len).sum::<usize>();
+        assert!(length <= 8 << 20, "{length} bytes");
+        assert!(links.len() > 500);
     }
 }
