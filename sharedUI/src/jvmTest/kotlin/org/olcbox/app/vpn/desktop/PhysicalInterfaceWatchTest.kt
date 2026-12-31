@@ -214,6 +214,7 @@ class PhysicalInterfaceWatchTest {
         bind: String? = null,
         runner: LineRunner? = null,
         beforeLaunch: suspend (String, String?) -> Unit = { _, _ -> },
+        tunnel: String? = null,
     ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(LINK)) { "the test's link does not parse" },
         kind = "Vless",
@@ -227,6 +228,7 @@ class PhysicalInterfaceWatchTest {
         anotherPort = { error("a line of one process asks for no second port") },
         runner = runner,
         beforeLaunch = beforeLaunch,
+        tunnel = tunnel,
     )
 
     private fun roomRequest() = RoomRequest(
@@ -258,11 +260,12 @@ class PhysicalInterfaceWatchTest {
             override suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process = error("not asked here")
         }
         val hears: suspend (String, String?) -> Unit = { _, _ -> }
-        session.connect(request(runner = helper, beforeLaunch = hears))
+        session.connect(request(runner = helper, beforeLaunch = hears, tunnel = "ghostlane-app0"))
         val started = session.line.started.single()
         assertEquals("wlan0", started.bindInterface)
         assertSame(helper, started.runner, "under the kill switch the line would be the app's own child, and refused")
         assertSame(hears, started.beforeLaunch, "the server would get no route past the Windows tunnel")
+        assertEquals("ghostlane-app0", started.tunnel, "the engine would serve no tunnel, and none would come up")
     }
 
     /** The row's case: the default interface changes, and the line is started again bound to the new one. */

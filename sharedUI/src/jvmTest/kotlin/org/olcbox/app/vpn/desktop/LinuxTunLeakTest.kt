@@ -17,7 +17,6 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
-import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -35,16 +34,19 @@ class LinuxTunLeakTest {
         Assume.assumeTrue("set by scripts/desktop-checks/linux-leaks.sh", work != null)
         requireNotNull(work)
         val engineBinary = Path.of(System.getenv("GHOSTLANE_ENGINE_BINARY"))
-        val hev = File(System.getenv("LINUX_LEAKS_HEV"))
         System.setProperty("olcbox.appDataDir", System.getenv("LINUX_LEAKS_APP_DATA"))
         val links = File(work, "links").readLines().filter { it.isNotBlank() }
         val sessions = Files.createTempDirectory("linux-tun-leak")
+        val taken = java.util.concurrent.atomic.AtomicBoolean()
         val host = DesktopEngineHost(
             log = { println(it) },
             windowsTunOutput = {},
             session = object : SessionHooks {
                 override fun lineDied(what: String) = println("the line died: $what")
                 override fun wayOutChanged(interfaceName: String?) = println("the way out changed: $interfaceName")
+                override fun tunnelTaken(now: Boolean) {
+                    taken.set(now)
+                }
             },
         )
         val login = SocksLogin("leak-user", "leak-pass-${System.nanoTime()}")
@@ -68,6 +70,7 @@ class LinuxTunLeakTest {
                     autoDetectInterface = true,
                     bindInterface = null,
                     anotherPort = { error("a line of one process asks for no second port") },
+                    tunnel = LinuxTunController.TUN_NAME,
                 )
             )
             println(result.said)
@@ -95,20 +98,19 @@ class LinuxTunLeakTest {
 
         try {
             startLine(links[0])
-            process = controller.start(
-                hev.toPath(),
-                MessageDigest.getInstance("SHA-256").digest(hev.readBytes()).joinToString("") { "%02x".format(it) },
+            val uid = assertNotNull(LinuxTunController.userOf(Files.readString(Path.of("/proc/self/status"))))
+            process = controller.startForEngine(
+                LinuxTunController.EngineTunnel(uid) { taken.get() },
                 port,
                 killSwitch = true,
-                username = login.username,
-                password = login.password,
-                udp = LinuxTunController.Udp.InTcp
             )
             stand("up")
             engine?.line?.stopNow()
             startLine(links[1])
             stand("switched")
-            // hev was killed by the check: the app keeps the block
+            // The check killed the engine and took the interface away: the app lets root's program go
+            // and keeps the block.
+            assertTrue(controller.engineLost(process), "the interface is gone")
             var waited = 0
             while (process.isAlive && waited < 100) {
                 delay(100)

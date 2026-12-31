@@ -10,8 +10,7 @@
 # GHOSTLANE_LEAKS_WITHOUT_GUARD=1 takes the app's nft table out from outside
 # and lets root past the tunnel, after it is up: the check must then fail.
 #
-# Needs GHOSTLANE_ENGINE, GHOSTLANE_LEAKS_HEV, Java 21 and the Android SDK for
-# Gradle, Docker, google-chrome, firefox, passwordless sudo.
+# Needs GHOSTLANE_ENGINE, Java 21 and the Android SDK for Gradle, Docker, google-chrome, firefox, passwordless sudo.
 set -euo pipefail
 if [ "${GHOSTLANE_LEAKS:-}" != 1 ]; then
   echo "linux-leaks: not asked to run here (.github/workflows/linux-leaks.yml runs it)"
@@ -19,7 +18,6 @@ if [ "${GHOSTLANE_LEAKS:-}" != 1 ]; then
 fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 engine="${GHOSTLANE_ENGINE:?the program to check: GHOSTLANE_ENGINE}"
-hev="${GHOSTLANE_LEAKS_HEV:?hev-socks5-tunnel: GHOSTLANE_LEAKS_HEV}"
 
 # Run as the user, for Gradle; the network's parts go through one root shell
 # that reads this same file.
@@ -41,7 +39,7 @@ if [ "${1:-}" != as-root ]; then
   app="$(mktemp -d /tmp/gl-l2.XXXXXX)"
   set +e
   (cd "$root" && LINUX_LEAKS_WORK="$work" LINUX_LEAKS_APP_DATA="$app" OLCBOX_LINUX_PRIVILEGE=sudo \
-    GHOSTLANE_ENGINE_BINARY="$engine" LINUX_LEAKS_HEV="$hev" \
+    GHOSTLANE_ENGINE_BINARY="$engine" \
     ./gradlew :sharedUI:jvmTest --rerun --offline --no-daemon --tests "$class" --info) > "$work/gradle.log" 2>&1
   test_status=$?
   : > "$work/test.done"
@@ -74,7 +72,7 @@ cleanup() {
 tunnel_down() {
   local ip
   [ -f "$WORK/test.done" ] || sleep 5
-  pkill -9 -x hev
+  ip link del ghostlane-app0
   nft delete table inet ghostlane_app
   for ip in "ip -4" "ip -6"; do
     while $ip rule del pref 10; do :; done
@@ -116,8 +114,8 @@ at switched
 ask_moment switched
 pkill -9 -x ghostlane-engin || lk_die "no engine to kill"
 ask_moment engine-killed
-# root runs its own copy, named hev
-pkill -9 -x hev || lk_die "no hev to kill"
+# the tunnel's death: the interface the engine served goes
+ip link del ghostlane-app0 || lk_die "no interface of the tunnel to take away"
 go switched
 at held
 ask_moment held
