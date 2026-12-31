@@ -46,24 +46,25 @@ jobs:
       matrix:
         lines: [xhttp]
         machine: [1, 2, 3, 4]
-        told: [knobs]
+        told: [knobs-h2]
         program: [knoblab.py]
         include:
-          - {lines: websocket, machine: 1, told: knobs, program: knoblab.py}
-          - {lines: websocket, machine: 2, told: knobs, program: knoblab.py}
           - {lines: wireguard, machine: 1, told: knobs-wg, program: knoblab.py}
           - {lines: wireguard, machine: 2, told: knobs-wg, program: knoblab.py}
           - {lines: wireguard, machine: 3, told: knobs-wg, program: knoblab.py}
+          - {lines: wireguard, machine: 4, told: knobs-wg, program: knoblab.py}
           - {lines: vpn, machine: up-1, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
           - {lines: vpn, machine: up-2, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
           - {lines: vpn, machine: up-3, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
+          - {lines: vpn, machine: up-4, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
           - {lines: wireguard, machine: eight-1, told: knobs-none, program: perflab.py, order: 'D', streams: '8'}
           - {lines: wireguard, machine: eight-2, told: knobs-none, program: perflab.py, order: 'D', streams: '8'}
           - {lines: wireguard, machine: eight-3, told: knobs-none, program: perflab.py, order: 'D', streams: '8'}
-          - {lines: websocket, machine: up-1, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
           - {lines: trojan, machine: up-1, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
           - {lines: trojan, machine: up-2, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
           - {lines: trojan, machine: up-3, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
+          - {lines: trojan, machine: up-4, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
+          - {lines: websocket, machine: up-1, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
     name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -112,8 +113,14 @@ jobs:
           set -euo pipefail
           if [ "$PROGRAM" = perflab.py ]; then
             sudo apt-get update -qq
-            sudo apt-get install -y -qq --no-install-recommends linux-tools-common "linux-tools-$(uname -r)" >/dev/null || sudo apt-get install -y -qq --no-install-recommends linux-tools-azure linux-tools-common >/dev/null
-            PERF="$(find /usr/lib -name perf -path '*linux-tools*' | head -1)"; export PERF
+            sudo apt-get install -y -qq linux-tools-common "linux-tools-$(uname -r)" >/dev/null || sudo apt-get install -y -qq linux-tools-azure linux-tools-common >/dev/null
+            sudo apt-get install -y -qq linux-perf >/dev/null 2>&1 || true
+            PERF=""
+            for one in $(find /usr/bin /usr/lib /usr/libexec \( -name perf -o -name 'perf_[0-9]*' \) \( -type f -o -type l \) 2>/dev/null); do
+              if [ -x "$one" ] && "$one" --version >/dev/null 2>&1; then PERF="$one"; break; fi
+            done
+            if [ -z "$PERF" ]; then dpkg -l | command grep -i "linux-tools\|perf" || true; dpkg -L "linux-tools-$(uname -r)" || true; exit 1; fi
+            export PERF
             echo "perf: $PERF"
           fi
           VARIANTS="$(tr '\n' ';' < "scripts/speed/$TOLD")"; export VARIANTS="${VARIANTS%;}"
