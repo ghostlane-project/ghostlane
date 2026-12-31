@@ -1,19 +1,20 @@
 # Panels
 
-What S-UI, Remnawave, 3x-ui, RosPanel, Marzban and ProofKit do for Ghostlane by themselves, and what is left for you to set.
+What S-UI, Remnawave, 3x-ui, LucX-UI, RosPanel, Marzban and ProofKit do for Ghostlane by themselves, and what is left for you to set.
 
 | Panel | How the customer adds the list | What the panel sends by itself |
 | --- | --- | --- |
 | S-UI 1.6.10 and later | [Its own QR code for Ghostlane](#s-ui) | Name, traffic, end date, refresh interval |
 | Remnawave | [A button on its subscription page](#a-remnawave-page) | Name, traffic, end date |
 | 3x-ui | [Your button](button.md), or the address pasted into the app | Traffic, end date, and the name once you have set it |
+| LucX-UI, releases after 3.13.5-lucx.435 | [A button on its subscription page](#lucx-ui) | Traffic, end date, refresh interval, and the name once you have set it |
 | RosPanel 5.21.0 and later | [A button on its subscription page](#rospanel) | Name, traffic, end date, refresh interval, and the customer's page as your site |
 | Marzban | [A button on the page of a ready template](#marzban) | Name, traffic, end date, refresh interval, support, and the customer's page as your site |
 | ProofKit | [A button on the customer's page](#proofkit), or a QR code | Name, traffic, end date, refresh interval, support, your site, the device limit, and why a list is closed |
 
 Every other panel works too when it serves a list of links: put [the button](button.md) on your page.
 
-Before every release Ghostlane is tried with these five, the first four in their newest versions: the app has to read the list as the panel was told, and a page has to open through every kind of server it connects to.
+Before every release Ghostlane is tried with S-UI, Remnawave, 3x-ui and RosPanel in their newest versions, with Marzban and with ProofKit: the app has to read the list as the panel was told, and a page has to open through every kind of server it connects to.
 
 ## S-UI
 
@@ -49,6 +50,12 @@ The install buttons open the stores. Where there is no store build, and for the 
 ## 3x-ui and routing
 
 3x-ui sends `subscription-userinfo` already; for the list's name, fill in the title in its subscription settings. Where to set a routing profile in each of the three panels: [routing profiles](routing-profiles.md#from-a-panel).
+
+## LucX-UI
+
+[LucX-UI](https://github.com/AlexeyLCP/lucx-ui), a panel made from 3x-ui, has Ghostlane among the apps of its subscription page for Android and iOS, in every release after 3.13.5-lucx.435. The customer opens their page and presses **Ghostlane**. Before that release, put [your button](button.md) on a page of your own, or let the customer paste the address into the app.
+
+The panel sends the traffic, the end date and the refresh interval by itself. The name, the support link, your site and the announcement go with the list once you have filled them in, in the subscription settings. An olcRTC room it runs comes in the same list. Its licence allows personal and other non-commercial use; selling access needs its author's permission. Read in the panel's sources on 2026-12-31.
 
 ## RosPanel
 
