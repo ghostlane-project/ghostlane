@@ -26,7 +26,7 @@ use std::fmt;
 
 use json::{strings, Json, Object};
 pub use lines::{hello_note, reality_hello};
-pub use spec::{Lan, Own, Plan, SocksLogin, Spec, Tls, Transport};
+pub use spec::{HttpDisguise, Lan, Own, Plan, SocksLogin, Spec, Tls, Transport, Vless};
 pub use support::hello_name;
 
 /// The line's outbound tag: first, so what no rule claims rides it.
@@ -55,6 +55,11 @@ const QTYPES_FORWARDED: &str = "2-27,29-64,66-65535";
 /// underneath and pins the address ([`pin_host`]).
 pub const HOSTNAME: &str =
     "the server is named by a hostname, which the core would resolve through the tunnel's own resolver";
+
+/// The same of a line's second server, the one its answers come from
+/// ([`pin_download`]).
+pub const DOWNLOAD_HOSTNAME: &str =
+    "the link's second server, the one for downloads, is named by a hostname, which the core would resolve through the tunnel's own resolver";
 
 /// `allowInsecure` where it has no meaning (a Reality line), in the words every kind that refuses it uses.
 pub const WAIVED_CHECKS: &str =
@@ -94,7 +99,44 @@ pub fn refusal(spec: &Spec) -> Option<String> {
     if !text::is_ip_literal(spec.host()) {
         return Some(HOSTNAME.to_string());
     }
+    if download_name(spec).is_some() {
+        return Some(DOWNLOAD_HOSTNAME.to_string());
+    }
     line.refusal(spec)
+}
+
+fn xhttp_extra(spec: &Spec) -> Option<&str> {
+    match spec {
+        Spec::Vless(Vless {
+            transport: Transport::Xhttp { extra, .. },
+            ..
+        }) => extra.as_deref(),
+        _ => None,
+    }
+}
+
+/// The name of the second server an XHTTP line's answers come from while it is
+/// a hostname, which the caller resolves as it does the first
+/// ([`pin_download`]); none for a line without one.
+pub fn download_name(spec: &Spec) -> Option<String> {
+    support::second_server(xhttp_extra(spec)?).filter(|server| !text::is_ip_literal(server))
+}
+
+/// `spec` with `address` for the second server that [`download_name`] named.
+pub fn pin_download(spec: &Spec, address: &str) -> Spec {
+    let pinned = xhttp_extra(spec).and_then(|extra| support::pin_second_server(extra, address));
+    let mut spec = spec.clone();
+    if let (
+        Some(pinned),
+        Spec::Vless(Vless {
+            transport: Transport::Xhttp { extra, .. },
+            ..
+        }),
+    ) = (pinned, &mut spec)
+    {
+        *extra = Some(pinned);
+    }
+    spec
 }
 
 /// A link no kind writes a line for.

@@ -5,7 +5,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 
 use crate::json::{strings, Json, Object};
-use crate::spec::{Transport, Vless};
+use crate::spec::{HttpDisguise, Spec, Transport, Vless};
 use crate::text::{if_blank, trim};
 
 /// The names [`hello_name`] answers as they are.
@@ -62,6 +62,64 @@ pub fn hello_name(fp: Option<&str>) -> String {
 pub fn pin(raw: &str) -> Option<String> {
     let hex = trim(raw).replace(':', "").to_lowercase();
     (hex.len() == 64 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))).then_some(hex)
+}
+
+/// The longest value of a certificate's that is read.
+const MAX_CHECKED: usize = 2048;
+
+/// Xray's name for a value taken from its MITM inbound, which the core refuses.
+pub const FROM_MITM: &str = "frommitm";
+pub const NEEDS_MITM: &str = "the link asks for fromMitm, which only Xray's MITM inbound gives";
+
+const BROKEN_PIN: &str = "the certificate pin is not a SHA-256 in hex";
+const BROKEN_MLDSA: &str = "the link's post-quantum server key (pqv) is not one the core reads";
+pub const DISGUISE_WITH_VISION: &str =
+    "the link asks for Vision with an HTTP header disguise (headerType=http), and Vision cannot run inside one";
+
+/// The pins of `raw`, a comma separated list of them, as the core reads
+/// `pinnedPeerCertSha256`; none when one of them is no SHA-256 in hex.
+pub fn pins(raw: &str) -> Option<String> {
+    if raw.encode_utf16().count() > MAX_CHECKED {
+        return None;
+    }
+    let each: Option<Vec<String>> = raw
+        .split(',')
+        .map(trim)
+        .filter(|one| !one.is_empty())
+        .map(pin)
+        .collect();
+    each.filter(|each| !each.is_empty())
+        .map(|each| each.join(","))
+}
+
+/// Why the core would refuse what a link says of the server's certificate.
+pub fn certificate_refusal(pin: Option<&str>, verify_name: Option<&str>) -> Option<String> {
+    let why = if pin.is_some_and(|pin| pins(pin).is_none()) {
+        BROKEN_PIN
+    } else if verify_name.is_some_and(|names| names.encode_utf16().count() > MAX_CHECKED) {
+        "the certificate's names are longer than the app reads"
+    } else if verify_name.is_some_and(|names| {
+        names
+            .split(',')
+            .any(|name| trim(name).to_lowercase() == FROM_MITM)
+    }) {
+        NEEDS_MITM
+    } else {
+        return None;
+    };
+    Some(why.to_string())
+}
+
+/// Reality's `pqv`: an ML-DSA-65 public key, 1952 bytes in unpadded URL-safe base64.
+pub fn mldsa_refusal(key: Option<&str>) -> Option<String> {
+    let reads = |key: &str| {
+        key.len() == 2603
+            && URL_SAFE_NO_PAD
+                .decode(key)
+                .is_ok_and(|bytes| bytes.len() == 1952)
+    };
+    key.filter(|key| !reads(key))
+        .map(|_| BROKEN_MLDSA.to_string())
 }
 
 /// Why a link with a VLESS encryption the core cannot read is refused. It
@@ -209,10 +267,16 @@ pub fn upgrade_host_or(transport: &Transport, name: &str) -> Transport {
 pub fn pin_vless(spec: &Vless, address: &str) -> Vless {
     let name = spec.host.as_str();
     let transport = match &spec.transport {
-        Transport::Xhttp { path, host, mode } => Transport::Xhttp {
+        Transport::Xhttp {
+            path,
+            host,
+            mode,
+            extra,
+        } => Transport::Xhttp {
             path: path.clone(),
             host: if_blank(host, name),
             mode: mode.clone(),
+            extra: extra.clone(),
         },
         Transport::Http { path, hosts } => Transport::Http {
             path: path.clone(),
@@ -230,6 +294,98 @@ pub fn pin_vless(spec: &Vless, address: &str) -> Vless {
         transport,
         ..spec.clone()
     }
+}
+
+/// The fragment `spec`'s config is written with: none for a line that has
+/// none, and for one the core refuses it on, which is then dialled without it.
+/// The core cuts no TLS hello where there is no TLS, and nothing of an XHTTP
+/// line that runs over QUIC or downloads by a second connection.
+pub fn fragment_for(spec: &Spec) -> Option<&str> {
+    let (fragment, has_tls) = match spec {
+        Spec::Vless(s) => {
+            if splits_xhttp(s) {
+                return None;
+            }
+            (
+                &s.fragment,
+                !(s.plain && crate::text::is_blank(&s.public_key)),
+            )
+        }
+        Spec::Trojan(s) => (&s.fragment, true),
+        Spec::Vmess(s) => (&s.fragment, s.tls.is_some()),
+        Spec::Shadowsocks(s) => (&s.fragment, false),
+        Spec::Socks(s) => (&s.fragment, false),
+        Spec::Hysteria2(_) => return None,
+    };
+    fragment
+        .as_deref()
+        .filter(|fragment| has_tls || !cuts_tls_hello(fragment))
+}
+
+fn json_of(text: &str) -> Option<serde_json::Value> {
+    serde_json::from_str(text).ok()
+}
+
+fn cuts_tls_hello(fragment: &str) -> bool {
+    json_of(fragment).is_some_and(|mask| mask["packets"] == "tlshello")
+}
+
+fn splits_xhttp(spec: &Vless) -> bool {
+    let Transport::Xhttp { extra, .. } = &spec.transport else {
+        return false;
+    };
+    let over_quic = crate::text::is_blank(&spec.public_key) && !spec.plain && spec.alpn == ["h3"];
+    over_quic || extra.as_deref().and_then(second_server).is_some()
+}
+
+const DOWNLOAD: &str = "downloadSettings";
+
+/// The address of the second server in XHTTP's `extra`; none where the answers
+/// come from the line's own.
+pub fn second_server(extra: &str) -> Option<String> {
+    let extra = json_of(extra)?;
+    let address = trim(extra[DOWNLOAD]["address"].as_str()?);
+    (!address.is_empty()).then(|| address.to_string())
+}
+
+/// `extra` with `address` for its second server. The name it had is the
+/// server's on the wire where nothing else was given: as the TLS server name,
+/// and as the Host where there is none of those either. A Host that is not said
+/// is the server name, as Xray has it: the site behind a CDN's name.
+pub fn pin_second_server(extra: &str, address: &str) -> Option<String> {
+    let mut name = second_server(extra)?;
+    let mut whole = json_of(extra)?;
+    let second = whole[DOWNLOAD].as_object_mut()?;
+    for (settings, field) in [
+        ("tlsSettings", "serverName"),
+        ("realitySettings", "serverName"),
+        ("xhttpSettings", "host"),
+    ] {
+        if let Some(by) = second.get_mut(settings).and_then(|by| by.as_object_mut()) {
+            match by.get(field).and_then(|said| said.as_str()).map(trim) {
+                Some(said) if !said.is_empty() => name = said.to_string(),
+                _ => {
+                    by.insert(field.to_string(), name.clone().into());
+                }
+            }
+        }
+    }
+    second.insert("address".to_string(), address.into());
+    Some(whole.to_string())
+}
+
+/// `finalmask` with the one TCP mask, last under `streamSettings`; nothing
+/// without a fragment.
+pub fn put_fragment(spec: &Spec, stream: &mut Object) {
+    let Some(fragment) = fragment_for(spec) else {
+        return;
+    };
+    let mut mask = Object::new();
+    mask.put("type", "fragment");
+    mask.put("settings", Json::Raw(fragment.to_string()));
+    let mut finalmask = Object::new();
+    finalmask.put("tcp", Json::Array(vec![mask.into()]));
+    stream.put("finalmask", finalmask);
 }
 
 /// A VLESS outbound's `protocol` and `settings`: one server, one user.
@@ -252,14 +408,30 @@ pub fn put_vless(spec: &Vless, out: &mut Object) {
     out.put("settings", settings);
 }
 
-/// `network` and the transport's own settings.
-pub fn put_transport(transport: &Transport, out: &mut Object) {
+/// `network` and the transport's own settings. `disguise` is the header a TCP
+/// line starts with.
+pub fn put_transport(transport: &Transport, disguise: Option<&HttpDisguise>, out: &mut Object) {
     match transport {
-        Transport::Tcp => out.put("network", "raw"),
-        Transport::Grpc { service_name } => {
+        Transport::Tcp => {
+            out.put("network", "raw");
+            if let Some(disguise) = disguise {
+                put_raw_header(disguise, out);
+            }
+        }
+        Transport::Grpc {
+            service_name,
+            multi,
+            authority,
+        } => {
             out.put("network", "grpc");
             let mut s = Object::new();
             s.put("serviceName", service_name);
+            if !crate::text::is_blank(authority) {
+                s.put("authority", authority);
+            }
+            if *multi {
+                s.put("multiMode", true);
+            }
             out.put("grpcSettings", s);
         }
         Transport::Ws { path, host } => {
@@ -270,12 +442,21 @@ pub fn put_transport(transport: &Transport, out: &mut Object) {
             out.put("network", "httpupgrade");
             out.put("httpupgradeSettings", path_and_host(path, host));
         }
-        Transport::Xhttp { path, host, mode } => {
+        Transport::Xhttp {
+            path,
+            host,
+            mode,
+            extra,
+        } => {
             out.put("network", "xhttp");
             let mut s = Object::new();
             s.put("path", path);
             s.put("host", host);
             s.put("mode", mode);
+            // The link's own object, which the parser has read as one.
+            if let Some(extra) = extra {
+                s.put("extra", Json::Raw(extra.clone()));
+            }
             // No size of ours. Without `scMaxEachPostBytes` the transport sizes its own upload
             // pipe; without `h2StreamReceiveWindow` it opens the window its host can hold. A
             // written window is the most a download moves in one round trip.
@@ -286,6 +467,28 @@ pub fn put_transport(transport: &Transport, out: &mut Object) {
             unreachable!("no kind of line writes HTTP/2 (type=http) for the core")
         }
     }
+}
+
+/// `rawSettings.header`: the HTTP request the core sends before the line's
+/// first bytes. What a link leaves unsaid is the core's own.
+fn put_raw_header(disguise: &HttpDisguise, out: &mut Object) {
+    let mut header = Object::new();
+    header.put("type", "http");
+    if !disguise.hosts.is_empty() || !disguise.paths.is_empty() {
+        let mut request = Object::new();
+        if !disguise.paths.is_empty() {
+            request.put("path", strings(&disguise.paths));
+        }
+        if !disguise.hosts.is_empty() {
+            let mut headers = Object::new();
+            headers.put("Host", strings(&disguise.hosts));
+            request.put("headers", headers);
+        }
+        header.put("request", request);
+    }
+    let mut settings = Object::new();
+    settings.put("header", header);
+    out.put("rawSettings", settings);
 }
 
 fn path_and_host(path: &str, host: &str) -> Object {
@@ -307,8 +510,20 @@ pub struct TlsOut<'a> {
     pub alpn: &'a [String],
     /// A certificate's SHA-256 as [`pin`] spells it.
     pub pin: Option<String>,
+    /// The names the certificate may be for, comma separated.
+    pub verify_name: Option<&'a str>,
     /// The link's own wish to waive certificate checks, written only when true.
     pub insecure: bool,
+}
+
+/// Ordinary TLS as a link asks for it: its pins as the core reads them, and
+/// `allowInsecure` only where no pin and no name check the certificate
+/// instead, the core ignoring it beside either. A pin the kind has not refused
+/// is read.
+pub fn put_link_tls(mut tls: TlsOut<'_>, link_pin: Option<&str>, out: &mut Object) {
+    tls.insecure = tls.insecure && link_pin.is_none() && tls.verify_name.is_none();
+    tls.pin = link_pin.and_then(pins);
+    put_tls(tls, out);
 }
 
 pub fn put_tls(tls: TlsOut<'_>, out: &mut Object) {
@@ -329,6 +544,9 @@ pub fn put_tls(tls: TlsOut<'_>, out: &mut Object) {
     if let Some(pin) = tls.pin {
         s.put("pinnedPeerCertSha256", pin);
     }
+    if let Some(names) = tls.verify_name {
+        s.put("verifyPeerCertByName", names);
+    }
     out.put("tlsSettings", s);
 }
 
@@ -338,6 +556,8 @@ pub fn put_reality(
     fingerprint: &str,
     public_key: &str,
     short_id: &str,
+    spider_x: Option<&str>,
+    mldsa65_verify: Option<&str>,
     out: &mut Object,
 ) {
     out.put("security", "reality");
@@ -346,6 +566,12 @@ pub fn put_reality(
     s.put("fingerprint", fingerprint);
     s.put("publicKey", public_key);
     s.put("shortId", short_id);
+    if let Some(path) = spider_x {
+        s.put("spiderX", path);
+    }
+    if let Some(key) = mldsa65_verify {
+        s.put("mldsa65Verify", key);
+    }
     out.put("realitySettings", s);
 }
 

@@ -5,7 +5,10 @@
 use super::{not_mine, Line};
 use crate::json::{Json, Object};
 use crate::spec::{Spec, Transport};
-use crate::support::{hello_name, put_tls, put_transport, upgrade_host_or, TlsOut};
+use crate::support::{
+    certificate_refusal, hello_name, put_fragment, put_link_tls, put_transport, upgrade_host_or,
+    TlsOut, FROM_MITM, NEEDS_MITM,
+};
 use crate::text::if_blank;
 
 pub struct Trojan;
@@ -19,9 +22,6 @@ const HTTP_UPGRADE: &str = "trojan-httpupgrade";
 const HTTP: &str = "trojan-http";
 
 const MAX_PASSWORD_BYTES: usize = 4096;
-
-/// Xray's name for a value taken from its MITM inbound.
-const FROM_MITM: &str = "frommitm";
 
 fn own(spec: &Spec) -> &crate::spec::Trojan {
     match spec {
@@ -65,9 +65,9 @@ impl Line for Trojan {
         } else if s.tls.sni.to_lowercase() == FROM_MITM
             || s.tls.alpn.iter().any(|a| a.to_lowercase() == FROM_MITM)
         {
-            "the link asks for fromMitm, which only Xray's MITM inbound gives"
+            NEEDS_MITM
         } else {
-            return None;
+            return certificate_refusal(s.tls.pin.as_deref(), s.tls.verify_name.as_deref());
         };
         Some(why.to_string())
     }
@@ -96,17 +96,20 @@ impl Line for Trojan {
         settings.put("servers", Json::Array(vec![server.into()]));
         out.put("settings", settings);
         let mut stream = Object::new();
-        put_transport(&s.transport, &mut stream);
-        put_tls(
+        put_transport(&s.transport, s.disguise.as_ref(), &mut stream);
+        put_link_tls(
             TlsOut {
                 server_name: &s.tls.sni,
                 fingerprint: Some(hello_name(s.tls.fingerprint.as_deref())),
                 alpn: &s.tls.alpn,
                 insecure: s.tls.insecure,
+                verify_name: s.tls.verify_name.as_deref(),
                 ..TlsOut::default()
             },
+            s.tls.pin.as_deref(),
             &mut stream,
         );
+        put_fragment(spec, &mut stream);
         out.put("streamSettings", stream);
     }
 }

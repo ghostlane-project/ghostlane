@@ -1,5 +1,15 @@
 # Ghostlane on a router
 
+On a router Ghostlane works for the whole home, also for the devices that cannot
+run an app.
+
+| Your router | What to do |
+|---|---|
+| Keenetic, or ASUS with Merlin firmware | Install [the Entware package](#keenetic-with-entware) and point XKeen at it |
+| OpenWrt | Install [the OpenWrt package](#openwrt) and point [Podkop](#openwrt-with-podkop) at it |
+| MikroTik with RouterOS 7 | Run [the container](#mikrotik-routeros-7-container) |
+| Any router, and one server is enough | [Copy that server from the app](#copy-one-server-from-the-app). No Ghostlane on the router |
+
 The router package is the headless Ghostlane (`ghostlane`, the same program as
 the [Linux CLI](cli.md)) and its engine (`ghostlane-engine`, with the olcRTC
 rooms). It holds your subscription, its lines and its rooms, fails over between
@@ -9,12 +19,6 @@ It does not route the router's traffic itself. The router's own tools do that,
 and they already do it well: XKeen on Keenetic, Podkop on OpenWrt, the
 firewall's own redirect on MikroTik. You point them at Ghostlane's port, and
 they decide which sites and devices go through it.
-
-MikroTik RouterOS 7 has no package: it runs the
-[container image](cli.md#containers). See [MikroTik](#mikrotik-routeros-7-container).
-
-If you only want to use one server on the router, you do not need Ghostlane
-there: [copy it from the app](#copy-one-server-from-the-app).
 
 Packages, on the [Releases](https://github.com/ghostlane-project/ghostlane/releases) page:
 
@@ -349,14 +353,15 @@ The image pulls without an account.
 /container/envs/add list=gl key=GHOSTLANE_PROXY_PASS value=<a password of your own>
 /container/envs/add list=gl key=GHOSTLANE_SUBSCRIPTION value=<subscription URL>
 /container/mounts/add list=gl src=/pcie1/gl-data dst=/data
-/container/add remote-image=ghostlane-project/ghostlane-cli:1.0.503 interface=veth1 root-dir=pcie1/gl name=ghostlane logging=yes start-on-boot=yes envlist=gl mountlists=gl cmd="run --connect DE --mode proxy"
+/container/add remote-image=ghostlane-project/ghostlane-cli:<version> interface=veth1 root-dir=pcie1/gl name=ghostlane logging=yes start-on-boot=yes envlist=gl mountlists=gl cmd="run --connect DE --mode proxy"
 /container/print              # wait for S (stopped): the image is pulled
 /container/start ghostlane
 ```
 
-Use the version of the newest release instead of `1.0.503`. `cmd` replaces the image's `run`: it is the same
-arguments as in [Containers](cli.md#containers), `--connect` takes a country, a
-label or a number. The proxy listens on every address of the container, which
+The number after the colon is the version: take the newest release. `cmd`
+replaces the image's `run`: it is the same arguments as in
+[Containers](cli.md#containers), `--connect` takes a country, a label or a
+number. The proxy listens on every address of the container, which
 Ghostlane allows only with a user and a password: the three variables above.
 The state (your list, the selection, the device id) is the mount: it stays when
 you remove the container and add it again.
@@ -370,8 +375,8 @@ Where the router cannot reach ghcr, take the image to a computer that can
 router's disk (`scp`, or WinBox Files):
 
 ```sh
-docker pull --platform linux/arm64 ghcr.io/ghostlane-project/ghostlane-cli:1.0.503   # linux/amd64, linux/arm/v7
-docker save ghcr.io/ghostlane-project/ghostlane-cli:1.0.503 -o ghostlane-cli.tar
+docker pull --platform linux/arm64 ghcr.io/ghostlane-project/ghostlane-cli:<version>   # linux/amd64, linux/arm/v7
+docker save ghcr.io/ghostlane-project/ghostlane-cli:<version> -o ghostlane-cli.tar
 ```
 
 The file is about 43 MB for arm64 and arm/v7, 50 MB for amd64. Then, in place
@@ -465,7 +470,7 @@ A new release is a new tag. The container, its envs and its state stay:
 
 ```routeros
 /container/stop ghostlane
-/container/set ghostlane remote-image=ghostlane-project/ghostlane-cli:1.0.503
+/container/set ghostlane remote-image=ghostlane-project/ghostlane-cli:<version>
 /container/repull ghostlane
 /container/start ghostlane
 /container/shell ghostlane cmd="/usr/bin/ghostlane version" no-sh timeout=15
@@ -506,12 +511,14 @@ behind a relay are not offered: they need Ghostlane.
 
 A button is missing where that program cannot run the server:
 
-- no **sing-box** button for XHTTP and for VLESS encryption;
+- no **sing-box** button for XHTTP, for VLESS encryption, for a line disguised as
+  plain HTTP, and for a certificate the link pins or names (`pcs`, `vcn`);
 - no **Xray** button for HTTP/2, and for a Hysteria2 server that skips the
   certificate check and has no pin.
 
 Where the server needs a newer program, the button names it, for example
-`Xray 26.3+` or `sing-box 1.14+`.
+`Xray 26.3+` or `sing-box 1.14+`. The first packet in pieces (`fragment` in a link)
+goes with the Xray form only; sing-box has settings of its own for it.
 
 olcRTC rooms and relay lines have no router form: they need Ghostlane. A list
 that hides its settings, and an encrypted one, has no **Router** button.

@@ -69,8 +69,10 @@ needs to know of the line:
 
 Placeholders. In the link: {port}, {public_key}, {other_public_key} (a
 public key whose private key no server holds), {pin} (the certificate's
-SHA-256, lower-case hex), {pin_colons} (the same in OpenSSL's spelling) and
-{other_pin_colons} (a SHA-256 of no certificate). In the inbounds, those and
+SHA-256, lower-case hex), {pin_colons} (the same in OpenSSL's spelling),
+{other_pin_colons} (a SHA-256 of no certificate), {mldsa65_verify} (the key a
+REALITY server proves itself with beside its own) and {other_mldsa65_verify}
+(that of no server). In the inbounds, those and {mldsa65_seed},
 {private_key}, {target} (the TLS 1.3 site a REALITY server mirrors, on
 loopback), {cert_file} and {key_file}. A string that is a placeholder alone,
 like "{port}", becomes the number. Anything else in braces is refused, and so
@@ -172,10 +174,11 @@ SING_BOX_DIR = os.path.join(HERE, "rust-core-interop", "sing-box-lines")
 ENGINES = ("xray", "sing-box")
 SUFFIX = ".server.json"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
+PLACEHOLDER = re.compile(r"\{([a-z0-9_]+)\}")
 RELEASE = re.compile(r"^[0-9]+(\.[0-9]+)+$")
-LINK_VALUES = ("port", "public_key", "other_public_key", "pin", "pin_colons", "other_pin_colons")
-SERVER_VALUES = LINK_VALUES + ("private_key", "target", "target_host", "target_port", "cert_file", "key_file")
+LINK_VALUES = ("port", "public_key", "other_public_key", "pin", "pin_colons", "other_pin_colons",
+               "mldsa65_verify", "other_mldsa65_verify")
+SERVER_VALUES = LINK_VALUES + ("private_key", "mldsa65_seed", "target", "target_host", "target_port", "cert_file", "key_file")
 KEYS = {"about", "shape", "link", "expect", "against", "mutant", "network", "tls_name", "trust", "inbounds", "udp", "known", "since"}
 LINE_OUTBOUND = "out"  # CoreConfig.LINE: the tag of the line's outbound in a dump
 VMESS = "vmess://"
@@ -584,13 +587,27 @@ def colons(hexdigest):
     return ":".join(hexdigest[i:i + 2] for i in range(0, len(hexdigest), 2)).upper()
 
 
-def reality_keys(xray):
-    """(private, public) from `xray x25519`: the values of its first two lines."""
-    out = subprocess.run([xray, "x25519"], check=True, capture_output=True, text=True).stdout
+def key_pair(xray, command):
+    """The values of the first two lines `xray <command>` prints: the server's half, then the client's."""
+    out = subprocess.run([xray, command], check=True, capture_output=True, text=True).stdout
     values = [line.split(":", 1)[1].strip() for line in out.splitlines() if ":" in line]
     if len(values) < 2 or not all(values[:2]):
-        raise Refused("cannot read `xray x25519`: %r" % out)
+        raise Refused("cannot read `xray %s`: %r" % (command, out))
     return values[0], values[1]
+
+
+def reality_keys(xray):
+    """(private, public) from `xray x25519`."""
+    return key_pair(xray, "x25519")
+
+
+def mldsa65_values(xray, lines):
+    """What the ML-DSA-65 placeholders stand for: nothing when no line asks for one."""
+    if not any("mldsa65_" in name for _, line in lines
+               for name in placeholders("a line", [line["link"], line["inbounds"]], SERVER_VALUES)):
+        return {}
+    seed, verify = key_pair(xray, "mldsa65")
+    return {"mldsa65_seed": seed, "mldsa65_verify": verify, "other_mldsa65_verify": key_pair(xray, "mldsa65")[1]}
 
 
 def plan_modes(lines, modes, geodata, resolver):
@@ -617,6 +634,7 @@ def prepare(work, xray, lines_dir, modes=None, geodata=GEODATA, resolver=None):
     if other_public == public:
         raise Refused("`xray x25519` gave the same key twice")
     other_pin = hashlib.sha256(b"no certificate of this run").hexdigest()
+    proofs = mldsa65_values(xray, lines)
     used, links, plan = set(), [], []
     certs = os.path.join(work, "certs")
     os.makedirs(certs, exist_ok=True)
@@ -624,7 +642,8 @@ def prepare(work, xray, lines_dir, modes=None, geodata=GEODATA, resolver=None):
         cert, key, pin = certificate(certs, name, line.get("tls_name", "interop.test"))
         values = {"port": free_port(used, line.get("network", "tcp")), "public_key": public,
                   "other_public_key": other_public, "pin": pin, "pin_colons": colons(pin),
-                  "other_pin_colons": colons(other_pin), "private_key": private, "cert_file": cert, "key_file": key}
+                  "other_pin_colons": colons(other_pin), "private_key": private, "cert_file": cert, "key_file": key,
+                  **proofs}
         socks = free_port(used, "tcp")
         link = shared(fill(line["link"], values))
         links.append({"name": name, "link": link, "socksPort": socks})
@@ -846,12 +865,19 @@ class Resolver:
         self.sock.close()
 
 
+# A REALITY server puts its own certificate in the place of its target's, whose
+# length it keeps. With ML-DSA-65 there are 3309 bytes of a signature in it, so
+# its target has to answer with more than 3500, as sites with a chain do.
+TARGET_CERTIFICATE_BYTES = 3500
+
+
 def start_reality_target(work):
     """What a REALITY server mirrors, as a real site answers: TLS 1.3, h2
-    offered, a certificate larger than the server's own (an RSA one)."""
+    offered, a certificate larger than any the server puts in its place."""
     cert, key = os.path.join(work, "target.crt"), os.path.join(work, "target.key")
+    names = ["target.interop.test"] + ["site-%03d.target.interop.test" % n for n in range(120)]
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
-                    "-subj", "/CN=target.interop.test", "-addext", "subjectAltName=DNS:target.interop.test",
+                    "-subj", "/CN=target.interop.test", "-addext", "subjectAltName=" + ",".join("DNS:" + n for n in names),
                     "-keyout", key, "-out", cert], check=True, capture_output=True)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_3
@@ -894,6 +920,10 @@ def warm(target, page_port):
         with context.wrap_socket(raw, server_hostname="target.interop.test") as tls:
             if tls.version() != "TLSv1.3":
                 raise Refused("the REALITY target answers %s, not TLS 1.3" % tls.version())
+            size = len(tls.getpeercert(binary_form=True))
+            if size <= TARGET_CERTIFICATE_BYTES:
+                raise Refused("the REALITY target's certificate is %d bytes: a server that signs with ML-DSA-65 "
+                              "needs more than %d" % (size, TARGET_CERTIFICATE_BYTES))
     with socket.create_connection(("127.0.0.1", page_port), timeout=10) as raw:
         raw.sendall(b"GET / HTTP/1.0\r\n\r\n")
         if not raw.recv(64).startswith(b"HTTP/1."):
@@ -1470,7 +1500,7 @@ def parse_servers(text):
 # ---------------------------------------------------------------- selftest
 
 STUB = r'''#!/usr/bin/env python3
-# A stand-in for both ends: `x25519`, `version`, and `run -config <file>`.
+# A stand-in for both ends: `x25519`, `mldsa65`, `version`, and `run -config <file>`.
 # As a server (an inbound with clients) it takes a connection whose first line
 # is its client's id and relays the rest to its freedom redirect. As a client
 # (a SOCKS inbound with a login) it is a SOCKS5 server that routes each
@@ -1484,6 +1514,9 @@ import ipaddress, json, os, re, socket, struct, sys, threading
 if sys.argv[1] == "x25519":
     key = os.urandom(8).hex()
     print("PrivateKey: priv" + key); print("Password (PublicKey): pub" + key); sys.exit(0)
+if sys.argv[1] == "mldsa65":
+    key = os.urandom(8).hex()
+    print("Seed: seed" + key); print("Verify: verify" + key); sys.exit(0)
 if sys.argv[1] == "version":
     print("Stub 0.0.0"); sys.exit(0)
 config = json.load(open(sys.argv[3]))
@@ -1836,7 +1869,8 @@ def selftest():
         os.makedirs(lines_dir)
         server = [{"protocol": "vless", "listen": "127.0.0.1", "port": "{port}", "settings": {"clients": [{"id": "id-1"}]}}]
         stub_lines = {
-            "stub": {"shape": "stub-shape", "expect": "page", "link": "stub://id-1@127.0.0.1:{port}?k={public_key}",
+            "stub": {"shape": "stub-shape", "expect": "page",
+                     "link": "stub://id-1@127.0.0.1:{port}?q={mldsa65_verify}&o={other_mldsa65_verify}&k={public_key}",
                      "mutant": {"pointer": "/outbounds/0/settings/vnext/0/users/0/id", "value": "id-2"}, "inbounds": server},
             "stub-wrong": {"shape": "stub-shape", "expect": "refused", "against": "stub",
                            "link": "stub://id-9@127.0.0.1:{port}", "inbounds": server},
@@ -1863,7 +1897,8 @@ def selftest():
         check("prepare writes a link per line, with the run's port and key",
               sorted(e["name"] for e in links) == sorted(stub_lines)
               and all("{" not in e["link"] for e in links)
-              and re.search(r"k=pub[0-9a-f]{16}$", [e for e in links if e["name"] == "stub"][0]["link"]) is not None)
+              and re.search(r"\?q=(verify[0-9a-f]{16})&o=(?!\1)verify[0-9a-f]{16}&k=pub[0-9a-f]{16}$",
+                            [e for e in links if e["name"] == "stub"][0]["link"]) is not None)
         with open(os.path.join(work, "run.json")) as f:
             planned = json.load(f)["modes"]
         check("prepare writes each mode with its line and the resolver for the builder, and its names for the run",

@@ -183,3 +183,135 @@ test('a pull request builds its own tree, whatever is released', () => {
   assert.deepEqual(versions, []);
   assert.match(read(path.join(site, 'docs/guide/add.md')), /# Add, proposed/);
 });
+
+// Two documents that are shipped with the program as well: the site shows each as pages.
+const SHIPPED = {
+  ...DOCS,
+  'docs/routers.md': `# On a router
+
+The [command line](cli.md) is the same program. See [OpenWrt](#openwrt).
+
+\`\`\`sh
+# not a heading
+opkg install gl-<version>.ipk   # of the release <tag>
+## nor this
+\`\`\`
+
+## Keenetic
+
+It is \`gl-<version>.ipk\`.
+
+### With a stick
+
+See [the port](#the-port).
+
+## OpenWrt
+
+Its [settings](#settings), [a stick](#with-a-stick).
+
+### Settings
+
+Text.
+
+## The port
+
+Text.
+`,
+  'docs/routers.ru.md': `# На роутере
+
+[OpenWrt](#роутеры-openwrt).
+
+## Keenetic
+
+Текст.
+
+### С флешкой
+
+Смотрите [порт](#порт).
+
+## Роутеры OpenWrt
+
+Текст.
+
+### Настройки
+
+Текст.
+
+## Порт
+
+Текст.
+`,
+  'docs/cli.md': '# On Linux\n\nA router: [OpenWrt](routers.md#openwrt), [its settings](routers.md#settings).\n',
+  'docs/site/en/routers/_pages.json': JSON.stringify([
+    { page: 'start', from: 'docs/routers.md', parts: ['', 'The port'] },
+    { page: 'keenetic', from: 'docs/routers.md', parts: ['Keenetic'] },
+    { page: 'openwrt', from: 'docs/routers.md', parts: ['OpenWrt'], title: { en: 'An OpenWrt router', ru: 'Роутер с OpenWrt' } },
+    { page: 'linux', from: 'docs/cli.md', parts: [''] },
+  ]),
+  'docs/site/en/guide/install.md': '# Install\n\nA router: [here](../../../routers.md), [settings](../../../routers.md#settings).\n',
+  'docs/site/ru/guide/install.md': '# Установка\n\n[Роутер](../../../routers.md), [настройки](../../../routers.md#settings).\n',
+};
+
+test('a document shipped with the program is shown as pages, and its links lead from one to the other', () => {
+  const { repo, site, commit } = scratch(SHIPPED);
+  commit();
+  const said = [];
+  collect({ repo, site, warn: (m) => said.push(m), env: { DOCS_WORKING: '1' } });
+  const menus = JSON.parse(read(path.join(site, 'sidebars.generated.json')));
+  assert.deepEqual(menus.routers, ['routers/start', 'routers/keenetic', 'routers/openwrt', 'routers/linux']);
+  assert.equal(JSON.parse(read(path.join(site, 'src/data/site.json'))).links.routers, '/routers/start/');
+  const page = (name, lang) => read(path.join(site, lang ? `i18n/${lang}/docusaurus-plugin-content-docs/current` : 'docs', `${name}.md`));
+
+  assert.match(page('routers/start'), /^# On a router$/m);
+  assert.match(page('routers/start'), /\[command line\]\(\.\/linux\.md\).*\[OpenWrt\]\(\.\/openwrt\.md\)/);
+  assert.match(page('routers/start'), /# not a heading\n.*<version>.*\n## nor this\n```\n\n## The port\n/);
+  assert.match(page('routers/start'), /edit\/main\/docs\/routers\.md/);
+  assert.match(page('routers/keenetic'), /^# Keenetic\n[^]*^## With a stick\n\nSee \[the port\]\(\.\/start\.md#the-port\)/m);
+  assert.doesNotMatch(page('routers/keenetic'), /OpenWrt|The port$/m);
+  assert.match(page('routers/openwrt'), /^# An OpenWrt router$/m);
+  assert.match(page('routers/openwrt'), /\[settings\]\(#settings\), \[a stick\]\(\.\/keenetic\.md#with-a-stick\)/);
+  assert.match(page('routers/linux'), /\[OpenWrt\]\(\.\/openwrt\.md\), \[its settings\]\(\.\/openwrt\.md#settings\)/);
+  assert.match(page('guide/install'), /\[here\]\(\.\.\/routers\/start\.md\), \[settings\]\(\.\.\/routers\/openwrt\.md#settings\)/);
+
+  // In Russian: the twin beside the document, cut at the same places; where there is none, the English page.
+  assert.match(page('routers/keenetic', 'ru'), /^## С флешкой\n\nСмотрите \[порт\]\(\.\/start\.md#порт\)/m);
+  assert.match(page('routers/openwrt', 'ru'), /^# Роутер с OpenWrt$/m);
+  assert.match(page('routers/openwrt', 'ru'), /edit\/main\/docs\/routers\.ru\.md/);
+  assert.match(page('guide/install', 'ru'), /\[Роутер\]\(\.\.\/routers\/start\.md\), \[настройки\]\(\.\.\/routers\/openwrt\.md#настройки\)/);
+  assert.match(page('routers/linux', 'ru'), /только на английском[^]*\[its settings\]\(\.\/openwrt\.md#настройки\)/);
+  assert.match(page('routers/openwrt', 'fa'), /فقط به انگلیسی[^]*## Settings/);
+  assert.ok(said.some((m) => m.includes('routers/linux: no ru text')), said.join('\n'));
+});
+
+test('the commands of a release name that release', () => {
+  const { repo, site, put, commit } = scratch(SHIPPED);
+  commit('v1.0.8');
+  put('docs/site/en/guide/add.md', '# Add\n\n```text\nGhostlane/<version>\n```\n');
+  commit('v1.0.9');
+  collect({ repo, site, warn: () => {}, env: {} });
+  const page = (version, name) => read(path.join(site, `versioned_docs/version-${version}/${name}.md`));
+  assert.match(page('1.0.9', 'routers/start'), /opkg install gl-1\.0\.9\.ipk {3}# of the release v1\.0\.9/);
+  assert.match(page('1.0.8', 'routers/start'), /gl-1\.0\.8\.ipk/);
+  assert.match(page('1.0.9', 'guide/add'), /Ghostlane\/1\.0\.9\n/);
+  assert.match(page('1.0.9', 'routers/keenetic'), /`gl-<version>\.ipk`/, 'a sentence speaks of any version');
+});
+
+test('a part of a shipped document that is on no page, or on two, stops the build', () => {
+  const pages = JSON.parse(SHIPPED['docs/site/en/routers/_pages.json']);
+  const with_ = (list) => scratch({ ...SHIPPED, 'docs/site/en/routers/_pages.json': JSON.stringify(list) });
+  const run = ({ repo, site, commit }) => { commit(); collect({ repo, site, warn: () => {}, env: { DOCS_WORKING: '1' } }); };
+  assert.throws(() => run(with_(pages.filter((p) => p.page !== 'keenetic'))), /docs\/routers\.md: "Keenetic" is on no page/);
+  assert.throws(() => run(with_([...pages, { page: 'again', from: 'docs/routers.md', parts: ['OpenWrt'] }])), /"OpenWrt" is on two pages/);
+  assert.throws(() => run(with_([...pages, { page: 'other', from: 'docs/routers.md', parts: ['Asus'] }])), /docs\/routers\.md has no "Asus"/);
+});
+
+test('a release without the section has no menu for it', () => {
+  const { repo, site, put, commit } = scratch(DOCS);
+  commit('v1.0.1');
+  for (const [name, text] of Object.entries(SHIPPED)) put(name, text);
+  commit('v1.0.2');
+  collect({ repo, site, warn: () => {}, env: {} });
+  const menu = (v) => JSON.parse(read(path.join(site, `versioned_sidebars/version-${v}-sidebars.json`)));
+  assert.equal(menu('1.0.1').routers, undefined);
+  assert.equal(menu('1.0.2').routers.length, 4);
+});

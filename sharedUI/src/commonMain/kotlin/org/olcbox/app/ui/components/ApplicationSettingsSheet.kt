@@ -1098,7 +1098,7 @@ private fun SharedSocksProxySettingsContent(
                     value = editedUsername,
                     onValueChange = { editedUsername = it.take(ApplicationSocksProxySettings.MAX_CREDENTIAL_LENGTH) },
                     label = stringResource(Res.string.field_username),
-                    placeholder = "olcbox...",
+                    placeholder = "ghostlane...",
                     enabled = true,
                     isError = editedUsername.isBlank(),
                     leadingIcon = Icons.Rounded.Person,

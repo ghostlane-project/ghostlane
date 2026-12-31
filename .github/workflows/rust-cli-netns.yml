@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' cli/rust-toolchain.toml)"
           [ -n "$toolchain" ] || { echo "::error::cli/rust-toolchain.toml names no channel"; exit 1; }
-          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal --no-self-update
       - name: The scripts of scripts/cli-checks/
         run: |
           set -uo pipefail

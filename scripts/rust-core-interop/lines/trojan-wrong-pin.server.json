@@ -1,0 +1,35 @@
+{
+  "about": "the same link with the pin of another certificate, and allowInsecure beside it, which waives nothing there",
+  "shape": "trojan",
+  "expect": "refused",
+  "against": "trojan-pinned",
+  "tls_name": "trojan.interop.test",
+  "link": "trojan://trojan-interop-password@127.0.0.1:{port}?security=tls&sni=trojan.interop.test&fp=chrome&allowInsecure=1&pcs={other_pin_colons}&type=tcp#interop-trojan-wrong-pin",
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "trojan",
+      "settings": {
+        "clients": [
+          {
+            "password": "trojan-interop-password"
+          }
+        ]
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "tls",
+        "tlsSettings": {
+          "certificates": [
+            {
+              "certificateFile": "{cert_file}",
+              "keyFile": "{key_file}"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

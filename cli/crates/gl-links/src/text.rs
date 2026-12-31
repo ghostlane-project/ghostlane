@@ -5,6 +5,9 @@
 /// The most servers one list brings in; the rest are left out.
 pub const MAX_LIST_SERVERS: usize = 2000;
 
+/// What some editors put before a text to say how it is written.
+pub const BYTE_ORDER_MARK: char = '\u{feff}';
+
 /// A name from a list as it is kept: without the characters that turn a text
 /// round, and with a space for every control character and line break, as the
 /// app's `plainText`.

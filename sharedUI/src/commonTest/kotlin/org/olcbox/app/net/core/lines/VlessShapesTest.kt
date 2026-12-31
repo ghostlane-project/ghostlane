@@ -94,8 +94,8 @@ class VlessShapesTest {
             """{"network":"xhttp","xhttpSettings":{"path":"/x","host":"vless.example.com","mode":"auto"},$tlsSettings}""",
             stream("$tls&type=xhttp&path=%2Fx#t"),
         )
-        // No ALPN of the link's: the core offers h2 for both itself.
-        assertEquals(emptyList<String>(), spec("$tls&type=grpc&serviceName=g&alpn=http%2F1.1").alpn)
+        // The link's ALPN is written; with none the core offers h2 for both itself.
+        assertEquals(listOf("http/1.1"), spec("$tls&type=grpc&serviceName=g&alpn=http%2F1.1").alpn)
     }
 
     @Test fun noTlsOnEveryTransport() {

@@ -144,16 +144,12 @@ class VmessTest {
         assertEquals(JsonPrimitive("127.0.0.1"), stream(spec("net" to "tcp", "tls" to "tls")).getValue("tlsSettings").jsonObject["serverName"])
     }
 
-    /**
-     * The app's VMess link reader never reads a waiver of the checks: a
-     * VMess link's TLS is always verified today, and no such link reaches
-     * the kind. Should the reader learn one, K5 needs its insecure line.
-     */
-    @Test fun theAppsVmessLinksWaiveNoCheck() {
+    /** A VMess link's waiver of the checks, under each of its names, is written as the link asks. */
+    @Test fun aVmessLinksWaiverIsCarried() {
         for (key in listOf("allowInsecure", "insecure", "skip-cert-verify")) {
             val spec = spec("net" to "tcp", "tls" to "tls", "sni" to "s.example", key to "1")
-            assertEquals(false, assertNotNull(spec.tls).insecure, key)
-            assertNull(stream(spec).getValue("tlsSettings").jsonObject["allowInsecure"], key)
+            assertEquals(true, assertNotNull(spec.tls).insecure, key)
+            assertEquals(JsonPrimitive(true), stream(spec).getValue("tlsSettings").jsonObject["allowInsecure"], key)
         }
     }
 

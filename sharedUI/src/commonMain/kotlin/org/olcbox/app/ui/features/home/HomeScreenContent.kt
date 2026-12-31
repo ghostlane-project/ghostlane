@@ -103,6 +103,7 @@ import org.olcbox.app.ui.components.kit.PkStatusStrip
 import org.olcbox.app.ui.components.kit.PkModeNote
 import org.olcbox.app.ui.components.kit.PkVersionFooter
 import org.olcbox.app.ui.components.kit.ThroughputWindow
+import org.olcbox.app.ui.components.kit.pkNoPullByWheel
 import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTopBarsPadding
@@ -146,6 +147,8 @@ data class HomeChrome(
     val noticeDismissible: Boolean,
     /** The guide on this very [notice]; null where the guide has nothing on it. */
     val noticeGuideUrl: String? = null,
+    /** The provider's support, beside a [notice] of a failed connection; null where there is none. */
+    val noticeContactUrl: String? = null,
     val heading: String,
     /** The order of the lists, and its name as the sort button says it. */
     val sort: SubscriptionSort,
@@ -437,7 +440,8 @@ private fun HomeBoardColumn(
 ) {
     // Pull down on the list to fetch the server lists again. It was reachable
     // only from a menu item inside the "+" sheet, which is not where anyone
-    // looks for it on a list of servers.
+    // looks for it on a list of servers. By a finger only: a wheel has the
+    // button beside each list.
     //
     // Not on a television: nobody pulls there, and its system keeps what a
     // remote stands on a third of the way down, which near the top of the list
@@ -451,7 +455,7 @@ private fun HomeBoardColumn(
             onRefresh = callbacks.onPullToRefresh
         )
     ) {
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(scrollState)) {
+        Column(modifier = Modifier.fillMaxSize().pkNoPullByWheel().verticalScroll(scrollState)) {
             // Outside the board's own margins: the head carries its own, and its
             // rule runs the width of the screen.
             head?.invoke()
@@ -552,7 +556,8 @@ private fun HomeStatus(chrome: HomeChrome, callbacks: HomeCallbacks, withNotice:
                 RelayNotice(
                     text = notice,
                     onDismiss = callbacks.onDismissNotice.takeIf { chrome.noticeDismissible },
-                    onGuide = chrome.noticeGuideUrl?.let { url -> { callbacks.onOpenUrl(url) } }
+                    onGuide = chrome.noticeGuideUrl?.let { url -> { callbacks.onOpenUrl(url) } },
+                    onContact = chrome.noticeContactUrl?.let { url -> { callbacks.onOpenUrl(url) } }
                 )
             }
         }
@@ -569,7 +574,8 @@ private fun HomeNotice(chrome: HomeChrome, callbacks: HomeCallbacks, below: Bool
         RelayNotice(
             text = notice,
             onDismiss = callbacks.onDismissNotice.takeIf { chrome.noticeDismissible },
-            onGuide = chrome.noticeGuideUrl?.let { url -> { callbacks.onOpenUrl(url) } }
+            onGuide = chrome.noticeGuideUrl?.let { url -> { callbacks.onOpenUrl(url) } },
+            onContact = chrome.noticeContactUrl?.let { url -> { callbacks.onOpenUrl(url) } }
         )
         Spacer(Modifier.height(12.dp))
     }

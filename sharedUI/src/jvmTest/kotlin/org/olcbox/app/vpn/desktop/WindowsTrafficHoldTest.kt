@@ -112,7 +112,7 @@ class WindowsTrafficHoldTest {
     }
 
     @Test fun aServerIsLetThroughByAddressPortAndProtocolOutwardOnly() {
-        val with = plan.copy(server = HeldServer("203.0.113.9", 443, udp = false))
+        val with = plan.copy(servers = listOf(HeldServer("203.0.113.9", 443, udp = false)))
         val server = holdFilters(with).single { it.name == "server" }
         assertEquals(HoldLayer.ConnectV4, server.layer)
         assertEquals(
@@ -120,7 +120,7 @@ class WindowsTrafficHoldTest {
             server.conditions,
         )
         assertTrue(holdFilters(plan).none { it.name == "server" })
-        val hopping = plan.copy(server = HeldServer("203.0.113.9", null, udp = true))
+        val hopping = plan.copy(servers = listOf(HeldServer("203.0.113.9", null, udp = true)))
         assertEquals(
             listOf(HoldCondition.Remote("203.0.113.9", 32), HoldCondition.Protocol(17)),
             holdFilters(hopping).single { it.name == "server" }.conditions,
@@ -178,7 +178,7 @@ class WindowsTrafficHoldTest {
         assertTrue(hold.lay(plan))
         val first = wfp.standing.toList()
         assertEquals(holdFilters(plan).size, first.size)
-        assertTrue(hold.lay(plan.copy(tunnelLuid = 9, server = HeldServer("203.0.113.9", 443, false))))
+        assertTrue(hold.lay(plan.copy(tunnelLuid = 9, servers = listOf(HeldServer("203.0.113.9", 443, false)))))
         assertEquals(first.size + 1, wfp.standing.size)
         assertTrue(wfp.standing.none { it in first })
         assertEquals(listOf("open", "begin", "sublayer", "commit", "begin", "commit"), wfp.calls)
@@ -230,10 +230,22 @@ class WindowsTrafficHoldTest {
     }
 
     @Test fun aServerIsHeldOnItsLinesPortAndProtocol() {
-        val hysteria = heldServer("hysteria2://pw@example.com:8443?sni=a.example.com", "203.0.113.9")
-        assertEquals(HeldServer("203.0.113.9", 8443, udp = true), hysteria)
-        val trojan = heldServer("trojan://pw@example.com:443?sni=a.example.com", "203.0.113.9")
-        assertEquals(HeldServer("203.0.113.9", 443, udp = false), trojan)
+        val hysteria = heldServers("hysteria2://pw@example.com:8443?sni=a.example.com", "203.0.113.9")
+        assertEquals(listOf(HeldServer("203.0.113.9", 8443, udp = true)), hysteria)
+        val trojan = heldServers("trojan://pw@example.com:443?sni=a.example.com", "203.0.113.9")
+        assertEquals(listOf(HeldServer("203.0.113.9", 443, udp = false)), trojan)
+    }
+
+    /** A line whose answers come from a second server has two to be let through, each on a port of its own. */
+    @Test fun bothServersOfALineAreHeld() {
+        val extra = """{"downloadSettings":{"address":"down.example.com","port":8443,"security":"tls"}}"""
+        val link = "vless://u@example.com:443?security=tls&sni=s.example&type=xhttp&extra=" +
+            java.net.URLEncoder.encode(extra, Charsets.UTF_8)
+        val both = listOf(HeldServer("203.0.113.9", 443, udp = false), HeldServer("203.0.113.10", 8443, udp = false))
+        assertEquals(both, heldServers(link, "203.0.113.9", "203.0.113.10"))
+        assertEquals(both.drop(1), heldServers(link, "2001:db8::9", "203.0.113.10"), "the way past the tunnel is IPv4's")
+        assertEquals(both.map { it.address }, holdFilters(plan.copy(servers = both)).filter { it.name == "server" }
+            .map { (it.conditions.first() as HoldCondition.Remote).address })
     }
 
     // The manager cannot be started in a test: the hold's life is read in it.

@@ -96,6 +96,14 @@ object OlcrtcFailure {
     const val NOT_PREPARED =
         "Could not prepare the connection. Refresh the server list, or try another server."
 
+    /** The causes that lie with this device or its settings, and with no server or its provider. */
+    val OF_THIS_DEVICE = setOf(
+        NO_NETWORK, NO_SERVER, PORT_TAKEN, TAKEN_OVER, STILL_CLOSING, APP_INCOMPLETE,
+        ANDROID_NOT_ALLOWED, APPS_NOT_PICKED, APPS_GONE, PROXY_ADDRESS, VPN_MODE_ONLY,
+        IOS_NOT_ALLOWED, IOS_NOT_STARTED,
+        ADMIN_RIGHTS_REFUSED, ADMIN_RIGHTS_REFUSED_NO_PROXY, JAVA_OPTIONS_REFUSED, WINDOWS_HOLD_REFUSED,
+    )
+
     /**
      * Only what the engine actually classified as a version problem: an
      * explicit version error, a rejection giving that reason, or records whose

@@ -19,6 +19,7 @@
     <string name="action_disconnect_caps">ОТКЛЮЧИТЬСЯ</string>
     <string name="action_dismiss">Скрыть</string>
     <string name="notice_what_to_do">Что делать</string>
+    <string name="notice_contact_provider">Написать провайдеру</string>
     <string name="action_download">Скачать</string>
     <string name="action_expand">Развернуть</string>
     <string name="action_hide_details">Скрыть подробности</string>
@@ -245,6 +246,8 @@
     <string name="not_refreshed_yet">ещё не обновлялся</string>
     <string name="notification_ask">Уведомление показывает подключение и даёт кнопку «Остановить».</string>
     <string name="notification_channel_list_expiry">Срок списка серверов</string>
+    <string name="expiry_notice_ask">Провайдер просит напомнить вам, когда список серверов будет заканчиваться: по одному уведомлению в день в последние три дня. Дальше система спросит разрешение.</string>
+    <string name="expiry_notice_check_date">Откройте приложение, чтобы проверить дату.</string>
     <string name="notification_connected_to">Подключено: %1$s</string>
     <string name="notification_channel_description">Показывает, подключён ли VPN, и даёт кнопку «Остановить».</string>
     <string name="notification_connecting">Подключение…</string>
@@ -317,8 +320,13 @@
     <string name="ping_title">Проверка связи</string>
     <string name="pings_stale">Прошлые замеры сети · нажмите «Измерить», чтобы обновить</string>
     <string name="pinned_named">Закреплено вверху списка: %1$s</string>
-    <string name="plan_resets_in">Трафик · сброс через %1$d дн.</string>
-    <string name="plan_resets_today">Трафик · сброс сегодня</string>
+    <string name="plan_ends_today">Закончится сегодня</string>
+    <plurals name="plan_ends_in_days">
+        <item quantity="one">Закончится через %1$d день</item>
+        <item quantity="few">Закончится через %1$d дня</item>
+        <item quantity="many">Закончится через %1$d дней</item>
+        <item quantity="other">Закончится через %1$d дня</item>
+    </plurals>
     <string name="plan_traffic">Трафик</string>
     <string name="port_range_hint">Допустимо %1$s–%2$s</string>
     <string name="port_required">Укажите порт</string>
@@ -684,6 +692,7 @@
     <string name="import_confirm_more">и ещё %1$d</string>
     <string name="import_confirm_room">комната на %1$s</string>
     <string name="import_confirm_own_list_body">Добавить список серверов из:\n%1$s</string>
+    <string name="import_confirm_spare">Если этот адрес не ответит, список будет запрошен по адресу:\n%1$s</string>
     <string name="import_confirm_unprotected">Этот адрес не защищён: любой по пути может подменить серверы в этом списке.</string>
     <string name="import_left_out">Добавлены только первые %1$d серверов. В списке их больше.</string>
     <string name="import_added_left_out">Добавлено: %1$d. Пропущено: %2$d (%3$s).</string>

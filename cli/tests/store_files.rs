@@ -31,6 +31,7 @@ fn round_trip_config() -> Config {
             title: "t".to_string(),
             interval_hours: 1,
             added_at: Timestamp::from_unix(1, 0),
+            ..Subscription::default()
         }],
         selection: Some(Selection {
             subscription: LIST.to_string(),
@@ -104,8 +105,8 @@ fn a_line_given_by_hand_and_chosen_by_its_index_keeps_both() {
 fn every_field_survives_a_save() {
     let config = Config {
         subscriptions: vec![
-            Subscription { url: LIST.to_string(), title: "Partner: fast & cheap".to_string(), interval_hours: 12, added_at: Timestamp::parse_rfc3339("2026-11-21T13:00:00.123456789+03:00").expect("a time") },
-            Subscription { url: "inline:vless://id@192.0.2.1:443?type=tcp#one\nvless://id@192.0.2.2:443?type=tcp#two".to_string(), title: "\u{1f1e9}\u{1f1ea} DE".to_string(), interval_hours: 24, added_at: Timestamp::from_unix(1_795_266_000, 0) },
+            Subscription { url: LIST.to_string(), title: "Partner: fast & cheap".to_string(), interval_hours: 12, added_at: Timestamp::parse_rfc3339("2026-11-21T13:00:00.123456789+03:00").expect("a time"), ..Subscription::default() },
+            Subscription { url: "inline:vless://id@192.0.2.1:443?type=tcp#one\nvless://id@192.0.2.2:443?type=tcp#two".to_string(), title: "\u{1f1e9}\u{1f1ea} DE".to_string(), interval_hours: 24, added_at: Timestamp::from_unix(1_795_266_000, 0), ..Subscription::default() },
         ],
         selection: Some(Selection {
             subscription: LIST.to_string(),

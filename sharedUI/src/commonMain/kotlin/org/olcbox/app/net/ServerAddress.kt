@@ -1,6 +1,8 @@
 package org.olcbox.app.net
 
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.net.core.CoreLines
+import org.olcbox.app.net.core.CoreSupport
 
 /** What a server's card says of the server's own line, beside its other facts. */
 enum class ServerNote {
@@ -23,7 +25,12 @@ object ServerAddress {
     fun hostOf(location: LocationConfig): String? =
         location.rawLink?.let(LinkParser::parse)?.host?.takeIf { it.isNotEmpty() }
 
-    fun isThisDevice(location: LocationConfig): Boolean = hostOf(location)?.let(::isThisDevice) == true
+    /** Whether [location] dials the device itself: at its server's address, or at the one its answers come from. */
+    fun isThisDevice(location: LocationConfig): Boolean =
+        location.rawLink?.let(LinkParser::parse)?.let(::dialled).orEmpty().any(::isThisDevice)
+
+    /** The addresses a line dials: its server's, and its second server's where it has one. */
+    private fun dialled(spec: OutboundSpec): List<String> = listOfNotNull(spec.host, CoreLines.downloadServer(spec))
 
     /** The device's own addresses: loopback, the unspecified address, `localhost`. */
     fun isThisDevice(host: String): Boolean {
@@ -55,9 +62,9 @@ object ServerAddress {
     fun notes(location: LocationConfig): List<ServerNote> {
         val spec = location.rawLink?.let(LinkParser::parse) ?: return emptyList()
         return listOfNotNull(
-            ServerNote.LocalNetwork.takeIf { isThisDevice(spec.host) || isLocalNetwork(spec.host) },
+            ServerNote.LocalNetwork.takeIf { dialled(spec).any { isThisDevice(it) || isLocalNetwork(it) } },
             ServerNote.NotEncrypted.takeIf { notEncrypted(spec) },
-            ServerNote.Unverified.takeIf { unverified(spec) }
+            ServerNote.Unverified.takeIf { CoreSupport.checksNothing(spec) }
         )
     }
 
@@ -67,14 +74,6 @@ object ServerAddress {
         is OutboundSpec.Socks -> true
         // Hysteria 2 is QUIC, Trojan here is TLS, and the Shadowsocks methods taken are all AEAD.
         is OutboundSpec.Hysteria2, is OutboundSpec.Trojan, is OutboundSpec.Shadowsocks -> false
-    }
-
-    private fun unverified(spec: OutboundSpec): Boolean = when (spec) {
-        is OutboundSpec.Vless -> spec.insecure
-        is OutboundSpec.Vmess -> spec.tls?.insecure == true
-        is OutboundSpec.Trojan -> spec.tls.insecure
-        is OutboundSpec.Hysteria2 -> spec.insecure && spec.certPinSha256.isNullOrBlank()
-        is OutboundSpec.Shadowsocks, is OutboundSpec.Socks -> false
     }
 
     private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home.arpa", ".internal")

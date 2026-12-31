@@ -41,6 +41,19 @@
   For a computer, a television or a router: <a href="#download">every file</a>. Already use it? <a href="https://ghostlane-project.github.io/whats-new/">What's new</a>
 </p>
 
+<!-- The providers who test the app, with the badges and the words of the olcRTC and core
+     repositories. The badges are docs/badges/partners/, drawn for these pages; their text is
+     outlines, so they look the same everywhere. Widths, not heights, as for the store badges
+     above: 138 px and 159 px show both 40 px tall. The two link out, so the App Store
+     listing's Marketing URL is docs/features.md and not this page. -->
+<p align="center">Thanks to these VPN providers, who help test Ghostlane. Their server lists open in the app as they are.</p>
+
+<p align="center">
+  <a href="https://proofkit.org/?utm_source=github"><img src="docs/badges/partners/proofkit-testing-partner.svg" width="138" align="middle" alt="Testing partner: proofkit.org"></a>
+  &nbsp;
+  <a href="https://xrayreality.org"><img src="docs/badges/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Testing partner: xrayreality.org"></a>
+</p>
+
 <!-- The small badges are files of this repository: one drawn by another service is a
      broken image here whenever that service is down. The version is not among them;
      GitHub shows the latest release beside this page. -->
@@ -121,19 +134,6 @@ The list you already serve opens as it is, with its quota, its end date and your
 link. [Five steps to begin](https://ghostlane-project.github.io/providers/start/),
 [panels](https://ghostlane-project.github.io/providers/panels/),
 [a button for your site and bot](https://ghostlane-project.github.io/providers/button/).
-
-<!-- The providers who test the app, with the badges and the words of the olcRTC and core
-     repositories. The badges are docs/badges/partners/, drawn for these pages; their text is
-     outlines, so they look the same everywhere. Widths, not heights, as for the store badges
-     above: 138 px and 159 px show both 40 px tall. The two link out, so the App Store
-     listing's Marketing URL is docs/features.md and not this page. -->
-<p align="center">Thanks to these VPN providers, who help test Ghostlane. Their server lists open in the app as they are.</p>
-
-<p align="center">
-  <a href="https://proofkit.org/?utm_source=github"><img src="docs/badges/partners/proofkit-testing-partner.svg" width="138" align="middle" alt="Testing partner: proofkit.org"></a>
-  &nbsp;
-  <a href="https://xrayreality.org"><img src="docs/badges/partners/xrayreality-testing-partner.svg" width="159" align="middle" alt="Testing partner: xrayreality.org"></a>
-</p>
 
 ## Security and privacy
 

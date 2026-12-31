@@ -45,6 +45,7 @@ on:
       - scripts/ghostlane-core-resolve.sh
       - scripts/build-ghostlane-core-host.sh
       - scripts/build-ghostlane-core-android.sh
+      - scripts/rustup-again.sh
       - scripts/build-hev-linux.sh
       - scripts/build-hev-macos.sh
       - scripts/xcode-pin.sh
@@ -90,11 +91,12 @@ jobs:
           set -euo pipefail
           shellcheck --version | sed -n 2p
           for f in scripts/build-ghostlane-core-host.sh scripts/build-ghostlane-core-android.sh \
-                   scripts/build-hev-linux.sh scripts/build-hev-macos.sh scripts/p6-tests/core-build.sh; do
+                   scripts/rustup-again.sh scripts/build-hev-linux.sh scripts/build-hev-macos.sh \
+                   scripts/p6-tests/core-build.sh; do
             bash -n "$f"
           done
           shellcheck -x scripts/build-ghostlane-core-host.sh scripts/build-hev-linux.sh \
-            scripts/build-hev-macos.sh scripts/p6-tests/core-build.sh
+            scripts/build-hev-macos.sh scripts/rustup-again.sh scripts/p6-tests/core-build.sh
           # Older than this workflow, and written before any shellcheck read
           # it: held to what shellcheck calls an error.
           shellcheck -x --severity=error scripts/build-ghostlane-core-android.sh

@@ -32,6 +32,7 @@ import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.withSetsHanded
 import org.olcbox.app.net.core.CoreBlockedOnly
 import org.olcbox.app.net.core.CoreConfig
+import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.lines.Reality
 import org.olcbox.app.vpn.service.NotificationText
@@ -194,6 +195,11 @@ internal class RustEngineSession(
                 val address = addressOn(context, upstream, spec.host) ?: error("the server's name did not resolve")
                 addLog("Rust core: the server's name resolved to an address")
                 spec = IosCore.pinHost(spec, address)
+            }
+            // So is the second server an XHTTP line may take its answers from.
+            CoreLines.downloadName(spec)?.let { name ->
+                val address = addressOn(context, upstream, name) ?: error("the name of the server for downloads did not resolve")
+                spec = CoreLines.pinDownload(spec, address)
             }
             IosCore.refusal(spec)?.let { error("the Rust core refuses this line: $it") }
             // The hello the core sends in place of the one the link asks for, said where the start

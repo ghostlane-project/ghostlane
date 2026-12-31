@@ -30,7 +30,9 @@ you stop it half way; then the table has what was finished.
 
 Without a computer: fork the repository, open *Actions*, choose *Speed* and
 press *Run workflow*. It is the same workflow, on the same kind of machine, that
-measures our releases.
+measures our releases. *lines* there takes a few protocols instead of all, and *pin* a
+commit of [the core](https://github.com/ghostlane-project/xray-rust): that commit is then
+built and held against the release.
 
 | File | What it is |
 | --- | --- |
@@ -67,6 +69,16 @@ what is encrypted already. The line *not HTTPS inside* is the same without it.
 - **Processor time** is the system's own count for that one program.
 - **Memory** is what the engine itself holds (anonymous memory). A phone counts
   that against a VPN: an iPhone gives it 50 MB and stops one that takes more.
+
+**Ghostlane's own transports** stand in a table of their own: no other engine has them, so
+they are held against the release before. *Hysteria 2 through a TURN relay* has
+[coturn](https://github.com/coturn/coturn) between the engine and the server, taken from the
+system's packages: `sudo apt install coturn` before the script, or the line is left out.
+*olcRTC inside a video call* needs a call and is measured on GitHub alone: the job starts a
+Jitsi Meet of its own, with a server of ours in the room. That Jitsi's certificate is the
+job's own, so both engines are built once more there, from the core their releases name, to
+trust it. The call's server stands between and sets the speed: read the processor time and
+the memory.
 
 The number in the table is the middle one of the tries. The best of a row is
 bold, whoever it belongs to, and so is every other within three per cent of it.

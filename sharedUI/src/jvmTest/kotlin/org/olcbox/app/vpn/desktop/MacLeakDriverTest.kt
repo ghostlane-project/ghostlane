@@ -81,7 +81,7 @@ class MacLeakDriverTest {
         }
 
         suspend fun startTunnel(killSwitch: Boolean) {
-            tunnel.start(port, "", "", s("server"), s("server"), killSwitch)
+            tunnel.start(port, "", "", s("server"), s("server"), killSwitch = killSwitch)
         }
 
         suspend fun stop() {

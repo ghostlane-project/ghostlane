@@ -1,5 +1,5 @@
 {
- "about": "A seller's routing profile, in Happ's spelling (the `routing` header holding a happ://routing/onadd/<base64>, happ://routing/add/<base64> or happ://routing/off link, and `routing-enable`), read into the app's own plan. Each case is one answer (https: whether it came over https; headers) read after an optional earlier answer (before), and expect is what is kept with the list afterwards: routing.mode (bypass_russia, bypass_iran, bypass_china, blocked_only; absent = the profile names no mode and the user's own stays), routing.direct, routing.tunnel and routing.block (the list's own rules, in RoutingRule.text's spelling, in the profile's order; a rule of two lists is kept in the one asked first), routing.sets (the sets the app has no list for and what its plain rules have no form for, by the list they are in, with names_url and addresses_url, the files they are in, when they are not the usual ones, and updated, the profile's LastUpdated), routing.order (block, tunnel, direct in another order than that), routing.only_listed (true = what the profile does not name goes straight out), routing.dropped (how many items of the six lists the plan does not carry; absent = 0). No routing = nothing is kept. `profile` is the decoded JSON of the case's link, for the reader; the header is what is read. Nothing is read from an answer that did not come over https. Nothing of the profile's geo files is asked for here: a set is known by its name, and one the app has a list for (a region's, Re:filter's, the local network's) needs no file. The cases named for 3x-ui 3.12 and Remnawave 3.4 carry the headers those panels sent in a lab on 2026-12-01, names and values as sent (recorded over plain http on localhost; the case asks what is kept had they come over https).",
+ "about": "A seller's routing profile, in Happ's spelling (the `routing` header holding a happ://routing/onadd/<base64>, happ://routing/add/<base64> or happ://routing/off link, and `routing-enable`), read into the app's own plan. Each case is one answer (https: whether it came over https; headers) read after an optional earlier answer (before), and expect is what is kept with the list afterwards: routing.mode (bypass_russia, bypass_iran, bypass_china, blocked_only; absent = the profile names no mode and the user's own stays), routing.direct, routing.tunnel and routing.block (the list's own rules, in RoutingRule.text's spelling, in the profile's order; a rule of two lists is kept in the one asked first), routing.sets (the sets the app has no list for and what its plain rules have no form for, by the list they are in, with names_url and addresses_url, the files they are in, when they are not the usual ones, and updated, the profile's LastUpdated), routing.order (block, tunnel, direct in another order than that), routing.only_listed (true = what the profile does not name goes straight out), routing.dropped (how many items of the six lists the plan does not carry; absent = 0). No routing = nothing is kept. `profile` is the decoded JSON of the case's link, for the reader; the header is what is read. Nothing is read from an answer that did not come over https. Nothing of the profile's geo files is asked for here: a set is known by its name, and one the app has a list for (a region's, Re:filter's, the local network's) needs no file. The cases named for 3x-ui 3.12 and Remnawave 3.4 carry the headers those panels sent in a lab on 2026-12-01, names and values as sent (recorded over plain http on localhost; the case asks what is kept had they come over https). INCY writes the same profile as incy://routing/onadd/, incy://routing/add/ and incy://routing/off, and in the `routing` header as the base64 alone, which is taken for a profile only when it has `GlobalProxy` or one of the six lists. A case with a `body` of its own is answered with it instead of the file's.",
  "body": "olcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
  "cases": [
   {
@@ -2348,6 +2348,170 @@
    "expect": {
     "routing": {
      "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "incy-onadd",
+   "https": true,
+   "headers": {
+    "routing": "incy://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWlyIl0sIkRpcmVjdElwIjpbImdlb2lwOmlyIiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:category-ir"
+    ],
+    "DirectIp": [
+     "geoip:ir",
+     "geoip:private"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_iran"
+    }
+   }
+  },
+  {
+   "name": "incy-add-any-case",
+   "https": true,
+   "headers": {
+    "routing": "INCY://Routing/Add/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWlyIl0sIkRpcmVjdElwIjpbImdlb2lwOmlyIiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:category-ir"
+    ],
+    "DirectIp": [
+     "geoip:ir",
+     "geoip:private"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_iran"
+    }
+   }
+  },
+  {
+   "name": "incy-off-takes-the-profile-down",
+   "https": true,
+   "headers": {
+    "routing": "incy://routing/off"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {}
+  },
+  {
+   "name": "the-base64-alone",
+   "https": true,
+   "headers": {
+    "routing": "eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWlyIl0sIkRpcmVjdElwIjpbImdlb2lwOmlyIiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+   },
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:category-ir"
+    ],
+    "DirectIp": [
+     "geoip:ir",
+     "geoip:private"
+    ]
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_iran"
+    }
+   }
+  },
+  {
+   "name": "base64-alone-of-another-apps-format-says-nothing",
+   "https": true,
+   "headers": {
+    "routing": "eyJuYW1lIjoieCIsInJ1bGVzIjpbXX0="
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "a-word-that-is-no-profile-says-nothing",
+   "https": true,
+   "headers": {
+    "routing": "enabled"
+   },
+   "before": {
+    "https": true,
+    "headers": {
+     "routing": "happ://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LXJ1Il0sIkRpcmVjdElwIjpbImdlb2lwOnJ1IiwiZ2VvaXA6cHJpdmF0ZSJdfQ=="
+    }
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_russia"
+    }
+   }
+  },
+  {
+   "name": "the-list-carries-the-profile-on-a-line",
+   "https": true,
+   "headers": {},
+   "body": "olcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First\nincy://routing/onadd/eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWlyIl0sIkRpcmVjdElwIjpbImdlb2lwOmlyIiwiZ2VvaXA6cHJpdmF0ZSJdfQ==",
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:category-ir"
+    ],
+    "DirectIp": [
+     "geoip:ir",
+     "geoip:private"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_iran"
+    }
+   }
+  },
+  {
+   "name": "a-line-named-routing-holds-the-base64-alone",
+   "https": true,
+   "headers": {},
+   "body": "#routing: eyJHbG9iYWxQcm94eSI6InRydWUiLCJEaXJlY3RTaXRlcyI6WyJnZW9zaXRlOmNhdGVnb3J5LWlyIl0sIkRpcmVjdElwIjpbImdlb2lwOmlyIiwiZ2VvaXA6cHJpdmF0ZSJdfQ==\nolcrtc://wbstream?vp8channel@first#cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc$First",
+   "profile": {
+    "GlobalProxy": "true",
+    "DirectSites": [
+     "geosite:category-ir"
+    ],
+    "DirectIp": [
+     "geoip:ir",
+     "geoip:private"
+    ]
+   },
+   "expect": {
+    "routing": {
+     "mode": "bypass_iran"
     }
    }
   }

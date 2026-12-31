@@ -26,15 +26,16 @@ class WindowsTunSourceTest {
         val manager = File("src/jvmMain/kotlin/org/olcbox/app/vpn/DesktopVpnManager.kt").readText().replace("\r\n", "\n") // Windows checks it out with both
         fun part(from: String, to: String) = manager.substringAfter(from).substringBefore(to).also { assertTrue(it.length < 6_000, from) }
 
-        assertTrue("beforeLaunch = { spareServerPastTun(it, location) }" in part("            LineRequest(", "\n        )\n"), "before the line's program runs")
+        assertTrue("beforeLaunch = { server, second -> spareServersPastTun(heldServers(location.rawLink, server, second)) }" in part("            LineRequest(", "\n        )\n"), "before the line's program runs")
         assertTrue(
-            "windowsSpared(line.location).forEach { spareServerPastTun(it, line.location) }" in
+            "spareServersPastTun(windowsSpared(line.location))" in
                 part("private suspend fun startDeadProcesses(", "\n    }\n"),
             "a line that runs already, when that program was heard of later"
         )
-        val spare = part("private suspend fun spareServerPastTun(", "\n    }\n")
-        assertTrue("if (!takeoverKnown) return" in spare, "nobody else waits for a route")
-        assertTrue("windowsTunController.spare(address)" in spare)
+        val spare = part("private suspend fun spareServersPastTun(", "\n    }\n")
+        assertTrue("if (!takeoverKnown || servers.isEmpty()) return" in spare, "nobody else waits for a route")
+        assertTrue("windowsTunController.spare(servers.map { it.address })" in spare, "in one call, or the second takes the first one's place")
+        assertTrue("windowsTunController.permitServers(servers)" in spare)
 
         val look = part("for (step in toTry.steps) {", "when (tryBehindTun(")
         assertTrue("!(line.desktopMode == DesktopMode.WindowsTun && takenOver != null)" in look, "a probe has no route past the tunnel")
@@ -51,7 +52,7 @@ class WindowsTunSourceTest {
         val start = manager.substringAfter("private suspend fun startDesktopMode(").substringBefore("private suspend fun startLinuxTun(")
         val check = start.substringAfter("var exit = verify()").substringBefore("val transport = when (desktopMode)")
         assertTrue("exit == null && desktopMode == DesktopMode.WindowsTun && takeoverKnown && !spareAtStart" in check)
-        val spared = check.indexOf("windowsSpared(location).forEach { spareServerPastTun(it, location) }")
+        val spared = check.indexOf("spareServersPastTun(windowsSpared(location))")
         assertTrue(spared in 0 until check.indexOf("exit = verify()"), "the way first, then the check")
         assertTrue("takeoverKnown = false" !in manager.substringAfter("private var takeoverKnown = false"), "a new session forgets nothing")
         assertTrue("if (!takeoverKnown) return emptyList()" in manager, "the next tunnel is made with the way from the start")

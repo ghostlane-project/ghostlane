@@ -51,7 +51,9 @@ import java.util.concurrent.atomic.AtomicReference
  * of a server named by a hostname, asked the way the probe's line leaves
  * ([HostServerNames]); [sessionParent] where the session files go (the
  * system's temporary directory when null); [slackMs] how long past a
- * question's own time the engine is given before it is killed.
+ * question's own time the engine is given before it is killed; [detailedLog]
+ * whether the log is to hold every line of a probe's engine, or only what went
+ * wrong ([HostEvents.probeLine]).
  */
 internal class HostProbe(
     private val binary: () -> Path = HostAssets::resolve,
@@ -60,6 +62,7 @@ internal class HostProbe(
     private val log: (String) -> Unit = {},
     private val slackMs: Long = SLACK_MS,
     private val guestStore: () -> String? = DesktopPaths::roomGuestFile,
+    private val detailedLog: suspend () -> Boolean = { false },
 ) {
     /** How a question ended: the milliseconds, or null with why. */
     data class Result(val millis: Long?, val reason: String?)
@@ -129,7 +132,7 @@ internal class HostProbe(
         }
     }
 
-    @Volatile private var checked: Path? = null
+    private var checked: Path? = null
 
     /**
      * Joins [room] alone and waits for its SOCKS port within [timeoutMs]
@@ -211,7 +214,8 @@ internal class HostProbe(
         return Result(null, HostEvents.logLine(events.first()) ?: "ghostlane-engine answered with a line this app does not read")
     }
 
-    /** Once per program: a program of another protocol is not asked, and what it says of itself goes into the log. */
+    /** Once per program, whoever comes first: a program of another protocol is not asked, and what it says of itself goes into the log. */
+    @Synchronized
     private fun checkProgram(program: Path) {
         if (checked == program) return
         val version = HostAssets.version(program) ?: error("ghostlane-engine printed no version: $program is not a program this app runs")
@@ -251,10 +255,11 @@ internal class HostProbe(
                 withContext(Dispatchers.IO) {
                     val program = binary()
                     checkProgram(program)
+                    val lineOf: (HostEvent) -> String? = if (detailedLog()) HostEvents::logLine else HostEvents::probeLine
                     val run = HostProcess.run(
                         program,
                         HostSession.text(core = config, bind = bindInterface),
-                        onEvent = { event -> HostEvents.logLine(event)?.let { log("$NAME: probe: $it") } },
+                        onEvent = { event -> lineOf(event)?.let { log("$NAME: probe: $it") } },
                         onStderr = { text -> log("$NAME: probe: $text") },
                         parent = sessionParent,
                     )

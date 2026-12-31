@@ -24,9 +24,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coreconfig::spec::{Hysteria2, PortHop, Relay, Vless};
+use coreconfig::spec::{HttpDisguise, Hysteria2, Noise, PortHop, Relay, Vless};
 use coreconfig::{
-    build_plan, pin_host, text::is_ip_literal, Own, Plan, SocksLogin, Spec, Transport,
+    build_plan, download_name, pin_download, pin_host, text::is_ip_literal, Own, Plan, SocksLogin,
+    Spec, Transport,
 };
 use gl_routes::hev::HevParams;
 use gocompat::time::Timestamp;
@@ -82,12 +83,13 @@ pub fn decryptor() -> Option<super::Decrypt> {
 // ---------------------------------------------------------------------------
 // The lines, as a core is started from them
 
-fn tcp_or_xhttp(kind: &str, path: &str, host: &str, mode: &str) -> Transport {
-    if kind == "xhttp" {
+fn tcp_or_xhttp(line: gl_links::Transport) -> Transport {
+    if line.kind == "xhttp" {
         Transport::Xhttp {
-            path: path.to_string(),
-            host: host.to_string(),
-            mode: mode.to_string(),
+            path: line.path,
+            host: line.host,
+            mode: line.mode,
+            extra: line.extra,
         }
     } else {
         Transport::Tcp
@@ -111,17 +113,21 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
             short_id: line.short_id,
             fingerprint: line.fingerprint,
             flow: non_empty(&line.flow),
-            transport: tcp_or_xhttp(
-                &line.transport.kind,
-                &line.transport.path,
-                &line.transport.host,
-                &line.transport.mode,
-            ),
+            transport: tcp_or_xhttp(line.transport),
             tag: line.label,
             plain: line.plain,
             insecure: line.insecure,
-            alpn: Vec::new(),
+            alpn: line.alpn,
             encryption: non_empty(&line.encryption),
+            disguise: line.disguise.map(|header| HttpDisguise {
+                hosts: header.hosts,
+                paths: header.paths,
+            }),
+            spider_x: line.spider_x,
+            mldsa65_verify: line.mldsa65_verify,
+            pin: line.pin,
+            verify_name: line.verify_name,
+            fragment: line.fragment,
         }));
     }
     if raw.starts_with("hysteria2://") || raw.starts_with("hy2://") {
@@ -145,6 +151,11 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
                 room: relay.room,
                 resolvers: Vec::new(),
             }),
+            noise: line.noise.map(|noise| Noise {
+                settings: noise.settings,
+                before_salamander: noise.before_salamander,
+            }),
+            verify_name: line.verify_name,
         }));
     }
     Err("this line cannot be connected by this version".to_string())
@@ -153,12 +164,19 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
 /// A server named by a hostname is resolved here, on the network the machine
 /// has, and written by its address: the core would resolve it through the
 /// tunnel it is the other end of.
-fn resolved(spec: Spec) -> Result<Spec, String> {
-    if is_ip_literal(spec.host()) {
-        return Ok(spec);
+fn resolved(mut spec: Spec) -> Result<Spec, String> {
+    if !is_ip_literal(spec.host()) {
+        let address = names::address(spec.host()).ok_or("the server's name does not resolve")?;
+        spec = pin_host(&spec, &address.to_string());
     }
-    let address = names::address(spec.host()).ok_or("the server's name does not resolve")?;
-    Ok(pin_host(&spec, &address.to_string()))
+    // So is the second server an XHTTP line may take its answers from.
+    if let Some(name) = download_name(&spec) {
+        let address = names::address(&name).ok_or(
+            "the name of the line's second server, the one for downloads, does not resolve",
+        )?;
+        spec = pin_download(&spec, &address.to_string());
+    }
+    Ok(spec)
 }
 
 /// In a tunnel a relay's names are asked of the public resolvers: the engine's
@@ -275,6 +293,12 @@ fn placeholder() -> Spec {
         insecure: false,
         alpn: Vec::new(),
         encryption: None,
+        disguise: None,
+        spider_x: None,
+        mldsa65_verify: None,
+        pin: None,
+        verify_name: None,
+        fragment: None,
     })
 }
 
@@ -643,9 +667,9 @@ fn scheme_is_https(url: &str) -> bool {
 
 /// What a host's answer comes to: its list, a refusal of this device, or a
 /// failure. The flags of a refusal are read whatever the status (a panel writes
-/// them on a 404), and then its body is never read; the one placeholder line a
-/// panel writes in place of a list (`gl_links::answer_refusal`) is read from the
-/// body of a 2xx. A refusal is final: the caller asks nothing again.
+/// them on a 404), and then its body is never read; what a panel writes in place
+/// of a list, or in words on a 403 (`gl_links::answer_refusal`), is read from
+/// the body. A refusal is final: the caller asks nothing again.
 fn answer_of(
     status: u16,
     pairs: &[(String, String)],
@@ -656,8 +680,7 @@ fn answer_of(
         .iter()
         .map(|(n, v)| (n.as_str(), v.as_str()))
         .collect();
-    let mut headers = headers_of(gl_links::parse_headers(&refs));
-    headers.seller = gl_links::seller_controls(&refs, secure);
+    let mut headers = answer_headers(&refs, secure);
     if !headers.refusal.is_empty() {
         headers.announce = announce_text(&headers.announce);
         return Err(FetchError::Refused {
@@ -666,8 +689,9 @@ fn answer_of(
             headers: Box::new(headers),
         });
     }
-    if status != 200 {
-        return Err(FetchError::other(format!("list: HTTP {status}")));
+    let failed = || Err(FetchError::other(format!("list: HTTP {status}")));
+    if status != 200 && status != 403 {
+        return failed();
     }
     let body = read_body()?;
     if let Some(refused) = gl_links::answer_refusal(status, &refs, &body) {
@@ -679,7 +703,32 @@ fn answer_of(
             headers: Box::new(headers),
         });
     }
+    if status != 200 {
+        return failed();
+    }
+    // a list may say in its own lines what its host's headers do not
+    let decrypt = decryptor();
+    let said = gl_links::said_with(&refs, &links::decoded_text(&body, decrypt.as_deref()));
+    if said.len() > refs.len() {
+        let said: Vec<(&str, &str)> = said.iter().map(|(n, v)| (n.as_str(), v.as_str())).collect();
+        headers = answer_headers(&said, secure);
+    }
     Ok((body, headers))
+}
+
+/// What an answer's headers say. A list that names no interval is asked every
+/// hour.
+fn answer_headers(refs: &[(&str, &str)], secure: bool) -> Headers {
+    let mut headers = headers_of(gl_links::parse_headers(refs));
+    headers.seller = gl_links::seller_controls(refs, secure);
+    let said = refs.iter().any(|(name, value)| {
+        name.eq_ignore_ascii_case("profile-update-interval")
+            && value.trim().parse::<i32>().is_ok_and(|hours| hours > 0)
+    });
+    if !said {
+        headers.update_interval_hours = 1;
+    }
+    headers
 }
 
 fn kernel_release() -> String {
@@ -907,10 +956,10 @@ fn wait_for(next: Option<i64>, now: i64) -> Wait {
 /// The daemon's loop: a request is answered before the next step; a step is
 /// taken when its deadline has come, at once when it is already due, and the
 /// thread sleeps until the next message or deadline otherwise. A state with
-/// no deadline (idle, or failed with nothing that matches) has nothing to
-/// poll: a list is fetched and a line is started only by a request, so the
-/// thread blocks until one comes. A running line carries its own deadline,
-/// the probe interval. `passes` counts the loop's
+/// no deadline (nothing added, or only lines given by hand with nothing to
+/// connect) has nothing to poll, so the thread blocks until a request comes.
+/// A list has the time it is next to be fetched, and a running line the
+/// probe interval. `passes` counts the loop's
 /// turns, for the tests; `board` holds the status while a step runs.
 fn serve(daemon: &mut Daemon, rx: &Receiver<Message>, board: &Board, passes: &AtomicUsize) {
     loop {
@@ -1277,6 +1326,55 @@ mod answer_tests {
             matches!(&got, Err(FetchError::Refused { kind, .. }) if kind == "blocked"),
             "{got:?}"
         );
+    }
+
+    fn answered(pairs: &[(&str, &str)], secure: bool, body: &str) -> Headers {
+        let pairs: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(n, v)| (n.to_string(), v.to_string()))
+            .collect();
+        answer_of(200, &pairs, secure, || Ok(body.as_bytes().to_vec()))
+            .expect("a list")
+            .1
+    }
+
+    #[test]
+    fn a_list_says_of_itself_what_its_headers_do_not() {
+        let body = "#profile-title: Acme\n#profile-update-interval: 6\n\
+                    #subscription-userinfo: upload=1; download=2; total=3\n\
+                    #sub-info-text: Renew\nvless://a@203.0.113.9:443#DE\n";
+        let said = answered(&[], true, body);
+        assert_eq!(
+            (said.title.as_str(), said.update_interval_hours),
+            ("Acme", 6)
+        );
+        assert_eq!(said.user_info.expect("traffic").total, 3);
+        assert_eq!(said.seller.info.expect("a block").text, "Renew");
+
+        // a header of the same name wins, and the body may be base64
+        use base64::Engine as _;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(body);
+        let said = answered(&[("Profile-Title", "Header")], true, &encoded);
+        assert_eq!(
+            (said.title.as_str(), said.update_interval_hours),
+            ("Header", 6)
+        );
+
+        // the https rule is the header's own
+        let said = answered(&[], false, body);
+        assert_eq!(said.title, "Acme");
+        assert!(said.seller.is_empty(), "{:?}", said.seller);
+    }
+
+    #[test]
+    fn a_list_that_says_no_interval_is_asked_every_hour() {
+        let line = "vless://a@203.0.113.9:443#DE\n";
+        for said in ["", "0", "soon"] {
+            let headers = answered(&[("profile-update-interval", said)], true, line);
+            assert_eq!(headers.update_interval_hours, 1, "{said:?}");
+        }
+        let headers = answered(&[("profile-update-interval", "24")], true, line);
+        assert_eq!(headers.update_interval_hours, 24);
     }
 }
 

@@ -108,6 +108,16 @@ h1, h2, h3 { letter-spacing: -0.01em; }
 /* The name is the way home, not a link in a sentence. */
 .navbar__brand, .navbar__brand:hover { text-decoration: none; }
 .navbar__title { font-family: var(--ifm-heading-font-family); font-weight: 700; }
+.navbar__link, .navbar__title { white-space: nowrap; }
+/* A narrow computer screen: the menu's words stand closer and the search is short, so that no word breaks in two. */
+@media (min-width: 997px) and (max-width: 1279px) {
+  .navbar__link { padding-inline: .5rem; }
+  .navbar__brand { margin-right: .5rem; }
+  .navbar__search-input { width: 8rem; }
+}
+@media (min-width: 997px) and (max-width: 1099px) {
+  .navbar__title { display: none; }
+}
 .navbar__link { text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
 .navbar__link--active { color: var(--gl-text); }
 .navbar__toggle { min-width: 44px; min-height: 44px; align-items: center; justify-content: center; }
@@ -168,14 +178,17 @@ button[class*='tocCollapsibleButton'] { min-height: 44px; }
   margin-bottom: .6rem;
 }
 [class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'Users'; }
+[class*='docs-doc-id-routers/'] .theme-doc-markdown header h1::before { content: 'Routers'; }
 [class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'Providers'; }
 [class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'Developers'; }
 [class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: "What's new"; }
 html[lang='ru'][class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'Пользователям'; }
+html[lang='ru'][class*='docs-doc-id-routers/'] .theme-doc-markdown header h1::before { content: 'Роутеры'; }
 html[lang='ru'][class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'Продавцам'; }
 html[lang='ru'][class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'Разработчикам'; }
 html[lang='ru'][class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: 'Что нового'; }
 html[lang='fa'][class*='docs-doc-id-guide/'] .theme-doc-markdown header h1::before { content: 'کاربران'; }
+html[lang='fa'][class*='docs-doc-id-routers/'] .theme-doc-markdown header h1::before { content: 'روترها'; }
 html[lang='fa'][class*='docs-doc-id-providers/'] .theme-doc-markdown header h1::before { content: 'ارائه‌دهندگان'; }
 html[lang='fa'][class*='docs-doc-id-dev/'] .theme-doc-markdown header h1::before { content: 'توسعه‌دهندگان'; }
 html[lang='fa'][class*='docs-doc-id-whats-new/'] .theme-doc-markdown header h1::before { content: 'تازه‌ها'; }
@@ -277,8 +290,10 @@ div[class*='codeBlockContainer'] { border: 1px solid var(--gl-line); box-shadow:
 .gl-lead { font-size: 1.25rem; color: var(--gl-dim); max-width: 32rem; }
 /* The phone, and on a wide screen a computer's window behind it. */
 .gl-devices { position: relative; justify-self: center; width: min(300px, 100%); }
-.gl-phone { position: relative; }
-.gl-devices img { display: block; width: 100%; height: auto; border: 1px solid var(--gl-line-strong); }
+/* The frames keep their place while a picture is on its way, and when it does not come. */
+.gl-window { aspect-ratio: 1; }
+.gl-phone { position: relative; aspect-ratio: 600 / 1301; }
+.gl-devices img { display: block; width: 100%; height: 100%; object-fit: cover; border: 1px solid var(--gl-line-strong); background: var(--gl-card); }
 .gl-phone img { border-radius: 36px; }
 .gl-window { display: none; }
 .gl-window img { border-radius: 14px; }
@@ -321,10 +336,13 @@ html[data-theme='light'] .markdown img[src*='-light'] { display: inline-block; }
   text-transform: uppercase;
   text-decoration: none;
   color: var(--gl-text);
+  background: none;
+  cursor: pointer;
 }
 .gl-button:hover { color: var(--gl-text); border-color: var(--gl-link); text-decoration: none; }
 .gl-button--fill, .gl-button--fill:hover { background: #b5f23d; border-color: #b5f23d; color: #0c1300; }
 .gl-cards { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+.gl-cards--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .gl-cards--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .gl-card { display: block; height: 100%; background: var(--gl-card); border: 1px solid var(--gl-line); border-radius: 16px; padding: 1.25rem; }
 .gl-card h3 { font-size: 1.15rem; margin-bottom: .5rem; }
@@ -332,6 +350,13 @@ html[data-theme='light'] .markdown img[src*='-light'] { display: inline-block; }
 .gl-card--link { text-decoration: none; color: var(--gl-text); }
 .gl-card--link:hover { border-color: var(--gl-link); text-decoration: none; color: var(--gl-text); }
 .gl-files { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+/* The page behind a messenger's button (/add/). */
+.gl-add { max-width: 44rem; padding-block: 2.5rem 3rem; }
+.gl-add > * { margin-bottom: 1.25rem; }
+.gl-add h2 { font-size: 1.15rem; margin-bottom: .5rem; }
+.gl-add b { overflow-wrap: anywhere; }
+.gl-add .gl-card { height: auto; }
+.gl-add .gl-kept { color: var(--gl-dim); font-size: .9rem; }
 .gl-files a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
 .gl-news { margin: 0; }
 .gl-news li + li { margin-top: .5rem; }
@@ -340,7 +365,7 @@ html[data-theme='light'] .markdown img[src*='-light'] { display: inline-block; }
   .gl-hero { grid-template-columns: 1.3fr 1fr; }
 }
 @media (max-width: 800px) {
-  .gl-hero, .gl-cards--three { grid-template-columns: minmax(0, 1fr); }
+  .gl-hero, .gl-cards--two, .gl-cards--three { grid-template-columns: minmax(0, 1fr); }
   .gl-devices { width: min(260px, 100%); }
 }
 

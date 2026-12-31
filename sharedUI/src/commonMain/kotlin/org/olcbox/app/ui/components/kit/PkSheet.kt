@@ -156,7 +156,9 @@ fun PkBottomSheet(
     )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetGesturesEnabled = dismissible,
+        // Not on a television, where a remote's step to the first row of a
+        // sheet pulled the whole sheet down (see the board's refresh circle).
+        sheetGesturesEnabled = dismissible && !LocalTelevision.current,
         properties = ModalBottomSheetProperties(
             shouldDismissOnBackPress = dismissible,
             shouldDismissOnClickOutside = dismissible
@@ -174,7 +176,13 @@ fun PkBottomSheet(
         dragHandle = null
     ) {
         PkWindowBars()
-        PkSheetSurface(title = title, subtitle = subtitle, showHandle = dismissible, content = content)
+        PkSheetSurface(
+            title = title,
+            subtitle = subtitle,
+            modifier = Modifier.pkNoPullByWheel(),
+            showHandle = dismissible,
+            content = content
+        )
     }
 }
 

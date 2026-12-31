@@ -91,7 +91,7 @@ internal class HostEngine(
     )
     override val room: RoomEngine = HostRoom(binary, host.log, defaultInterface, module)
     override val probes: ProbeEngine =
-        HostProbe(binary, sessionParent, address, host.log).probes()
+        HostProbe(binary, sessionParent, address, host.log, detailedLog = host.detailedLog).probes()
 }
 
 private fun linuxDefaultInterface(): String? =
@@ -154,7 +154,9 @@ internal object HostSession {
         val bind = request.bindInterface ?: if (request.autoDetectInterface) defaultInterface() else null
         val named = !XrayConfig.isIpLiteral(asked.host)
         val pinned = if (named) CoreLines.pinHost(asked, serverAddress(asked.host, request.serverResolver, bind)) else asked
-        val spec = CoreLines.relayResolvers(pinned, relayResolvers(request.serverResolver, bind))
+        val whole = CoreLines.downloadName(pinned)
+            ?.let { CoreLines.pinDownload(pinned, serverAddress(it, request.serverResolver, bind)) } ?: pinned
+        val spec = CoreLines.relayResolvers(whole, relayResolvers(request.serverResolver, bind))
         CoreRefusal.of(spec)?.let { refuse(it) }
         // The sets of the list in use are read from the engine's geodata directory, as Re:filter's
         // list is for "only blocked sites".
@@ -274,7 +276,8 @@ private class HostLine(
         if (request.autoDetectInterface && line.bind == null) {
             log("$NAME: no default interface was found, so the line's sockets are not bound to one")
         }
-        request.beforeLaunch(line.spec.host)
+        val download = CoreLines.downloadServer(line.spec)
+        request.beforeLaunch(line.spec.host, download)
         val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir)
         val onEvent = { event: HostEvent -> HostEvents.logLine(event)?.let { log("$NAME: $it") } ?: Unit }
         val onStderr = { text: String -> log("$NAME: $text") }
@@ -306,6 +309,7 @@ private class HostLine(
             alive = { run.isAlive() },
             exitCode = { run.exitCode() },
             server = line.spec.host.takeIf { line.pinned },
+            download = download,
         )
     }
 

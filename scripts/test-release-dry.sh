@@ -73,11 +73,11 @@ SIGNED = "needs.plan.outputs.signed == 'true'"
 # Baked into every build, published with every release, and no key to anything
 # outside the app: the crypt1 list key, the one that opens hidden links and the hash of the admin unlock.
 HARMLESS = ("OLCBOX_CRYPT_KEY_V1", "OLCBOX_CRYPT_KEY_V2", "OLCBOX_ADMIN_PASS_SHA256")
-# The gate's rooms. release.yml may hand them to gate.yml and to nothing else,
-# and gate.yml must be unable to use them in a dry run.
+# The gate's rooms, and the test subscription its panels job reads. release.yml may hand them to
+# gate.yml and to nothing else, and gate.yml must be unable to use them in a dry run.
 ROOMS = ("GATE_TELEMOST_ROOMS", "GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN", "GATE_VKCALLS_ROOMS",
          "GATE_MTSLINK_ROOMS", "GATE_DION_ROOMS", "GATE_KTALK_ROOMS", "GATE_VKTEAMS_ROOMS", "GATE_BITRIX24_ROOMS", "GATE_BITRIX24_SESSION",
-         "GATE_BITRIX24_GUESTS")
+         "GATE_BITRIX24_GUESTS", "PANELS_PROOFKIT_LIST")
 GATE_USES = "./.github/workflows/gate.yml"
 # The one reason a dry run's skipped report carries (scripts/gate-resolve.sh).
 DRY_REASON = "dry run: nothing is signed, uploaded to a store or published, and no live room is joined"
@@ -533,8 +533,9 @@ def check_gate(doc):
     label = "gate.yml"
     on = triggers(doc)
     push = on.get("push") if isinstance(on.get("push"), dict) else {}
-    if push.get("branches") != ["**", "!rust/**"]:
-        bad.append("%s: a push starts the gate on every branch but those under rust/ (branches: '**', then '!rust/**')" % label)
+    if push.get("branches") != ["**", "!rust/**", "!dependabot/**"]:
+        bad.append("%s: a push starts the gate on every branch but those under rust/ and dependabot/ "
+                   "(branches: '**', then '!rust/**' and '!dependabot/**')" % label)
     if push.get("paths") != GATE_PATHS:
         bad.append("%s: the push trigger's paths are the pin's and the gate's own: %s" % (label, GATE_PATHS))
     dry = ((on.get("workflow_call") or {}).get("inputs") or {}).get("dry")
@@ -1494,8 +1495,10 @@ def selftest(release, gate, scripts):
          "job unit: can join a room (gate-run.sh run)"),
         ("today's legs with every secret taken out and their if cut",
          strip_suite, "job suite: can join a room (gate-run.sh run)"),
-        ("a push trigger without the rust/ exclusion",
+        ("a push trigger without the exclusions",
          lambda d: d[True if True in d else "on"]["push"].update({"branches": ["**"]}), "a push starts the gate on every branch but those under rust/"),
+        ("a push trigger without Dependabot's exclusion",
+         lambda d: d[True if True in d else "on"]["push"].update({"branches": ["**", "!rust/**"]}), "a push starts the gate on every branch but those under rust/"),
         ("the exclusion before the match",
          lambda d: d[True if True in d else "on"]["push"].update({"branches": ["!rust/**", "**"]}), "a push starts the gate on every branch but those under rust/"),
         ("legs that do not ask the caller",

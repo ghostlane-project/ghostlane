@@ -487,7 +487,7 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
 
     private companion object {
         const val LEGACY_DEFAULT_USERNAME = "olcbox"
-        const val PROXY_USERNAME_PREFIX = "olcbox"
+        const val PROXY_USERNAME_PREFIX = "ghostlane"
         const val PROXY_USERNAME_RANDOM_LENGTH = 8
         const val MAX_SOCKS_USERNAME_LENGTH = 64
         const val PROXY_PASSWORD_LENGTH = 24

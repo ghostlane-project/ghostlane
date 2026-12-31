@@ -4,12 +4,14 @@
 
 use std::collections::HashMap;
 
+use crate::caption::split_caption;
 use crate::configs;
 use crate::crypt1;
 use crate::import::country_of;
 use crate::olcrtc;
 use crate::share;
-use crate::text::{ascii_header, one_line, url_decode};
+use crate::text::{ascii_header, one_line, url_decode, BYTE_ORDER_MARK};
+use crate::words::says_of_the_list;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -59,7 +61,7 @@ pub fn decode_body(body: &[u8]) -> Vec<String> {
 }
 
 pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<String> {
-    let text = String::from_utf8_lossy(body).into_owned();
+    let text = unmarked(&String::from_utf8_lossy(body));
     let compact: String = text
         .chars()
         .filter(|c| !matches!(c, '\n' | '\r' | ' ' | '\t'))
@@ -81,14 +83,24 @@ pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<Stri
             }
         }
     }
+    let text = unmarked(&text);
     if let Some(links) = configs::links_of(&text) {
         return links;
     }
     text.replace("\r\n", "\n")
         .split('\n')
-        .map(|line| line.trim().to_string())
-        .filter(|line| !line.is_empty())
+        .map(str::trim)
+        // a `#` line is a comment, or says something of the list
+        .filter(|line| !line.is_empty() && !line.starts_with('#') && !says_of_the_list(line))
+        .map(str::to_string)
         .collect()
+}
+
+/// `text` without the mark some editors put before one.
+fn unmarked(text: &str) -> String {
+    text.strip_prefix(BYTE_ORDER_MARK)
+        .unwrap_or(text)
+        .to_string()
 }
 
 fn try_base64(s: &str) -> Option<String> {
@@ -355,7 +367,7 @@ fn seller_text(raw: &str, limit: usize) -> Option<String> {
 /// A link a seller's button may open: `https://` (any case), a host, no
 /// credentials, no space or control character, ASCII only, at most `LINK_MAX`
 /// characters. Kept as it was sent; empty when it is not such a link.
-fn https_link(raw: &str) -> String {
+pub(crate) fn https_link(raw: &str) -> String {
     let raw = raw.trim();
     if raw.len() > LINK_MAX || raw.bytes().any(|b| b <= 0x20 || b >= 0x7f) {
         return String::new();
@@ -415,6 +427,12 @@ fn closed_kind(header: &str) -> Option<&'static str> {
 /// one line that is a URI at a placeholder address (`0.0.0.0` or 192.0.2.0/24):
 /// the reason is the `announce`, else the line's fragment, and its kind is read
 /// from the reason. A body with a real server, or more lines, is a list.
+///
+/// Two more, of panels that have no flag: a 403 that speaks of the device
+/// ([`refused_device_words`]), and a body of nothing but placeholder lines when
+/// `subscription-userinfo` says that the time or the traffic has run out: the
+/// list is closed, and the lines are the reason. Without those numbers such a
+/// body is a list with no server in it.
 pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Option<AnswerRefusal> {
     let parsed = parse_headers(headers);
     if !parsed.refusal.is_empty() {
@@ -423,8 +441,33 @@ pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Opt
             reason: announce_reason(&parsed.announce),
         });
     }
+    if status == 403 {
+        return refused_device_words(body).map(|reason| AnswerRefusal {
+            kind: REFUSAL_LIMIT.to_string(),
+            reason,
+        });
+    }
     if !(200..=299).contains(&status) {
         return None;
+    }
+    if let Some(kind) = parsed.user_info.as_ref().and_then(run_out) {
+        let lines = decode_body(body);
+        if !lines.is_empty() && lines.iter().all(|line| is_placeholder_line(line)) {
+            let words: Vec<String> = lines
+                .iter()
+                .map(|line| {
+                    split_caption(&fragment_label_only(line))
+                        .0
+                        .trim()
+                        .to_string()
+                })
+                .filter(|words| !words.is_empty())
+                .collect();
+            return Some(AnswerRefusal {
+                kind: kind.to_string(),
+                reason: one_line(&words.join(" · "), 200),
+            });
+        }
     }
     let active = headers.iter().any(|(k, v)| {
         k.eq_ignore_ascii_case("x-hwid-active") && v.trim().eq_ignore_ascii_case("true")
@@ -441,7 +484,7 @@ pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Opt
     }
     let mut reason = announce_reason(&parsed.announce);
     if reason.is_empty() {
-        reason = one_line(fragment_label_only(line).trim(), 200);
+        reason = one_line(split_caption(&fragment_label_only(line)).0.trim(), 200);
     }
     let kind = match reason.trim().to_lowercase().as_str() {
         "device blocked" => REFUSAL_BLOCKED,
@@ -452,6 +495,56 @@ pub fn answer_refusal(status: u16, headers: &[(&str, &str)], body: &[u8]) -> Opt
         kind: kind.to_string(),
         reason,
     })
+}
+
+/// What has run out by a list's own numbers: its time, or its traffic.
+fn run_out(info: &UserInfo) -> Option<&'static str> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64);
+    if info.expire > 0 && info.expire <= now {
+        return Some(CLOSED_ENDED);
+    }
+    (info.total > 0 && info.upload.saturating_add(info.download) >= info.total)
+        .then_some(CLOSED_TRAFFIC)
+}
+
+/// The most of a 403 that is read for its words; a longer one is a page.
+const MAX_REFUSAL_BODY: usize = 4 * 1024;
+const DEVICE_WORDS: [&str; 8] = [
+    "device",
+    "hwid",
+    "устройств",
+    "دستگاه",
+    "设备",
+    "設備",
+    "جهاز",
+    "أجهز",
+];
+
+/// What a host wrote for the person whose device it turned away with a 403, or
+/// none: a sentence, or a JSON object with the sentence as its `detail`. It is
+/// taken when it speaks of the device, in one of the languages panels write it
+/// in. Any other 403 is a rejection, and may be a guard in front of the host.
+fn refused_device_words(body: &[u8]) -> Option<String> {
+    if body.len() > MAX_REFUSAL_BODY {
+        return None;
+    }
+    let text = String::from_utf8_lossy(body);
+    let text = text.trim();
+    let said = if text.starts_with('{') {
+        let answer: serde_json::Value = serde_json::from_str(text).ok()?;
+        answer.get("detail")?.as_str()?.to_string()
+    } else if text.contains('<') {
+        return None;
+    } else {
+        text.to_string()
+    };
+    let lower = said.to_lowercase();
+    DEVICE_WORDS
+        .iter()
+        .any(|word| lower.contains(word))
+        .then(|| one_line(&said, 200))
 }
 
 /// The provider's sentence in an `announce`, as it may be shown: empty for
@@ -541,6 +634,15 @@ fn fragment_label(raw: &str) -> String {
     raw.to_string()
 }
 
+/// What a line whose name is all caption is called: its host, or itself.
+fn unnamed(raw: &str) -> String {
+    let bare = raw.split('#').next().unwrap_or(raw);
+    share::parse_vless(bare)
+        .map(|line| line.label)
+        .or_else(|_| share::parse_hy2(bare).map(|line| line.label))
+        .unwrap_or_else(|_| bare.to_string())
+}
+
 fn entry_id(sub_url: &str, label: &str, ordinal: usize) -> String {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(format!("{sub_url}\0{label}\0{ordinal}").as_bytes());
@@ -582,7 +684,13 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
                 raw.clone(),
             )
         };
-        let label = crate::text::plain_name(&label);
+        let label = crate::text::plain_name(&split_caption(&label).0);
+        // a line named by its caption alone is shown by its link
+        let label = if label.is_empty() {
+            unnamed(raw)
+        } else {
+            label
+        };
         // The country is read from the label; an unsupported line's label is
         // the raw line, whose scheme gives no country.
         let country = country_of(&label);
@@ -692,4 +800,27 @@ pub fn device_headers(
         }
     })
     .collect()
+}
+
+#[cfg(test)]
+mod caption_and_words_tests {
+    use super::*;
+
+    #[test]
+    fn a_caption_is_no_part_of_a_name() {
+        let lines = [
+            "vless://55555555-5555-5555-5555-555555555555@a.example:443?security=tls&type=tcp#DE%20one?serverDescription=Fast",
+            "hy2://pw@a.example:443#NL?serverDescription=RmFzdA==",
+            "hy2://pw@a.example:443#?serverDescription=Fast",
+        ]
+        .map(String::from);
+        let labels: Vec<String> = entries("u", &lines).into_iter().map(|e| e.label).collect();
+        assert_eq!(labels, ["DE one", "NL", "a.example"]);
+    }
+
+    #[test]
+    fn what_a_list_says_of_itself_is_no_server() {
+        let body = b"#profile-title: Acme\nhapp://routing/onadd/eyJ9\n#sub-expire: 1\nhy2://pw@a.example:443#DE\n";
+        assert_eq!(decode_body(body), ["hy2://pw@a.example:443#DE"]);
+    }
 }

@@ -12,8 +12,9 @@ import kotlin.test.assertNull
 
 /**
  * What a seller's block under its list says: its expiry line, which takes the
- * place of its own text, and its button. Nothing at all where a provider's text
- * is not shown (the iPhone), and no button in the build Google Play distributes.
+ * place of its own text, and its button. Where a provider's text is not shown
+ * (the iPhone) the expiry line alone, which is the app's sentence, and no button;
+ * no button either in the build Google Play distributes.
  */
 class RenewalBlockTest {
     private val now = 1_775_000_000_000L
@@ -40,11 +41,23 @@ class RenewalBlockTest {
 
     private fun block(m: SubscriptionMetadata?, shown: Boolean = true) = renewalBlock(m, now, shown)
 
-    @Test fun onAPlatformThatShowsNoProviderTextThereIsNothingAtAll() {
-        assertNull(block(meta(expiresIn = day, text = "Pay"), shown = false))
-        assertNull(block(meta(expiresIn = -day, buttonLink = link), shown = false))
-        assertNull(block(meta(expiresIn = null, notice = null, text = "Hello", buttonText = "Go", buttonLink = link), shown = false))
-        assertEquals(RenewalKind.Expired, block(meta(expiresIn = -day))?.kind)
+    @Test fun whereAProvidersTextIsNotShownTheExpiryLineStandsAloneWithNoButton() {
+        val full = meta(expiresIn = day, text = "Pay here", buttonText = "Pay", buttonLink = link)
+        assertEquals(RenewalBlock(RenewalKind.Expiring(1), SellerTone.Warning, null), block(full, shown = false))
+        assertEquals(RenewalBlock(RenewalKind.Expired, SellerTone.Red, null), block(meta(expiresIn = -day), shown = false))
+        // The build's own switch does not bring the button back.
+        assertNull(renewalBlock(full, now, providerTextShown = false, sellerButtons = true)?.button)
+        // The same list where the text is shown.
+        assertEquals(RenewalButton(text = null, link = link), block(full)?.button)
+    }
+
+    @Test fun whereAProvidersTextIsNotShownItsWordsNeverStand() {
+        val words = meta(notice = null, text = "Hello", buttonText = "Go", buttonLink = link)
+        assertNull(block(words, shown = false))
+        // Nor when the end is near and the provider did not ask for the line, or is far away.
+        assertNull(block(meta(expiresIn = day, notice = false, text = "Hello"), shown = false))
+        assertNull(block(meta(expiresIn = 30 * day, text = "Hello"), shown = false))
+        assertEquals(RenewalKind.SellerText("Hello"), block(words)?.kind)
     }
 
     @Test fun whereSellerButtonsAreOffTheBlockKeepsItsWordsAndHasNoButton() {

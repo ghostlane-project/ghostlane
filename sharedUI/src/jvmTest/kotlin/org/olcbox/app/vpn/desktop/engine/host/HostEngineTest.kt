@@ -76,7 +76,7 @@ class HostEngineTest {
         autoDetect: Boolean = false,
         bind: String? = null,
         runner: LineRunner? = null,
-        beforeLaunch: suspend (String) -> Unit = {},
+        beforeLaunch: suspend (String, String?) -> Unit = { _, _ -> },
     ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(link)),
         kind = "Vless",
@@ -488,7 +488,7 @@ class HostEngineTest {
         val engine = HostEngine(host, binary = { program }, serverAddress = { _, _, _ -> "192.0.2.9" }, sessionParent = sessions)
         for ((link, address) in listOf(named to "192.0.2.9", reality to "192.0.2.7")) {
             val told = mutableListOf<Pair<String, Boolean>>()
-            val asked = request(link, beforeLaunch = { server ->
+            val asked = request(link, beforeLaunch = { server, _ ->
                 delay(50)
                 told += server to engine.line.anyRunning()
             })
@@ -497,6 +497,33 @@ class HostEngineTest {
             assertTrue(engine.line.anyRunning())
             engine.line.stopNow()
         }
+    }
+
+    /** The second server an XHTTP line may take its answers from is resolved as the first is, and named for who keeps it out of the tunnel. */
+    @Test
+    fun theSecondServersNameIsResolvedOutsideTheTunnelToo() = runTest {
+        if (!posix()) return@runTest
+        val names = mutableListOf<String>()
+        val addresses = mapOf("cdn.example.com" to "192.0.2.9", "down.example.com" to "192.0.2.10")
+        val engine = HostEngine(
+            host, binary = { standIn(protocol = 1, run = SERVES) },
+            serverAddress = { name, _, _ -> names += name; addresses.getValue(name) }, sessionParent = sessions,
+        )
+        fun split(server: String, second: String) = "vless://u@$server:443?security=tls&sni=s.example&type=xhttp&extra=" +
+            java.net.URLEncoder.encode("""{"downloadSettings":{"address":"$second","port":443,"security":"tls"}}""", Charsets.UTF_8)
+        for ((link, want, before) in listOf(
+            Triple(split("cdn.example.com", "down.example.com"), "192.0.2.9" to "192.0.2.10", "192.0.2.9" to "192.0.2.10"),
+            // A server given by its address is known from the link.
+            Triple(split("192.0.2.7", "192.0.2.8"), null to "192.0.2.8", "192.0.2.7" to "192.0.2.8"),
+            Triple(reality, null to null, "192.0.2.7" to null),
+        )) {
+            val told = mutableListOf<Pair<String, String?>>()
+            val started = engine.line.start(request(link, beforeLaunch = { server, second -> told += server to second }))
+            assertEquals(want, started.server to started.download, link)
+            assertEquals(listOf(before), told, "both are kept out of the tunnel before the line's program runs")
+            engine.line.stopNow()
+        }
+        assertEquals(addresses.keys.toList(), names)
     }
 
     /**

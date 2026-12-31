@@ -5,6 +5,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.TransportSpec
 import org.olcbox.app.net.core.CoreLine
+import org.olcbox.app.net.core.putFragment
 import org.olcbox.app.net.core.CoreRefusal
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.putReality
@@ -75,6 +76,8 @@ internal object Reality : CoreLine {
         return when {
             spec.insecure -> CoreRefusal.WAIVED_CHECKS
             CoreSupport.flowRefusal(spec.flow) != null -> CoreSupport.flowRefusal(spec.flow)
+            spec.disguise != null && spec.flow != null -> CoreSupport.DISGUISE_WITH_VISION
+            CoreSupport.mldsaRefusal(spec.mldsa65Verify) != null -> CoreSupport.BROKEN_MLDSA
             CoreSupport.encryptionRefusal(spec.encryption) != null -> CoreSupport.encryptionRefusal(spec.encryption)
             spec.sni.isBlank() -> "a Reality line with no server name"
             else -> null
@@ -88,13 +91,16 @@ internal object Reality : CoreLine {
         spec as OutboundSpec.Vless
         putVless(spec)
         putJsonObject("streamSettings") {
-            putTransport(spec.transport)
+            putTransport(spec.transport, spec.disguise)
             putReality(
                 serverName = spec.sni,
                 fingerprint = hello(spec.fingerprint),
                 publicKey = spec.publicKey,
                 shortId = spec.shortId,
+                spiderX = spec.spiderX,
+                mldsa65Verify = spec.mldsa65Verify,
             )
+            putFragment(CoreSupport.fragmentFor(spec))
         }
     }
 }

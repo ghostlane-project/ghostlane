@@ -15,16 +15,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.notification_channel_list_expiry
-import multiplatform_app.sharedui.generated.resources.seller_expires_in_days
-import multiplatform_app.sharedui.generated.resources.seller_expires_today
-import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.getString
-import org.olcbox.app.data.model.ExpiryCandidate
 import org.olcbox.app.data.model.ExpiryMark
 import org.olcbox.app.data.model.ExpiryNotice
-import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.model.decodeExpiryMark
 import org.olcbox.app.data.model.encode
+import org.olcbox.app.data.model.expiryCandidates
 import org.olcbox.app.data.model.expiryNoticesDue
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.sharedui.R
@@ -35,7 +31,8 @@ import org.olcbox.app.vpn.data.vpnPrefDataStore
 
 /**
  * A notice in a list's last three days, when its provider asked for one
- * (`notification-subs-expire`). Local and unscheduled: it is posted by whoever
+ * (`notification-subs-expire`). The iPhone's are planned ahead instead
+ * ([ExpiryNoticePlanner]). Local and unscheduled: it is posted by whoever
  * calls [check] while the app's process lives, its screen or its VPN service.
  * What was posted is kept as marks, so a list gets one notice for each day
  * count of its end date; the rule is [expiryNoticesDue].
@@ -69,16 +66,7 @@ internal object ExpiryNotifier {
         val notifications = NotificationManagerCompat.from(context)
         if (!notifications.areNotificationsEnabled()) return
 
-        val bundle = repository.getBundle()
-        val subscriptions = LinkedHashMap<String, SubscriptionMetadata?>()
-        fun note(url: String?, subscription: SubscriptionMetadata?) {
-            val key = url?.trim().orEmpty()
-            if (key.isEmpty()) return
-            if (subscriptions[key] == null) subscriptions[key] = subscription
-        }
-        bundle.locations.forEach { note(it.subscriptionUrl, it.metadata?.subscription) }
-        bundle.refusedLists.forEach { note(it.subscriptionUrl, it.subscription) }
-        val candidates = subscriptions.map { (url, subscription) -> ExpiryCandidate(url, subscription?.name, subscription) }
+        val candidates = repository.getBundle().expiryCandidates()
 
         val stored = context.vpnPrefDataStore.data.first()[KEY_EXPIRY_NOTICE_MARKS].orEmpty()
         val marks: Map<String, ExpiryMark> = stored.mapNotNull(::decodeExpiryMark).toMap()
@@ -95,7 +83,8 @@ internal object ExpiryNotifier {
         }
 
         // The marks of lists that are gone are dropped; what was posted replaces its list's mark.
-        val kept = marks.filterKeys { it in subscriptions } + posted
+        val lists = candidates.mapTo(HashSet()) { it.listUrl }
+        val kept = marks.filterKeys { it in lists } + posted
         val lines = kept.map { (url, mark) -> mark.encode(url) }.toSet()
         if (lines != stored) {
             context.vpnPrefDataStore.edit { preferences ->
@@ -122,14 +111,9 @@ internal object ExpiryNotifier {
     /** True when the notice was handed to the system. */
     private suspend fun post(context: Context, notifications: NotificationManagerCompat, notice: ExpiryNotice): Boolean {
         // The list's own name, else the app's: never its address or host, which its seller may have hidden.
-        val text = if (notice.daysLeft == 0) {
-            getString(Res.string.seller_expires_today)
-        } else {
-            getPluralString(Res.plurals.seller_expires_in_days, notice.daysLeft, notice.daysLeft)
-        }
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(notice.title ?: PkBrand.name)
-            .setContentText(text)
+            .setContentText(expiryLine(notice))
             .setSmallIcon(R.drawable.ic_stat_ghostlane)
             .setAutoCancel(true)
             .setOngoing(false)

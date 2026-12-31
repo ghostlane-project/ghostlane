@@ -5,6 +5,7 @@ import SharedUI
 import StoreKit
 import UniformTypeIdentifiers
 import UIKit
+import UserNotifications
 
 final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UIDocumentPickerDelegate {
     weak var presenter: UIViewController?
@@ -231,6 +232,73 @@ final class SwiftPlatformBridge: NSObject, @preconcurrency IosPlatformBridge, UI
         return true
     }
 
+    /// Asks nobody: what the phone says of the app's notices now.
+    func noticePermission(callback: IosNoticeCallback) {
+        let answer = SendableNoticeCallback(callback: callback)
+        UNUserNotificationCenter.current().getNotificationSettings { @Sendable settings in
+            let status = settings.authorizationStatus
+            DispatchQueue.main.async {
+                switch status {
+                case .notDetermined: answer.callback.onAnswer(permission: .notAsked)
+                case .denied: answer.callback.onAnswer(permission: .refused)
+                default: answer.callback.onAnswer(permission: .allowed)
+                }
+            }
+        }
+    }
+
+    /// The system's own question. It is put once in the app's life; asked again,
+    /// it answers what the person said then.
+    func askForNotices(callback: IosNoticeCallback) {
+        let answer = SendableNoticeCallback(callback: callback)
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { @Sendable granted, _ in
+            DispatchQueue.main.async {
+                answer.callback.onAnswer(permission: granted ? .allowed : .refused)
+            }
+        }
+    }
+
+    /// Makes `notices` all that the phone has of the app's to come. They are made
+    /// here from what the app holds and shown by the phone: no server sends them.
+    func planNotices(notices: [NoticeAhead]) {
+        let center = UNUserNotificationCenter.current()
+        // With the app in front of the person, its board says what those that
+        // came have said.
+        if UIApplication.shared.applicationState == .active {
+            center.removeAllDeliveredNotifications()
+        }
+        // The phone keeps an app's next 64. Each has a place by its number, which
+        // says nothing of the list, and the next plan takes the same places.
+        var places = ArraySlice((0..<64).map { "list-ends-\($0)" })
+        for notice in notices {
+            let ahead = TimeInterval(notice.atEpochMs) / 1000 - Date().timeIntervalSince1970
+            // The system answers a moment that has passed with an exception.
+            guard ahead > 0, let place = places.popFirst() else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = notice.title
+            content.subtitle = notice.subtitle
+            content.body = notice.text
+            content.sound = .default
+            center.add(UNNotificationRequest(
+                identifier: place,
+                content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: ahead, repeats: false)
+            ))
+        }
+        // What stood in the other places was planned from the lists as they were.
+        center.removePendingNotificationRequests(withIdentifiers: Array(places))
+    }
+
+    /// By the phone's time zone, and always in the Gregorian calendar: dates are
+    /// only counted here, whichever calendar the phone shows.
+    func hourOfDate(epochMs: Int64, daysBefore: Int32, hour: Int32) -> Int64 {
+        let calendar = Calendar(identifier: .gregorian)
+        let end = calendar.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(epochMs) / 1000))
+        let date = calendar.date(byAdding: .day, value: -Int(daysBefore), to: end) ?? end
+        let time = calendar.date(bySettingHour: Int(hour), minute: 0, second: 0, of: date) ?? date
+        return Int64(time.timeIntervalSince1970 * 1000)
+    }
+
     private func topPresenter() -> UIViewController? {
         var top = presenter ?? UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
@@ -273,6 +341,10 @@ private struct SendableSession: @unchecked Sendable {
 /// thread under its memory model.
 private struct SendableTextCallback: @unchecked Sendable {
     let callback: IosTextCallback
+}
+
+private struct SendableNoticeCallback: @unchecked Sendable {
+    let callback: IosNoticeCallback
 }
 
 /// Reads one QR code and gets out of the way.

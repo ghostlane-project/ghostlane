@@ -168,6 +168,13 @@ internal object BoardFixture {
     /** A room whose key the coordinator has stopped recognising. */
     const val REVOKED = "ours-FR-VK"
 
+    /** The row [Scene.caption] is put under. */
+    const val CAPTIONED = "theirs-nl"
+
+    private fun captioned(rows: List<LocationItem>, caption: String?): List<LocationItem> =
+        if (caption == null) rows
+        else rows.map { if (it.storageId == CAPTIONED) it.copy(config = it.config?.copy(caption = caption)) else it }
+
     fun locations(now: Long = nowMillis()): List<LocationItem> = rooms(now) + partner(now) + custom()
 
     /** What a card prints for a location: its name without the emoji it opens with. */
@@ -234,7 +241,11 @@ internal object BoardFixture {
         /** The delays on the cards were measured on another network: the line over the lists that says so. */
         val stalePings: Boolean = false,
         /** The lists whose host refused this device: no rooms, and why. */
-        val refused: List<RefusedList> = emptyList()
+        val refused: List<RefusedList> = emptyList(),
+        /** The line a seller put under the name of the row [CAPTIONED]. */
+        val caption: String? = null,
+        /** The provider's support, offered beside the [notice]. */
+        val contactUrl: String? = null
     )
 
     /**
@@ -274,7 +285,7 @@ internal object BoardFixture {
         system: String = currentUpdatePlatform().os
     ) {
         val now = remember { nowMillis() }
-        val locations = remember { if (scene.empty) emptyList() else shop?.rows?.invoke(now) ?: locations(now) }
+        val locations = remember { if (scene.empty) emptyList() else shop?.rows?.invoke(now) ?: captioned(locations(now), scene.caption) }
         val pings: Map<String, Int?> = remember {
             if (shop != null) {
                 if (scene.connected) mapOf(scene.selectedId to shop.delayMs) else emptyMap()
@@ -378,6 +389,7 @@ internal object BoardFixture {
                 notice = scene.notice?.let { localizedNotice(it) },
                 noticeDismissible = scene.notice != null,
                 noticeGuideUrl = scene.notice?.let { noticeGuideUrl(it) },
+                noticeContactUrl = scene.contactUrl,
                 modeNote = scene.modeNote,
                 heading = boardHeading(model.allRooms, boardWords),
                 sort = SubscriptionSort.None,

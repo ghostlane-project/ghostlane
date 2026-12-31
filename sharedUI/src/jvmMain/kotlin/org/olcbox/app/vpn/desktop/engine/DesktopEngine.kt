@@ -85,7 +85,9 @@ internal class DesktopEngineHost(
     val log: (String) -> Unit,
     /** Where the Windows tun's core is read: the manager looks for what the system refused. */
     val windowsTunOutput: (String) -> Unit,
-    val session: SessionHooks
+    val session: SessionHooks,
+    /** Whether the user asked for the detailed log. */
+    val detailedLog: suspend () -> Boolean = { false },
 )
 
 /** Which engine a manager gets. One place, so that changing it touches no manager. */
@@ -140,8 +142,12 @@ internal class LineRequest(
     val anotherPort: (Int) -> Int,
     /** Who runs the line's program where this app cannot; null where it does itself. */
     val runner: LineRunner? = null,
-    /** Told the address the line will dial once it is known, and waited for before the line's program runs. */
-    val beforeLaunch: suspend (server: String) -> Unit = {}
+    /**
+     * Told the address the line will dial once it is known, and that of the
+     * second server its answers come from where it has one, and waited for
+     * before the line's program runs.
+     */
+    val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> }
 )
 
 /**
@@ -184,6 +190,8 @@ internal class LineStarted(
     val exitCode: () -> Int?,
     /** The address the line was given for a server named by a hostname; null for one given by its address. */
     val server: String? = null,
+    /** The address of the second server the line's answers come from; null for a line with one server. */
+    val download: String? = null,
 )
 
 internal interface LineEngine {

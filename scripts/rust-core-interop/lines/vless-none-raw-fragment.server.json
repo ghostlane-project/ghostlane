@@ -1,0 +1,30 @@
+{
+  "about": "VLESS with no TLS over raw TCP, its first three writes sent in pieces (fragment by numbers)",
+  "shape": "vless-none",
+  "expect": "page",
+  "link": "vless://55555555-5555-5555-5555-555555555555@127.0.0.1:{port}?security=none&encryption=none&type=tcp&fragment=10-20,1-3,1-3#interop-vless-none-raw-fragment",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/vnext/0/users/0/id",
+    "value": "55555555-5555-5555-5555-555555555553"
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "id": "55555555-5555-5555-5555-555555555555"
+          }
+        ],
+        "decryption": "none"
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "none"
+      }
+    }
+  ]
+}

@@ -38,12 +38,15 @@ internal data class RenewalBlock(
 /**
  * What to draw under a list from what its seller said, or null for nothing.
  *
- * [providerTextShown] is the platform's answer (`providerTextShown()`): where it
- * is false (the iPhone) nothing is drawn, no text, no expiry line, no button.
  * The expiry line (`sub-expire`, with a known date, expired or within
- * [RENEWAL_NOTICE_DAYS] days, counted in whole days as `planLabel` counts them)
- * takes the place of the seller's own block. Stored links are checked again:
- * what was stored is not trusted twice.
+ * [RENEWAL_NOTICE_DAYS] days, counted in whole days as `planDaysLeft` counts them)
+ * takes the place of the seller's own block. It is the app's own sentence, so it
+ * stands on every platform. Stored links are checked again: what was stored is
+ * not trusted twice.
+ *
+ * [providerTextShown] is the platform's answer (`providerTextShown()`): where it
+ * is false (the iPhone) the seller's own words are not drawn, and no button of
+ * the seller's, beside the expiry line either.
  *
  * [sellerButtons] is the build's answer ([LocalSellerButtons]): where it is
  * false the words stay and the block has no button, whatever the seller sent.
@@ -54,12 +57,13 @@ internal fun renewalBlock(
     providerTextShown: Boolean,
     sellerButtons: Boolean = true
 ): RenewalBlock? {
-    if (!providerTextShown || subscription == null) return null
+    if (subscription == null) return null
+    val buttons = sellerButtons && providerTextShown
 
     val expiresAt = subscription.expiresAtEpochMs
     if (subscription.expireNotice == true && expiresAt != null) {
         val renew = subscription.expireButtonLink
-            ?.takeIf { sellerButtons }
+            ?.takeIf { buttons }
             ?.let { sellerLink(it) }
             ?.let { RenewalButton(text = null, link = it) }
         if (expiresAt < nowEpochMs) {
@@ -71,7 +75,7 @@ internal fun renewalBlock(
         }
     }
 
-    val text = subscription.infoText?.takeIf { it.isNotBlank() } ?: return null
+    val text = subscription.infoText?.takeIf { it.isNotBlank() && providerTextShown } ?: return null
     val tone = when (subscription.infoColor) {
         "red" -> SellerTone.Red
         "green" -> SellerTone.Green
@@ -79,7 +83,7 @@ internal fun renewalBlock(
     }
     val buttonText = subscription.infoButtonText?.takeIf { it.isNotBlank() }
     val buttonLink = subscription.infoButtonLink?.let { sellerLink(it) }
-    val button = if (sellerButtons && buttonText != null && buttonLink != null) {
+    val button = if (buttons && buttonText != null && buttonLink != null) {
         RenewalButton(buttonText, buttonLink)
     } else {
         null

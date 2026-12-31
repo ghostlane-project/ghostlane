@@ -2,6 +2,8 @@ package org.olcbox.app.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import org.olcbox.app.net.ListAddress
+import org.olcbox.app.net.serverName
 
 /** How the server list is ordered. */
 @Serializable
@@ -60,7 +62,12 @@ data class PinnedLocation(
     /** Its name, as the list gives it. */
     val name: String = ""
 ) {
-    fun normalized(): PinnedLocation = copy(subscriptionUrl = subscriptionUrl.trim(), wire = wire.trim(), name = name.trim())
+    /** As a server is stored now: pinned before the app read captions, its name had the caption behind it. */
+    fun normalized(): PinnedLocation = copy(
+        subscriptionUrl = ListAddress.of(subscriptionUrl.trim()).address,
+        wire = wire.trim(),
+        name = serverName(name).name.ifBlank { name }.trim()
+    )
 }
 
 @Serializable
@@ -264,7 +271,8 @@ data class SubscriptionSettings(
         ).normalized()
     }
 
-    private fun Set<String>.addresses(): Set<String> = mapNotNull { it.trim().takeIf(String::isNotEmpty) }.toSet()
+    private fun Set<String>.addresses(): Set<String> =
+        mapNotNull { ListAddress.of(it.trim()).address.takeIf(String::isNotEmpty) }.toSet()
 
     companion object {
         const val DEFAULT_INTERVAL_HOURS = 1

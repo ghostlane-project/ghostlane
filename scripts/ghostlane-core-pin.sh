@@ -5,13 +5,15 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 8fc61730 (the head merged into the fork's ghostlane by #43):
+# Now: ghostlane-project/xray-rust ee940f58 (#43 and #44 merged into the fork's ghostlane):
 # 4974eff0 + inside a tunnel an address the tunnel made up is no answer about the meeting
-# service's own names. After a break in the network the room's resolvers were set aside for half
-# a minute and the system was asked first, which there is the tunnel itself: the room dialled
-# 100.64.0.0/10 or 198.18.0.0/15 past the tunnel and stayed down. The rooms' engine is the same.
-# iOS closure: changed (olc-net), the library is 3864 bytes larger (265472328; Core build
-# 52738840940).
+# service's own names (#43); in a VK Teams call a guest who leaves gives its camera's place
+# back, so a server hears whoever comes after; and the ordinary log of a room names the first
+# connections of a session, not every one (#44). The app calls the core as before, and the
+# engine is olcrtc 381cd516, whose servers give a leaving guest's place back too. iOS closure:
+# changed (olc-client, olc-myteam, olc-net, olc-vkcalls), the library is 211544 bytes
+# larger (265680008; Core build 52815515241), over the step's limit, raised for this one
+# move (IOS_SIZE_MAX_GROWTH=262144): 207680 of them came with #44 (it was 265472328 at 8fc61730).
 # Before it: ghostlane-project/xray-rust 4974eff0 (the head merged into the fork's ghostlane by #42):
 # 134a802b + a room session runs under keys of its own from the server's answer on, and with
 # the server's public key named no other server is taken; and a relay of the meeting service
@@ -270,5 +272,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=8fc61730a5eee55ab7cfd4ecfe91f50c3f43a06f
+GHOSTLANE_CORE_COMMIT=ee940f583865f6071c51373477cd32020184f8d0
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

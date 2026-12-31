@@ -22,6 +22,8 @@ The reason stands under the name of the list: it has ended, its traffic is used 
 - **Windows:** remove Ghostlane in the system's list of installed apps. Your lists and settings stay in `%APPDATA%\Olcbox`; delete that folder if you want them gone.
 - **Linux:** turn the kill switch off, quit, delete the AppImage. Your lists and settings are in `~/.olcbox`.
 
+The folder has the app's former name, so that an update does not lose your lists.
+
 ## Connecting
 
 <a id="line-carries-nothing"></a>
@@ -390,7 +392,7 @@ The provider paused the list until the time shown. Refresh it after that.
 
 ### This server list has expired.
 
-Under a list whose provider asks the app to warn about the end date, once that date has passed. Not shown on the iPhone. Renew with your provider.
+Under a list whose provider asks the app to warn about the end date, once that date has passed. Renew with your provider.
 
 ### This list has no servers. Ask your provider.
 

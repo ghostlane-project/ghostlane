@@ -4,7 +4,8 @@
 
 use base64::Engine;
 
-use crate::text::{parse_query, percent_decode};
+use crate::address::split_list_address;
+use crate::text::{parse_query, percent_decode, percent_encode};
 
 pub fn import_payload(s: &str) -> String {
     let s = s.trim();
@@ -30,10 +31,20 @@ pub fn import_payload(s: &str) -> String {
             };
         }
         if lower_rest.starts_with(&format!("{host}/")) {
-            return rest[host.len() + 1..].to_string();
+            return added_address(&rest[host.len() + 1..]);
         }
     }
     s.to_string()
+}
+
+/// What `add/` holds: the address as pages write it, whose escapes are the
+/// list's own, or percent-encoded whole.
+pub fn added_address(rest: &str) -> String {
+    if rest.contains("://") {
+        rest.to_string()
+    } else {
+        percent_decode(rest)
+    }
 }
 
 /// The list's address in a link written for another app, the app's
@@ -42,7 +53,7 @@ pub fn import_payload(s: &str) -> String {
 /// `sub://<base64 of the address>` and their kin. What the link asks for is
 /// read, not whose it is. None when it holds no http or https address, as a
 /// hidden link, a routing profile or a server does not; the address comes
-/// without its fragment, a name the other app reads.
+/// without its fragment, a name the other app reads, but for a spare address.
 pub fn list_address_of(text: &str) -> Option<String> {
     let link = text.trim();
     let (scheme, rest) = link.split_once("://")?;
@@ -122,7 +133,8 @@ fn encoded_address(value: &str) -> Option<String> {
     http_address(&String::from_utf8(bytes).ok()?)
 }
 
-/// An http or https address with a host, without its fragment.
+/// An http or https address with a host, without its fragment, but for the
+/// spare address a list writes there (`split_list_address`).
 fn http_address(value: &str) -> Option<String> {
     let address = value.trim().split('#').next().unwrap_or("");
     let rest = ["https://", "http://"].iter().find_map(|scheme| {
@@ -136,7 +148,14 @@ fn http_address(value: &str) -> Option<String> {
     if host.is_empty() || address.contains(char::is_whitespace) {
         return None;
     }
-    Some(address.to_string())
+    let (_, spare) = split_list_address(value.trim());
+    if spare.is_empty() {
+        return Some(address.to_string());
+    }
+    Some(format!(
+        "{address}#?fallback-url={}",
+        percent_encode(&spare)
+    ))
 }
 
 /// The country a label names, as the CLI's Go `country.go` reads it: a leading
@@ -162,5 +181,24 @@ pub fn country_of(label: &str) -> String {
         first.to_string()
     } else {
         String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_add_link_may_hold_its_address_percent_encoded() {
+        let list = "https://sub.example/s/a?c=1";
+        for link in [
+            "ghostlane://add/https%3A%2F%2Fsub.example%2Fs%2Fa%3Fc%3D1",
+            "ghostlane://add/https://sub.example/s/a?c=1",
+        ] {
+            assert_eq!(import_payload(link), list, "{link}");
+        }
+        // an escape of a raw address is the list's own
+        let raw = "ghostlane://add/https://sub.example/s/a%20b";
+        assert_eq!(import_payload(raw), "https://sub.example/s/a%20b");
     }
 }

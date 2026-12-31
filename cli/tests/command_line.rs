@@ -1248,7 +1248,7 @@ fn the_daemon_writes_what_its_arguments_say_before_it_starts() {
     let list = &config.subscriptions[0];
     assert_eq!(
         (list.url.as_str(), list.title.as_str(), list.interval_hours),
-        (LIST, "", 24)
+        (LIST, "", 1)
     );
     assert!(
         (before..=before + 600).contains(&list.added_at.unix()),
@@ -1415,4 +1415,36 @@ fn the_list_can_come_from_the_environment_or_a_file_and_not_only_the_command_lin
         .expect("the program runs");
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("no-such-file"));
+}
+
+#[test]
+fn the_list_writes_a_lines_caption_after_its_name() {
+    let daemon = FakeDaemon::start(|_| Response {
+        ok: true,
+        entries: vec![
+            EntryView {
+                index: 1,
+                label: "DE one".to_string(),
+                caption: "Fast\u{1b}[2J one".to_string(),
+                kind: "vless".to_string(),
+                ..EntryView::default()
+            },
+            EntryView {
+                index: 2,
+                label: "DE two".to_string(),
+                kind: "vless".to_string(),
+                ..EntryView::default()
+            },
+        ],
+        ..Response::default()
+    });
+    let list = ghostlane(&["list", "--socket", &daemon.socket()]);
+    let lines: Vec<&str> = list.stdout.lines().collect();
+    assert_eq!(lines[0], "#  KIND   LABEL   DESCRIPTION", "{}", list.stdout);
+    assert!(
+        lines[1].starts_with("1  vless  DE one  Fast") && !lines[1].contains('\u{1b}'),
+        "{}",
+        list.stdout
+    );
+    assert_eq!(lines[2], "2  vless  DE two");
 }

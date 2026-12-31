@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.boolean
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.HttpDisguise
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.PortHop
@@ -23,6 +25,7 @@ import org.olcbox.app.net.Relay
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TlsSpec
 import org.olcbox.app.net.TransportSpec
+import org.olcbox.app.net.UdpNoise
 import org.olcbox.app.net.core.lines.Reality
 import java.io.File
 import java.security.MessageDigest
@@ -76,8 +79,15 @@ class CoreInputVectorsTest {
     private fun encode(t: TransportSpec): JsonObject = buildJsonObject {
         when (t) {
             TransportSpec.Tcp -> put("type", "tcp")
-            is TransportSpec.Grpc -> { put("type", "grpc"); put("serviceName", t.serviceName) }
-            is TransportSpec.Xhttp -> { put("type", "xhttp"); put("path", t.path); put("host", t.host); put("mode", t.mode) }
+            is TransportSpec.Grpc -> {
+                put("type", "grpc"); put("serviceName", t.serviceName)
+                if (t.multi) put("multi", true)
+                if (t.authority.isNotEmpty()) put("authority", t.authority)
+            }
+            is TransportSpec.Xhttp -> {
+                put("type", "xhttp"); put("path", t.path); put("host", t.host); put("mode", t.mode)
+                t.extra?.let { put("extra", it) }
+            }
             is TransportSpec.Ws -> { put("type", "ws"); put("path", t.path); put("host", t.host) }
             is TransportSpec.HttpUpgrade -> { put("type", "httpupgrade"); put("path", t.path); put("host", t.host) }
             is TransportSpec.Http -> { put("type", "http"); put("path", t.path); putJsonArray("hosts") { t.hosts.forEach { add(it) } } }
@@ -87,7 +97,22 @@ class CoreInputVectorsTest {
     private fun encode(tls: TlsSpec): JsonObject = buildJsonObject {
         put("sni", tls.sni); put("insecure", tls.insecure); put("fingerprint", tls.fingerprint)
         putJsonArray("alpn") { tls.alpn.forEach { add(it) } }
+        tls.pin?.let { put("pin", it) }
+        tls.verifyName?.let { put("verifyName", it) }
     }
+
+    private fun JsonObjectBuilder.putDisguise(disguise: HttpDisguise?) {
+        if (disguise == null) return
+        putJsonObject("disguise") {
+            putJsonArray("hosts") { disguise.hosts.forEach { add(it) } }
+            putJsonArray("paths") { disguise.paths.forEach { add(it) } }
+        }
+    }
+
+    private fun disguise(o: JsonObject): HttpDisguise? =
+        o["disguise"]?.jsonObject?.let { HttpDisguise(it.texts("hosts"), it.texts("paths")) }
+
+    private fun optional(o: JsonObject, key: String): String? = if (key in o) o.text(key) else null
 
     private fun encode(spec: OutboundSpec): JsonObject = buildJsonObject {
         when (spec) {
@@ -98,6 +123,12 @@ class CoreInputVectorsTest {
                 put("tag", spec.tag); put("plain", spec.plain); put("insecure", spec.insecure)
                 putJsonArray("alpn") { spec.alpn.forEach { add(it) } }
                 spec.encryption?.let { put("encryption", it) }
+                putDisguise(spec.disguise)
+                spec.spiderX?.let { put("spiderX", it) }
+                spec.mldsa65Verify?.let { put("mldsa65Verify", it) }
+                spec.pin?.let { put("pin", it) }
+                spec.verifyName?.let { put("verifyName", it) }
+                spec.fragment?.let { put("fragment", it) }
             }
             is OutboundSpec.Hysteria2 -> {
                 put("kind", "hysteria2"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
@@ -113,40 +144,56 @@ class CoreInputVectorsTest {
                         if (relay.resolvers.isNotEmpty()) putJsonArray("resolvers") { relay.resolvers.forEach { add(it) } }
                     }
                 }
+                spec.noise?.let { noise ->
+                    putJsonObject("noise") {
+                        put("settings", noise.settings)
+                        if (noise.beforeSalamander) put("beforeSalamander", true)
+                    }
+                }
+                spec.verifyName?.let { put("verifyName", it) }
             }
             is OutboundSpec.Trojan -> {
                 put("kind", "trojan"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
                 put("tls", encode(spec.tls)); put("transport", encode(spec.transport)); put("tag", spec.tag)
+                putDisguise(spec.disguise)
+                spec.fragment?.let { put("fragment", it) }
             }
             is OutboundSpec.Shadowsocks -> {
                 put("kind", "shadowsocks"); put("method", spec.method); put("password", spec.password)
                 put("host", spec.host); put("port", spec.port); put("tag", spec.tag)
+                spec.fragment?.let { put("fragment", it) }
             }
             is OutboundSpec.Vmess -> {
                 put("kind", "vmess"); put("uuid", spec.uuid); put("host", spec.host); put("port", spec.port)
                 put("alterId", spec.alterId); put("security", spec.security)
                 put("tls", spec.tls?.let { encode(it) } ?: JsonNull)
                 put("transport", encode(spec.transport)); put("tag", spec.tag)
+                putDisguise(spec.disguise)
+                spec.fragment?.let { put("fragment", it) }
             }
             is OutboundSpec.Socks -> {
                 put("kind", "socks")
                 put("login", spec.login?.let { buildJsonObject { put("username", it.username); put("password", it.password) } } ?: JsonNull)
                 put("host", spec.host); put("port", spec.port); put("tag", spec.tag)
+                spec.fragment?.let { put("fragment", it) }
             }
         }
     }
 
     private fun transport(o: JsonObject): TransportSpec = when (val type = o.text("type")) {
         "tcp" -> TransportSpec.Tcp
-        "grpc" -> TransportSpec.Grpc(o.text("serviceName"))
-        "xhttp" -> TransportSpec.Xhttp(o.text("path"), o.text("host"), o.text("mode"))
+        "grpc" -> TransportSpec.Grpc(o.text("serviceName"), "multi" in o && o.flag("multi"), optional(o, "authority").orEmpty())
+        "xhttp" -> TransportSpec.Xhttp(o.text("path"), o.text("host"), o.text("mode"), optional(o, "extra"))
         "ws" -> TransportSpec.Ws(o.text("path"), o.text("host"))
         "httpupgrade" -> TransportSpec.HttpUpgrade(o.text("path"), o.text("host"))
         "http" -> TransportSpec.Http(o.text("path"), o.texts("hosts"))
         else -> error("no transport $type")
     }
 
-    private fun tls(o: JsonObject): TlsSpec = TlsSpec(o.text("sni"), o.flag("insecure"), o.textOrNull("fingerprint"), o.texts("alpn"))
+    private fun tls(o: JsonObject): TlsSpec = TlsSpec(
+        o.text("sni"), o.flag("insecure"), o.textOrNull("fingerprint"), o.texts("alpn"),
+        optional(o, "pin"), optional(o, "verifyName"),
+    )
 
     private fun decode(o: JsonObject): OutboundSpec = when (val kind = o.text("kind")) {
         "vless" -> OutboundSpec.Vless(
@@ -155,6 +202,8 @@ class CoreInputVectorsTest {
             flow = o.textOrNull("flow"), transport = transport(o.getValue("transport").jsonObject), tag = o.text("tag"),
             plain = o.flag("plain"), insecure = o.flag("insecure"), alpn = o.texts("alpn"),
             encryption = if ("encryption" in o) o.text("encryption") else null,
+            disguise = disguise(o), spiderX = optional(o, "spiderX"), mldsa65Verify = optional(o, "mldsa65Verify"),
+            pin = optional(o, "pin"), verifyName = optional(o, "verifyName"), fragment = optional(o, "fragment"),
         )
         "hysteria2" -> OutboundSpec.Hysteria2(
             password = o.text("password"), host = o.text("host"), port = o.number("port"), sni = o.text("sni"),
@@ -164,22 +213,29 @@ class CoreInputVectorsTest {
             relay = o["relay"]?.jsonObject?.let { r ->
                 Relay(r.text("service"), r.text("room"), r["resolvers"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty())
             },
+            noise = o["noise"]?.jsonObject?.let { n ->
+                UdpNoise(n.text("settings"), "beforeSalamander" in n && n.flag("beforeSalamander"))
+            },
+            verifyName = optional(o, "verifyName"),
         )
         "trojan" -> OutboundSpec.Trojan(
             password = o.text("password"), host = o.text("host"), port = o.number("port"),
             tls = tls(o.getValue("tls").jsonObject), transport = transport(o.getValue("transport").jsonObject), tag = o.text("tag"),
+            disguise = disguise(o), fragment = optional(o, "fragment"),
         )
         "shadowsocks" -> OutboundSpec.Shadowsocks(
             method = o.text("method"), password = o.text("password"), host = o.text("host"), port = o.number("port"), tag = o.text("tag"),
+            fragment = optional(o, "fragment"),
         )
         "vmess" -> OutboundSpec.Vmess(
             uuid = o.text("uuid"), host = o.text("host"), port = o.number("port"), alterId = o.number("alterId"),
             security = o.text("security"), tls = o.getValue("tls").let { if (it is JsonNull) null else tls(it.jsonObject) },
             transport = transport(o.getValue("transport").jsonObject), tag = o.text("tag"),
+            disguise = disguise(o), fragment = optional(o, "fragment"),
         )
         "socks" -> OutboundSpec.Socks(
             login = o.getValue("login").let { if (it is JsonNull) null else login(it) },
-            host = o.text("host"), port = o.number("port"), tag = o.text("tag"),
+            host = o.text("host"), port = o.number("port"), tag = o.text("tag"), fragment = optional(o, "fragment"),
         )
         else -> error("no kind $kind")
     }
@@ -315,6 +371,9 @@ class CoreInputVectorsTest {
     /** Nor are lines that go through a relay. */
     @Test fun everyRelayLineIsReadAndWrittenAsTheVectorSays() = readAndWritten("relays")
 
+    /** Nor are the further parameters of a link: XHTTP's `extra`, a header disguise, pins and the rest. */
+    @Test fun everyFurtherParameterIsReadAndWrittenAsTheVectorSays() = readAndWritten("params")
+
     private fun readAndWritten(list: String) {
         val login = login(vectors.getValue("login"))
         val port = vectors.number("socksPort")
@@ -370,6 +429,21 @@ class CoreInputVectorsTest {
         val failures = vectors.list("pins").mapNotNull { vector ->
             val got = CoreLines.pinHost(spec(vector.getValue("spec")), vector.text("address"))
             if (got == spec(vector.getValue("pinned"))) null else "${vector.text("name")}: the builder pins it as ${encode(got)}"
+        }
+        assertEquals(emptyList<String>(), failures)
+    }
+
+    /** The second server an XHTTP line may take its answers from is resolved and pinned as the first one is. */
+    @Test fun everySecondServerIsPinnedAsTheVectorSays() {
+        val failures = vectors.list("downloads").mapNotNull { vector ->
+            val name = vector.text("name")
+            val spec = spec(vector.getValue("spec"))
+            val hostname = CoreLines.downloadName(spec)
+            if (hostname != vector.textOrNull("hostname")) return@mapNotNull "$name: its hostname is read as $hostname"
+            if (CoreLines.hostnames(spec) != listOfNotNull(hostname)) return@mapNotNull "$name: the names to look up are ${CoreLines.hostnames(spec)}"
+            if (hostname == null) return@mapNotNull null
+            val got = CoreLines.pinDownload(spec, vector.text("address"))
+            if (got == spec(vector.getValue("pinned"))) null else "$name: the builder pins it as ${encode(got)}"
         }
         assertEquals(emptyList<String>(), failures)
     }

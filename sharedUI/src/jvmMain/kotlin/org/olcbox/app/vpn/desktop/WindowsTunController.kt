@@ -24,8 +24,8 @@ internal data class WindowsTunPlan(
     val sourceInUsername: Boolean = false,
     /** The programs the hold ([WindowsTrafficHold]) lets out by any adapter. */
     val holdPrograms: List<String> = emptyList(),
-    /** A server another program has to reach past the tunnel; null when the engine alone dials it. */
-    val server: HeldServer? = null,
+    /** The servers another program has to reach past the tunnel; none when the engine alone dials them. */
+    val servers: List<HeldServer> = emptyList(),
     /** The adapter's own IPv6 address, a local one, so that IPv6 has a way into the tunnel. */
     val address6: String = WindowsTunController.HEV_ADDRESS6,
 )
@@ -185,7 +185,7 @@ internal class WindowsTunController(
         holdRefused = false
         val luid = holding.luid(plan.adapter)
         if (luid == null) addLog("Windows TUN hold: the system names no LUID for ${plan.adapter}")
-        val wanted = luid?.let { HoldPlan(plan.holdPrograms, it, plan.server) }
+        val wanted = luid?.let { HoldPlan(plan.holdPrograms, it, plan.servers) }
         if (wanted != null && holding.lay(wanted)) {
             heldPlan = wanted
             return
@@ -194,12 +194,12 @@ internal class WindowsTunController(
         holdRefused = true
     }
 
-    /** Lets [server] past the hold, for the program that takes the engine's connections over. */
-    fun permitServer(server: HeldServer) {
+    /** Lets [servers] past the hold and no others, for the program that takes the engine's connections over. */
+    fun permitServers(servers: List<HeldServer>) {
         val holding = hold?.takeIf { it.holds } ?: return
         val now = heldPlan ?: return
-        if (now.server == server) return
-        val next = now.copy(server = server)
+        if (now.servers == servers) return
+        val next = now.copy(servers = servers)
         if (holding.lay(next)) heldPlan = next
     }
 
@@ -236,14 +236,15 @@ internal class WindowsTunController(
     }
 
     /**
-     * [address], the server of a line that comes later in the session, is left
-     * on the physical way in the place of the one before it. With no tunnel up
-     * nothing is done, and nothing is asked of the system for an address that
-     * is there already ([sparesOnly]).
+     * [addresses], the servers of a line that comes later in the session, are
+     * left on the physical way in the place of the ones before them. With no
+     * tunnel up nothing is done, and nothing is asked of the system for
+     * addresses that are there already ([sparesOnly]).
      */
-    suspend fun spare(address: String) {
-        if (running == null || !wantsRoute(address) || journal.read()?.sparesOnly(address) == true) return
-        followWayOut(listOf(address))
+    suspend fun spare(addresses: List<String>) {
+        val wanted = addresses.filter(::wantsRoute)
+        if (running == null || wanted.isEmpty() || journal.read()?.sparesOnly(wanted) == true) return
+        followWayOut(wanted)
     }
 
     /** What an earlier run left, taken away; what was taken, one line each. */
@@ -577,8 +578,9 @@ internal class WindowsTunController(
         private fun isThisMachine(address: String): Boolean = address.startsWith("127.") ||
             runCatching { java.net.NetworkInterface.getByInetAddress(java.net.InetAddress.getByName(address)) != null }.getOrDefault(false)
 
-        /** Whether [address] is the one address left on the physical way. */
-        fun WindowsTunRecord.sparesOnly(address: String): Boolean = routes.map { it.prefix } == listOf("$address/32")
+        /** Whether [addresses] are the ones left on the physical way, and no others are. */
+        fun WindowsTunRecord.sparesOnly(addresses: List<String>): Boolean =
+            routes.mapTo(mutableSetOf()) { it.prefix } == addresses.mapTo(mutableSetOf()) { "$it/32" }
 
         /** Whether [address] is in the range the tunnel's resolver hands out (it is no server's address). */
         fun isMapdnsAddress(address: String): Boolean {

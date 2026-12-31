@@ -415,6 +415,7 @@ jobs:
       GATE_BITRIX24_ROOMS: ${{ secrets.GATE_BITRIX24_ROOMS }}
       GATE_BITRIX24_SESSION: ${{ secrets.GATE_BITRIX24_SESSION }}
       GATE_BITRIX24_GUESTS: ${{ secrets.GATE_BITRIX24_GUESTS }}
+      PANELS_PROOFKIT_LIST: ${{ secrets.PANELS_PROOFKIT_LIST }}
 
   # The leak checks (scripts/leak-checks/README.md), beside the gate and of the
   # commit being released: while the app says connected, nothing leaves beside

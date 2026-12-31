@@ -20,6 +20,7 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.ServerAddress
 import org.olcbox.app.net.ServerConfigs
+import org.olcbox.app.net.serverName
 import org.olcbox.app.vpn.rooms.OlcrtcServerKey
 
 /** The most servers one list brings in; a list may name more, and the rest are left out. */
@@ -114,15 +115,17 @@ internal object ListReader {
      * [text] as entries, at most [MAX_LIST_SERVERS] of them. [subscriptionUrl] is
      * the address it was fetched from. A server on the device itself is taken only
      * from a single line a person brought, and from their own saved copy when
-     * they [restore] it: never from a list.
+     * they [restore] it: never from a list. [fragment] is what the list asks
+     * for each link that says nothing of its own ([withFragment]).
      */
     fun read(
         text: String,
         subscriptionUrl: String? = null,
         updateIntervalHours: Int? = null,
-        restore: Boolean = false
+        restore: Boolean = false,
+        fragment: String? = null
     ): ParsedImport? {
-        val parsed = parse(text, subscriptionUrl, updateIntervalHours) ?: return null
+        val parsed = parse(text, subscriptionUrl, updateIntervalHours, fragment) ?: return null
         if (restore && parsed.mode == ImportMode.Restore) return parsed.limited()
         val all = parsed.bundle.locations
         if (subscriptionUrl == null && all.size == 1) return parsed
@@ -140,10 +143,15 @@ internal object ListReader {
     }
 
     /** olcRTC and link lines of [text] together, under ids of their own. */
-    private fun lines(text: String, subscriptionUrl: String?, updateIntervalHours: Int?): LocationBundleV4? {
+    private fun lines(
+        text: String,
+        subscriptionUrl: String?,
+        updateIntervalHours: Int?,
+        fragment: String?
+    ): LocationBundleV4? {
         val ids = StorageIds()
         val olc = parseOlcRtcText(text, ids, subscriptionUrl, updateIntervalHours)
-        val sb = parseSingBoxText(text, ids, subscriptionUrl)
+        val sb = parseSingBoxText(text, ids, subscriptionUrl, fragment)
         return when {
             olc != null && sb != null -> olc.copy(locations = olc.locations + sb.locations)
             olc != null -> olc
@@ -154,25 +162,26 @@ internal object ListReader {
     private fun parse(
         text: String,
         subscriptionUrl: String?,
-        updateIntervalHours: Int?
+        updateIntervalHours: Int?,
+        fragment: String?
     ): ParsedImport? {
         // Scheme dispatch: a subscription body may mix olcrtc:// lines with
         // xray-side vless://+hysteria2:// lines. Parse each family and merge so a
         // single import yields all locations (olcrtc entries first).
-        lines(text, subscriptionUrl, updateIntervalHours)?.let { return fromLines(it, text) }
+        lines(text, subscriptionUrl, updateIntervalHours, fragment)?.let { return fromLines(it, text) }
 
         // Standard subscription format (Happ / v2rayNG): the whole body is base64
         // of the scheme-line list. Only reached when direct parsing found nothing,
         // and the codec only accepts decodes that contain scheme links.
         SubscriptionBodyCodec.decodeBase64(text)?.let { decoded ->
-            lines(decoded, subscriptionUrl, updateIntervalHours)?.let { return fromLines(it, decoded) }
+            lines(decoded, subscriptionUrl, updateIntervalHours, fragment)?.let { return fromLines(it, decoded) }
         }
 
         // A list that is whole configs of another client (Xray's JSON, sing-box's):
         // its servers as links.
         ServerConfigs.linksOf(text)?.let { links ->
             val joined = links.joinToString("\n")
-            return parseSingBoxText(joined, StorageIds(), subscriptionUrl)?.let { fromLines(it, joined) }
+            return parseSingBoxText(joined, StorageIds(), subscriptionUrl, fragment)?.let { fromLines(it, joined) }
         }
 
         if (!text.startsWith("{") || !text.endsWith("}")) return null
@@ -216,6 +225,8 @@ internal object ListReader {
             val scheme = LINK_SCHEME.find(line)?.groupValues?.get(1)?.lowercase() ?: return@forEach
             when {
                 scheme == "http" || scheme == "https" -> Unit
+                // A routing profile on a line of its own is the list's header, not a server.
+                isRoutingLine(line) -> Unit
                 // An encrypted line is one this build does not open, not a broken one.
                 line.startsWith(OLCRTC_URI_PREFIX) -> if (parseOlcRtcUri(line) == null) {
                     if (line.startsWith("${OLCRTC_URI_PREFIX}crypt1/")) notSupported++ else damaged++
@@ -237,19 +248,24 @@ internal object ListReader {
             is OutboundSpec.Vmess -> LocationKind.Vmess
             is OutboundSpec.Socks -> LocationKind.Socks
         }
+        // A list made for another client may write a caption behind the name; a
+        // link that says the caption and no name is named by its host.
+        val said = serverName(spec.tag)
         return LocationConfig(
-            name = spec.tag,
+            name = said.name.ifBlank { spec.host },
             id = "${spec.host}:${spec.port}", // stable-ish identity for the storage slug
             key = "",
             kind = kind,
-            rawLink = rawLine.trim()
+            rawLink = rawLine.trim(),
+            caption = said.caption.orEmpty()
         )
     }
 
     private fun parseSingBoxText(
         text: String,
         ids: StorageIds,
-        subscriptionUrl: String? = null
+        subscriptionUrl: String? = null,
+        fragment: String? = null
     ): LocationBundleV4? {
         val entries = text.lineSequence()
             .map { it.normalizedImportText() }
@@ -258,6 +274,7 @@ internal object ListReader {
             // at an address no server has (PlaceholderRefusal). Where the answer
             // is no refusal by its headers, the line is no server either.
             .filterNot { line -> line.startsWith("socks") && isPlaceholderLine(line) }
+            .map { line -> if (fragment == null) line else withFragment(line, fragment) }
             .mapNotNull { line ->
                 val spec = LinkParser.parse(line) ?: return@mapNotNull null
                 val location = outboundToLocation(spec, line).normalized()

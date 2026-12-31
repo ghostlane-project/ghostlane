@@ -19,6 +19,7 @@
     <string name="action_disconnect_caps">DISCONNECT</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="notice_what_to_do">What to do</string>
+    <string name="notice_contact_provider">Contact provider</string>
     <string name="action_download">Download</string>
     <string name="action_expand">Expand</string>
     <string name="action_hide_details">Hide details</string>
@@ -245,6 +246,8 @@
     <string name="not_refreshed_yet">not refreshed yet</string>
     <string name="notification_ask">A notification shows the connection and has a Stop button.</string>
     <string name="notification_channel_list_expiry">Server list expiry</string>
+    <string name="expiry_notice_ask">Your provider asks the app to remind you before your server list ends: one notification a day in its last three days. Next, the system asks for your permission.</string>
+    <string name="expiry_notice_check_date">Open the app to check the date.</string>
     <string name="notification_connected_to">Connected to %1$s</string>
     <string name="notification_channel_description">Shows whether the VPN is connected, with a Stop button.</string>
     <string name="notification_connecting">Connecting...</string>
@@ -317,8 +320,11 @@
     <string name="ping_title">Connection check</string>
     <string name="pings_stale">Previous network measurements · tap Measure to refresh</string>
     <string name="pinned_named">Pinned to the top of its list: %1$s</string>
-    <string name="plan_resets_in">Traffic · resets in %1$dd</string>
-    <string name="plan_resets_today">Traffic · resets today</string>
+    <string name="plan_ends_today">Ends today</string>
+    <plurals name="plan_ends_in_days">
+        <item quantity="one">Ends in %1$d day</item>
+        <item quantity="other">Ends in %1$d days</item>
+    </plurals>
     <string name="plan_traffic">Traffic</string>
     <string name="port_range_hint">Use %1$s-%2$s</string>
     <string name="port_required">Port is required</string>
@@ -670,6 +676,7 @@
     <string name="import_confirm_more">and %1$d more</string>
     <string name="import_confirm_room">a room on %1$s</string>
     <string name="import_confirm_own_list_body">Add the server list from:\n%1$s</string>
+    <string name="import_confirm_spare">If that address does not answer, the list is asked for at:\n%1$s</string>
     <string name="import_confirm_unprotected">This address is not protected: anyone on the way can change the servers in this list.</string>
     <string name="import_left_out">Only the first %1$d servers were added. The list names more.</string>
     <string name="import_added_left_out">Added: %1$d. Left out: %2$d (%3$s).</string>

@@ -1,12 +1,15 @@
 package org.olcbox.app.net.core.lines
 
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.UdpNoise
 import org.olcbox.app.net.core.CoreLine
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.addUdpHop
@@ -36,6 +39,7 @@ internal object Hysteria2 : CoreLine {
         return when {
             spec.certPinSha256 != null && CoreSupport.pin(spec.certPinSha256) == null ->
                 "the certificate pin is not a SHA-256 in hex"
+            CoreSupport.certificateRefusal(null, spec.verifyName) != null -> CoreSupport.certificateRefusal(null, spec.verifyName)
             auth.isEmpty() || auth.encodeToByteArray().size > 4096 || auth.any { it < ' ' || it == '\u007f' } ->
                 "a Hysteria2 password the core does not send"
             obfs != null && obfs.encodeToByteArray().size !in 4..4096 ->
@@ -56,7 +60,7 @@ internal object Hysteria2 : CoreLine {
      * no ALPN (h3 is its default). A published pin is verified: sing-box
      * cannot pin and skips verification for such a server, the core checks
      * the certificate against the pin instead, and `insecure=1` beside a pin
-     * is not written. With no pin, `insecure=1` is `allowInsecure` and
+     * or a name to check it by is not written. With neither, `insecure=1` is `allowInsecure` and
      * nothing else: a link that does not say so is verified against the
      * public roots.
      *
@@ -82,16 +86,20 @@ internal object Hysteria2 : CoreLine {
             putTls(
                 serverName = spec.sni,
                 pin = spec.certPinSha256?.let { requireNotNull(CoreSupport.pin(it)) },
-                insecure = spec.insecure && spec.certPinSha256 == null,
+                insecure = spec.insecure && spec.certPinSha256 == null && spec.verifyName == null,
+                verifyName = spec.verifyName,
             )
             putJsonObject("hysteriaSettings") {
                 put("version", 2)
                 put("auth", spec.password)
             }
             val obfs = spec.obfsPassword
-            if (obfs != null || spec.hop != null || spec.relay != null) {
+            val noise = spec.noise
+            if (obfs != null || spec.hop != null || spec.relay != null || noise != null) {
                 putJsonObject("finalmask") {
                     putJsonArray("udp") {
+                        // Noise keeps the place it had beside Salamander.
+                        if (noise?.beforeSalamander == true) addNoise(noise)
                         if (obfs != null) {
                             addJsonObject {
                                 put("type", "salamander")
@@ -101,6 +109,7 @@ internal object Hysteria2 : CoreLine {
                                 }
                             }
                         }
+                        if (noise != null && !noise.beforeSalamander) addNoise(noise)
                         spec.hop?.let { addUdpHop(it) }
                         // The core's own mask, last: it stands for the socket.
                         spec.relay?.let { relay ->
@@ -119,5 +128,13 @@ internal object Hysteria2 : CoreLine {
                 }
             }
         }
+    }
+}
+
+/** The `noise` mask: datagrams sent before the connection's own. */
+internal fun JsonArrayBuilder.addNoise(noise: UdpNoise) {
+    addJsonObject {
+        put("type", "noise")
+        put("settings", Json.parseToJsonElement(noise.settings))
     }
 }

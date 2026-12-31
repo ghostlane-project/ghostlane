@@ -1,5 +1,8 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
@@ -51,8 +54,10 @@ class HostProbeTest {
     private fun room(provider: String = "none", dtls: String = OlcrtcDtls.OFF) =
         HostProbe.Room(provider = provider, rooms = listOf(hub), keyHex = key, deviceId = "device-1", dtlsProfile = dtls)
 
-    private fun probe(program: Path, slack: Long = 10_000L) =
-        HostProbe(binary = { program }, sessionParent = sessions, log = { synchronized(said) { said += it } }, slackMs = slack)
+    private fun probe(program: Path, slack: Long = 10_000L, detailed: Boolean = false) = HostProbe(
+        binary = { program }, sessionParent = sessions, log = { synchronized(said) { said += it } }, slackMs = slack,
+        detailedLog = { detailed },
+    )
 
     private fun posix(): Boolean = "posix" in FileSystems.getDefault().supportedFileAttributeViews()
 
@@ -322,7 +327,9 @@ esac
         file.writeText(
             "#!/bin/sh\ncase \"${'$'}1\" in\n  version)\n" +
                 "    echo '{\"event\":\"version\",\"engine\":\"0.10.0\",\"protocol\":1,\"pin\":\"0123456789abcdef0123456789abcdef01234567\",\"boringssl\":true,\"rooms\":true,\"target\":\"stand-in\"}' ;;\n" +
-                "  run)\n    [ \"${'$'}2\" = --session ] && [ -s \"${'$'}3\" ] || exit 2\n    cp \"${'$'}3\" '$log.run'\n" +
+                "  run)\n    [ \"${'$'}2\" = --session ] && [ -s \"${'$'}3\" ] || exit 2\n" +
+                // Several run at once: each writes a file of its own and puts it there whole.
+                "    cp \"${'$'}3\" '$log.run.'${'$'}${'$'} && mv -f '$log.run.'${'$'}${'$'} '$log.run'\n" +
                 run.joinToString("\n") { "    $it" } + "\n    ;;\n  *) exit 2 ;;\nesac\n"
         )
         file.setExecutable(true, true)
@@ -359,6 +366,36 @@ esac
         val failed = assertFailsWith<IllegalStateException> { starter.start(spec, "{}", null) }
         assertEquals("ghostlane-engine did not start the probe: start: the core could not start: address in use", failed.message)
         assertEquals(emptyList(), sessions.toFile().listFiles().orEmpty().toList())
+    }
+
+    /** A list of fifty servers is fifty engines started and stopped: with a line for each, nothing else was left in the log. */
+    @Test
+    fun aProbeThatWentWellLeavesNoLineInTheOrdinaryLog() = runBlocking {
+        if (!posix()) return@runBlocking
+        val starter = probe(runStandIn(serves)).starter()
+        coroutineScope { repeat(6) { launch(Dispatchers.IO) { starter.start(spec, "{}", null).stop() } } }
+        assertEquals(listOf("ghostlane-engine 0.10.0 at 0123456789ab (stand-in; rooms, BoringSSL)"), synchronized(said) { said.toList() })
+    }
+
+    @Test
+    fun theDetailedLogHasEveryProbeFromStartToEnd() = runBlocking {
+        if (!posix()) return@runBlocking
+        val starter = probe(runStandIn(serves), detailed = true).starter()
+        starter.start(spec, "{}", null).stop()
+        val lines = synchronized(said) { said.toList() }
+        assertTrue("ghostlane-engine: probe: ready: probe on 127.0.0.1:41080" in lines, "$lines")
+        assertTrue("ghostlane-engine: probe: ended (stdin_closed)" in lines, "$lines")
+    }
+
+    @Test
+    fun aProbeWhoseEngineFailedSaysSoInTheOrdinaryLog() = runBlocking {
+        if (!posix()) return@runBlocking
+        val program = runStandIn(
+            listOf("echo '{\"event\":\"ended\",\"reason\":\"failed\",\"code\":\"start\",\"message\":\"the core could not start: address in use\"}'", "exit 1")
+        )
+        assertFailsWith<IllegalStateException> { probe(program).starter().start(spec, "{}", null) }
+        val lines = synchronized(said) { said.toList() }
+        assertTrue("ghostlane-engine: probe: ended (failed): start: the core could not start: address in use" in lines, "$lines")
     }
 
     @Test

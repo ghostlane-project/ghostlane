@@ -93,9 +93,15 @@ internal fun DeviceRefusal.fallbackText(): StringResource = when (this) {
 
 /**
  * Whether a provider's own text may stand on this platform's screens: its note
- * under a list (`announce`) and its reason for refusing this device. Not on the
- * iPhone: a provider's text is as often "renew here", and App Review reads a
- * purchase pointer shown in the app as the app's (3.1.1). The one rule both
- * the board and the messages ask.
+ * under a list (`announce`), its block (`sub-info-*`) with any button, and its
+ * reason for refusing this device. Not on the iPhone: a provider's text is as
+ * often "renew here", and App Review reads a purchase pointer shown in the app as
+ * the app's (3.1.1). The one rule both the board and the messages ask.
+ *
+ * What the app says itself stands everywhere: that a list ends in so many days,
+ * and why its host closed it.
+ *
+ * A server's name and the caption under it stand everywhere: they say which
+ * server is which, and with neither a list is a column of protocols.
  */
 internal fun providerTextShown(): Boolean = currentUpdatePlatform().os != "ios"

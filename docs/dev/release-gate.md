@@ -19,6 +19,7 @@ scenarios S0 to S7, their limits and the report format are the engine's: `docs/g
 | `suite` | the engine's own clients (`cli` and `mobile` flavours), one leg per provider: `jitsi`, `mtslink` | live |
 | `fakes` | the shipped `ghostlane-engine` (client `rust`) against fake SaluteJazz, VK Calls, MTS Link, DION and Kontur Talk | none |
 | `rust_live` | the shipped `ghostlane-engine` in live rooms, S0 to S3: `dion`, `ktalk`, `vkteams`, `bitrix24`; `ktalk` also runs S8R, the relay cell, on a second build with a test relay | live |
+| `panels` | the newest S-UI, 3x-ui, Remnawave, RosPanel and Marzban, each with a customer, and a test subscription on ProofKit: the app reads the list as the panel was told, and a page comes through its servers ([The panels](#the-panels)) | none |
 | `verdict` | merges the reports, compares with the previous release, leak-checks, uploads `Ghostlane-gate-report`, decides | none |
 
 The Go engine pinned in `scripts/cores-pins.sh` is what the server side runs; no app ships
@@ -56,6 +57,7 @@ leg, and the engine's table. Its last step lists every reason:
 - a planned cell did not run: a missing secret, a timeout or a crash;
 - a report was rejected (another schema, commit or target);
 - no cell of the client `rust`, or the `fakes` job failed;
+- the `panels` job failed: its own summary names the panel and what was wrong;
 - the merge, the leak check or the upload failed;
 - a regression at severity `fail`. Releases run at `warn`: a throughput drop or memory rise
   of more than 25 %, or a pass that became a fail, is printed and does not fail.
@@ -79,6 +81,35 @@ too.
   (`dion`, `ktalk`, `vkteams`, `bitrix24`, `jitsi`, `salutejazz`, `vkcalls`, `mtslink`) and,
   if wanted, `pin`. It joins live rooms at once, on GitHub's runners.
 - **Fakes.** The workflow `gate-fakes.yml`, with `pin=<sha>` for another core commit.
+- **The panels.** The workflow `panels.yml`, **Run workflow**, on the branch to check.
+
+## The panels
+
+Sellers hand out their lists from a panel, so a panel's update must not surprise the app.
+`panels.yml` starts each panel from its **newest** image on a throwaway machine
+(`scripts/panels/lab.py`), makes a customer with a traffic limit, an end date and a device
+limit, and opens every kind of server the panel has. Then:
+
+1. `LivePanelsTest` adds each list as a person does and writes down what the app read, with
+   the config the core would be started from for every server.
+2. `scripts/panels/judge.py` holds that against what the panel was told, and fetches a page
+   through every server. The same config with its server's address changed to one where nobody
+   is must bring nothing.
+
+- **A kind of server the app does not open** is in `NOT_CARRIED` (`lab.py`), and the app has to
+  count its lines as left out. When the app learns one, take it off that list: from then on its
+  server is dialled like the others.
+- **A panel whose newest image does not come up**, or whose own set-up changed, is started from
+  the image in `scripts/panels/known-good.json`. A release then goes on with a warning; the daily
+  run is red, so that somebody mends the set-up.
+- **Marzban** runs with the newest Xray, put where its own `marzban core-update` puts it. Its image
+  holds 24.12.31, which refuses XHTTP to every client since 25.1.30. With a core from 25.8.29 on the
+  panel wants `publicKey` in every inbound's `realitySettings`.
+- **ProofKit** is a service with no image to start. Its job reads a test subscription on a machine
+  of its own and prints kinds and counts, never a name, an address or a word of the list.
+- The panels are other people's images, with the first passwords every copy has. They run only on
+  GitHub's machines, which are thrown away; the machine takes no connection from outside, and the
+  job holds no secret. Never start `lab.py` on a machine that is kept.
 
 ## Skipping the gate
 
@@ -105,6 +136,7 @@ schema 1 that is not a skipped one and planned at least one cell
 | `GATE_TELEMOST_ROOMS` | `telemost`, by hand | room ids or links |
 | `GATE_WBSTREAM_ROOMS`, `GATE_WBSTREAM_TOKEN` | `wbstream`, by hand | room ids; an account's access token for the server's side |
 | `GATE_VKCALLS_ROOMS` | `vkcalls`, by hand | call join links of a call that already runs through the service's media server |
+| `PANELS_PROOFKIT_LIST` | `panels` | the address of a test subscription on ProofKit's network, with a traffic limit, an end date and room for one device |
 
 `jitsi` and `salutejazz` need none.
 
@@ -177,5 +209,6 @@ reaches only for a while.
 | `scripts/gate-mask.sh`, `gate-scrub.py` | secrets out of logs and artifacts |
 | `scripts/gate-merge-reports.py` | merging the reports, and the decision |
 | `scripts/gate-previous-report.sh`, `gate-api.sh` | the baseline; reading GitHub's API |
+| `scripts/panels/` | the panels: starting them, judging, the tests of the judge |
 | `scripts/gate-runner/` | the project's own runner |
 | `scripts/test_gate_scripts.py` | offline tests of all of the above |
