@@ -138,7 +138,7 @@ class HostEngineTest {
         val inbounds = Json.parseToJsonElement(line.core).jsonObject.getValue("inbounds").jsonArray
         assertEquals(listOf("socks", "tun"), inbounds.map { it.jsonObject.getValue("protocol").jsonPrimitive.content })
 
-        val session = Json.parseToJsonElement(HostSession.text(line.core, tunnel = line.tunnel)).jsonObject
+        val session = Json.parseToJsonElement(HostSession.text(line.core, tunnel = asked.tunnel)).jsonObject
         assertEquals("Ghostlane-Tun", session.getValue("tunnel").jsonObject.getValue("interface").jsonPrimitive.content)
         // The port beside the tunnel is the app's alone.
         assertFailsWith<IllegalStateException> { HostSession.line(request(reality, tunnel = EngineTunnel("Ghostlane-Tun")), noName) { null } }
@@ -639,6 +639,39 @@ class HostEngineTest {
     private fun posix(): Boolean = "posix" in FileSystems.getDefault().supportedFileAttributeViews()
 
     /** A program that answers `version` with [protocol] and `run` as [run] says, as the engine prints its lines. */
+    @Test
+    fun theLineHearsThatItsEngineTookTheTunnel() = runBlocking {
+        if (!posix()) return@runBlocking
+        val serving = listOf(
+            SERVES[0],
+            """    echo '{"event":"tunnel","interface":"utun231","taken":true}'""",
+            "    cat > /dev/null",
+        )
+        val program = standIn(protocol = 1, run = serving)
+        val engine = HostEngine(host, binary = { program }, serverAddress = noName, sessionParent = sessions)
+        val handed = EngineTunnel("utun231", "/var/run/tunneld")
+        // Said by the engine before this one: not so for the one being started.
+        val before = handed.newRun()
+        before(HostEvent.Tunnel("utun231", taken = true))
+        assertTrue(handed.taken)
+        val asked = request(reality, port = 41080, login = SocksLogin("session-user", "session-pass"))
+        engine.line.start(
+            LineRequest(
+                spec = asked.spec, kind = asked.kind, port = asked.port, routing = asked.routing, verboseLogs = false,
+                login = asked.login, serverResolver = null, autoDetectInterface = false, bindInterface = null,
+                anotherPort = asked.anotherPort, tunnel = handed,
+            )
+        )
+        try {
+            assertTrue(handed.awaitTaken(10_000))
+            before(HostEvent.Ended(HostEndReason.StdinClosed, null, null))
+            assertTrue(handed.taken, "the engine before is no longer heard")
+            assertTrue("the engine serves the tunnel utun231" in logText(), logText())
+        } finally {
+            engine.line.stopNow()
+        }
+    }
+
     private fun standIn(protocol: Int, run: List<String>): Path {
         val name = "stand-in-$protocol-" + (if (run === FAILS) "fails" else "serves")
         val script = listOf(

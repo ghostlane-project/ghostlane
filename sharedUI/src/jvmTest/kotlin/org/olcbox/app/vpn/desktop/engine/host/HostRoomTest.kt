@@ -301,4 +301,39 @@ class HostRoomTest {
         file.setExecutable(true, true)
         return file.toPath()
     }
+
+    @Test
+    fun aFrontInATunnelTheEngineServesHasTheTunInboundAndItsNamesGoToTheCore() {
+        val handed = EngineTunnel("utun231", "/var/run/tunneld")
+        val front = RoomFront(20808, SocksLogin("session-user", "session-pass"), rules(RoutingMode.Global), verboseLogs = false)
+        val text = session(request(front).copy(tunnel = handed))
+        assertEquals("utun231", text.getValue("tunnel").jsonObject.getValue("interface").jsonPrimitive.content)
+        val core = text.getValue("core").jsonObject
+        assertEquals(
+            listOf("in", "tun"),
+            core.getValue("inbounds").jsonArray.map { it.jsonObject.getValue("tag").jsonPrimitive.content }
+        )
+        val names = core.getValue("routing").jsonObject.getValue("rules").jsonArray.map { it.jsonObject }
+            .single { it["port"]?.jsonPrimitive?.content == "53" && "network" in it }
+        assertEquals(listOf("in", "tun"), names.getValue("inboundTag").jsonArray.map { it.jsonPrimitive.content })
+        // A room with no core in front of it has nothing to serve a tunnel with.
+        assertFalse("tunnel" in session(request().copy(tunnel = handed)))
+    }
+
+    @Test
+    fun whatTheEngineSaysOfItsTunnelIsHeardOfThatTunnelOnly() {
+        // The stand-in program is a shell script.
+        if (!posix()) return
+        val handed = EngineTunnel("utun231", "/var/run/tunneld")
+        val front = RoomFront(20808, SocksLogin("session-user", "session-pass"), rules(RoutingMode.Global), verboseLogs = false)
+        val launch = HostRoom(binary = { error("not run") })
+            .launch(standIn(protocol = 1), request(front).copy(tunnel = handed))
+        launch.heard("""{"event":"ready","inbounds":[]}""")
+        launch.heard("""{"event":"tunnel","interface":"utun9","taken":true}""")
+        assertFalse(handed.taken)
+        launch.heard("""{"event":"tunnel","interface":"utun231","taken":true}""")
+        assertTrue(handed.taken)
+        launch.heard("""{"event":"tunnel","interface":"utun231","taken":false}""")
+        assertFalse(handed.taken)
+    }
 }

@@ -117,7 +117,7 @@ internal class HostRoom(
         }
         // The program serves no SOCKS port without a login: the manager gives the line one.
         check(request.socksUser.isNotBlank() && request.socksPass.isNotBlank()) { "$MODULE_NAME needs a login on its SOCKS port" }
-        val session = HostRoomSession.text(request.copy(front = null), bind, null)
+        val session = HostRoomSession.text(request.copy(front = null, tunnel = null), bind, null)
         val state = stateDir().also { Files.createDirectories(it) }
         return object : RoomLaunch {
             override val provider: String = OlcRtcProvider.desktopProviderArg(request.location.bypassProvider)
@@ -169,12 +169,7 @@ internal object HostRoomSession {
     fun text(request: RoomRequest, bind: String?, geodataDir: String? = null, guestStore: String? = null): String {
         val roomLogin = SocksLogin(request.socksUser, request.socksPass)
         val core = request.front?.let { front ->
-            val own = if (request.tunnel == null) {
-                CoreInbound.Proxy(front.port, front.login)
-            } else {
-                CoreInbound.System(front.port, checkNotNull(front.login) { "${HostSession.REFUSED}: ${CoreInbound.LOGIN_REFUSAL}" })
-            }
-            val plan = CoreInbound.Plan(own)
+            val plan = CoreInbound.Plan(HostSession.own(front.port, front.login, request.tunnel))
             val refilterDat = geodataDir != null && blockedOnly(request)
             CoreRoomFront.refusal(plan, roomLogin, front.routing, refilterDat = refilterDat)?.let {
                 throw IllegalStateException("${HostSession.REFUSED}: $it")
@@ -186,7 +181,7 @@ internal object HostRoomSession {
             room = half(request, roomLogin, fronted = core != null, guestStore).toString(),
             bind = bind,
             geodataDir = geodataDir,
-            tunnel = request.tunnel?.interfaceName?.takeIf { core != null },
+            tunnel = request.tunnel?.takeIf { core != null },
         )
     }
 

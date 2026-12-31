@@ -1,6 +1,7 @@
 // The tunnel helper's parts that need neither root nor a network, asked on a
 // Mac: what a `tun` request is read as and what in one is refused (a script by
-// its name, wherever it stands), and the config written for hev from it.
+// its name, wherever it stands), the config written for hev from it, and which
+// request asks for a tunnel that the engine serves and no hev.
 // Built with every file of desktopApp/tunneldaemon but its main, and run with
 // the request the app's own test holds the app to:
 //
@@ -19,10 +20,15 @@ func expect(_ what: String, _ found: String, _ pattern: String) {
     }
 }
 
-/// What the daemon makes of [request]: its config for hev, or the refusal.
+/// What the daemon makes of [request]: its config for hev, "the engine's" for a
+/// tunnel without one, or the refusal.
 func reading(_ request: [String: Any]) -> String {
     do {
-        return try HevRequest.parse(request).yaml
+        let parsed = try TunRequest.parse(request)
+        guard let socks = parsed.socks else {
+            return "the engine's: \(parsed.name) \(parsed.mtu) \(parsed.ipv4) \(parsed.ipv6 ?? "-")"
+        }
+        return parsed.yaml(to: socks)
     } catch {
         return "refused: " + ((error as? DaemonError)?.text ?? "\(error)")
     }
@@ -61,6 +67,14 @@ let bare = reading(with(with(request, "mapdns", nil), "tun.ipv6", nil))
 expect("with no mapdns and no IPv6, neither",
        "\(bare.hasPrefix("tunnel:")) \(bare.contains("ipv6")) \(bare.contains("mapdns"))", "^true false false$")
 
+print("\n== a tunnel that the engine serves")
+let ours = with(with(request, "socks", nil), "mapdns", nil)
+expect("asked for with neither a SOCKS port nor mapdns", reading(ours), "^the engine's: utun225 1500 172\\.19\\.0\\.1 fdfe:dcba:9876::1$")
+expect("its mtu as asked", reading(with(ours, "tun.mtu", 9000)), "^the engine's: utun225 9000 ")
+expect("no script in it either", reading(with(ours, "tun.post-up-script", "/tmp/up.sh")), "^refused: .* tun.post-up-script is refused$")
+expect("mapdns is hev's: not without its SOCKS port", reading(with(request, "socks", nil)), "^refused: a tun request with hev names the SOCKS port")
+expect("an interface that is not a utun", reading(with(ours, "tun.name", "en0")), "^refused: the tunnel's interface is not a utun$")
+
 print("\n== a script, wherever it stands, is refused by its name")
 expect("in the tun", reading(with(request, "tun.post-up-script", "/tmp/up.sh")), "^refused: hev runs no script of anybody's: tun.post-up-script is refused$")
 expect("beside it", reading(with(request, "pre-down-script", "/tmp/down.sh")), "^refused: .* pre-down-script is refused$")
@@ -89,7 +103,7 @@ print("\n== what a tun keeps out of itself")
 /// What the daemon reads [request]'s exclusions as, or the refusal.
 func keptOut(_ request: [String: Any]) -> String {
     do {
-        return try HevRequest.parse(request).exclude.map(\.text).joined(separator: " ")
+        return try TunRequest.parse(request).exclude.map(\.text).joined(separator: " ")
     } catch {
         return "refused: " + ((error as? DaemonError)?.text ?? "\(error)")
     }

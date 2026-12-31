@@ -9,11 +9,11 @@ Everything below is for building the app yourself; the [downloads](../../../../R
 | Platform and modes | What carries the packets | Engine |
 | --- | --- | --- |
 | Android: TUN, proxy | `VpnService`; the core reads the tun itself for a server's line, `hev-socks5-tunnel` for a room and the external module | `ghostlane-core`, one Rust library in the app: its core runs every kind of line, its olcRTC client the rooms |
-| iOS: System VPN | `hev-socks5-tunnel` in front of one engine | `ghostlane-core`, one Rust library inside the extension |
-| macOS: TUN, proxy | root daemon via `SMAppService` running hev behind the engine; OS proxy settings and a PAC otherwise | `ghostlane-engine`, a child of the app, and of the daemon with the kill switch on |
-| Windows: TUN, proxy | Wintun, served by the engine's core (hev before an olcRTC room with no core in front of it), the line leaving by the interface the machine leaves by; the tunnel answers every name itself and the firewall refuses port 53 beside it; OS proxy settings otherwise | `ghostlane-engine`, a child of the app; a second run of it keeps the adapter while the tunnel stands |
-| Linux: TUN | `hev-socks5-tunnel` + policy routes; an optional kill switch on a dummy device | `ghostlane-engine`, a child of the app |
-| Linux CLI | the same hev and policy routes, or a local proxy | `ghostlane-engine`, a child of the CLI |
+| iOS: System VPN | the core reads the packet tunnel itself for a server's line; `hev-socks5-tunnel` in front of a room and of the external module | `ghostlane-core`, one Rust library inside the extension |
+| macOS: TUN, proxy | root daemon via `SMAppService` that makes the `utun` the engine's core serves (hev for a line of the external module); OS proxy settings and a PAC otherwise | `ghostlane-engine`, a child of the app, and of the daemon with the kill switch on |
+| Windows: TUN, proxy | Wintun, served by the engine's core (hev for a line of the external module), the line leaving by the interface the machine leaves by; the tunnel answers every name itself and the firewall refuses port 53 beside it; OS proxy settings otherwise | `ghostlane-engine`, a child of the app; a second run of it keeps the adapter while the tunnel stands |
+| Linux: TUN | an interface the engine's core serves (hev for a line of the external module) + policy routes; an optional kill switch on a dummy device | `ghostlane-engine`, a child of the app |
+| Linux CLI | the same interface and policy routes, or a local proxy | `ghostlane-engine`, a child of the CLI |
 
 On Windows the system-wide tunnel asks for UAC elevation when it starts and uses the bundled
 Wintun. On Linux it asks for the password through `pkexec` and needs `iproute2` and
@@ -123,8 +123,8 @@ own signing team.
 
 `buildDesktopNativeAssets` writes into `desktopApp/build/generated/desktopNativeResources/`
 and checks the set the computer needs: the macOS tunnel bridge `native/libolcboxtunneld.dylib`,
-`native/hev.exe` (for the rooms the engine's core does not serve the tunnel of) and `native/wintun.dll` on Windows, `native/hev-socks5-tunnel-linux-<arch>`
-on Linux. It does not make `ghostlane-engine`.
+`native/hev.exe` and `native/wintun.dll` on Windows, `native/hev-socks5-tunnel-linux-<arch>` on
+Linux (hev is for a line of the external module). It does not make `ghostlane-engine`.
 
 ## Notes
 
@@ -165,10 +165,9 @@ write, where `wintun.dll` lies beside it, and keeps it until its input closes; t
 session's `ghostlane-engine run` takes it (`tunnel` in the session) and serves it.
 The app lays the routes, the DNS guard and the kill switch's filters, and waits
 until the engine says it took the adapter before it lays a route. Another server
-is another `run` on the same adapter. An olcRTC room with no core in front of it
-(no routing rules, no programs kept outside) and a room of the external module
-have nothing to serve a tunnel with: there hev makes the adapter and hands the
-traffic to the room's SOCKS port.
+is another `run` on the same adapter. A line of the external module has no core
+to serve a tunnel with: there hev makes the adapter and hands the traffic to the
+module's SOCKS port.
 
 On Linux one root program lasts as long as a connection: it starts hev, waits on
 its standard input, and takes the tunnel down itself on a stop, on hev's death or

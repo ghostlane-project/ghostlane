@@ -88,4 +88,19 @@ class TunnelDaemonTunRequestTest {
         assertEquals(5, TunnelDaemonProtocol.PROTOCOL_HEV)
         assertTrue(TunnelDaemonProtocol.PROTOCOL_HEV > TunnelDaemonProtocol.PROTOCOL_LINE)
     }
+
+    // With no SOCKS port there is no hev, so nothing of hev's is sent.
+    @Test
+    fun aTunnelForTheEngineSaysNothingOfHev() {
+        val request = Json.parseToJsonElement(
+            TunnelDaemonProtocol.tunRequest(DaemonTun(interfaceName = "utun226", mtu = DaemonTun.OWN_MTU))
+        ).jsonObject
+        assertEquals(setOf("verb", "tun"), request.keys)
+        assertEquals("9000", (request["tun"] as JsonObject)["mtu"].toString())
+    }
+
+    @Test
+    fun theHelpersOwnTunnelIsTheSeventhProtocol() {
+        assertEquals(7, TunnelDaemonProtocol.PROTOCOL_OWN)
+    }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.LineRunner
 import java.net.InetAddress
 import java.net.NetworkInterface
@@ -17,13 +18,15 @@ import java.net.UnixDomainSocketAddress
 import kotlin.io.path.exists
 
 /**
- * macOS TUN: asks the daemon to run the tunnel, and keeps what the app must
- * know of the block behind it. The tunnel is hev in front of ghostlane-engine,
- * asked for in typed fields so that no config of the app's can name a script
- * the daemon would run as root.
+ * macOS TUN: asks the daemon for the tunnel, and keeps what the app must
+ * know of the block behind it. The daemon makes a utun, and the engine takes it
+ * and serves it itself ([engineTunnel]); a line of the external module, which has
+ * no core of the engine's, has hev in front of its SOCKS port. Either is asked
+ * for in typed fields, so that no config of the app's can name a script the
+ * daemon would run as root.
  *
- * The routes are deliberately not this class's business. The helper lays hev's
- * around what the tunnel keeps out, taking them away with the process. That is why there is nothing here resembling the
+ * The routes are deliberately not this class's business. The helper lays them
+ * around what the tunnel keeps out, and takes them away with it. That is why there is nothing here resembling the
  * up/down scripts the Linux controller needs and the route bookkeeping the
  * Windows one carries.
  *
@@ -44,6 +47,8 @@ internal class MacOsTunController(
     private val wayOut: () -> String? = { defaultInterfaceName() },
     /** The current helper's `tun` verb, over the same socket as the other verbs. */
     private val tunClient: MacTunDaemonClient = MacTunDaemonClient(),
+    /** Where the engine asks the daemon for a tunnel's descriptor. */
+    private val socket: String = TunnelDaemonClient.DEFAULT_SOCKET_PATH.toString(),
 ) : LineRunner {
     /**
      * Whether the tun that was last started answers the system's names, which
@@ -108,7 +113,7 @@ internal class MacOsTunController(
             addLog("the tunnel helper was updated; waiting for the new one to come up")
             val helper = awaitDaemon()
             if (helper != null) {
-                if (helper < TunnelDaemonProtocol.PROTOCOL_PASSING) {
+                if (helper < TunnelDaemonProtocol.PROTOCOL_OWN) {
                     error("the tunnel helper that came up cannot run a line's program")
                 }
                 reply = ask()
@@ -140,14 +145,22 @@ internal class MacOsTunController(
     var engineTunName: String? = null
         private set
 
+    /**
+     * A tunnel for the session that is about to start, to be served by its
+     * engine: the line is told of it before the tunnel exists, and asks for it
+     * until [start] has made it.
+     */
+    fun engineTunnel(): EngineTunnel = EngineTunnel(tunName(), socket)
+
     /** The block is held with no tunnel in front of it: a Mac whose traffic goes nowhere. */
     val holdsTraffic: Boolean
         get() = held && !tunUp
 
     /**
-     * Starts the tunnel in front of the engine that listens on [corePort] and
-     * takes the SOCKS login [username]/[password] (empty for none): hev, asked
-     * of the helper in fields ([DaemonTun]), and the helper has to be the
+     * Starts the tunnel, asked of the helper in fields ([DaemonTun]): with
+     * [tunnel] a utun of the helper's own that the running engine takes, else
+     * hev in front of the engine that listens on [corePort] and takes the SOCKS
+     * login [username]/[password] (empty for none). The helper has to be the
      * current one: a helper from before it makes way for the one on disk.
      * [serverHost] needs no way around the tunnel: the line runs in the group
      * the hold lets out, bound to the interface that carries the internet.
@@ -169,6 +182,8 @@ internal class MacOsTunController(
         downloadAddress: String? = null,
         /** The kill switch is on: the hold stays when the tunnel is gone ([MacKillSwitch]). */
         killSwitch: Boolean = false,
+        /** The tunnel the line's engine was told of ([engineTunnel]). */
+        tunnel: EngineTunnel? = null,
     ): Boolean {
         // What the daemon speaks decides what it is handed. One that does not
         // answer is told so by the start below, in its own words.
@@ -191,19 +206,19 @@ internal class MacOsTunController(
             addresses = if (keptOut == null) addresses else addresses + listOfNotNull(downloadAddress),
             killSwitch = killSwitch,
             firstHelper = helper,
+            tunnel = tunnel,
         )
         reportStart(reply, killSwitch)
         return true
     }
 
     /**
-     * An engine's tunnel: hev from the helper's own fields, handing what it
-     * takes to the engine's SOCKS port on the loopback. No config is sent: the
-     * daemon writes hev's config itself, and a request with a script in it is
-     * refused there before it can run as root.
+     * The tunnel from the helper's own fields: its own utun for [tunnel], or
+     * hev, handing what it takes to the engine's SOCKS port on the loopback. No
+     * config is sent: the daemon writes hev's config itself, and a request with
+     * a script in it is refused there before it can run as root.
      *
-     * A helper from before hev knows no `tun` and would carry a different
-     * tunnel. It is asked to stop, keeping any block it
+     * A helper from before protocol 7 makes no tunnel of its own. It is asked to stop, keeping any block it
      * loaded (the block is the kernel's and outlives the process), and the one
      * launchd brings up in its place is the one asked.
      */
@@ -213,14 +228,15 @@ internal class MacOsTunController(
         password: String,
         addresses: List<String>,
         killSwitch: Boolean,
-        firstHelper: Int?
+        firstHelper: Int?,
+        tunnel: EngineTunnel?
     ): DaemonReply {
         var helper = firstHelper
-        if (helper != null && helper < TunnelDaemonProtocol.PROTOCOL_PASSING) {
+        if (helper != null && helper < TunnelDaemonProtocol.PROTOCOL_OWN) {
             addLog("the tunnel helper is from an older build; waiting for the one of this build")
             client.stop(keepHold = true)
             helper = awaitDaemon()
-            if (helper == null || helper < TunnelDaemonProtocol.PROTOCOL_PASSING) {
+            if (helper == null || helper < TunnelDaemonProtocol.PROTOCOL_OWN) {
                 error(
                     "restart the tunnel helper (sudo launchctl kickstart -k system/${TunnelDaemonProtocol.LABEL}) " +
                         "or the Mac, then connect again"
@@ -228,13 +244,15 @@ internal class MacOsTunController(
             }
         }
 
-        val interfaceName = tunName()
+        val interfaceName = tunnel?.interfaceName ?: tunName()
         engineTunName = interfaceName
         suspend fun ask(): DaemonReply {
             val tun = DaemonTun(
                 interfaceName = interfaceName,
-                socksPort = corePort,
-                login = SocksLogin(username, password).takeIf { username.isNotBlank() || password.isNotBlank() },
+                socksPort = corePort.takeIf { tunnel == null },
+                login = SocksLogin(username, password)
+                    .takeIf { tunnel == null && (username.isNotBlank() || password.isNotBlank()) },
+                mtu = if (tunnel == null) DaemonTun.MTU else DaemonTun.OWN_MTU,
                 exclude = excludeCidrs(addresses),
                 names = DesktopTunNames.RESOLVER,
                 hold = DaemonHold(interfaceName = interfaceName, keep = killSwitch),
@@ -248,7 +266,7 @@ internal class MacOsTunController(
             addLog("the tunnel helper was updated; waiting for the new one to come up")
             val newer = awaitDaemon()
             if (newer != null) {
-                if (newer < TunnelDaemonProtocol.PROTOCOL_PASSING) {
+                if (newer < TunnelDaemonProtocol.PROTOCOL_OWN) {
                     error("the tunnel helper that came up is from an older build")
                 }
                 reply = ask()
@@ -273,7 +291,11 @@ internal class MacOsTunController(
                 tunUp = true
                 armed = reply.holds && killSwitch
                 blockStands = reply.holds
-                addLog("macOS TUN running (pid ${reply.pid})")
+                // The helper's own utun is no process of its: it names no pid.
+                addLog(
+                    if ((reply.pid ?: 0) > 0) "macOS TUN running (pid ${reply.pid})"
+                    else "macOS TUN up as $engineTunName; waiting for the engine to take it"
+                )
                 if (answersNames) addLog("macOS TUN: the system asks the tunnel for names while it runs")
                 if (armed) {
                     addLog("macOS TUN: kill switch in place; if the tunnel's process stops, traffic is blocked")
@@ -418,7 +440,7 @@ internal class MacOsTunController(
     data class Helper(
         /** The hold stands now. */
         val blockStands: Boolean,
-        /** It is this build's: it holds the traffic with every tunnel and runs a line's program. */
+        /** It is this build's: it holds the traffic with every tunnel, runs a line's program and makes a utun for the engine. */
         val current: Boolean
     )
 
@@ -434,7 +456,7 @@ internal class MacOsTunController(
      */
     suspend fun helperNow(): Helper {
         var status = client.status() as? DaemonReply.Ok ?: return Helper(blockStands = blockStands, current = false)
-        if (status.protocol < TunnelDaemonProtocol.PROTOCOL_PASSING && status.state != DaemonReply.STATE_RUNNING) {
+        if (status.protocol < TunnelDaemonProtocol.PROTOCOL_OWN && status.state != DaemonReply.STATE_RUNNING) {
             // Its block, where it holds one, is left where it is: the daemon
             // that comes next finds it standing.
             val stopped = client.stop(keepHold = true)
@@ -445,7 +467,7 @@ internal class MacOsTunController(
             }
         }
         blockStands = status.holds
-        runsLines = status.protocol >= TunnelDaemonProtocol.PROTOCOL_PASSING
+        runsLines = status.protocol >= TunnelDaemonProtocol.PROTOCOL_OWN
         return Helper(blockStands = status.holds, current = runsLines)
     }
 

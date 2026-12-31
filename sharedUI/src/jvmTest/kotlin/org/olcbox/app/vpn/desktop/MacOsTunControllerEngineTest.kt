@@ -1,6 +1,9 @@
 package org.olcbox.app.vpn.desktop
 
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
+import org.olcbox.app.vpn.desktop.engine.host.HostEvent
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -30,18 +33,18 @@ import kotlin.test.assertTrue
  */
 class MacOsTunControllerEngineTest {
 
-    private val idle = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":false}"""
-    private val running = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":6,"hold":false}"""
-    private val runningHeld = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":6,"hold":true}"""
-    private val idleHeld = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":true}"""
+    private val idle = """{"ok":true,"state":"idle","logTail":"","protocol":7,"hold":false}"""
+    private val running = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":7,"hold":false}"""
+    private val runningHeld = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":7,"hold":true}"""
+    private val idleHeld = """{"ok":true,"state":"idle","logTail":"","protocol":7,"hold":true}"""
     /** Held for a session without the kill switch. */
-    private val runningPassing = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":6,"hold":true,"passing":true}"""
-    private val idlePassing = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":true,"passing":true}"""
+    private val runningPassing = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":7,"hold":true,"passing":true}"""
+    private val idlePassing = """{"ok":true,"state":"idle","logTail":"","protocol":7,"hold":true,"passing":true}"""
     private val idleHeldBeforeHev = """{"ok":true,"state":"idle","logTail":"","protocol":4,"hold":true}"""
     /** The helper from before lines: it holds a block but runs no engine. */
     private val idleHeldBeforeLines = """{"ok":true,"state":"idle","logTail":"","protocol":3,"hold":true}"""
     private val steppingAside =
-        """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":"","protocol":6,"hold":false,"line":0}"""
+        """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":"","protocol":7,"hold":false,"line":0}"""
 
     private val addresses = listOf("203.0.113.7", "2001:db8::1")
 
@@ -178,6 +181,62 @@ class MacOsTunControllerEngineTest {
         assertEquals(setOf("address", "port"), daemon.tun(1)["socks"]!!.jsonObject.keys)
     }
 
+    private val ownRunning =
+        """{"ok":true,"state":"running","pid":0,"logTail":"","protocol":7,"hold":true,"passing":true,"tunnel":"core"}"""
+
+    @Test fun aTunnelForTheEngineIsNamedBeforeItExists() = withFakeDaemon(emptyList()) { daemon ->
+        val tunnel = controller(daemon).engineTunnel()
+        assertEquals("utun231", tunnel.interfaceName)
+        assertEquals(TunnelDaemonClient.DEFAULT_SOCKET_PATH.toString(), tunnel.socket)
+    }
+
+    // The engine reads the utun itself: the helper is asked for no hev and no names of hev's.
+    @Test fun aTunnelForTheEngineAsksForNoSocksPortAndNoMapdns() = withFakeDaemon(listOf(idle, ownRunning)) { daemon ->
+        val log = mutableListOf<String>()
+        val controller = controller(daemon, log)
+        val handed = controller.engineTunnel()
+        runBlocking {
+            controller.start(corePort = 18821, username = "u", password = "p", serverHost = null, tunnel = handed)
+        }
+        val request = daemon.tun(1)
+        assertEquals(setOf("verb", "tun", "names", "hold"), request.keys)
+        val tun = request["tun"]!!.jsonObject
+        assertEquals("utun231", tun["name"]!!.jsonPrimitive.content)
+        assertEquals("9000", tun["mtu"]!!.jsonPrimitive.content)
+        assertEquals(DesktopTunNames.RESOLVER, request["names"]!!.jsonPrimitive.content)
+        assertEquals("utun231", request["hold"]!!.jsonObject["interface"]!!.jsonPrimitive.content)
+        assertEquals("utun231", controller.engineTunName)
+        assertTrue(controller.answersNames)
+        assertTrue(log.any { "waiting for the engine to take it" in it }, log.toString())
+    }
+
+    // A helper that speaks 6 knows no tunnel of its own: it would refuse the request.
+    @Test fun aHelperFromBeforeItsOwnTunnelMakesWay() = withFakeDaemon(
+        listOf(
+            """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":false}""",
+            """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":""}""",
+            idle,
+            ownRunning,
+        )
+    ) { daemon ->
+        val controller = controller(daemon)
+        runBlocking {
+            controller.start(corePort = 1, username = "", password = "", serverHost = null, tunnel = controller.engineTunnel())
+        }
+        assertEquals(listOf("status", "stop", "status", "tun"), daemon.verbs)
+    }
+
+    @Test fun theEngineIsWaitedForUntilItSaysItHasTheTunnel() = runBlocking {
+        val tunnel = EngineTunnel("utun231", "/nowhere")
+        val engine = tunnel.newRun()
+        assertFalse(tunnel.awaitTaken(20))
+        launch { engine(HostEvent.Tunnel("utun231", taken = true)) }
+        assertTrue(tunnel.awaitTaken(5_000))
+        // The next engine starts: what the one before said is no longer so.
+        tunnel.newRun()
+        assertFalse(tunnel.awaitTaken(20))
+    }
+
     // The app installed over an older build finds that build's helper still
     // running. It knows no `tun`, so it is asked to stop, its block kept where
     // it stands, and the helper launchd brings up is the one asked.
@@ -245,7 +304,7 @@ class MacOsTunControllerEngineTest {
     // The helper loads the block first and leaves it when hev does not come up. Nobody
     // had a session in front of it, so it is not left behind an app that says "error".
     @Test fun aStartThatFailedBehindItsOwnBlockTakesTheBlockAway() = withFakeDaemon(
-        listOf(idle, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":6,"hold":true}""", idle)
+        listOf(idle, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":7,"hold":true}""", idle)
     ) { daemon ->
         val tunnel = controller(daemon)
         val failure = assertFailsWith<IllegalStateException> { tunnel.startEngine(killSwitch = true) }
@@ -259,7 +318,7 @@ class MacOsTunControllerEngineTest {
     // The block of a session that was verified, or of a run of the app that was killed, is the
     // user's to end: a connect that fails behind it leaves it where it was.
     @Test fun aStartThatFailedBehindABlockThatIsHeldLeavesIt() = withFakeDaemon(
-        listOf(idleHeld, idleHeld, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":6,"hold":true}""")
+        listOf(idleHeld, idleHeld, """{"ok":false,"error":"hev did not bring utun231 up","logTail":"","protocol":7,"hold":true}""")
     ) { daemon ->
         val tunnel = controller(daemon)
         runBlocking { tunnel.findLeftover() }
@@ -438,7 +497,7 @@ class MacOsTunControllerEngineTest {
         val said = Files.createTempFile("line-said", ".out")
         try {
             withFakeDaemon(
-                listOf("""{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":true,"line":${child.pid()},"program":"/x/olcrtc"}""")
+                listOf("""{"ok":true,"state":"idle","logTail":"","protocol":7,"hold":true,"line":${child.pid()},"program":"/x/olcrtc"}""")
             ) { daemon ->
                 val tunnel = controller(daemon)
                 val line = runBlocking {
@@ -460,7 +519,7 @@ class MacOsTunControllerEngineTest {
     // The helper says that the program did not start and no more: it is not told how the
     // program ended. The program said it, in the app's own file, before it went.
     @Test fun aLineThatEndedBeforeTheHelperLookedIsReadToItsEnd() {
-        val refusal = """{"ok":false,"error":"the line's program did not start: ","logTail":"","protocol":6,"hold":false,"line":0}"""
+        val refusal = """{"ok":false,"error":"the line's program did not start: ","logTail":"","protocol":7,"hold":false,"line":0}"""
         val said = Files.createTempFile("line-said", ".out")
         try {
             withFakeDaemon(listOf(refusal, refusal)) { daemon ->
@@ -481,7 +540,7 @@ class MacOsTunControllerEngineTest {
     }
 
     @Test fun aLineLeftByAnAppThatIsGoneIsEnded() = withFakeDaemon(
-        listOf("""{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":false,"line":4711}""", idle)
+        listOf("""{"ok":true,"state":"idle","logTail":"","protocol":7,"hold":false,"line":4711}""", idle)
     ) { daemon ->
         runBlocking { controller(daemon).findLeftover() }
         assertEquals("line-stop", daemon.request(1)["verb"]!!.jsonPrimitive.content)

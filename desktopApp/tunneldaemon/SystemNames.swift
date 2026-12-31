@@ -13,7 +13,7 @@
 // domain and ahead of the others: one key, under `State:`, which the system
 // forgets at a restart and this daemon removes whenever its tunnel is gone.
 // The address is inside the tun's own network, so the question enters the tun,
-// where sing-box answers it (`hijack-dns`).
+// where the engine's core answers it (or hev's `mapdns`).
 import Foundation
 import SystemConfiguration
 

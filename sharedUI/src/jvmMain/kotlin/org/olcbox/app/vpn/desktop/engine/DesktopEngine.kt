@@ -1,14 +1,13 @@
 package org.olcbox.app.vpn.desktop.engine
 
-import org.olcbox.app.data.model.LocationConfig
-import org.olcbox.app.net.DirectDns
-import org.olcbox.app.net.OutboundSpec
-import org.olcbox.app.vpn.desktop.engine.host.HostEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withTimeoutOrNull
+import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.net.DirectDns
+import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportProbe
@@ -20,6 +19,7 @@ import org.olcbox.app.vpn.DesktopMode
 import org.olcbox.app.vpn.desktop.PhysicalInterfaceWatch
 import org.olcbox.app.vpn.desktop.WatchedEngine
 import org.olcbox.app.vpn.desktop.engine.host.HostEngine
+import org.olcbox.app.vpn.desktop.engine.host.HostEvent
 import java.nio.file.Path
 
 /**
@@ -128,10 +128,12 @@ internal object DesktopEngines {
 
 /**
  * The system's tunnel that a session's engine serves itself (`tunnel` in its
- * session): the interface's name, and what the run of the engine now says of
- * it. One for a session, for the interface outlives the engines that serve it.
+ * session): the interface's name, the [socket] its maker hands it over on where
+ * it cannot be taken by name (the Mac's helper), and what the run of the engine
+ * now says of it. One for a session, for the interface outlives the engines
+ * that serve it.
  */
-internal class EngineTunnel(val interfaceName: String) {
+internal class EngineTunnel(val interfaceName: String, val socket: String? = null) {
     private data class State(val run: Int = 0, val taken: Boolean = false, val ended: Boolean = false)
 
     private val state = MutableStateFlow(State())
@@ -402,7 +404,20 @@ internal interface RoomEngine {
      */
     val frontInRoom: Boolean get() = false
 
-    /** [frontInRoom] for the room of [location]: a line of the external module has no front in its process. */
+    /**
+     * [frontInRoom] for the room of [location]: a line of the external module
+     * has no front in its process. A room that can have one gets it in every
+     * mode, with rules or none ([org.olcbox.app.net.core.CoreRoomFront]).
+     *
+     * In a tunnel the front's core is what serves it. In proxy mode the room's
+     * own listener speaks SOCKS5 alone, and programs on WinINET speak HTTP
+     * CONNECT or SOCKS4: without the front they ask every name themselves and
+     * get nothing. And the system's proxy setting has no place for a login that
+     * every browser reads: written into the Windows proxy file it made Chrome
+     * and Edge drop the entry and go past the proxy, every site by the real
+     * address, while the app said Connected. The front asks for no login there
+     * and signs in to the room itself.
+     */
     fun frontInRoomFor(location: LocationConfig): Boolean = frontInRoom
 }
 

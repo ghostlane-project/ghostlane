@@ -162,6 +162,7 @@ class HostEventsTest {
         is HostEvent.Tunnel -> "tunnel"
         is HostEvent.Warning -> "warning"
         is HostEvent.Ready -> "ready"
+        is HostEvent.Tunnel -> "tunnel"
         is HostEvent.SessionOpened -> "session_opened"
         is HostEvent.Log -> "log"
         is HostEvent.Answer -> event.question.word

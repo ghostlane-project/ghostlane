@@ -11,6 +11,7 @@ import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.vpn.DesktopMode
 import org.olcbox.app.vpn.DesktopSocksProxySettings
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -74,27 +75,6 @@ class LineSupervisionTest {
         assertEquals(LineChange.BehindTun, LineSupervision.changeOfLine(session, DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = listed))
         assertEquals(LineChange.RoutingChanged, LineSupervision.changeOfLine(session, DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = emptyList()))
         assertEquals(LineChange.RoutingChanged, LineSupervision.changeOfLine(built(DesktopMode.WindowsTun), DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = listed))
-    }
-
-    // The core serves the tun itself: a room with nothing before it has no core to do that with,
-    // so it cannot be had behind this tunnel, and the session is made again with another program.
-    @Test
-    fun aTunnelTheCoreServesIsNotKeptForALineWithoutACore() {
-        val served = built(DesktopMode.WindowsTun).copy(coreServesTun = true)
-        fun change(session: SessionBuild, lineHasCore: Boolean) = LineSupervision.changeOfLine(
-            session, DesktopMode.WindowsTun, routing, socks, tunRunning = true, lineHasCore = lineHasCore
-        )
-        assertEquals(LineChange.TunServedByCore, change(served, lineHasCore = false))
-        assertEquals(LineChange.BehindTun, change(served, lineHasCore = true))
-        assertEquals(LineChange.BehindTun, change(built(DesktopMode.WindowsTun), lineHasCore = false), "hev takes any line")
-    }
-
-    @Test
-    fun aCoreIsInEveryLineButARoomWithNothingBeforeIt() {
-        assertTrue(LineSupervision.coreInLine(isRoom = false, moduleLine = false, rulesAsked = false))
-        assertTrue(LineSupervision.coreInLine(isRoom = true, moduleLine = false, rulesAsked = true))
-        assertFalse(LineSupervision.coreInLine(isRoom = true, moduleLine = false, rulesAsked = false))
-        assertFalse(LineSupervision.coreInLine(isRoom = true, moduleLine = true, rulesAsked = true), "the module has no core")
     }
 
     @Test
@@ -545,5 +525,31 @@ class LineSupervisionTest {
         assertEquals(counted, LineSupervision.afterLook(counted, now, ranToItsEnd = true, networkPresent = false))
         assertTrue(due(LineSupervision.afterLook(counted, now, ranToItsEnd = false, networkPresent = true), now))
         assertNull(LineSupervision.afterLook(null, now, ranToItsEnd = true, networkPresent = true))
+    }
+
+    // A tunnel the engine serves needs the core behind it: a line that has none
+    // cannot be had behind that tunnel, and hev cannot be put under it.
+    @Test
+    fun aLineWithNoCoreIsNotPutBehindATunnelTheCoreServes() {
+        val served = built(DesktopMode.MacTun).copy(tunnel = EngineTunnel("utun231", "/nowhere"))
+        fun change(session: SessionBuild, lineHasCore: Boolean) = LineSupervision.changeOfLine(
+            session, DesktopMode.MacTun, routing, socks, tunRunning = true, lineHasCore = lineHasCore
+        )
+        assertEquals(LineChange.NoCoreForTheTun, change(served, lineHasCore = false))
+        assertEquals(LineChange.BehindTun, change(served, lineHasCore = true))
+        assertEquals(LineChange.BehindTun, change(built(DesktopMode.MacTun), lineHasCore = false), "hev serves it")
+    }
+
+    @Test
+    fun behindATunnelTheCoreServesOnlyLinesWithACoreAreTried() {
+        val served = built(DesktopMode.MacTun).copy(tunnel = EngineTunnel("utun231", "/nowhere"))
+        val noRooms: (LocationConfig) -> Boolean = { it.kind != LocationKind.Olcrtc }
+        val cores = fromCore.filter { it.entry.location.kind != LocationKind.Olcrtc }
+        assertTrue(cores.size < fromCore.size, "the candidates hold a room")
+        assertEquals(LinesToTry(cores), LineSupervision.linesToTry(fromCore, served, FailedEngine.None, noRooms))
+        assertEquals(
+            LinesToTry(fromCore),
+            LineSupervision.linesToTry(fromCore, built(DesktopMode.MacTun), FailedEngine.None, noRooms)
+        )
     }
 }

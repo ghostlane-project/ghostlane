@@ -219,7 +219,7 @@ quick() {
 }
 
 say "at rest"
-expect "the helper speaks the sixth protocol and runs no tunnel" "$(ask "$(request status)")" '^ok=True state=idle hold=False protocol=6 tunnel=none routes=0 '
+expect "the helper speaks the seventh protocol and runs no tunnel" "$(ask "$(request status)")" '^ok=True state=idle hold=False protocol=7 tunnel=none routes=0 '
 
 say "a request that names a script, or anything but hev's fields, is refused and starts nothing"
 cat > "$work/up.sh" <<SH
@@ -241,7 +241,7 @@ expect "nor a route laid" "$(via 192.0.2.10)" "^$IF\$"
 
 say "a tunnel under hev, around a server of each family"
 ROUTES=$(plan_count "$SERVER/32" 2001:db8::7/128)
-expect "it runs, through the routes laid around them" "$(ask "$(request tun utun235 "exclude:$SERVER/32,2001:db8::7/128")")" "^ok=True state=running hold=False protocol=6 tunnel=hev routes=$ROUTES "
+expect "it runs, through the routes laid around them" "$(ask "$(request tun utun235 "exclude:$SERVER/32,2001:db8::7/128")")" "^ok=True state=running hold=False protocol=7 tunnel=hev routes=$ROUTES "
 expect "and says so in a moment, however many routes it laid" "$(quick)" '^within '
 PID=$(said pid)
 expect "the helper's own copy of hev is the process" "$(ps -o command= -p "$PID" 2>&1)" "^$STATE/bin/hev-socks5-tunnel $STATE/hev\.yml\$"
@@ -266,11 +266,11 @@ expect "the stand-in was asked with the login" "$(grep -c "^connect 192\.0\.2\.1
 # refuses: only a refused login counts here.
 expect "and never had to refuse its login" "$(grep -cE '^refused: (no login offered|the wrong login)' "$work/stand-in.log")" '^0$'
 expect "a script asked for while it runs is refused" "$(ask "$(request tun utun236 "set:tun.pre-down-script=\"$work/up.sh\"")")" '^ok=False .*pre-down-script is refused'
-expect "and costs the tunnel nothing" "$(ask "$(request status)")" "^ok=True state=running hold=False protocol=6 tunnel=hev routes=$ROUTES "
+expect "and costs the tunnel nothing" "$(ask "$(request status)")" "^ok=True state=running hold=False protocol=7 tunnel=hev routes=$ROUTES "
 expect "the same hev" "$(said pid)" "^$PID\$"
 
 say "another tunnel in its place, which the system asks for names"
-expect "it runs, keeping nothing out" "$(ask "$(request tun utun236 names)")" "^ok=True state=running hold=False protocol=6 tunnel=hev routes=$(plan_count) "
+expect "it runs, keeping nothing out" "$(ask "$(request tun utun236 names)")" "^ok=True state=running hold=False protocol=7 tunnel=hev routes=$(plan_count) "
 expect "in a moment, the first one's routes taken away and its own laid" "$(quick)" '^within '
 expect "in place of the first one, and none of its routes is left" "$(gone utun235) $(alive "$PID") $(routes_through utun235)" '^gone gone 0$'
 PID=$(said pid)
@@ -279,7 +279,7 @@ expect "everything goes into it" "$(into utun236 "$SERVER")" '^into the tun$'
 expect "the system asks it for names" "$(scutil --dns | awk '/nameserver\[0\]/{print $3; exit}')" '^172\.19\.0\.2$'
 expect "hev answers a name with an address of its own" "$(as_user dig +short +time=2 +tries=2 "$NAME" A @172.19.0.2 2>&1 | head -1)" '^198\.1[89]\.[0-9]+\.[0-9]+$'
 expect "and hands the name to the SOCKS port" "$(answered -4 "http://$NAME/")" "^stand-in saw $NAME:80\$"
-expect "stopped" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=6 tunnel=none routes=0 '
+expect "stopped" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=7 tunnel=none routes=0 '
 expect "in a moment" "$(quick)" '^within '
 expect "hev is gone" "$(alive "$PID") $(hev_running)" '^gone none$'
 expect "and its utun, with every route through it" "$(gone utun236) $(routes_through utun236)" '^gone 0$'
@@ -287,7 +287,7 @@ expect "the machine sends where it sent before" "$(via 192.0.2.10)" "^$IF\$"
 expect "the key is gone" "$(key_gone)" '^0$'
 
 say "hev killed outright"
-expect "a tunnel runs, which the system asks for names" "$(ask "$(request tun utun235 names "exclude:$SERVER/32")")" "^ok=True state=running hold=False protocol=6 tunnel=hev routes=$(plan_count "$SERVER/32") "
+expect "a tunnel runs, which the system asks for names" "$(ask "$(request tun utun235 names "exclude:$SERVER/32")")" "^ok=True state=running hold=False protocol=7 tunnel=hev routes=$(plan_count "$SERVER/32") "
 expect "up in a moment" "$(quick)" '^within '
 PID=$(said pid)
 kill -9 "$PID"
@@ -295,24 +295,24 @@ for _ in $(seq 1 30); do [ "$(alive "$PID")" = gone ] && ! ifconfig utun235 >/de
 expect "hev and its utun are gone, and every route through it" "$(alive "$PID") $(gone utun235) $(routes_through utun235)" '^gone gone 0$'
 settled=""
 for _ in $(seq 1 30); do settled=$(ask "$(request status)"); case "$settled" in *"state=idle"*) break ;; esac; sleep 0.1; done
-expect "the helper says so, and keeps no routes" "$settled" '^ok=True state=idle hold=False protocol=6 tunnel=none routes=0 '
+expect "the helper says so, and keeps no routes" "$settled" '^ok=True state=idle hold=False protocol=7 tunnel=none routes=0 '
 expect "the machine sends where it sent before" "$(via 192.0.2.10)" "^$IF\$"
 expect "the key is gone" "$(key_gone)" '^0$'
 expect "and the server answers as before" "$(answered -4 "http://$SERVER/")" '^a server, [1-5][0-9][0-9]$'
 
 say "a tunnel under hev behind the block"
-expect "it runs, and the block stands" "$(ask "$(request tun utun237 hold)")" '^ok=True state=running hold=True protocol=6 tunnel=hev '
+expect "it runs, and the block stands" "$(ask "$(request tun utun237 hold)")" '^ok=True state=running hold=True protocol=7 tunnel=hev '
 PID=$(said pid)
 expect "hev runs in the group the block lets out" "$(ps -o gid= -p "$PID" | tr -d ' ')" "^$GROUP\$"
 expect "the block is written for its utun" "$(pfctl -a "$ANCHOR" -s rules 2>/dev/null | grep -c 'pass quick on utun237 all')" '^1$'
 expect "a block for another utun is refused" "$(ask "$(request tun utun236 'set:hold={"interface":"utun235","pass":[]}')")" '^ok=False .*own interface'
-expect "stopped, and the block with it" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=6 tunnel=none routes=0 '
+expect "stopped, and the block with it" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=7 tunnel=none routes=0 '
 expect "its utun is gone, and every route through it" "$(gone utun237) $(routes_through utun237)" '^gone 0$'
 
 say "a session's hold, without the kill switch"
 rules() { pfctl -a "$ANCHOR" -s rules 2>/dev/null | grep -c .; }
 standing() { [ "$(rules)" -gt 0 ] && echo stands || echo gone; }
-expect "it runs behind the hold" "$(ask "$(request tun utun238 passing)")" '^ok=True state=running hold=True protocol=6 tunnel=hev '
+expect "it runs behind the hold" "$(ask "$(request tun utun238 passing)")" '^ok=True state=running hold=True protocol=7 tunnel=hev '
 expect "which is no kill switch's" "$(said passing)" '^True$'
 expect "a public address does not go beside it" "$(curl -s -o /dev/null -m 5 --interface "$IF" "http://$SERVER/" && echo answered || echo refused)" '^refused$'
 kill -9 "$(said pid)"
@@ -335,8 +335,8 @@ sleep 6
 expect "with no next tunnel it goes" "$(standing)" '^gone$'
 
 say "a kill switch turned on and off under a tunnel"
-expect "it runs behind the switch's hold" "$(ask "$(request tun utun239 hold)")" '^ok=True state=running hold=True protocol=6 tunnel=hev '
-expect "switched off, the hold stays under the tunnel" "$(ask "$(request release passing)")" '^ok=True state=running hold=True protocol=6 '
+expect "it runs behind the switch's hold" "$(ask "$(request tun utun239 hold)")" '^ok=True state=running hold=True protocol=7 tunnel=hev '
+expect "switched off, the hold stays under the tunnel" "$(ask "$(request release passing)")" '^ok=True state=running hold=True protocol=7 '
 expect "and is a session's from then on" "$(said passing)" '^True$'
 expect "stopped, and the hold with it" "$(ask "$(request stop)")" '^ok=True state=idle hold=False '
 
@@ -380,7 +380,7 @@ sleep 1
 expect "nor is a file more open after five connects more" "$(( $(files "$DAEMON") - HELD )) more than $HELD" '^(0|-[0-9]+) more than [1-9]'
 
 say "the helper stopped as launchd stops it"
-expect "a tunnel runs behind the block, which the system asks for names" "$(ask "$(request tun utun235 names hold "exclude:$SERVER/32")")" '^ok=True state=running hold=True protocol=6 tunnel=hev routes=[1-9]'
+expect "a tunnel runs behind the block, which the system asks for names" "$(ask "$(request tun utun235 names hold "exclude:$SERVER/32")")" '^ok=True state=running hold=True protocol=7 tunnel=hev routes=[1-9]'
 PID=$(said pid)
 kill -TERM "$DAEMON"
 # Reaped by the wait, which a guard ends if the helper does not.
