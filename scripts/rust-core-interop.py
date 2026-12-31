@@ -126,7 +126,8 @@ with {target_host} and {target_port} for a REALITY handshake); the driver adds
 the one outbound, `direct`, and a route rule that sends every connection, TCP
 and UDP, to the page (or the UDP echo) on loopback. A shape that only a line of
 the other set carries is not a failure in a run: each set's shapes count as
-carried for the other's run.
+carried for the other's run. NOT_SERVED names the shapes neither server speaks,
+each with the check that holds it.
 
 UDP. A line with `"udp": true` has two more cells, "<line>, udp" and its
 mutant: datagrams of 24 and 1000 bytes sent through the client's SOCKS5 UDP
@@ -179,6 +180,11 @@ RELEASE = re.compile(r"^[0-9]+(\.[0-9]+)+$")
 LINK_VALUES = ("port", "public_key", "other_public_key", "pin", "pin_colons", "other_pin_colons",
                "mldsa65_verify", "other_mldsa65_verify")
 SERVER_VALUES = LINK_VALUES + ("private_key", "mldsa65_seed", "target", "target_host", "target_port", "cert_file", "key_file")
+# The shapes the builder writes that neither Xray nor sing-box serves, and what dials them.
+NOT_SERVED = {
+    "amneziawg": "the panels' check (scripts/panels) dials 3x-ui's own AmneziaWG servers with the app's config, and the "
+                 "core's amnezia_interop the reference server",
+}
 KEYS = {"about", "shape", "link", "expect", "against", "mutant", "network", "tls_name", "trust", "inbounds", "udp", "known", "since"}
 LINE_OUTBOUND = "out"  # CoreConfig.LINE: the tag of the line's outbound in a dump
 VMESS = "vmess://"
@@ -1423,7 +1429,7 @@ def run(work, dumps, client, servers, out=sys.stdout, geodata=GEODATA, engine="x
             problems.append("no server release of this run speaks %s (since %s): nothing proves it" % (entry["name"], entry["line"]["since"]))
     # A shape the builder writes that no line carries to the page on every server.
     if manifest is not None:
-        elsewhere = line_shapes(LINES_DIR if engine == "sing-box" else SING_BOX_DIR)
+        elsewhere = line_shapes(LINES_DIR if engine == "sing-box" else SING_BOX_DIR) | set(NOT_SERVED)
         for shape in manifest.get("shapes") or []:
             carriers = [e["name"] for e in plan if e["line"]["shape"] == shape and e["line"]["expect"] == "page"]
             if not carriers and shape in elsewhere:
@@ -1975,9 +1981,11 @@ def selftest():
               and all(c == "FAILED: the builder's manifest does not name this line"
                       for row in ("stub-pinned", "stub-pinned (mutated)") for c in table[row])
               and all(c.startswith("ok, ") for c in table["stub"]))
-        code, table, text = go(dumps("dumps-shape", shapes=("stub-shape", "other-shape")), "shape")
-        check("a shape the builder writes that no line carries fails (exit %d)" % code, code == 1
-              and "- the builder writes the shape other-shape and no line under lines/ carries it to the page" in text)
+        unserved = next(iter(NOT_SERVED))
+        code, table, text = go(dumps("dumps-shape", shapes=("stub-shape", "other-shape", unserved)), "shape")
+        check("a shape the builder writes that no line carries fails, but for one that neither server speaks (exit %d)" % code, code == 1
+              and "- the builder writes the shape other-shape and no line under lines/ carries it to the page" in text
+              and "the shape %s" % unserved not in text)
         empty = os.path.join(root, "no-dumps")
         os.makedirs(empty)
         code, table, text = go(empty, "no-dumps")

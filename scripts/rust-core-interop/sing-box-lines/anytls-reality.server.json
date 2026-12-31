@@ -1,0 +1,40 @@
+{
+  "about": "AnyTLS over REALITY (sing-box server)",
+  "shape": "anytls-reality",
+  "expect": "page",
+  "link": "anytls://PASSWORD123@127.0.0.1:{port}?security=reality&pbk={public_key}&sid=ab12cd34&fp=chrome&sni=reality.interop.test#interop-anytls-reality",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/password",
+    "value": "PASSWORD124"
+  },
+  "inbounds": [
+    {
+      "type": "anytls",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "password": "PASSWORD123"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "server_name": "reality.interop.test",
+        "reality": {
+          "enabled": true,
+          "handshake": {
+            "server": "{target_host}",
+            "server_port": "{target_port}"
+          },
+          "private_key": "{private_key}",
+          "short_id": [
+            "ab12cd34"
+          ]
+        }
+      }
+    }
+  ],
+  "udp": true
+}
