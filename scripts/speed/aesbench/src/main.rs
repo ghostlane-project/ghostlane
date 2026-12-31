@@ -69,11 +69,15 @@ fn records(len: usize) {
 }
 
 fn main() {
-    let info = std::fs::read_to_string("/proc/cpuinfo").unwrap();
-    println!("{}", info.lines().find(|l| l.starts_with("model name")).unwrap());
-    for flag in ["vaes", "vpclmulqdq", "avx2", "avx512f", "avx512vl"] {
-        println!("  {flag}: {}", info.lines().find(|l| l.starts_with("flags")).unwrap().split(' ').any(|f| f == flag));
-    }
+    println!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+    #[cfg(target_arch = "x86_64")]
+    println!(
+        "vaes {}, vpclmulqdq {}, avx2 {}, avx512vl {}",
+        is_x86_feature_detected!("vaes"),
+        is_x86_feature_detected!("vpclmulqdq"),
+        is_x86_feature_detected!("avx2"),
+        is_x86_feature_detected!("avx512vl")
+    );
     for len in [1400usize, 16384] {
         measure!("aes-128-gcm", ring, &ring::aead::AES_128_GCM, 16, len);
         measure!("aes-128-gcm", aws_lc_rs, &aws_lc_rs::aead::AES_128_GCM, 16, len);

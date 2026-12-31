@@ -13,11 +13,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3, 4, 5, 6, 7, 8]
-    runs-on: ubuntu-24.04
+        os: [ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025, windows-11-arm]
+        copy: [1, 2]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - run: sysctl -n machdep.cpu.brand_string || lscpu | head -20 || true
+        shell: bash
       - run: cd scripts/speed/aesbench && cargo run --release
+        shell: bash
+        env:
+          AWS_LC_SYS_PREBUILT_NASM: 1
