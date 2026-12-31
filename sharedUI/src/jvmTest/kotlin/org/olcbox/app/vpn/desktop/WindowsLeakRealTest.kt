@@ -197,7 +197,7 @@ class WindowsLeakRealTest {
         closed("engdead")
         startEngine(way, port)
 
-        val program = journal.read()?.hevPid ?: error("no hev in the journal")
+        val program = journal.read()?.programPid ?: error("no hev in the journal")
         ProcessHandle.of(program).ifPresent { it.destroyForcibly(); it.onExit().get(10, TimeUnit.SECONDS) }
         closed("hevdead")
 

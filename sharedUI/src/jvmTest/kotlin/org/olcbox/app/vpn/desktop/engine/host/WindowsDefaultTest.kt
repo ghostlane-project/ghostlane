@@ -94,7 +94,13 @@ class WindowsDefaultTest {
         assertFalse("windowsTun" in host.replace("windowsTunOutput", ""), "HostEngine still names a Windows tun core")
         val manager = File("$main/DesktopVpnManager.kt").readText()
         assertFalse("engine.windowsTun" in manager, "the manager asks the engine for a Windows tun core")
-        assertTrue("windowsTunController.startTunnel(hev, plan)" in manager, "hev is the Windows tun")
+        assertTrue("windowsTunController.startTunnel(program, plan)" in manager, "the controller makes the Windows tun")
+        // Where the engine runs a core for the line it serves the adapter; a room with none keeps hev.
+        assertTrue("LineSupervision.coreInLine(isOlcrtc, OlcSession.external(location), coreRouting is Routing.Rules)" in manager)
+        assertTrue("tunnel = windowsEngineTunnel\n" in manager.replace("\r\n", "\n"), "the line's engine is told of the adapter")
+        assertTrue("tunnel = windowsEngineTunnel?.takeIf { front != null }" in manager, "and a room's, with a core before it")
+        assertTrue("roomLaunch.heard(line)" in manager, "a room's engine is heard when it takes the adapter")
+        assertTrue("windowsEngineTunnel?.taken != false" in manager, "no Connected before the adapter is served")
     }
 
     @Test

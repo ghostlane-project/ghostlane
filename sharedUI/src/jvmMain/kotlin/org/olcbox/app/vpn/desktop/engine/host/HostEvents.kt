@@ -83,6 +83,9 @@ internal sealed interface HostEvent {
     /** `bound`: the session's sockets leave by [interfaceName]. Before `ready`, and again when the way out moves. */
     data class Bound(val interfaceName: String) : HostEvent
 
+    /** `tunnel`: the session's interface [interfaceName] is taken, or gone. */
+    data class Tunnel(val interfaceName: String, val taken: Boolean) : HostEvent
+
     /** `warning`: the session is accepted with a remark. */
     data class Warning(val source: HostSource, val path: String?, val message: String) : HostEvent
 
@@ -118,7 +121,7 @@ internal sealed interface HostEvent {
 internal object HostEvents {
     /** Every kind the parser reads, as `event` names it. */
     val KINDS: List<String> = listOf(
-        "version", "check_config", "bound", "warning", "ready", "session_opened", "log",
+        "version", "check_config", "bound", "tunnel", "warning", "ready", "session_opened", "log",
         "probe", "olc_check", "olc_ping", "error", "ended"
     )
 
@@ -161,6 +164,7 @@ internal object HostEvents {
             )
             "check_config" -> HostEvent.CheckConfig(boolean("ok"), array("diagnostics").map { diagnostic(it) })
             "bound" -> HostEvent.Bound(string("interface"))
+            "tunnel" -> HostEvent.Tunnel(string("interface"), boolean("taken"))
             "warning" -> HostEvent.Warning(word("source", HostSource.entries), stringOrNull("path"), string("message"))
             "ready" -> HostEvent.Ready(array("inbounds").map { inbound(it) })
             "session_opened" -> HostEvent.SessionOpened(string("room"), string("session_id"))
@@ -237,6 +241,8 @@ internal object HostEvents {
         is HostEvent.Log -> "${event.source.word}: ${event.line}"
         is HostEvent.Warning -> "${event.source.word} warning${event.path?.let { " at $it" }.orEmpty()}: ${event.message}"
         is HostEvent.Bound -> "the sockets leave by ${event.interfaceName}"
+        is HostEvent.Tunnel ->
+            if (event.taken) "the tunnel ${event.interfaceName} is served" else "the tunnel ${event.interfaceName} is gone"
         is HostEvent.Ready -> "ready: " + event.inbounds.joinToString(", ") { "${it.tag ?: "(no tag)"} on ${it.address}" }
         is HostEvent.SessionOpened -> "a room session opened"
         is HostEvent.Ended -> "ended (${event.reason.word})" +

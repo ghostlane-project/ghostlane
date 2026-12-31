@@ -88,7 +88,12 @@ internal class HostRoom(
         if (ruled !== request) log(HandedRouting.LEFT_OUT)
         val geodataDir = if (HostRoomSession.blockedOnly(ruled)) runBlocking { HostGeodata.refilterDir() } else setsDir
         val session = HostRoomSession.text(ruled, bind, geodataDir, guestStore())
+        val tunnel = request.tunnel?.newRun()
         return object : RoomLaunch {
+            override fun heard(line: String) {
+                tunnel?.invoke(HostEvents.parse(line))
+            }
+
             override val provider: String = OlcRtcProvider.desktopProviderArg(request.location.bypassProvider)
             override fun config(): String = session
             override fun args(configPath: Path): List<String> =
@@ -164,14 +169,25 @@ internal object HostRoomSession {
     fun text(request: RoomRequest, bind: String?, geodataDir: String? = null, guestStore: String? = null): String {
         val roomLogin = SocksLogin(request.socksUser, request.socksPass)
         val core = request.front?.let { front ->
-            val plan = CoreInbound.Plan(CoreInbound.Proxy(front.port, front.login))
+            val own = if (request.tunnel == null) {
+                CoreInbound.Proxy(front.port, front.login)
+            } else {
+                CoreInbound.System(front.port, checkNotNull(front.login) { "${HostSession.REFUSED}: ${CoreInbound.LOGIN_REFUSAL}" })
+            }
+            val plan = CoreInbound.Plan(own)
             val refilterDat = geodataDir != null && blockedOnly(request)
             CoreRoomFront.refusal(plan, roomLogin, front.routing, refilterDat = refilterDat)?.let {
                 throw IllegalStateException("${HostSession.REFUSED}: $it")
             }
             CoreRoomFront.build(plan, roomLogin, front.routing, front.geodata, front.verboseLogs, refilterDat = refilterDat)
         }
-        return HostSession.text(core = core, room = half(request, roomLogin, fronted = core != null, guestStore).toString(), bind = bind, geodataDir = geodataDir)
+        return HostSession.text(
+            core = core,
+            room = half(request, roomLogin, fronted = core != null, guestStore).toString(),
+            bind = bind,
+            geodataDir = geodataDir,
+            tunnel = request.tunnel?.interfaceName?.takeIf { core != null },
+        )
     }
 
     /**

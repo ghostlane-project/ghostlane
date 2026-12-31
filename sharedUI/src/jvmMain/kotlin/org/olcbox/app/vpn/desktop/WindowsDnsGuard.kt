@@ -5,8 +5,8 @@ package org.olcbox.app.vpn.desktop
  *
  * Two pieces, both ours and both named so that they can be found again:
  *  - a catch-all rule in the name resolution policy table (NRPT) sends every
- *    name to the tunnel's resolver [resolver], which hev answers itself
- *    (mapdns). The table outranks the resolvers of the adapters, so the DNS
+ *    name to the tunnel's resolver [resolver], which the tunnel answers
+ *    itself (the core, or hev's mapdns). The table outranks the resolvers of the adapters, so the DNS
  *    Client service does not ask the physical adapter's resolver in parallel,
  *    which is how a name leaves a machine whose default route is a tunnel;
  *  - Windows Firewall rules that block the DNS Client service (the one

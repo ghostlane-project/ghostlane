@@ -159,6 +159,7 @@ class HostEventsTest {
         is HostEvent.Version -> "version"
         is HostEvent.CheckConfig -> "check_config"
         is HostEvent.Bound -> "bound"
+        is HostEvent.Tunnel -> "tunnel"
         is HostEvent.Warning -> "warning"
         is HostEvent.Ready -> "ready"
         is HostEvent.SessionOpened -> "session_opened"

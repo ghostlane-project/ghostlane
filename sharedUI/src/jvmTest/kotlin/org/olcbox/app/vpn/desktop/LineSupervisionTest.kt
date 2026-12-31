@@ -76,6 +76,27 @@ class LineSupervisionTest {
         assertEquals(LineChange.RoutingChanged, LineSupervision.changeOfLine(built(DesktopMode.WindowsTun), DesktopMode.WindowsTun, routing, socks, tunRunning = true, outsideApps = listed))
     }
 
+    // The core serves the tun itself: a room with nothing before it has no core to do that with,
+    // so it cannot be had behind this tunnel, and the session is made again with another program.
+    @Test
+    fun aTunnelTheCoreServesIsNotKeptForALineWithoutACore() {
+        val served = built(DesktopMode.WindowsTun).copy(coreServesTun = true)
+        fun change(session: SessionBuild, lineHasCore: Boolean) = LineSupervision.changeOfLine(
+            session, DesktopMode.WindowsTun, routing, socks, tunRunning = true, lineHasCore = lineHasCore
+        )
+        assertEquals(LineChange.TunServedByCore, change(served, lineHasCore = false))
+        assertEquals(LineChange.BehindTun, change(served, lineHasCore = true))
+        assertEquals(LineChange.BehindTun, change(built(DesktopMode.WindowsTun), lineHasCore = false), "hev takes any line")
+    }
+
+    @Test
+    fun aCoreIsInEveryLineButARoomWithNothingBeforeIt() {
+        assertTrue(LineSupervision.coreInLine(isRoom = false, moduleLine = false, rulesAsked = false))
+        assertTrue(LineSupervision.coreInLine(isRoom = true, moduleLine = false, rulesAsked = true))
+        assertFalse(LineSupervision.coreInLine(isRoom = true, moduleLine = false, rulesAsked = false))
+        assertFalse(LineSupervision.coreInLine(isRoom = true, moduleLine = true, rulesAsked = true), "the module has no core")
+    }
+
     @Test
     fun anotherLocationInAHeldSessionIsAnotherLineBehindWhatItHolds() {
         for (mode in DesktopMode.entries) {

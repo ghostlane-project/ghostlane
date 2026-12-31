@@ -16,7 +16,7 @@ internal enum class DeadProcess {
     /** The olcRTC engine. */
     Engine,
 
-    /** What holds the tun: hev-socks5-tunnel. */
+    /** What holds the tun: hev-socks5-tunnel, or on Windows the engine that keeps the adapter its core serves. */
     Tun
 }
 
@@ -55,7 +55,12 @@ internal data class SessionBuild(
      * sign in with and the core to read. Fixed for as long as the tunnel lives, so a line that
      * would be given another list is a full restart.
      */
-    val outsideApps: List<String> = emptyList()
+    val outsideApps: List<String> = emptyList(),
+    /**
+     * The engine's core serves the tun itself (Windows). A line with no core in
+     * the engine, a room with nothing before it, has nothing to serve it with.
+     */
+    val coreServesTun: Boolean = false
 )
 
 /** What becomes of a session when another location is chosen while it runs. */
@@ -89,7 +94,10 @@ internal enum class LineChange {
      * that program dials for the room enters a tunnel that is up, so the room
      * is joined first and the tunnel follows it, as at every start in a room.
      */
-    RoomBeforeTheTun
+    RoomBeforeTheTun,
+
+    /** See [SessionBuild.coreServesTun]. */
+    TunServedByCore
 }
 
 /**
@@ -190,7 +198,9 @@ internal object LineSupervision {
         /** What a start of the line now would hand the engine of the programs kept outside the line. */
         outsideApps: List<String> = session?.outsideApps ?: emptyList(),
         /** The line is a room, and another program takes this app's connections over. */
-        roomTakenOver: Boolean = false
+        roomTakenOver: Boolean = false,
+        /** [coreInLine] of the line now chosen. */
+        lineHasCore: Boolean = true
     ): LineChange {
         if (session == null) return LineChange.NoSession
         return when {
@@ -201,6 +211,7 @@ internal object LineSupervision {
             !tunRunning -> LineChange.TunNotRunning
             !session.letsEveryLineOut -> LineChange.TunBuiltForOneLine
             roomTakenOver && mode == DesktopMode.WindowsTun -> LineChange.RoomBeforeTheTun
+            session.coreServesTun && !lineHasCore -> LineChange.TunServedByCore
             else -> LineChange.BehindTun
         }
     }
@@ -257,6 +268,15 @@ internal object LineSupervision {
      * is doing. Weighing them here would only turn a request that is on its
      * way into a move that is not made.
      */
+    /**
+     * Whether a line has a core in the engine, which is what can serve a
+     * tunnel: every line of the core does, and a room that has rules, or
+     * programs kept outside it, before it. One of the external module has
+     * none.
+     */
+    fun coreInLine(isRoom: Boolean, moduleLine: Boolean, rulesAsked: Boolean): Boolean =
+        !isRoom || (!moduleLine && rulesAsked)
+
     fun moveBehindTun(session: SessionBuild, tunRunning: Boolean): LineChange =
         changeOfLine(session, session.mode, session.routing, session.socks, tunRunning)
 

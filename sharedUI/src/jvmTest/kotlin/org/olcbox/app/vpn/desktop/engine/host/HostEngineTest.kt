@@ -27,6 +27,7 @@ import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.vpn.DesktopSocksProxySettings
 import org.olcbox.app.vpn.LanCores
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.LineRunner
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
@@ -77,6 +78,7 @@ class HostEngineTest {
         bind: String? = null,
         runner: LineRunner? = null,
         beforeLaunch: suspend (String, String?) -> Unit = { _, _ -> },
+        tunnel: EngineTunnel? = null,
     ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(link)),
         kind = "Vless",
@@ -90,6 +92,7 @@ class HostEngineTest {
         anotherPort = { error("a line of one process asks for no second port") },
         runner = runner,
         beforeLaunch = beforeLaunch,
+        tunnel = tunnel,
     )
 
     private val noName: ServerAddress = { host, _, _ -> error("asked for $host") }
@@ -124,6 +127,21 @@ class HostEngineTest {
         assertEquals("127.0.0.1", inbound.getValue("listen").jsonPrimitive.content)
         assertEquals(10808, inbound.getValue("port").jsonPrimitive.int)
         assertEquals("noauth", inbound.getValue("settings").jsonObject.getValue("auth").jsonPrimitive.content)
+    }
+
+    @Test
+    fun aLineWhoseCoreServesTheTunnelIsTheSystemsPlanAndItsSessionNamesTheInterface() = runTest {
+        val login = SocksLogin("session-user", "session-pass")
+        val asked = request(reality, login = login, tunnel = EngineTunnel("Ghostlane-Tun"))
+        val line = HostSession.line(asked, noName) { null }
+        assertEquals(CoreInbound.build(asked.spec, CoreInbound.Plan(CoreInbound.System(10808, login))), line.core)
+        val inbounds = Json.parseToJsonElement(line.core).jsonObject.getValue("inbounds").jsonArray
+        assertEquals(listOf("socks", "tun"), inbounds.map { it.jsonObject.getValue("protocol").jsonPrimitive.content })
+
+        val session = Json.parseToJsonElement(HostSession.text(line.core, tunnel = line.tunnel)).jsonObject
+        assertEquals("Ghostlane-Tun", session.getValue("tunnel").jsonObject.getValue("interface").jsonPrimitive.content)
+        // The port beside the tunnel is the app's alone.
+        assertFailsWith<IllegalStateException> { HostSession.line(request(reality, tunnel = EngineTunnel("Ghostlane-Tun")), noName) { null } }
     }
 
     @Test
