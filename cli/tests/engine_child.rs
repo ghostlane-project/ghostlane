@@ -122,6 +122,7 @@ echo '{"event":"log","source":"core","level":"info","line":"inbound in is listen
 echo '{"event":"ready","inbounds":[{"tag":"other","address":"127.0.0.1:41081"},{"tag":"in","address":"127.0.0.1:41080"}]}'
 if grep -q scn-crash "$file"; then sleep 0.3; exit 1; fi
 if grep -q scn-stubborn "$file"; then exec sleep 30; fi
+if grep -q scn-tunnel "$file"; then echo '{"event":"tunnel","interface":"ghostlane0","taken":true}'; fi
 cat > /dev/null
 echo '{"event":"ended","reason":"stdin_closed","code":null,"message":null}'
 "#;
@@ -251,6 +252,33 @@ fn a_ready_engine_serves_the_inbound_it_tagged_and_stops_on_a_closed_stdin() {
     assert_eq!(engine.last_end().unwrap().reason, "stdin_closed");
     // a second stop is nothing
     engine.stop().expect("a second stop");
+}
+
+#[test]
+fn a_tunnel_start_names_the_interface_and_waits_for_the_engine_to_take_it() {
+    let stand = stand();
+    let engine = engine::start_tunnel(
+        &stand.options,
+        &core("scn-tunnel"),
+        ("u", "p"),
+        "ghostlane0",
+    )
+    .expect("a start");
+    assert_eq!(engine.socks_addr(), "127.0.0.1:41080");
+    let files = session_files(&stand.scratch.join("run"));
+    let kept = std::fs::read(format!("{}.kept", files[0].display())).unwrap();
+    let session: serde_json::Value = serde_json::from_slice(&kept).unwrap();
+    assert_eq!(session["tunnel"], json!({"interface": "ghostlane0"}));
+    engine.stop().expect("a stop");
+
+    // ready alone is not the tunnel: an engine that ends without taking it
+    let Err(why) =
+        engine::start_tunnel(&stand.options, &core("scn-crash"), ("u", "p"), "ghostlane0")
+    else {
+        panic!("a start without the tun")
+    };
+    assert_eq!(why, "the engine did not take ghostlane0");
+    assert!(session_files(&stand.scratch.join("run")).is_empty());
 }
 
 #[test]

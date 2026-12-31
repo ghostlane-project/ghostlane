@@ -1,15 +1,16 @@
 //! The Go CLI's two netns cases of `internal/daemon` (`netns_test.go`), for the
-//! Rust daemon with its real rules (`gl-routes`) and the real tun (hev). Each
-//! case starts this binary again under `unshare -n`; they need root,
-//! GHOSTLANE_NETNS=1 and GHOSTLANE_HEV, the hev-socks5-tunnel program
+//! Rust daemon with its real rules (`gl-routes`) and the real tun, served by
+//! the real engine. Each case starts this binary again under `unshare -n`;
+//! they need root, GHOSTLANE_NETNS=1 and GHOSTLANE_ENGINE, the engine program
 //! (scripts/cli-checks/netns.sh sets all three and holds the run to: every
 //! case ran, none was skipped). A case that is skipped says `SKIPPED`.
 //!
 //! The Go cases ran sing-box in front of a fake engine. Here the daemon is
-//! the Rust one with `RulesRoutes` and `Hev`; the engine is a fake SOCKS5
-//! server that answers every request with 204 (what the Go tests' `fakesocks`
-//! did), and the probe inbound is a second one on the address the daemon
-//! names. Topology, addresses and the order of the steps are the Go test's.
+//! the Rust one with `RulesRoutes`; the room's engine is a fake SOCKS5 server
+//! that answers every request with 204 (what the Go tests' `fakesocks` did).
+//! In front of it stands a core of the real engine where the tun is, its
+//! inbound on the address the daemon names, and a second fake server where
+//! there is no tun. Topology, addresses and the order of the steps are the Go test's.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
@@ -22,13 +23,17 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use coreconfig::spec::Spec;
+use coreconfig::SocksLogin;
 use ghostlane_cli::daemon::clock::Clock;
 use ghostlane_cli::daemon::links::{Device, FetchError};
+use ghostlane_cli::daemon::program::{spec_from_link, tunnel_config};
 use ghostlane_cli::daemon::routes::RulesRoutes;
 use ghostlane_cli::daemon::{Daemon, Deps, Engine, Front, FrontParams, OlcrtcParams};
+use ghostlane_cli::engine::{self, EngineChild, Options};
 use ghostlane_cli::ipc::{Request, Response, VersionInfo};
 use ghostlane_cli::store::{self, Selection, Subscription};
-use gl_routes::hev::{HevParams, TUN_NAME};
+use gl_routes::tun::TUN_NAME;
 use gl_routes::{
     Manager, KILL_SWITCH_DROP, KILL_SWITCH_LAN, KILL_SWITCH_SELF, OWN_ADDRESS_PRIORITY,
 };
@@ -233,6 +238,47 @@ fn first_line(stream: TcpStream) -> std::io::Result<String> {
     Ok(line.trim().to_string())
 }
 
+/// A socket held to the interface `link`, connected to a resolver's port.
+fn name_by_link(kind: libc::c_int, link: &str) -> std::io::Result<()> {
+    // SAFETY: plain system calls on a descriptor owned here.
+    unsafe {
+        let fd = libc::socket(libc::AF_INET, kind | libc::SOCK_CLOEXEC, 0);
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        let _owned = std::os::fd::OwnedFd::from_raw_fd(fd);
+        if libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_BINDTODEVICE,
+            link.as_ptr().cast::<libc::c_void>(),
+            link.len() as libc::socklen_t,
+        ) < 0
+        {
+            return Err(std::io::Error::last_os_error());
+        }
+        let remote = libc::sockaddr_in {
+            sin_family: libc::AF_INET as libc::sa_family_t,
+            sin_port: 53u16.to_be(),
+            sin_addr: libc::in_addr {
+                s_addr: u32::from_ne_bytes(
+                    INTERNET.parse::<Ipv4Addr>().expect("internet").octets(),
+                ),
+            },
+            sin_zero: [0; 8],
+        };
+        let size = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+        if libc::connect(fd, (&remote as *const libc::sockaddr_in).cast(), size) < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // a datagram's connect sends nothing
+        if kind == libc::SOCK_DGRAM && libc::send(fd, b"?".as_ptr().cast(), 1, 0) < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
+
 /// What a client at FAR gets from `target` (an address in the host namespace).
 fn dial_from_far(target: &str, timeout: Duration) -> std::io::Result<String> {
     let dst: SocketAddrV4 = target.parse().expect("an address");
@@ -420,21 +466,55 @@ impl Engine for SimEngine {
     }
 }
 
-/// The tun (hev) and the probe inbound, one front.
-struct TunFront {
+/// A front with no tun: the probe's inbound alone.
+struct ProbeFront {
     probe: FakeSocks,
 }
 
-impl Front for TunFront {
+impl Front for ProbeFront {
     fn close(&self) -> Result<(), String> {
         self.probe.close();
         Ok(())
     }
 }
 
+/// A front that serves the tun: a core of the real engine.
+struct TunFront {
+    core: EngineChild,
+}
+
+impl Front for TunFront {
+    fn close(&self) -> Result<(), String> {
+        Engine::stop(&self.core)
+    }
+}
+
+/// The core the program would start for the tun, its way out the fake room.
+fn tun_front(dir: &Path, engine: &Path, p: &FrontParams) -> Result<EngineChild, String> {
+    // a line that is never dialled: the way out is the room's port
+    let spec: Spec = spec_from_link(
+        "vless://00000000-0000-4000-8000-000000000000@127.0.0.1:1?security=none&type=tcp#front",
+    )?;
+    let (_, port) = p.probe_listen.rsplit_once(':').ok_or("no port")?;
+    let (host, room) = p.upstream_addr.rsplit_once(':').ok_or("no room port")?;
+    let text = tunnel_config(
+        &spec,
+        port.parse().map_err(|e| format!("{port}: {e}"))?,
+        &SocksLogin::new(&p.probe_user, &p.probe_pass),
+        Some((
+            host,
+            room.parse().map_err(|e| format!("{room}: {e}"))?,
+            &p.upstream_user,
+            &p.upstream_pass,
+        )),
+    )?;
+    let options = Options::new(engine.to_path_buf(), dir.join("sessions"));
+    engine::start_tunnel(&options, &text, (&p.probe_user, &p.probe_pass), TUN_NAME)
+}
+
 struct Sim {
     dir: PathBuf,
-    hev: PathBuf,
+    engine: PathBuf,
     upstream: String,
     /// Whether the carrier answers: a start of the engine fails while it does not.
     alive: Arc<Mutex<bool>>,
@@ -474,27 +554,18 @@ fn deps(sim: &Sim) -> Deps {
         })
     };
     let start_front = {
-        let (hev, dir) = (sim.hev.clone(), sim.dir.join("hev"));
+        let (engine, dir) = (sim.engine.clone(), sim.dir.clone());
         let tun = rules.tun();
         Box::new(move |p: &FrontParams| -> Result<Box<dyn Front>, String> {
-            let probe = FakeSocks::serve(&p.probe_listen, &p.probe_user, "pp")?;
-            if p.mode == "tun" && !p.preflight {
-                // as the program does: the tun sends to the probe's port,
-                // which the next line listens on
-                let params = HevParams {
-                    binary: hev.clone(),
-                    work_dir: dir.clone(),
-                    socks_addr: p.probe_listen.clone(),
-                    user: p.probe_user.clone(),
-                    pass: "pp".to_string(),
-                    bypass_uid: Some(UID as u32),
-                };
-                if let Err(err) = tun.stand(&manager, &params) {
-                    probe.close();
-                    return Err(err);
-                }
+            if p.mode != "tun" || p.preflight {
+                let probe = FakeSocks::serve(&p.probe_listen, &p.probe_user, "pp")?;
+                return Ok(Box::new(ProbeFront { probe }) as Box<dyn Front>);
             }
-            Ok(Box::new(TunFront { probe }) as Box<dyn Front>)
+            // as the program does: the interface, the engine that takes it, the rules
+            tun.stand(&manager, UID as u32)?;
+            let core = tun_front(&dir, &engine, p)?;
+            tun.route(Some(UID as u32))?;
+            Ok(Box::new(TunFront { core }) as Box<dyn Front>)
         })
     };
     let clock: Clock = Arc::new(Timestamp::now);
@@ -536,12 +607,12 @@ fn deps(sim: &Sim) -> Deps {
 impl Driver {
     fn start(sim: &Sim) -> Driver {
         let (tx, rx): (Sender<Message>, Receiver<Message>) = mpsc::channel();
-        let (dir, hev, upstream) = (sim.dir.clone(), sim.hev.clone(), sim.upstream.clone());
+        let (dir, engine, upstream) = (sim.dir.clone(), sim.engine.clone(), sim.upstream.clone());
         let (alive, engine_state) = (Arc::clone(&sim.alive), Arc::clone(&sim.engine_state));
         let thread = thread::spawn(move || {
             let sim = Sim {
                 dir,
-                hev,
+                engine,
                 upstream,
                 alive,
                 engine_state,
@@ -614,9 +685,9 @@ impl Driver {
     }
 }
 
-fn hev_binary() -> PathBuf {
+fn engine_binary() -> PathBuf {
     let path = PathBuf::from(
-        std::env::var("GHOSTLANE_HEV").expect("GHOSTLANE_HEV: the hev-socks5-tunnel program"),
+        std::env::var("GHOSTLANE_ENGINE").expect("GHOSTLANE_ENGINE: the engine program"),
     );
     assert!(path.is_file(), "{} is not a file", path.display());
     path
@@ -657,7 +728,7 @@ fn scratch(name: &str) -> PathBuf {
 fn sim(dir: &Path, upstream: &FakeSocks, alive: bool) -> Sim {
     Sim {
         dir: dir.to_path_buf(),
-        hev: hev_binary(),
+        engine: engine_binary(),
         upstream: upstream.addr.clone(),
         alive: Arc::new(Mutex::new(alive)),
         engine_state: Arc::new(Mutex::new("running".to_string())),
@@ -731,7 +802,26 @@ fn netns_tun_end_to_end() {
             assert_eq!(n, 0, "IPv6 must be refused, got {:?}", &buf[..n]);
         }
     }
+    // A resolver that sends by one link and not by the tun is refused.
+    for (protocol, what) in [(libc::SOCK_DGRAM, "udp"), (libc::SOCK_STREAM, "tcp")] {
+        let err = name_by_link(protocol, "gl-veth0").expect_err("a name asked past the tun");
+        assert!(
+            matches!(
+                err.raw_os_error(),
+                Some(libc::EPERM | libc::ECONNREFUSED | libc::ENETUNREACH | libc::EHOSTUNREACH)
+            ),
+            "{what}: {err}"
+        );
+    }
     // 4. The own-address rule is what keeps inbound alive: without it the far client is cut off.
+    // an address that comes (a link-local one, once it is no longer tentative)
+    // makes the daemon sync, which puts the rules back: not before they are still
+    let until = Instant::now() + Duration::from_secs(10);
+    while !ip(&["-6", "addr", "show", "tentative"]).is_empty() {
+        assert!(Instant::now() < until, "an address stays tentative");
+        thread::sleep(Duration::from_millis(50));
+    }
+    thread::sleep(Duration::from_secs(1));
     let manager = Manager::new(TUN_NAME);
     manager.clear().expect("clear");
     assert!(

@@ -1,5 +1,5 @@
 //! The daemon's `Routes` over the policy rules of `gl-routes`, and the one
-//! tun (`gl_routes::hev::Hev`), which stays while lines change behind it.
+//! tun (`gl_routes::tun::Tun`), which stays while lines change behind it.
 //!
 //! `watch` starts an address watcher that puts the own-address rules right
 //! again (debounced, 500 ms) whenever an address comes or goes; `unwatch`
@@ -10,48 +10,41 @@ use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
-use gl_routes::hev::{Hev, HevParams, TUN_NAME};
+use gl_routes::tun::{Tun as Device, TUN_NAME};
 use gl_routes::{Manager, Watcher};
 
 use super::Routes;
 
-/// The tun that stands, and the port and login it sends to.
-type Held = Option<((String, String, String), Hev)>;
-
 #[derive(Clone, Default)]
-pub struct Tun(Arc<Mutex<Held>>);
+pub struct Tun(Arc<Mutex<Option<Device>>>);
 
 impl Tun {
-    fn held(&self) -> std::sync::MutexGuard<'_, Held> {
+    fn held(&self) -> std::sync::MutexGuard<'_, Option<Device>> {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// The tun for `params`: the one that stands when it runs and sends
-    /// there, else a new one behind the rules that stand. `Ok(Some(..))` is
-    /// what a new one has to say of names.
-    pub fn stand(
-        &self,
-        manager: &Arc<Manager>,
-        params: &HevParams,
-    ) -> Result<Option<&'static str>, String> {
-        let key = (
-            params.socks_addr.clone(),
-            params.user.clone(),
-            params.pass.clone(),
-        );
+    /// Sees that the interface stands for the engine of the user `uid`: the
+    /// one that does is kept, else a new one is made behind the rules that
+    /// stand.
+    pub fn stand(&self, manager: &Arc<Manager>, uid: u32) -> Result<(), String> {
         let mut held = self.held();
-        if let Some((at, hev)) = held.as_ref() {
-            if *at == key && hev.alive() {
-                return Ok(None);
-            }
+        if held.as_ref().is_some_and(Device::alive) {
+            return Ok(());
         }
-        if let Some((_, old)) = held.take() {
+        if let Some(old) = held.take() {
             old.abandon();
         }
-        let hev = Hev::start(Arc::clone(manager), params)?;
-        let note = hev.names_note();
-        *held = Some((key, hev));
-        Ok(note)
+        *held = Some(Device::make(Arc::clone(manager), uid)?);
+        Ok(())
+    }
+
+    /// Routes the host into the interface once the engine holds it; see
+    /// [`Device::route`]. `Ok(Some(..))` is what there is to say of names.
+    pub fn route(&self, bypass_uid: Option<u32>) -> Result<Option<&'static str>, String> {
+        let mut held = self.held();
+        let device = held.as_mut().ok_or("there is no tun to route into")?;
+        device.route(bypass_uid)?;
+        Ok(device.names_note())
     }
 }
 
@@ -73,7 +66,7 @@ impl RulesRoutes {
         }
     }
 
-    /// The manager the tun's rules are put in with: hev takes the same one.
+    /// The manager the tun's rules are put in with: the tun takes the same one.
     pub fn manager(&self) -> Arc<Manager> {
         Arc::clone(&self.manager)
     }
@@ -119,8 +112,8 @@ impl Routes for RulesRoutes {
 
     fn close_tun(&self) {
         let held = self.tun.held().take();
-        if let Some((_, hev)) = held {
-            if let Err(err) = hev.close() {
+        if let Some(device) = held {
+            if let Err(err) = device.close() {
                 (self.logf)(&format!("tun: {err}"));
             }
         }
@@ -131,7 +124,7 @@ impl Routes for RulesRoutes {
     }
 
     fn tun_alive(&self) -> bool {
-        self.tun.held().as_ref().is_none_or(|(_, hev)| hev.alive())
+        self.tun.held().as_ref().is_none_or(Device::alive)
     }
 
     fn watch(&self, id: usize) -> Result<(), String> {

@@ -9,8 +9,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use gl_routes::hev::TUN_NAME;
 use gl_routes::resolvectl;
+use gl_routes::tun::TUN_NAME;
 
 /// Who is asked behind the machine's own: the apps' list
 /// (`RoutingDefaults.PUBLIC_DNS`), in its order.

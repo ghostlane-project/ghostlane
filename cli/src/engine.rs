@@ -133,6 +133,11 @@ pub enum Event {
     CheckConfig {
         ok: bool,
     },
+    /// The system's tunnel was taken, or is gone (`taken` false).
+    Tunnel {
+        interface: String,
+        taken: bool,
+    },
     Other(String),
 }
 
@@ -176,6 +181,13 @@ pub fn parse_event(line: &str) -> Result<Event, String> {
         }
         "bound" => Event::Bound {
             interface: text(&v, "interface")?,
+        },
+        "tunnel" => Event::Tunnel {
+            interface: text(&v, "interface")?,
+            taken: v
+                .get("taken")
+                .and_then(Value::as_bool)
+                .ok_or("no `taken`")?,
         },
         "warning" => Event::Warning {
             source: text(&v, "source")?,
@@ -340,6 +352,9 @@ impl Drop for SessionFile {
     }
 }
 
+/// How long a started engine is given to take the tun it is to serve.
+const TUNNEL_WAIT: Duration = Duration::from_secs(10);
+
 /// A session with a core half: `core_json` is the config the builder writes.
 pub fn core_session(
     core_json: &str,
@@ -445,6 +460,8 @@ struct Seen {
     ready: Option<Vec<Listener>>,
     ended: Option<Ended>,
     closed: bool,
+    /// Whether the engine holds the system's tunnel, as it last said.
+    tunnel: bool,
 }
 
 struct Shared {
@@ -471,6 +488,11 @@ impl Shared {
             }
             Event::SessionOpened { room } => log(&format!("engine: room session opened ({room})")),
             Event::Bound { interface } => log(&format!("engine: sockets leave by {interface}")),
+            Event::Tunnel { interface, taken } => {
+                let word = if taken { "taken" } else { "gone" };
+                log(&format!("engine: the tun {interface} is {word}"));
+                self.lock().tunnel = taken;
+            }
             _ => {}
         }
         self.changed.notify_all();
@@ -479,6 +501,29 @@ impl Shared {
     fn close(&self) {
         self.lock().closed = true;
         self.changed.notify_all();
+    }
+
+    /// Waits for the engine to say it holds `interface`.
+    fn wait_tunnel(&self, interface: &str, timeout: Duration) -> Result<(), String> {
+        let deadline = Instant::now() + timeout;
+        let mut seen = self.lock();
+        loop {
+            if seen.tunnel {
+                return Ok(());
+            }
+            if let Some(ended) = &seen.ended {
+                return Err(ended.sentence());
+            }
+            let now = Instant::now();
+            if seen.closed || now >= deadline {
+                return Err(format!("the engine did not take {interface}"));
+            }
+            seen = self
+                .changed
+                .wait_timeout(seen, deadline - now)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
     }
 
     fn wait_ready(&self, timeout: Duration) -> Result<Vec<Listener>, String> {
@@ -694,6 +739,29 @@ pub fn start_core(
         CORE_TAG,
         (user.to_owned(), pass.to_owned()),
     )
+}
+
+/// A core line that serves the system's tunnel `interface` beside its SOCKS
+/// port, handed back once it holds the interface.
+pub fn start_tunnel(
+    options: &Options,
+    core_json: &str,
+    login: (&str, &str),
+    interface: &str,
+) -> Result<EngineChild, String> {
+    let mut session = core_session(core_json, None, None)?;
+    session["tunnel"] = json!({"interface": interface});
+    let engine = start(
+        options,
+        &session,
+        CORE_TAG,
+        (login.0.to_owned(), login.1.to_owned()),
+    )?;
+    if let Err(why) = engine.shared.wait_tunnel(interface, TUNNEL_WAIT) {
+        engine.shut();
+        return Err(why);
+    }
+    Ok(engine)
 }
 
 /// A room: its SOCKS port is the engine's.
