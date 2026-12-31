@@ -38,6 +38,7 @@ import org.olcbox.app.net.core.lines.Reality
 import org.olcbox.app.vpn.service.NotificationText
 import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidSocksProxySettings
+import org.olcbox.app.vpn.CoreTunnel
 import org.olcbox.app.vpn.OlcRtcUdpRelay
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.vpn.olc.ExternalLine
@@ -53,6 +54,7 @@ import org.olcbox.app.vpn.rooms.fetchRoomList
 import org.olcbox.app.vpn.service.RustCore
 import org.olcbox.app.vpn.service.RustCoreBackend
 import org.olcbox.app.vpn.service.RustOlcParams
+import org.olcbox.app.vpn.service.RustTunnel
 import java.io.File
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
@@ -79,6 +81,8 @@ internal class RustEngineSession(
     private var rustResetJob: Job? = null
     /** The running core line's config names the network's resolver (a Bypass line). */
     @Volatile private var rustCoreBypass = false
+    /** The running core was started to serve the tun ([startRustLine]). */
+    @Volatile private var coreServesTunnel = false
     /** The running line is the external module's: a network change restarts it with the new network's name servers. */
     @Volatile private var externalLineRunning = false
 
@@ -105,9 +109,22 @@ internal class RustEngineSession(
         rustRoomKeeper?.refreshNow("connected")
     }
 
+    override val servesTunnel: Boolean get() = coreServesTunnel
+
+    override fun serveTunnel(fd: Int, mtu: Int) {
+        val backend = checkNotNull(RustCore.backend) { "the Rust core is not packaged in this build" }
+        backend.serveTunnel(fd, mtu)
+    }
+
+    override fun tunnelStats(): LongArray? {
+        if (!coreServesTunnel) return null
+        val traffic = RustCore.backend?.tunnelTraffic() ?: return null
+        return CoreTunnel.stats(traffic.packets, traffic.sentBytes, traffic.receivedBytes)
+    }
+
     /**
-     * The core's password inbound refuses UDP ASSOCIATE for 0.0.0.0:0: a core
-     * line's UDP rides hev's FWD UDP lane, as on iOS (TunArrangement.hevUdp).
+     * A port behind hev that the engine reports as a core's takes UDP on hev's FWD
+     * UDP lane; a room's takes UDP ASSOCIATE.
      */
     override fun hevUdpLane(): String = if (activeCorePort != null) "tcp" else "udp"
 
@@ -116,9 +133,9 @@ internal class RustEngineSession(
     /**
      * An olcRTC room on the core's olc runtime or a core line on the xray core.
      * The arrangement is iOS's (CoreEngine.swift, OlcrtcEngine.swift): the engine
-     * listens on a loopback SOCKS port that demands a login, hev owns the tun in
-     * front of it, and every socket the engine opens goes through
-     * VpnService.protect first.
+     * listens on a loopback SOCKS port that demands a login; in VPN mode a core
+     * line serves the tun itself and hev owns it in front of a room; every socket
+     * the engine opens goes through VpnService.protect first.
      */
     override suspend fun start(
         location: LocationConfig,
@@ -230,7 +247,8 @@ internal class RustEngineSession(
                     geodata = geodata,
                     verboseLogs = verboseDebugLogs,
                     socksPort = port,
-                    refilterDat = blockedOnly
+                    refilterDat = blockedOnly,
+                    servesTunnel = true
                 )
             } else {
                 // Proxy mode: the phone's other apps use the port, with the login. Its config
@@ -247,12 +265,14 @@ internal class RustEngineSession(
             if (level <= 2) Log.w("ghostlane-core", LogScrubber.default.scrub(line))
         }
         val dir = geodataDir
+        val tunnel = if (tun) RustTunnel(flowAdmission()) else null
         if (dir != null) {
             // refilterDir and setsDir have asked that the engine is one.
-            (backend as RustGeodataBackend).startCoreWithGeodata(json, dir, protectFd, coreLog)
+            (backend as RustGeodataBackend).startCoreWithGeodata(json, dir, protectFd, coreLog, tunnel)
         } else {
-            backend.startCore(json, protectFd, coreLog)
+            backend.startCore(json, protectFd, coreLog, tunnel)
         }
+        coreServesTunnel = tunnel != null
         activeCorePort = port
         activeCoreLogin = login
         rustCoreBypass = namesNetworkResolver
@@ -578,6 +598,7 @@ internal class RustEngineSession(
         rustResetJob = null
         rustCoreBypass = false
         externalLineRunning = false
+        coreServesTunnel = false
         runCatching { ExternalModuleHost.backend?.stop() }
             .onFailure { addLog("External module stop failed: ${it.message ?: it}") }
         val backend = RustCore.backend ?: return
@@ -634,6 +655,7 @@ interface RustGeodataBackend {
         configJson: String,
         geodataDir: String,
         protect: (Int) -> Boolean,
-        log: (level: Int, line: String) -> Unit
+        log: (level: Int, line: String) -> Unit,
+        tunnel: RustTunnel? = null
     )
 }

@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn.service
 
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.vpn.FlowQuestion
 
 /**
  * The seam between the VpnService and ghostlane-core (the Rust library: xray-rust's
@@ -14,16 +15,37 @@ import org.olcbox.app.net.SocksLogin
  * service reports as a start that failed with a reason.
  *
  * The arrangement is iOS's (iosApp/PacketTunnel/CoreEngine.swift, OlcrtcEngine.swift):
- * the engine speaks the transport on a loopback SOCKS port that demands a login and
- * hev-socks5-tunnel owns the tun in front of it. Every socket the engine opens is
- * handed to [protect] first (VpnService.protect, as iOS pins to the physical interface).
+ * a line of the core has the tun served by the core itself ([serveTunnel]), and listens
+ * on a loopback SOCKS port that demands a login for what the app asks of the line; a
+ * room has that port alone, and hev-socks5-tunnel owns the tun in front of it. Every
+ * socket the engine opens is handed to [protect] first (VpnService.protect, as iOS
+ * pins to the physical interface).
  */
 interface RustCoreBackend {
     /** Loads the library; throws with the reason when it cannot. */
     fun load()
 
-    /** Starts the xray core on a complete core.json; stops a previous one first. Throws with the core's own message. */
-    fun startCore(configJson: String, protect: (Int) -> Boolean, log: (level: Int, line: String) -> Unit)
+    /**
+     * Starts the xray core on a complete core.json; stops a previous one first. Throws with the core's own message.
+     * With [tunnel] the core is to serve the system's tunnel (core.json has its `tun` inbound), which
+     * [serveTunnel] hands it once there is one.
+     */
+    fun startCore(
+        configJson: String,
+        protect: (Int) -> Boolean,
+        log: (level: Int, line: String) -> Unit,
+        tunnel: RustTunnel? = null
+    )
+
+    /**
+     * Hands the running core, started with a [RustTunnel], the tun behind [fd], of packets up to [mtu]
+     * bytes; a later call puts another in its place, whose connections end. The core works on a
+     * duplicate: [fd] stays the caller's to close. Throws with the core's message.
+     */
+    fun serveTunnel(fd: Int, mtu: Int)
+
+    /** What the tun the core was last handed has carried; null when no core serves one. Never waits. */
+    fun tunnelTraffic(): RustTunnelTraffic?
 
     /** Stops and frees the xray core, if one runs. Never throws. */
     fun stopCore()
@@ -67,6 +89,16 @@ interface RustCoreBackend {
     /** The olcRTC client's memory figures as one JSON line. */
     fun memoryStats(): String
 }
+
+/**
+ * The system's tunnel, for a core that is to serve it. [admission] is asked once about each
+ * connection and flow of datagrams that comes out of the tun, on the core's threads and never on
+ * its packet loop; null carries everything.
+ */
+class RustTunnel(val admission: ((FlowQuestion) -> Boolean)?)
+
+/** What a served tun carried: the packets the apps sent, their bytes, and the bytes they were sent. */
+data class RustTunnelTraffic(val packets: Long, val sentBytes: Long, val receivedBytes: Long)
 
 /** What the olcRTC client is given, the fields OlcrtcEngine.swift's `launch` sets. */
 data class RustOlcParams(

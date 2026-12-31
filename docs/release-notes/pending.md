@@ -22,6 +22,10 @@
 
 - Calls: what the other side sent could be lost when the calling app had also reached a server by its name through the same socket.
 
+### Android
+
+- In VPN mode a server's line reads the system's tunnel itself, with no second program in between: faster, and with less work for the processor.
+
 ### Android TV
 
 - A step of the remote to the first row of a sheet no longer pulls the sheet down.

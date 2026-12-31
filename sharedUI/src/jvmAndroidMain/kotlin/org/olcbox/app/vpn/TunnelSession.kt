@@ -8,8 +8,13 @@ package org.olcbox.app.vpn
 data class TunSpec(
     val splitMode: String,
     val proxyApps: Set<String>,
-    val bypassApps: Set<String>
-)
+    val bypassApps: Set<String>,
+    /** The largest packet of it: [CoreTunnel.MTU] where the core serves it. */
+    val mtu: Int = CoreTunnel.HEV_MTU
+) {
+    /** Whether the two leave the same apps out, whatever their packet size. */
+    fun sameLists(other: TunSpec): Boolean = copy(mtu = other.mtu) == other
+}
 
 /**
  * The rules of a tun session, kept apart from the service so they can be read
@@ -79,9 +84,10 @@ object TunnelSession {
 
     /**
      * Whether the interface itself has to be replaced. Only when what it was
-     * built with changed, which is split tunnelling edited while connected; a
-     * new transport, a new location and a dead tun2socks all fit behind the
-     * interface that exists.
+     * built with changed: split tunnelling edited while connected, or a move
+     * between a line the core serves and one behind tun2socks, whose packet
+     * sizes differ. A new transport of the same kind and a dead tun2socks fit
+     * behind the interface that exists.
      */
     fun needsHandover(held: TunSpec?, wanted: TunSpec): Boolean = held != null && held != wanted
 

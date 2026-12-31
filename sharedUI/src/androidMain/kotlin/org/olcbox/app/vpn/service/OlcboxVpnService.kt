@@ -75,6 +75,8 @@ import org.olcbox.app.vpn.AndroidSocksProxySettings
 import org.olcbox.app.vpn.AndroidSplitTunnelMode
 import org.olcbox.app.vpn.BridgeTarget
 import org.olcbox.app.vpn.ExpiryNotifier
+import org.olcbox.app.vpn.CoreHandover
+import org.olcbox.app.vpn.CoreTunnel
 import org.olcbox.app.vpn.FlowOwner
 import org.olcbox.app.vpn.FlowQuestion
 import org.olcbox.app.vpn.HevTunnelConfig
@@ -141,7 +143,7 @@ class OlcboxVpnService : VpnService() {
     private var reconnectAttempt = 0
     private var generation = 0L
     private var recoveryRequestedForGeneration = 0L
-    private var watchdogTunStats: Tun2SocksStats? = null
+    private var watchdogTunStats: TunnelStats? = null
     private var watchdogStalledSamples = 0
     private var lastWakeLockRefreshAtMs = 0L
     @Volatile
@@ -220,6 +222,7 @@ class OlcboxVpnService : VpnService() {
         override val socksPassword: String get() = this@OlcboxVpnService.socksPassword
         override val verboseDebugLogs: Boolean get() = this@OlcboxVpnService.verboseDebugLogs
         override val routingSettings: RoutingSettings get() = this@OlcboxVpnService.routingSettings
+        override fun flowAdmission(): ((FlowQuestion) -> Boolean)? = this@OlcboxVpnService.coreFlowAdmission()
         override var activeCorePort: Int?
             get() = this@OlcboxVpnService.activeCorePort
             set(value) { this@OlcboxVpnService.activeCorePort = value }
@@ -284,6 +287,9 @@ class OlcboxVpnService : VpnService() {
      * (always-on). See [TunnelSession].
      */
     private var tunSpec: TunSpec? = null
+
+    /** The interface the running core has, when it serves the tun itself. */
+    private val coreHandover = CoreHandover()
     private var sessionVerified = false
     private var startedBySystem = false
 
@@ -308,7 +314,7 @@ class OlcboxVpnService : VpnService() {
         val splitTunnelBypassApps: Set<String>
     )
 
-    private data class Tun2SocksStats(
+    private data class TunnelStats(
         val txPackets: Long,
         val txBytes: Long,
         val rxPackets: Long,
@@ -692,7 +698,10 @@ class OlcboxVpnService : VpnService() {
                             requestedGeneration,
                             lineId = active.storageId,
                             restartBridge = forceFullRestart,
-                            replaceInterface = TunnelSession.needsHandover(tunSpec, currentTunSpec())
+                            replaceInterface = TunnelSession.needsHandover(
+                                tunSpec,
+                                currentTunSpec(CoreTunnel.serves(tunMode, location))
+                            )
                         )
 
                         migrates && !forceFullRestart && canReconnectTransportInPlace() ->
@@ -722,9 +731,14 @@ class OlcboxVpnService : VpnService() {
      * would not give one, or the app lists cannot be applied: the start then
      * goes the usual way, which says what is wrong.
      */
-    private fun raiseInterface(requestedGeneration: Long): Boolean {
+    private suspend fun raiseInterface(requestedGeneration: Long): Boolean {
         updateUnderlyingNetwork(findActiveUpstreamNetwork())
-        val spec = currentTunSpec()
+        // Built for the reader the line will have: a store that cannot be read now
+        // only costs a handover once the line is there.
+        val location = runCatching { storedBundle() }.getOrNull()
+            ?.let { stored -> stored.locations.firstOrNull { it.storageId == stored.activeLocationId } }
+            ?.location?.normalized()
+        val spec = currentTunSpec(location != null && CoreTunnel.serves(tunMode = true, location))
         val established = establishSystemVpnTunnel(spec) as? Established.Up ?: return false
         if (!adoptInterface(established.pfd, spec, requestedGeneration)) return false
         addLog("The interface is up; nothing leaves outside it while the line comes")
@@ -855,12 +869,18 @@ class OlcboxVpnService : VpnService() {
         // An interface that cannot be replaced stays, with what it was built
         // with. That is said once the session is back, because the settings
         // now show lists the interface does not have.
-        val listsNotApplied = if (replaceInterface) handOverInterface(requestedGeneration) else null
+        var listsNotApplied: String? = null
+        if (replaceInterface) {
+            val wanted = currentTunSpec(CoreTunnel.serves(tunMode = true, location))
+            val listsChange = tunSpec?.sameLists(wanted) == false
+            val refused = handOverInterface(wanted, requestedGeneration)
+            if (listsChange) listsNotApplied = refused
+        }
         coroutineContext.ensureActive()
         if (requestedGeneration != generation) return
 
         if (startTransport(location, upstream, requestedGeneration, setErrorOnFailure = false)) {
-            if (!ensureBridge()) {
+            if (!ensureBridge(requestedGeneration)) {
                 if (requestedGeneration != generation) return
                 // The transport is up and tun2socks does not reach it. Nothing
                 // is given up: the interface holds, and the next attempt comes
@@ -1005,7 +1025,8 @@ class OlcboxVpnService : VpnService() {
             // has just been given up. ensureBridge starts it for the candidate.
             stopBridgeForHold()
             val exit = if (
-                startTransport(candidate, upstream, requestedGeneration, setErrorOnFailure = false) && ensureBridge()
+                startTransport(candidate, upstream, requestedGeneration, setErrorOnFailure = false) &&
+                    ensureBridge(requestedGeneration)
             ) {
                 verifyTunnel()
             } else {
@@ -1162,7 +1183,7 @@ class OlcboxVpnService : VpnService() {
         // From here on a failure is shown only where a first connect may fail
         // open. A start Android asked for retries instead, as it does for every
         // other failure of that start.
-        val spec = currentTunSpec()
+        val spec = currentTunSpec(engine.servesTunnel)
         val pfd = when (val established = establishSystemVpnTunnel(spec)) {
             is Established.Up -> established.pfd
 
@@ -1197,12 +1218,21 @@ class OlcboxVpnService : VpnService() {
         }
 
         if (!adoptInterface(pfd, spec, requestedGeneration)) return
-        if (!startTun2socks(pfd, reportError = !retries)) {
+        val byCore = engine.servesTunnel
+        val started = if (byCore) {
+            handTunnelToCore(pfd, reportError = !retries)
+        } else {
+            startTun2socks(pfd, reportError = !retries)
+        }
+        if (!started) {
             stopTransportProcesses(closeTun = true)
             if (retries && requestedGeneration == generation) {
                 setStatus(VpnStatus.Reconnecting)
                 updateNotification(NotificationText.LookingForRoute)
-                scheduleTransportRetry(requestedGeneration, "tun2socks did not start")
+                scheduleTransportRetry(
+                    requestedGeneration,
+                    if (byCore) "the core did not take the tunnel" else "tun2socks did not start"
+                )
             }
             return
         }
@@ -1236,7 +1266,7 @@ class OlcboxVpnService : VpnService() {
      *
      * The probe goes through the local SOCKS port the transport opened, which proves
      * the transport itself reaches the internet. It says nothing about the
-     * tun → tun2socks leg: this app's UID bypasses the tun by design, so its own
+     * leg from the tun to the transport: this app's UID bypasses the tun by design, so its own
      * traffic cannot travel that path.
      */
     private suspend fun verifyTunnel(): TunnelExit? {
@@ -1283,15 +1313,63 @@ class OlcboxVpnService : VpnService() {
 
     /**
      * Start the transport for [location] on the session's engine (EngineSession):
-     * an olcRTC room or a core line, each leaving the hev bridge pointed at the
-     * right SOCKS port (via [activeCorePort]).
+     * an olcRTC room or a core line, each leaving its SOCKS port in
+     * [activeCorePort]. A core line in VPN mode takes the tun after it
+     * ([handTunnelToCore]).
      */
     private suspend fun startTransport(
         location: LocationConfig,
         upstream: Network,
         requestedGeneration: Long,
         setErrorOnFailure: Boolean
-    ): Boolean = engine.start(location, upstream, requestedGeneration, setErrorOnFailure)
+    ): Boolean {
+        coreHandover.coreChanged()
+        return engine.start(location, upstream, requestedGeneration, setErrorOnFailure)
+    }
+
+    /**
+     * Hands the running core the interface that is open, once. The core works on
+     * a duplicate of the descriptor; [pfd] stays this service's. [reportError]
+     * as in [startTun2socks].
+     */
+    private fun handTunnelToCore(pfd: ParcelFileDescriptor, reportError: Boolean): Boolean {
+        if (!coreHandover.isDue(pfd)) return true
+        return try {
+            engine.serveTunnel(pfd.fd, tunSpec?.mtu ?: CoreTunnel.MTU)
+            coreHandover.handed(pfd)
+            true
+        } catch (e: Exception) {
+            addLog("The core did not take the tunnel: ${e.message}")
+            if (reportError) {
+                setStatus(VpnStatus.Error(e.message ?: "The core did not take the tunnel"))
+                updateNotification(NotificationText.ConnectionFailed)
+            }
+            false
+        }
+    }
+
+    /**
+     * Who the core is to refuse on the tun it is handed ([FlowOwner]): nothing is
+     * asked when the interface leaves no app out, nor below Android 10, which
+     * cannot tell. Asked of the interface that is up, else of the one about to be.
+     */
+    private fun coreFlowAdmission(): ((FlowQuestion) -> Boolean)? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val spec = tunSpec ?: currentTunSpec(coreServes = true)
+        if (!leavesAppsOut(spec)) return null
+        val allowList = spec.splitMode == AndroidSplitTunnelMode.ProxySelected.value
+        val refusalLogged = AtomicBoolean(false)
+        return { question ->
+            val carried = FlowOwner.admits(question, CoreTunnel.RESOLVER) { carriesFlow(it, allowList) }
+            if (!carried && refusalLogged.compareAndSet(false, true)) addLog(REFUSED_FLOW_LOG)
+            carried
+        }
+    }
+
+    private fun leavesAppsOut(spec: TunSpec): Boolean =
+        FlowOwner.leavesAppsOut(spec, packageName) { name ->
+            runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess
+        }
 
     /**
      * A loopback port nothing holds at this moment, from the kernel's ephemeral
@@ -1408,8 +1486,7 @@ class OlcboxVpnService : VpnService() {
      */
     private fun answerFlowQuestions(spec: TunSpec?): Long {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || spec == null) return 0
-        val installed = { name: String -> runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess }
-        if (!FlowOwner.leavesAppsOut(spec, packageName, installed)) return 0
+        if (!leavesAppsOut(spec)) return 0
         val run = flowRuns.incrementAndGet()
         val allowList = spec.splitMode == AndroidSplitTunnelMode.ProxySelected.value
         thread(name = "OlcboxFlowOwner", isDaemon = true) {
@@ -1420,7 +1497,7 @@ class OlcboxVpnService : VpnService() {
                 answerFlowQuestionNative(question.ticket, carried)
                 if (!carried && !refusalLogged) {
                     refusalLogged = true
-                    addLog("Split tunneling: refused a connection whose app Android does not name")
+                    addLog(REFUSED_FLOW_LOG)
                 }
             }
         }
@@ -1454,10 +1531,10 @@ class OlcboxVpnService : VpnService() {
                 // What the phone's own VPN settings and dialog show, with a way back to the app.
                 .setSession("Ghostlane")
                 .setConfigureIntent(getAppPendingIntent())
-                .setMtu(TUN_MTU)
+                .setMtu(spec.mtu)
                 .addAddress(TUN_IPV4_ADDRESS, IPV4_PREFIX_LENGTH)
                 .addRoute("0.0.0.0", 0)
-                .addDnsServer(HevTunnelConfig.MAPDNS_ADDRESS)
+                .addDnsServer(CoreTunnel.RESOLVER)
                 .setBlocking(true)
 
             // A VPN counts as metered unless it says otherwise, and updates and
@@ -1573,7 +1650,7 @@ class OlcboxVpnService : VpnService() {
         val file = File(filesDir, TUN2SOCKS_CONFIG_FILE_NAME)
         file.writeText(
             HevTunnelConfig.yaml(
-                mtu = TUN_MTU,
+                mtu = tunSpec?.mtu ?: CoreTunnel.HEV_MTU,
                 ipv4 = TUN_IPV4_ADDRESS,
                 socksAddress = socksConnectHost(),
                 socksPort = socksListenPort,
@@ -1595,19 +1672,36 @@ class OlcboxVpnService : VpnService() {
 
     /**
      * After a transport came back behind an interface that stayed up: make sure
-     * tun2socks reaches it.
+     * what reads the interface reaches it.
      *
-     * hev reads its target once, so it is restarted, on the descriptor that is
-     * already open, whenever the target moved or hev is gone. The old instance
-     * has to be gone first: hev is one instance per process, and a second one
-     * started beside it is not a restart. On false the caller keeps the
-     * interface: a reconnect tries again after its backoff, a look at other
-     * lines goes on to the next. hev reads a descriptor of its own, so nothing
-     * done to the interface would make it let go.
+     * A move between a line the core serves and one behind hev needs an
+     * interface of the other packet size first, made before the old one goes;
+     * one that cannot be made leaves the old one, which either reader can use.
+     *
+     * A core takes the descriptor that is already open, once hev is gone: two
+     * readers would share the packets between them. hev reads its target once,
+     * so it is restarted, on the same descriptor, whenever the target moved or
+     * hev is gone. The old instance has to be gone first: hev is one instance per
+     * process, and a second one started beside it is not a restart. On false the
+     * caller keeps the interface: a reconnect tries again after its backoff, a
+     * look at other lines goes on to the next. hev reads a descriptor of its
+     * own, so nothing done to the interface would make it let go.
      */
-    private suspend fun ensureBridge(): Boolean {
+    private suspend fun ensureBridge(requestedGeneration: Long): Boolean {
         if (connectionMode != AndroidConnectionMode.Tun) return true
+        if (vpnInterface == null) return false
+        val byCore = engine.servesTunnel
+        val held = tunSpec
+        val mtu = CoreTunnel.mtu(byCore)
+        if (held != null && held.mtu != mtu) {
+            if (!stopBridge()) return false
+            handOverInterface(held.copy(mtu = mtu), requestedGeneration)?.let {
+                addLog("The interface keeps its packet size: $it")
+            }
+        }
         val pfd = vpnInterface ?: return false
+        if (byCore) return stopBridge() && handTunnelToCore(pfd, reportError = false)
+
         val running = tun2socksThread
         val restart = TunnelBridge.needsRestart(
             running = bridgeTarget,
@@ -1637,18 +1731,19 @@ class OlcboxVpnService : VpnService() {
      * (the "seamless handover" of VpnService.Builder.establish); if the new one
      * cannot be created the old one is untouched, and the session goes on behind
      * it. The caller has stopped tun2socks, and [ensureBridge] starts it on
-     * whichever interface is up afterwards. Null when the interface was
-     * replaced; otherwise why it was not, for the caller to say.
+     * whichever interface is up afterwards; a core that runs is handed the new
+     * one before the old one is closed. Null when the interface was replaced;
+     * otherwise why it was not, for the caller to say.
      */
-    private fun handOverInterface(requestedGeneration: Long): String? {
+    private fun handOverInterface(spec: TunSpec, requestedGeneration: Long): String? {
         val old = vpnInterface ?: return "there is no interface to replace"
-        val spec = currentTunSpec()
         val fresh = when (val established = establishSystemVpnTunnel(spec)) {
             is Established.Up -> established.pfd
             is Established.BadLists -> return established.message
             is Established.Refused -> return established.message
         }
         val kept = adoptInterface(fresh, spec, requestedGeneration)
+        if (kept && engine.servesTunnel) handTunnelToCore(fresh, reportError = false)
         // Deactivated when the new one was created, whoever keeps the new one.
         runCatching { old.close() }
         if (kept) addLog("VPN interface replaced")
@@ -1676,7 +1771,7 @@ class OlcboxVpnService : VpnService() {
 
     /**
      * For when nothing listens where tun2socks points, and may not for a while.
-     * tun2socks goes as well: left running, it offers the session's SOCKS login
+     * A core that served the tun stopped with its transport; tun2socks goes as well: left running, it offers the session's SOCKS login
      * to whatever takes that loopback port next, and any app on the phone can
      * bind one. The interface stays up with nobody reading it, which is the
      * hold; [ensureBridge] starts tun2socks again with the transport.
@@ -1685,8 +1780,12 @@ class OlcboxVpnService : VpnService() {
         if (connectionMode == AndroidConnectionMode.Tun && vpnInterface != null) stopBridge()
     }
 
-    private fun currentTunSpec(): TunSpec =
-        TunSpec(splitTunnelMode.value, splitTunnelProxyApps.toSet(), splitTunnelBypassApps.toSet())
+    private fun currentTunSpec(coreServes: Boolean): TunSpec = TunSpec(
+        splitTunnelMode.value,
+        splitTunnelProxyApps.toSet(),
+        splitTunnelBypassApps.toSet(),
+        mtu = CoreTunnel.mtu(coreServes)
+    )
 
     /** In a tun session a reconnect is a pause for the apps on the VPN, and the notification says so. */
     private fun reconnectingText(): NotificationText =
@@ -1727,7 +1826,7 @@ class OlcboxVpnService : VpnService() {
                         return@launch
                     }
 
-                    mode == AndroidConnectionMode.Tun && tun2socksThread?.isAlive != true -> {
+                    mode == AndroidConnectionMode.Tun && !engine.servesTunnel && tun2socksThread?.isAlive != true -> {
                         addLog("Watchdog: tun2socks stopped")
                         requestTransportRecovery("tun2socks stopped", fullRestart = true)
                         return@launch
@@ -1871,6 +1970,9 @@ class OlcboxVpnService : VpnService() {
         val tunThread = tun2socksThread
         stopAuthenticatedSocksProxy()
         stopTun2socks()
+        // A core that serves the tun holds a descriptor of it: the interface goes
+        // only once that one is closed too, and it has to be gone when this returns.
+        if (engine.servesTunnel) stopMobile()
         cleanupVpnInterface()
         tunThread?.interrupt()
         // Forgotten only when the wait saw it end. A run that outlives the wait
@@ -1935,6 +2037,7 @@ class OlcboxVpnService : VpnService() {
 
     private fun stopMobile() {
         // Whatever of the engine runs: the room client, a core (no-op if none does).
+        coreHandover.coreChanged()
         engine.stop()
     }
 
@@ -2056,7 +2159,7 @@ class OlcboxVpnService : VpnService() {
     }
 
     private fun isTunTrafficStalled(): Boolean {
-        val stats = readTun2SocksStats() ?: return false
+        val stats = readTunnelStats() ?: return false
         val previous = watchdogTunStats
         watchdogTunStats = stats
 
@@ -2073,12 +2176,14 @@ class OlcboxVpnService : VpnService() {
         return watchdogStalledSamples >= WATCHDOG_STALLED_SAMPLE_LIMIT
     }
 
-    private fun readTun2SocksStats(): Tun2SocksStats? {
-        if (!nativeLibrariesLoaded || !tun2socksStarted) return null
+    /** The counters of whoever reads the tun: the core that serves it, else tun2socks. */
+    private fun readTunnelStats(): TunnelStats? {
+        val byCore = engine.servesTunnel
+        if (!byCore && (!nativeLibrariesLoaded || !tun2socksStarted)) return null
         return runCatching {
-            val values = getTun2socksStatsNative()
+            val values = (if (byCore) engine.tunnelStats() else getTun2socksStatsNative()) ?: return null
             if (values.size < 4) return null
-            Tun2SocksStats(
+            TunnelStats(
                 txPackets = values[0],
                 txBytes = values[1],
                 rxPackets = values[2],
@@ -2088,16 +2193,16 @@ class OlcboxVpnService : VpnService() {
     }
 
     /**
-     * What tun2socks has carried, for the screen that asks once a second
+     * What the tun has carried, for the screen that asks once a second
      * ([OlcboxVpnState.trafficReader]). Null in proxy mode, which has no
-     * tun2socks, and whenever the figures could not be read.
+     * tun, and whenever the figures could not be read.
      *
      * The same figures the stall watchdog reads, on the screen's clock instead
      * of the watchdog's: published from there they moved every fifteen
      * seconds, and the chart drew fifteen seconds of traffic as one.
      */
     private fun currentTraffic(): TrafficCounters? =
-        readTun2SocksStats()?.let { TrafficCounters(bytesIn = it.rxBytes, bytesOut = it.txBytes) }
+        readTunnelStats()?.let { TrafficCounters(bytesIn = it.rxBytes, bytesOut = it.txBytes) }
 
     private fun requestTransportRecovery(
         reason: String,
@@ -2217,15 +2322,22 @@ class OlcboxVpnService : VpnService() {
 
     private fun canReconnectTransportInPlace(): Boolean {
         return when (connectionMode) {
-            // In place means behind a tun2socks that is alive, has not been told
-            // to stop, and points at the transport that runs. One that failed to
-            // follow the transport is still a live thread.
-            AndroidConnectionMode.Tun -> vpnInterface != null && !TunnelBridge.needsRestart(
-                running = bridgeTarget,
-                alive = tun2socksThread?.isAlive == true,
-                stopping = tun2socksStopRequested.get(),
-                wanted = currentBridgeTarget()
-            )
+            // In place means behind a core that has the interface, or behind a
+            // tun2socks that is alive, has not been told to stop, and points at
+            // the transport that runs. One that failed to follow the transport
+            // is still a live thread.
+            AndroidConnectionMode.Tun -> vpnInterface?.let { pfd ->
+                if (engine.servesTunnel) {
+                    !coreHandover.isDue(pfd) && isActiveTransportRunning()
+                } else {
+                    !TunnelBridge.needsRestart(
+                        running = bridgeTarget,
+                        alive = tun2socksThread?.isAlive == true,
+                        stopping = tun2socksStopRequested.get(),
+                        wanted = currentBridgeTarget()
+                    )
+                }
+            } ?: false
             AndroidConnectionMode.Proxy -> isActiveTransportRunning()
         }
     }
@@ -2809,7 +2921,8 @@ class OlcboxVpnService : VpnService() {
         private const val WAKE_LOCK_REFRESH_INTERVAL_MS = 30_000L
         private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 1000L
         private const val SYSTEM_DOWNLOADER_PACKAGE = "com.android.providers.downloads"
-        private const val TUN_MTU = 1500
+        private const val REFUSED_FLOW_LOG =
+            "Split tunneling: refused a connection whose app Android does not name"
 
         /** Under filesDir, so a cache sweep cannot take the lists out from under a running core. */
         private const val RULE_SETS_DIR = "rulesets"

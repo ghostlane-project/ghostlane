@@ -21,6 +21,11 @@ What runs where when you press Connect, and which repository each part comes fro
  the internet
 ```
 
+On Android, in VPN mode, a server's line needs no `hev-socks5-tunnel`: the core reads the
+system's tunnel itself, with nothing between the packets and the line. A room and the external
+module keep it in front of them, and a session that moves from one kind to the other is given
+another interface before the old one goes.
+
 | Part | What it is | Where it lives |
 | --- | --- | --- |
 | The app | Android, iOS and the computers from one Kotlin Multiplatform codebase | [ghostlane](https://github.com/ghostlane-project/ghostlane) |

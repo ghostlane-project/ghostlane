@@ -264,7 +264,8 @@ class RustRecoveryE2ETest {
         RustCore.testConfig = { port, _ ->
             """{"log":{"loglevel":"warning","access":"none"},
               "inbounds":[{"tag":"in","protocol":"socks","listen":"127.0.0.1","port":$port,
-                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":false}}],
+                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":false}},
+                {"tag":"tun","protocol":"tun"}],
               "outbounds":[{"tag":"direct","protocol":"freedom"},
                 {"tag":"loop","protocol":"freedom","settings":{"redirect":"127.0.0.1:${server.port}"}}],
               "routing":{"domainStrategy":"AsIs","rules":[{"type":"field","ip":["192.0.2.1"],"outboundTag":"loop"}]}}"""
@@ -317,7 +318,8 @@ class RustRecoveryE2ETest {
         RustCore.testConfig = { port, _ ->
             """{"log":{"loglevel":"warning","access":"none"},
               "inbounds":[{"tag":"in","protocol":"socks","listen":"127.0.0.1","port":$port,
-                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":false}}],
+                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":false}},
+                {"tag":"tun","protocol":"tun"}],
               "outbounds":[{"tag":"drop","protocol":"blackhole"}],
               "routing":{"domainStrategy":"AsIs","rules":[]}}"""
         }
@@ -362,7 +364,8 @@ class RustRecoveryE2ETest {
             }
             """{"log":{"loglevel":"warning","access":"none"},
               "inbounds":[{"tag":"in","protocol":"socks","listen":"127.0.0.1","port":$corePort,
-                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":false}}],
+                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":false}},
+                {"tag":"tun","protocol":"tun"}],
               "outbounds":[{"tag":"direct","protocol":"freedom"},
                 {"tag":"loop","protocol":"freedom","settings":{"redirect":"127.0.0.1:${server.port}"}}],
               "routing":{"domainStrategy":"AsIs","rules":[{"type":"field","ip":["192.0.2.1"],"outboundTag":"loop"}]}}"""

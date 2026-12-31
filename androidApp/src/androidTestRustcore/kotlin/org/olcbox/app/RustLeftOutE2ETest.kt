@@ -71,7 +71,8 @@ class RustLeftOutE2ETest {
             val user = tunLogin ?: login
             """{"log":{"loglevel":"warning","access":"none"},
               "inbounds":[{"tag":"in","protocol":"socks","listen":"127.0.0.1","port":$port,
-                "settings":{"auth":"password","accounts":[{"user":"${user.username}","pass":"${user.password}"}],"udp":true}}],
+                "settings":{"auth":"password","accounts":[{"user":"${user.username}","pass":"${user.password}"}],"udp":true}},
+                {"tag":"tun","protocol":"tun"}],
               "outbounds":[{"tag":"direct","protocol":"freedom"},
                 {"tag":"tcp","protocol":"freedom","settings":{"redirect":"127.0.0.1:${server.port}"}},
                 {"tag":"udp","protocol":"freedom","settings":{"redirect":"127.0.0.1:${echo.localPort}"}},

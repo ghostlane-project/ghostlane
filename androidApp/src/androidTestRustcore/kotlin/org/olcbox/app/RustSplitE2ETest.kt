@@ -19,12 +19,12 @@ import org.olcbox.app.vpn.service.RustCore
 
 /**
  * Per-app tunnelling on the Rust core: the app lists decide whose traffic enters
- * the tun, and so reaches the core behind hev.
+ * the tun, and so reaches the core that serves it.
  *
  * The shell (uid 2000, com.android.shell) asks for 192.0.2.1:80, TEST-NET-1,
  * which answers nowhere. The test's core.json sends that one address to a
  * server in this process (RustE2eDevice.RedirectServer), so an answer that
- * holds the server's nonce came tun, hev, SOCKS, core, and nothing else; a
+ * holds the server's nonce came tun, core, and nothing else; a
  * GET that stays off the tun goes to the real network and is never answered,
  * and the server's count says so too. The other package a list names is the
  * test APK's own: installed, so Android takes the list, and never running.

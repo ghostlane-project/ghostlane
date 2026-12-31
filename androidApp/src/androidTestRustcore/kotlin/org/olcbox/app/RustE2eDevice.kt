@@ -223,7 +223,8 @@ object RustE2eDevice {
         fun config(corePort: Int, login: SocksLogin): String =
             """{"log":{"loglevel":"warning","access":"none"},
               "inbounds":[{"tag":"in","protocol":"socks","listen":"127.0.0.1","port":$corePort,
-                "settings":{"auth":"password","accounts":[{"user":"${login.username}","pass":"${login.password}"}],"udp":false}}],
+                "settings":{"auth":"password","accounts":[{"user":"${login.username}","pass":"${login.password}"}],"udp":false}},
+                {"tag":"tun","protocol":"tun"}],
               "outbounds":[{"tag":"direct","protocol":"freedom"},
                 {"tag":"loop","protocol":"freedom","settings":{"redirect":"127.0.0.1:$port"}}],
               "routing":{"domainStrategy":"AsIs","rules":[{"type":"field","ip":["${RustE2eDevice.UNREACHABLE}"],"outboundTag":"loop"}]}}"""
