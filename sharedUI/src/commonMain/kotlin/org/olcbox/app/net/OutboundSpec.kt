@@ -296,6 +296,18 @@ sealed interface OutboundSpec {
     ) : OutboundSpec {
         override val overUdp: Boolean get() = true
 
+        /**
+         * What makes two lines one server: the keys, the endpoint and what
+         * changes the bytes on the wire; null for one that cannot be dialled.
+         * The tunnel's address, resolvers, MTU, keepalive and ranges are the
+         * client's own, and a panel may write them differently in two forms.
+         */
+        fun sameServerAs(): Any? = if (unsupported != null) {
+            null
+        } else {
+            listOf(secretKey, publicKey, preSharedKey, host.lowercase(), port, reserved, amnezia?.onTheWire())
+        }
+
         /** Whether the server speaks AmneziaWG, which a plain WireGuard client cannot. */
         val obfuscated: Boolean get() = amnezia?.changesAnything == true
 
@@ -496,6 +508,22 @@ data class Amnezia(
         get() = (jc ?: 0) > 0 || listOf(s1, s2, s3, s4).any { (it ?: 0) > 0 } ||
             types.withIndex().any { (index, type) -> type.second != null && type.second != "${index + 1}" } ||
             packets.any { !it.second.isNullOrBlank() } || later.any { it.second != null } || switches.any { it.second }
+
+    /** The values without the ones that say what is so anyway, so that two ways of writing one server compare equal. */
+    fun onTheWire(): Amnezia {
+        fun size(value: Int?): Int? = value?.takeIf { it > 0 }
+        val junk = size(jc) != null
+        return copy(
+            jc = size(jc),
+            jmin = size(jmin).takeIf { junk },
+            jmax = size(jmax).takeIf { junk },
+            s1 = size(s1), s2 = size(s2), s3 = size(s3), s4 = size(s4),
+            h1 = h1?.takeIf { it != "1" },
+            h2 = h2?.takeIf { it != "2" },
+            h3 = h3?.takeIf { it != "3" },
+            h4 = h4?.takeIf { it != "4" },
+        )
+    }
 
     /**
      * What [of] found: the parameters, or null where none changes anything, and

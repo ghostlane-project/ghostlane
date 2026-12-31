@@ -160,6 +160,35 @@ fn every_link_case_is_parsed_or_refused_as_the_vector_says() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// A WireGuard link that is a `.conf` file in base64, and a server a list
+/// writes twice. A vector with no links is one the list leaves as it is.
+#[test]
+fn every_wireguard_file_and_list_case_is_read_as_the_vector_says() {
+    let v = vector(LINKS);
+    let mut failures = Vec::new();
+    for case in cases(&v) {
+        let body = match text(case, "group") {
+            "wg-file" => {
+                let repeated = case["repeat"].as_str().unwrap_or("");
+                let times = case["times"].as_u64().unwrap_or(0) as usize;
+                format!("{}{}", text(case, "line"), repeated.repeat(times))
+            }
+            "wg-list" => text(case, "body").to_string(),
+            _ => continue,
+        };
+        let want: Vec<&str> = match case["expect"]["links"].as_array() {
+            Some(links) => links.iter().map(|l| l.as_str().expect("a link")).collect(),
+            None => vec![&body],
+        };
+        let got = list::decode_body(body.as_bytes());
+        if got != want {
+            let name = text(case, "name");
+            failures.push(format!("{name}:\n got {got:.200?}\nwant {want:.200?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn normalizers_and_countries_are_the_vectors() {
     let v = vector(LINKS);

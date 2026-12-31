@@ -5,8 +5,9 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import org.olcbox.app.data.datasource.MAX_LIST_SERVERS
 
 /**
- * A `wg-quick` or AmneziaWG `.conf`, and the `vpn://` key that is such a file
- * in base64, or AmneziaVPN's own with one in it ([AmneziaKey]). Each `[Peer]`
+ * A `wg-quick` or AmneziaWG `.conf`, the `vpn://` key that is such a file in
+ * base64, or AmneziaVPN's own with one in it ([AmneziaKey]), and a WireGuard
+ * link with a file in base64 where its keys and host would stand. Each `[Peer]`
  * with an `Endpoint` comes out as a `wireguard://` link, which says what is
  * wrong with it when it is read; the values go into it as the file writes them.
  * The console reads the same (`cli/crates/gl-links`, `wgconf.rs`).
@@ -137,17 +138,39 @@ internal object WgQuick {
 
     /**
      * The links of what a `vpn://` link holds: a file, as 3x-ui shares a server,
-     * or AmneziaVPN's own key. Null for one that holds neither.
+     * or AmneziaVPN's own key; or of a WireGuard link that is a file in base64.
+     * Null for a link that holds neither.
      */
-    @OptIn(ExperimentalEncodingApi::class)
     fun linksOfKey(link: String): List<String>? {
-        if (!link.startsWith(VPN_SCHEME) || link.length > MAX_VPN_LINK) return null
-        val body = link.substring(VPN_SCHEME.length).substringBefore('#').trim().replace('-', '+').replace('_', '/')
-        val bytes = runCatching {
-            Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(body)
-        }.getOrNull() ?: return null
+        if (link.length > MAX_VPN_LINK) return null
+        if (!link.startsWith(VPN_SCHEME)) return linksOfFileLink(link)
+        val body = link.substring(VPN_SCHEME.length).substringBefore('#')
+        val bytes = fromBase64(body) ?: return null
         val text = AmneziaKey.unpacked(bytes, MAX_CONF).decodeToString()
-        val name = LinkParser.urlDecode(link.substringAfter('#', "")).trim()
+        val name = nameOf(link)
         return (links(text, name) ?: AmneziaKey.links(text, name))?.ifEmpty { null }
     }
+
+    /** `<scheme>://<file in base64>#name`; the name is the server's where the file has one. */
+    private fun linksOfFileLink(link: String): List<String>? {
+        val scheme = ProxyLinks.WIREGUARD_SCHEMES.firstOrNull { link.startsWith(it) } ?: return null
+        val body = link.substring(scheme.length).substringBefore('#').substringBefore('?')
+        // A link with keys and a host of its own, the usual kind.
+        if ('@' in body) return null
+        val bytes = fromBase64(body) ?: return null
+        val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: return null
+        val name = nameOf(link)
+        val links = links(text, name)?.ifEmpty { null } ?: return null
+        if (links.size != 1 || name.isEmpty()) return links
+        return listOf(links.single().substringBeforeLast('#') + "#" + percentEncode(name))
+    }
+
+    private fun nameOf(link: String): String = LinkParser.urlDecode(link.substringAfter('#', "")).trim()
+
+    /** Base64 of either alphabet, padded or not. */
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun fromBase64(text: String): ByteArray? = runCatching {
+        Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL)
+            .decode(text.trim().replace('-', '+').replace('_', '/'))
+    }.getOrNull()
 }

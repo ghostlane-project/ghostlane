@@ -182,6 +182,16 @@ wireguard://<private key>@<server>:51820?publickey=<server key>&address=10.0.0.2
 
 `wg://`, `awg://` and `amneziawg://` are the same. The port has to be written. Keys are base64 (percent-encoded or not) or 64 hex digits.
 
+A whole `.conf` file can also stand in the link, as panels that serve the INCY app write it:
+
+```text
+amneziawg://<the whole .conf in base64>#DE · AmneziaWG
+```
+
+All four schemes take this form. The base64 is the URL-safe or the standard one, with or without `=`. The file is read as a [`.conf` file](../guide/add-servers.md#a-conf-file-and-a-vpn-key) is, and the name after `#` is the server's. A file with several `[Peer]`s names them as a `vpn://` key does.
+
+A list that writes one WireGuard or AmneziaWG server twice, for example as a link and as a `vpn://` key, shows it once, under the first name. It is one server when the private key, the server's key, the preshared key, the address and port it is dialled at, `reserved` and the AmneziaWG values are the same. The tunnel address, DNS, MTU, keepalive and allowed IPs may differ.
+
 | Parameter | What to write | If you leave it out |
 | --- | --- | --- |
 | `publickey` (or `peer_public_key`) | The server's public key. Required | The server does not connect |

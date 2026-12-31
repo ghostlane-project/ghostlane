@@ -1,9 +1,12 @@
-//! A WireGuard or AmneziaWG `.conf` file, as wg-quick reads it, and `vpn://`,
+//! A WireGuard or AmneziaWG `.conf` file, as wg-quick reads it, `vpn://`,
 //! which holds one as base64, or AmneziaVPN's own key with one in it
-//! (`amnezia_key`). Each `[Peer]` with an `Endpoint` comes out as a
+//! (`amnezia_key`), and a WireGuard link with a file in base64 where its keys
+//! and host would stand. Each `[Peer]` with an `Endpoint` comes out as a
 //! `wireguard://` link, which says what is wrong with it when it is read.
 
-use base64::alphabet::{STANDARD, URL_SAFE};
+use std::collections::HashSet;
+
+use base64::alphabet::STANDARD;
 use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
 use base64::engine::DecodePaddingMode;
 use base64::Engine;
@@ -11,7 +14,7 @@ use base64::Engine;
 use crate::amnezia_key;
 use crate::native::{host_and_port, write};
 use crate::text::{percent_encode, url_decode, MAX_LIST_SERVERS};
-use crate::wireguard::AMNEZIA_NAMES;
+use crate::wireguard::{parse_wireguard, ServerId, AMNEZIA_NAMES, SCHEMES};
 
 /// A list's body is not longer.
 const MAX_CONF: usize = 4 << 20;
@@ -195,6 +198,15 @@ pub fn links_of_conf(text: &str, name: &str) -> Option<Vec<String>> {
     Some(held.collect())
 }
 
+/// Base64 of either alphabet, padded or not.
+fn from_base64(text: &str) -> Option<Vec<u8>> {
+    let config =
+        GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent);
+    GeneralPurpose::new(&STANDARD, config)
+        .decode(text.trim().replace('-', "+").replace('_', "/"))
+        .ok()
+}
+
 /// The links of what a `vpn://` link holds, a conf or AmneziaVPN's own key, or
 /// why it holds none that is read.
 pub fn links_of_vpn(link: &str) -> Result<Vec<String>, &'static str> {
@@ -204,16 +216,7 @@ pub fn links_of_vpn(link: &str) -> Result<Vec<String>, &'static str> {
         return Err(VPN_NO_CONFIG);
     }
     let (body, name) = body.split_once('#').unwrap_or((body, ""));
-    let config =
-        GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent);
-    let bytes = [URL_SAFE, STANDARD]
-        .iter()
-        .find_map(|alphabet| {
-            GeneralPurpose::new(alphabet, config)
-                .decode(body.trim())
-                .ok()
-        })
-        .ok_or(VPN_NO_CONFIG)?;
+    let bytes = from_base64(body).ok_or(VPN_NO_CONFIG)?;
     let text = String::from_utf8(amnezia_key::unpacked(bytes, MAX_CONF));
     let text = text.map_err(|_| VPN_NO_CONFIG)?;
     let name = url_decode(name);
@@ -226,21 +229,61 @@ pub fn links_of_vpn(link: &str) -> Result<Vec<String>, &'static str> {
         })
 }
 
-/// `lines` with each `vpn://` one that holds a config replaced by its links.
-/// Another stays, to be shown with why it is not read.
-pub fn expand_vpn(lines: Vec<String>) -> Vec<String> {
-    if !lines.iter().any(|line| line.starts_with("vpn://")) {
-        return lines;
+/// The links of a `wireguard://` (or `wg://`, `awg://`, `amneziawg://`) link
+/// that is a whole `.conf` in base64, named by what stands after `#` where the
+/// file has one server; none for any other link.
+pub(crate) fn links_of_file_link(link: &str) -> Option<Vec<String>> {
+    let (scheme, body) = link.trim().split_once("://")?;
+    if !SCHEMES.contains(&scheme) || body.len() > MAX_VPN_LINK {
+        return None;
     }
+    let (body, name) = body.split_once('#').unwrap_or((body, ""));
+    let body = body.split('?').next().unwrap_or("");
+    let text = String::from_utf8(from_base64(body)?).ok()?;
+    let name = url_decode(name);
+    let name = name.trim();
+    let mut links = links_of_conf(&text, name).filter(|links| !links.is_empty())?;
+    if let ([one], false) = (links.as_mut_slice(), name.is_empty()) {
+        one.truncate(one.rfind('#').map_or(one.len(), |at| at));
+        one.push('#');
+        one.push_str(&percent_encode(name));
+    }
+    Some(links)
+}
+
+/// The server a line dials, for the lines that are WireGuard's and can be.
+fn server_of(line: &str) -> Option<ServerId> {
+    let (scheme, _) = line.split_once("://")?;
+    if !SCHEMES.contains(&scheme) {
+        return None;
+    }
+    parse_wireguard(line).ok().map(|line| line.server())
+}
+
+/// `lines` as a list shows them: each one that holds a config replaced by its
+/// links, and a WireGuard server written twice shown once, the first time. A
+/// line that holds none stays, to be shown with why it is not read.
+pub fn expand_vpn(lines: Vec<String>) -> Vec<String> {
     let mut out = Vec::with_capacity(lines.len());
+    let mut seen = HashSet::new();
+    let mut expanded = false;
+    let mut first = |line: &str| server_of(line).is_none_or(|server| seen.insert(server));
     for line in lines {
         // A list shows no more servers than this, whatever they came in.
-        if out.len() > MAX_LIST_SERVERS {
+        if expanded && out.len() > MAX_LIST_SERVERS {
             break;
         }
-        match links_of_vpn(&line) {
-            Ok(links) => out.extend(links),
-            Err(_) => out.push(line),
+        let held = match line.starts_with("vpn://") {
+            true => links_of_vpn(&line).ok(),
+            false => links_of_file_link(&line),
+        };
+        match held {
+            Some(links) => {
+                expanded = true;
+                out.extend(links.into_iter().filter(|link| first(link)));
+            }
+            None if first(&line) => out.push(line),
+            None => {}
         }
     }
     out

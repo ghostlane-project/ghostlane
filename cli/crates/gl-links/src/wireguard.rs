@@ -13,6 +13,10 @@ use serde::Serialize;
 use crate::native::{comma_list, cut, Params};
 use crate::share::Refusal;
 use crate::text::percent_decode;
+use crate::wgconf::links_of_file_link;
+
+/// What a WireGuard link begins with, before `://`.
+pub(crate) const SCHEMES: [&str; 4] = ["wireguard", "wg", "awg", "amneziawg"];
 
 /// The names AmneziaWG's values go by in a link, a `.conf` and a Clash list, in
 /// the order they are written: a `.conf`'s in lower case.
@@ -68,7 +72,7 @@ const PROTECTED_PADDING: u32 = 12;
 /// AmneziaWG's values: numbers, the four message types (a number or a range
 /// `from-to`), the signature packets in AmneziaWG's own notation, and what its
 /// third version added: a key in base64, ranges, and two switches.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Amnezia {
     pub jc: Option<u32>,
@@ -127,6 +131,60 @@ impl Amnezia {
             || texts.iter().any(|text| text.is_some())
             || self.random_trailers
             || self.disable_cookies
+    }
+
+    /// The values without the ones that say what is so anyway, so that two ways
+    /// of writing one server compare equal.
+    fn on_the_wire(mut self) -> Amnezia {
+        let junk = self.jc.is_some_and(|count| count > 0);
+        for size in [
+            &mut self.jc,
+            &mut self.s1,
+            &mut self.s2,
+            &mut self.s3,
+            &mut self.s4,
+        ] {
+            *size = size.filter(|size| *size > 0);
+        }
+        for size in [&mut self.jmin, &mut self.jmax] {
+            *size = size.filter(|size| junk && *size > 0);
+        }
+        let types = [&mut self.h1, &mut self.h2, &mut self.h3, &mut self.h4];
+        for (said, plain) in types.into_iter().zip(1u32..) {
+            if said.as_deref().and_then(range) == Some((plain, plain)) {
+                *said = None;
+            }
+        }
+        self
+    }
+}
+
+/// What makes two lines one server: the keys, the endpoint and what changes the
+/// bytes on the wire. The tunnel's address, resolvers, MTU, keepalive and
+/// ranges are the client's own, and a panel may write them differently in two
+/// forms of one server.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ServerId {
+    private_key: String,
+    public_key: String,
+    preshared_key: Option<String>,
+    host: String,
+    port: u16,
+    reserved: Option<[u8; 3]>,
+    amnezia: Option<Amnezia>,
+}
+
+impl WireGuardLine {
+    pub(crate) fn server(self) -> ServerId {
+        ServerId {
+            private_key: self.private_key,
+            public_key: self.public_key,
+            preshared_key: self.preshared_key,
+            host: self.host.to_ascii_lowercase(),
+            port: self.port,
+            reserved: self.reserved,
+            amnezia: self.amnezia.map(Amnezia::on_the_wire),
+        }
     }
 }
 
@@ -390,7 +448,8 @@ fn amnezia(params: &Params) -> Result<Option<Amnezia>, String> {
 }
 
 pub fn parse_wireguard(line: &str) -> Result<WireGuardLine, Refusal> {
-    let link = cut(line, &["wireguard", "wg", "awg", "amneziawg"], "wireguard")?;
+    let held = links_of_file_link(line).and_then(|links| links.into_iter().next());
+    let link = cut(held.as_deref().unwrap_or(line), &SCHEMES, "wireguard")?;
     let broken = |why: &str| Refusal::Line(why.to_string());
     let port = link
         .port

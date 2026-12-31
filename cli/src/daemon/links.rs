@@ -182,7 +182,7 @@ pub type DecryptRef<'a> = Option<&'a dyn Fn(&str) -> Option<Vec<u8>>>;
 pub fn decode_body(body: &[u8], decrypt: DecryptRef<'_>) -> Vec<String> {
     let plain = decoded_text(body, decrypt);
     if let Some(links) = configs_of(&plain) {
-        return links;
+        return gl_links::expand_vpn(links);
     }
     let lines = plain
         .replace("\r\n", "\n")
