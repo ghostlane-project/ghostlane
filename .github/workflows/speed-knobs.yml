@@ -2,7 +2,7 @@ name: Speed knobs
 
 on:
   push:
-    branches: [lab/speed-knobs]
+    branches: ["lab/speed-knobs*"]
 
 permissions:
   contents: read
