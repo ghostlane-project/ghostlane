@@ -47,7 +47,9 @@ expect() {
     failed=1
   fi
 }
-as_user() { python3 -c 'import os,sys; os.setgid(int(sys.argv[2])); os.setuid(int(sys.argv[1])); os.execvp(sys.argv[3], sys.argv[3:])' "$WHO_UID" "$WHO_GID" "$@"; }
+# A command as the unprivileged user, without sudo: sudo looks its host's name up first.
+BECOME='import os,sys; os.setgid(int(sys.argv[2])); os.setuid(int(sys.argv[1])); os.execvp(sys.argv[3], sys.argv[3:])'
+as_user() { python3 -c "$BECOME" "$WHO_UID" "$WHO_GID" "$@"; }
 
 leave() {
   exec 3>&- 2>/dev/null
@@ -111,10 +113,12 @@ once() { as_user python3 -I "$work/taker.py" "$SOCKET" "${1:-$TUN}" once 2>&1 | 
 # A taker that keeps the tunnel, in the background, saying into $work/<name>.
 serve() {
   : > "$work/$1"
-  as_user python3 -I "$work/taker.py" "$SOCKET" "$TUN" serve >"$work/$1" 2>&1 &
+  # Not through as_user: $! is to be the taker itself, which the check kills.
+  python3 -c "$BECOME" "$WHO_UID" "$WHO_GID" python3 -I "$work/taker.py" "$SOCKET" "$TUN" serve >"$work/$1" 2>&1 &
   TAKER=$!
-  waits_for "$1" '^answer '
 }
+# What the taker of that name was answered.
+answer() { waits_for "$1" '^answer '; }
 waits_for() { local n; for n in $(seq 1 100); do grep -q "$2" "$work/$1" 2>/dev/null && break; sleep 0.1; done; grep -m1 "$2" "$work/$1" || echo "not said"; }
 
 say "at rest"
@@ -133,7 +137,8 @@ expect "not another user, root among them" "$(python3 -I "$work/taker.py" "$SOCK
 expect "not under another name" "$(once utun233)" '^answer ok=False state=idle .* fds=0 '
 expect "and the socket takes no other request from an engine" "$(as_user python3 -I "$work/taker.py" "$SOCKET" '{"verb":"stop"}' say)" '^answer ok=False .* error=an engine may only take the tunnel$'
 expect "which left the tunnel running" "$(ask "$(request status)")" '^ok=True state=running '
-expect "the user who put it up takes it" "$(serve first)" '^answer ok=True state=None mtu=9000 fds=1 '
+serve first
+expect "the user who put it up takes it" "$(answer first)" '^answer ok=True state=None mtu=9000 fds=1 '
 expect "a second is refused while the first has it" "$(once)" '^answer ok=False .* fds=0 error=another engine has it$'
 
 say "what goes into the tunnel comes out of the descriptor, and back"
@@ -145,10 +150,12 @@ kill "$TAKER" 2>/dev/null; wait "$TAKER" 2>/dev/null
 expect "the next is given it" "$(once)" '^answer ok=True .* fds=1 '
 
 say "a new tunnel under a taker, of the same name"
-serve second >/dev/null
+serve second
+answer second >/dev/null
 expect "it runs" "$(ask "$(request tun)")" '^ok=True state=running hold=False protocol=7 tunnel=core '
 expect "the taker was told" "$(waits_for second '^closed ')" '^closed by the helper$'
-expect "and the new one is there to take" "$(serve third)" '^answer ok=True .* fds=1 '
+serve third
+expect "and the new one is there to take" "$(answer third)" '^answer ok=True .* fds=1 '
 
 say "a stop"
 expect "stopped" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=7 tunnel=none routes=0 '
@@ -159,13 +166,15 @@ expect "nothing to take" "$(once)" '^answer ok=False state=idle '
 
 say "behind the block"
 expect "it runs" "$(ask "$(request tun hold)")" '^ok=True state=running hold=True protocol=7 tunnel=core '
-expect "and is taken" "$(serve fourth)" '^answer ok=True .* fds=1 '
+serve fourth
+expect "and is taken" "$(answer fourth)" '^answer ok=True .* fds=1 '
 expect "stopped, and the block with it" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=7 '
 expect "no interface is left" "$(gone)" '^gone$'
 
 say "the helper ends, as launchd ends it"
 expect "a tunnel runs" "$(ask "$(request tun)")" '^ok=True state=running '
-serve fifth >/dev/null
+serve fifth
+answer fifth >/dev/null
 kill -TERM "$DAEMON"
 expect "the taker was told" "$(waits_for fifth '^closed ')" '^closed by the helper$'
 expect "no interface is left" "$(gone)" '^gone$'
