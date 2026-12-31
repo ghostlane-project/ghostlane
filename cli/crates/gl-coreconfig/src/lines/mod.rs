@@ -7,15 +7,19 @@
 //! directory, by file name); the vectors name the app's kinds and their
 //! shapes, and the tests fail for one this list lacks.
 
+mod anytls;
 mod hysteria2;
+mod masque;
 mod reality;
 mod shadowsocks;
 mod socks;
 mod trojan;
+mod tuic;
 mod vless_http2;
 mod vless_shapes;
 mod vmess;
 mod webtunnel;
+mod wireguard;
 
 pub use reality::hello as reality_hello;
 pub use reality::hello_note;
@@ -50,16 +54,20 @@ pub trait Line: Sync {
 }
 
 /// Every kind, in the app's order.
-pub static LINES: [&dyn Line; 9] = [
+pub static LINES: [&dyn Line; 13] = [
+    &anytls::AnyTls,
     &hysteria2::Hysteria2,
+    &masque::Masque,
     &reality::Reality,
     &shadowsocks::Shadowsocks,
     &socks::Socks,
     &trojan::Trojan,
+    &tuic::Tuic,
     &vless_http2::VlessHttp2,
     &vless_shapes::VlessShapes,
     &vmess::Vmess,
     &webtunnel::WebTunnel,
+    &wireguard::WireGuard,
 ];
 
 /// The kind `spec` belongs to, by its shape alone; None when it is no kind's.

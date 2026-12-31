@@ -5,6 +5,8 @@
 //! As JSON every field is written, null where the app's is null: the form
 //! the vectors carry and the CLI keeps.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 /// A line, by its protocol. Ports are `i32`, as the app's `Int`: a port no
@@ -18,6 +20,10 @@ pub enum Spec {
     Shadowsocks(Shadowsocks),
     Vmess(Vmess),
     Socks(Socks),
+    Tuic(Tuic),
+    AnyTls(AnyTls),
+    WireGuard(WireGuard),
+    Masque(Masque),
 }
 
 impl Spec {
@@ -30,6 +36,10 @@ impl Spec {
             Spec::Shadowsocks(s) => &s.host,
             Spec::Vmess(s) => &s.host,
             Spec::Socks(s) => &s.host,
+            Spec::Tuic(s) => &s.host,
+            Spec::AnyTls(s) => &s.host,
+            Spec::WireGuard(s) => &s.host,
+            Spec::Masque(s) => &s.host,
         }
     }
 
@@ -41,6 +51,10 @@ impl Spec {
             Spec::Shadowsocks(s) => s.port,
             Spec::Vmess(s) => s.port,
             Spec::Socks(s) => s.port,
+            Spec::Tuic(s) => s.port,
+            Spec::AnyTls(s) => s.port,
+            Spec::WireGuard(s) => s.port,
+            Spec::Masque(s) => s.port,
         }
     }
 
@@ -53,6 +67,10 @@ impl Spec {
             Spec::Shadowsocks(s) => &s.tag,
             Spec::Vmess(s) => &s.tag,
             Spec::Socks(s) => &s.tag,
+            Spec::Tuic(s) => &s.tag,
+            Spec::AnyTls(s) => &s.tag,
+            Spec::WireGuard(s) => &s.tag,
+            Spec::Masque(s) => &s.tag,
         }
     }
 
@@ -65,6 +83,10 @@ impl Spec {
             Spec::Shadowsocks(_) => "Shadowsocks",
             Spec::Vmess(_) => "Vmess",
             Spec::Socks(_) => "Socks",
+            Spec::Tuic(_) => "Tuic",
+            Spec::AnyTls(_) => "AnyTls",
+            Spec::WireGuard(_) => "WireGuard",
+            Spec::Masque(_) => "Masque",
         }
     }
 
@@ -78,6 +100,10 @@ impl Spec {
             Spec::Shadowsocks(s) => s.host = address.to_string(),
             Spec::Vmess(s) => s.host = address.to_string(),
             Spec::Socks(s) => s.host = address.to_string(),
+            Spec::Tuic(s) => s.host = address.to_string(),
+            Spec::AnyTls(s) => s.host = address.to_string(),
+            Spec::WireGuard(s) => s.host = address.to_string(),
+            Spec::Masque(s) => s.host = address.to_string(),
         }
         out
     }
@@ -339,6 +365,140 @@ impl SocksLogin {
             password: password.to_string(),
         }
     }
+}
+
+/// TUIC version 5, always over TLS on QUIC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Tuic {
+    pub uuid: String,
+    pub password: String,
+    pub host: String,
+    pub port: i32,
+    pub tls: Tls,
+    /// `bbr`, `cubic` or `newreno`; absent for the core's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub congestion: Option<String>,
+    /// `native` or `quic`; absent for the core's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub udp_relay_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub zero_rtt: bool,
+    pub tag: String,
+}
+
+/// AnyTLS over ordinary TLS or REALITY. The server name and the hello of
+/// either are [`Tls`]'s.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AnyTls {
+    pub password: String,
+    pub host: String,
+    pub port: i32,
+    pub tls: Tls,
+    /// Absent for a line over ordinary TLS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reality: Option<RealityKeys>,
+    pub tag: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RealityKeys {
+    pub public_key: String,
+    pub short_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spider_x: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mldsa65_verify: Option<String>,
+}
+
+/// WireGuard, and AmneziaWG where `amnezia` is there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WireGuard {
+    /// The keys are base64.
+    pub secret_key: String,
+    pub host: String,
+    pub port: i32,
+    pub public_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preshared_key: Option<String>,
+    /// The tunnel's own addresses; none for the core's own.
+    pub addresses: Vec<String>,
+    /// None of them for everything.
+    pub allowed_ips: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keepalive: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mtu: Option<i32>,
+    /// Three bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserved: Option<Vec<i32>>,
+    /// The resolvers reached through the tunnel; none for the core's own.
+    pub dns: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amnezia: Option<Amnezia>,
+    pub tag: String,
+}
+
+/// AmneziaWG's values, as the core's `amnezia` object takes them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Amnezia {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jc: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jmin: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jmax: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub s1: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub s2: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub s3: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub s4: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h1: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h2: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h3: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h4: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i1: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i2: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i3: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i4: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i5: Option<String>,
+}
+
+/// A MASQUE proxy (CONNECT-IP) over HTTP/3, or HTTP/2 where the ALPN says so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Masque {
+    pub host: String,
+    pub port: i32,
+    pub tls: Tls,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// The request's authority, the link's `host`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authority: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
+    pub tag: String,
 }
 
 /// What a core listens on: its own inbound and, while the tunnel is shared
