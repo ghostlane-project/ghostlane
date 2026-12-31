@@ -44,23 +44,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lines: [httpupgrade, websocket, xhttp, grpc, trojan, vmess, shadowsocks, anytls]
-        machine: [1]
+        lines: [websocket]
+        machine: [1, 2, 3, 4, 5]
         told: [knobs]
         program: [knoblab.py]
         include:
-          - {lines: plain, machine: 1, told: knobs, program: knoblab.py}
-          - {lines: websocket, machine: 2, told: knobs, program: knoblab.py}
-          - {lines: websocket, machine: 3, told: knobs, program: knoblab.py}
+          - {lines: shadowsocks, machine: 1, told: knobs, program: knoblab.py}
           - {lines: shadowsocks, machine: 2, told: knobs, program: knoblab.py}
+          - {lines: shadowsocks, machine: 3, told: knobs, program: knoblab.py}
+          - {lines: httpupgrade, machine: 1, told: knobs, program: knoblab.py}
           - {lines: httpupgrade, machine: 2, told: knobs, program: knoblab.py}
+          - {lines: trojan, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: grpc, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: xhttp, machine: 1, told: knobs, program: knoblab.py}
           - {lines: wireguard, machine: 1, told: knobs-wg, program: knoblab.py}
           - {lines: wireguard, machine: 2, told: knobs-wg, program: knoblab.py}
           - {lines: masque, machine: 1, told: knobs-wg, program: knoblab.py}
           - {lines: masque, machine: 2, told: knobs-wg, program: knoblab.py}
+          - {lines: masque, machine: 3, told: knobs-wg, program: knoblab.py}
           - {lines: amneziawg, machine: 1, told: knobs-wg, program: knoblab.py}
-          - {lines: relay, machine: 1, told: knobs-relay, program: knoblab.py}
-          - {lines: hysteria2, machine: 1, told: knobs-relay, program: knoblab.py}
     name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
