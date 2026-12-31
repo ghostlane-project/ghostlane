@@ -67,7 +67,11 @@ internal object NativeConfigs {
     /** `a` and `b` as a link's user part writes them. */
     private fun pair(a: String, b: String): String = "${percentEncode(a)}:${percentEncode(b)}"
 
-    private fun Params.sayAmnezia(values: JsonObject) = Amnezia.NAMES.forEach { say(it, values.text(it)) }
+    /** AmneziaWG's own, whichever way a client writes their names: `headerProtectionKey`, `header-protection-key`. */
+    private fun Params.sayAmnezia(values: JsonObject) {
+        val written = values.keys.associateBy { key -> key.lowercase().filter { it != '-' && it != '_' } }
+        Amnezia.NAMES.forEach { name -> written[name]?.let { say(name, values.text(it)) } }
+    }
 
     private val KINDS = setOf("tuic", "anytls", "wireguard", "masque")
 

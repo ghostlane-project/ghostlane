@@ -205,14 +205,15 @@ class CoreInputVectorsTest {
                 spec.preSharedKey?.let { put("presharedKey", it) }
                 putJsonArray("addresses") { spec.address.forEach { add(it) } }
                 putJsonArray("allowedIps") { spec.allowedIps.forEach { add(it) } }
-                spec.keepAlive?.let { put("keepalive", it) }
+                spec.keepAlive?.let { if (it.first == it.last) put("keepalive", it.first) else put("keepalive", "${it.first}-${it.last}") }
                 spec.mtu?.let { put("mtu", it) }
                 if (spec.reserved.isNotEmpty()) putJsonArray("reserved") { spec.reserved.forEach { add(it) } }
                 putJsonArray("dns") { spec.dns.forEach { add(it) } }
                 spec.amnezia?.let { values ->
                     putJsonObject("amnezia") {
                         values.numbers.forEach { (name, number) -> number?.let { put(name, it) } }
-                        (values.types + values.packets).forEach { (name, text) -> text?.let { put(name, it) } }
+                        (values.types + values.packets + values.later).forEach { (name, text) -> text?.let { put(name, it) } }
+                        values.switches.forEach { (name, on) -> if (on) put(name, true) }
                     }
                 }
                 put("tag", spec.tag)
@@ -303,10 +304,10 @@ class CoreInputVectorsTest {
         "wireguard" -> OutboundSpec.WireGuard(
             secretKey = o.text("secretKey"), host = o.text("host"), port = o.number("port"), publicKey = o.text("publicKey"),
             preSharedKey = optional(o, "presharedKey"), address = o.texts("addresses"), allowedIps = o.texts("allowedIps"),
-            keepAlive = if ("keepalive" in o) o.number("keepalive") else null,
+            keepAlive = o["keepalive"]?.jsonPrimitive?.content?.split('-')?.map { it.toInt() }?.let { it.first()..it.last() },
             mtu = if ("mtu" in o) o.number("mtu") else null,
             reserved = o["reserved"]?.jsonArray?.map { it.jsonPrimitive.int }.orEmpty(), dns = o.texts("dns"),
-            amnezia = o["amnezia"]?.jsonObject?.let { values ->
+            amnezia = o["amnezia"]?.jsonObject?.mapKeys { it.key.lowercase() }?.let { values ->
                 Amnezia.of { name -> values[name]?.jsonPrimitive?.content }.amnezia
             },
             tag = o.text("tag"),

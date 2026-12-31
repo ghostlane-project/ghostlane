@@ -1550,6 +1550,50 @@
       },
       "reference": "ios-core-amneziawg",
       "helloNote": null
+    },
+    {
+      "name": "amneziawg-3",
+      "kind": "WireGuard",
+      "shape": "amneziawg",
+      "link": "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@127.0.0.1:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.0.0.2%2F32&keepalive=22-30&jc=5&jmin=10&jmax=50&s1=98&s2=61&s3=42&s4=27&h1=1234567&h2=2234567&h3=3234567&h4=4234567&headerprotectionkey=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ%3D&contentpaddingaddition=10-100&rekeyaftertime=100-120&rekeytimeout=3-7&rejectaftertime=150-180&keepalivetimeout=5-15&maxhandshakeattempts=15-20&randomtrailers=on&disablecookies=on#amneziawg-3",
+      "spec": {
+        "kind": "wireguard",
+        "secretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "host": "127.0.0.1",
+        "port": 51820,
+        "publicKey": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+        "addresses": [
+          "10.0.0.2/32"
+        ],
+        "allowedIps": [],
+        "keepalive": "22-30",
+        "dns": [],
+        "amnezia": {
+          "jc": 5,
+          "jmin": 10,
+          "jmax": 50,
+          "s1": 98,
+          "s2": 61,
+          "s3": 42,
+          "s4": 27,
+          "h1": "1234567",
+          "h2": "2234567",
+          "h3": "3234567",
+          "h4": "4234567",
+          "headerProtectionKey": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
+          "contentPaddingAddition": "10-100",
+          "rekeyAfterTime": "100-120",
+          "rekeyTimeout": "3-7",
+          "rejectAfterTime": "150-180",
+          "keepaliveTimeout": "5-15",
+          "maxHandshakeAttempts": "15-20",
+          "randomTrailers": true,
+          "disableCookies": true
+        },
+        "tag": "amneziawg-3"
+      },
+      "reference": "core-amneziawg-3",
+      "helloNote": null
     }
   ],
   "plans": [

@@ -4189,6 +4189,15 @@
     "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@[2001:db8::1]:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&presharedkey=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM%3D&address=10.8.0.2%2F32%2C%20fd00%3A%3A2%2F128&dns=1.1.1.1%2C%20home.lan&mtu=1280&keepalive=25&allowedips=0.0.0.0%2F0%2C%3A%3A%2F0&jc=4&jmin=40&jmax=70&h1=100-200&i1=%3Cb%200xc7%3E%3Cr%2016%3E#Berlin",
     "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@vpn.example:443?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.0.2%2F32%2C%20fd00%3A%3A2%2F128&dns=1.1.1.1%2C%20home.lan&mtu=1280&jc=4&jmin=40&jmax=70&h1=100-200&i1=%3Cb%200xc7%3E%3Cr%2016%3E#vpn.example"
    ]
+  },
+  {
+   "name": "amneziawg-of-the-third-version-named-by-comments",
+   "text": "[Interface]\n# Key for a phone\nPrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\nAddress = 10.8.1.2/32\nS1 = 12\nS2 = 12\nS3 = 12\nS4 = 12\nHeaderProtectionKey = BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=\nContentPaddingAddition = 10-100\nRekeyAfterTime = 100-120\nRandomTrailers = on\nDisableCookies = off\n\n# DE Berlin #2\n[Peer]\nPublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nEndpoint = a.example:1\nPersistentKeepalive = 22-30\n\n[Peer]\n# CH#10\nPublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nEndpoint = b.example:2\n\n# about what follows\n\n[Peer]\n# PresharedKey = none\nPublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=\nEndpoint = c.example:3\n",
+   "links": [
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@a.example:1?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&keepalive=22-30&s1=12&s2=12&s3=12&s4=12&headerprotectionkey=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ%3D&contentpaddingaddition=10-100&rekeyaftertime=100-120&randomtrailers=on&disablecookies=off#DE%20Berlin%20%232",
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@b.example:2?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&s1=12&s2=12&s3=12&s4=12&headerprotectionkey=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ%3D&contentpaddingaddition=10-100&rekeyaftertime=100-120&randomtrailers=on&disablecookies=off#CH%2310",
+    "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@c.example:3?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&s1=12&s2=12&s3=12&s4=12&headerprotectionkey=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ%3D&contentpaddingaddition=10-100&rekeyaftertime=100-120&randomtrailers=on&disablecookies=off#c.example"
+   ]
   }
  ]
 }

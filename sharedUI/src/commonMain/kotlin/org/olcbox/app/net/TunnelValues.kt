@@ -75,7 +75,13 @@ internal const val BROKEN_ALLOWED_IPS = "the link's allowedips are not address r
 internal const val BROKEN_RESERVED = "the link's reserved is not three bytes"
 
 /** A key of 32 zero bytes, which is none. */
-private const val NO_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+internal const val NO_KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+
+/** `25`, or `22-30` as AmneziaWG writes it; null for anything else, and for 0, which is none. */
+private fun keepAliveOf(text: String): IntRange? {
+    val ends = text.split('-').map { it.trim().toIntOrNull()?.takeIf { seconds -> seconds in 1..65535 } ?: return null }
+    return if (ends.size <= 2 && ends.first() <= ends.last()) ends.first()..ends.last() else null
+}
 
 /** [text] as three bytes, `1,2,3` (in brackets or not) or their base64; null for anything else. */
 @OptIn(ExperimentalEncodingApi::class)
@@ -148,7 +154,7 @@ internal fun wireGuardSpec(
         dns = tunnelResolvers(dns),
         mtu = mtu?.trim()?.toIntOrNull()?.takeIf { it > 0 }
             ?.coerceIn(OutboundSpec.WireGuard.MIN_MTU, OutboundSpec.WireGuard.MAX_MTU),
-        keepAlive = keepAlive?.trim()?.toIntOrNull()?.takeIf { it in 1..65535 },
+        keepAlive = keepAlive?.let(::keepAliveOf),
         reserved = three?.takeIf { it != listOf(0, 0, 0) }.orEmpty(),
         allowedIps = prefixes,
         amnezia = amnezia.amnezia,

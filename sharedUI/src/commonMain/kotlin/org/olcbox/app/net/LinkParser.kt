@@ -45,9 +45,8 @@ object LinkParser {
             t.startsWith("tuic://") -> ProxyLinks.tuic(t)
             t.startsWith("anytls://") -> ProxyLinks.anyTls(t)
             t.startsWith("masque://") -> ProxyLinks.masque(t)
-            // One link is one server: the first peer of the file the key holds.
-            t.startsWith(WgQuick.VPN_SCHEME) ->
-                WgQuick.linksOfKey(t)?.first()?.let { ProxyLinks.wireGuard(it, "wireguard://") }
+            // One link is one server: the first of those the key holds.
+            t.startsWith(WgQuick.VPN_SCHEME) -> WgQuick.linksOfKey(t)?.first()?.let(::parse)
             else -> ProxyLinks.WIREGUARD_SCHEMES.firstOrNull { t.startsWith(it) }?.let { ProxyLinks.wireGuard(t, it) }
         }
     }
