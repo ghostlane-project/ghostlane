@@ -139,8 +139,8 @@ class Far:
             subprocess.run(["ip"] + words, check=True)
         for where, device, cpus in ([], "gl-near", engine_cpu), (["nsenter", "--net=/run/netns/" + self.name], "gl-far", server_cpus):
             mask = "%x" % sum(1 << int(c) for c in cpus.split(","))
-            subprocess.run(where + ["unshare", "--mount", "bash", "-c", "mount -t sysfs none /sys && echo %s > /sys/class/net/%s/queues/rx-0/rps_cpus" % (mask, device)],
-                           check=True)
+            subprocess.run(where + ["unshare", "--mount", "bash", "-c", "at=$(mktemp -d) && mount -t sysfs none $at && "  # its own network's /sys
+                                    "echo %s > $at/class/net/%s/queues/rx-0/rps_cpus && umount $at && rmdir $at" % (mask, device)], check=True)
         for key in ("net.ipv4.tcp_rmem", "net.ipv4.tcp_wmem"):
             value = subprocess.run(["sysctl", "-n", key], check=True, capture_output=True, text=True).stdout.split()
             subprocess.run(["nsenter", "--net=/run/netns/" + self.name, "sysctl", "-qw", "%s=%s" % (key, " ".join(value))], check=True)
