@@ -37,15 +37,15 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  knobs:
+  vpn:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        lines: [reality, plain, websocket, httpupgrade, grpc, xhttp, trojan, vmess, shadowsocks, anytls]
-    name: ${{ matrix.lines }}
+        machine: [1, 2, 3, 4]
+    name: vpn ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -61,13 +61,10 @@ jobs:
           set -euo pipefail
           chmod +x lab/ghostlane-engine
           python3 -I scripts/speed/speed.py fetch engines
-          python3 -I scripts/speed/speed.py release before --version 1.0.564
       - name: Measure
-        env:
-          MEASURED: ${{ matrix.lines }}
         run: |
           set -euo pipefail
-          VARIANTS="$(tr '\n' ';' < scripts/speed/knobs)"; export VARIANTS="${VARIANTS%;}"
-          sudo --preserve-env=VARIANTS python3 -u scripts/speed/knoblab.py measure --engines engines --ghostlane lab/ghostlane-engine \
-            --previous before/ghostlane-engine --only ghostlane,previous --lines "$MEASURED" --tries 3 --seconds 1.5 --out results.json | tee said
+          VARIANTS="$(tr '\n' ';' < scripts/speed/knobs)"; export VARIANTS=";${VARIANTS%;}"
+          sudo --preserve-env=VARIANTS python3 -u scripts/speed/vpnlab.py measure --engines engines --ghostlane lab/ghostlane-engine \
+            --only ghostlane,xray --lines vpn --tries 3 --seconds 1.5 --out results.json | tee said
           sed -n '/^### /,$p' said >> "$GITHUB_STEP_SUMMARY"
