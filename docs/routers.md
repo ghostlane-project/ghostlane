@@ -511,6 +511,7 @@ behind a relay are not offered: they need Ghostlane.
 
 A button is missing where that program cannot run the server:
 
+- a TUIC, AnyTLS, WireGuard, AmneziaWG or MASQUE server has only the **Link** button;
 - no **sing-box** button for XHTTP, for VLESS encryption, for a line disguised as
   plain HTTP, and for a certificate the link pins or names (`pcs`, `vcn`);
 - no **Xray** button for HTTP/2, and for a Hysteria2 server that skips the
