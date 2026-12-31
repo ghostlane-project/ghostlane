@@ -1,0 +1,394 @@
+//! A WireGuard or AmneziaWG `.conf` file, as wg-quick reads it, and `vpn://`,
+//! which holds one as base64. Each `[Peer]` with an `Endpoint` comes out as a
+//! `wireguard://` link, which says what is wrong with it when it is read.
+
+use base64::alphabet::{STANDARD, URL_SAFE};
+use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig};
+use base64::engine::DecodePaddingMode;
+use base64::Engine;
+
+use crate::native::{host_and_port, write};
+use crate::text::{percent_encode, url_decode, MAX_LIST_SERVERS};
+use crate::wireguard::AMNEZIA_NAMES;
+
+/// A list's body is not longer.
+const MAX_CONF: usize = 4 << 20;
+/// The longest `vpn://` link that is read.
+const MAX_VPN_LINK: usize = 256 * 1024;
+
+pub const VPN_COMPRESSED: &str = "an AmneziaVPN key holds compressed data that this version does not read; export the WireGuard or AmneziaWG config file and add that";
+pub const VPN_NO_CONFIG: &str = "the vpn:// link holds no WireGuard config";
+
+#[derive(Default)]
+struct Section {
+    /// Written in lower case.
+    keys: Vec<(String, String)>,
+    name: Option<String>,
+}
+
+impl Section {
+    /// Every value of `key`, joined: wg-quick takes a list in several lines.
+    fn get(&self, key: &str) -> String {
+        let values: Vec<&str> = self
+            .keys
+            .iter()
+            .filter(|(name, value)| name == key && !value.is_empty())
+            .map(|(_, value)| value.as_str())
+            .collect();
+        values.join(",")
+    }
+
+    fn last(&self, key: &str) -> &str {
+        self.keys
+            .iter()
+            .rev()
+            .find(|(name, _)| name == key)
+            .map_or("", |(_, value)| value)
+    }
+}
+
+#[derive(Default)]
+struct Conf {
+    interface: Section,
+    peers: Vec<Section>,
+}
+
+/// `Name = …` behind a `#`.
+fn named(comment: &str) -> Option<String> {
+    let rest = comment.trim_start_matches('#').trim_start();
+    let word = rest.get(..4)?;
+    let value = rest[4..].trim_start().strip_prefix('=')?.trim();
+    (word.eq_ignore_ascii_case("name") && !value.is_empty()).then(|| value.to_string())
+}
+
+/// The conf `text` is, or none: its first line that says something is a
+/// section's head, and one of the sections is `[Interface]`.
+fn read(text: &str) -> Option<Conf> {
+    if text.len() > MAX_CONF {
+        return None;
+    }
+    let mut conf = Conf::default();
+    let (mut interface, mut in_peer, mut started) = (false, false, false);
+    // A name said above a `[Peer]` is that peer's.
+    let mut pending: Option<String> = None;
+    for line in text
+        .trim_start_matches(crate::text::BYTE_ORDER_MARK)
+        .lines()
+    {
+        let line = line.trim();
+        if line.starts_with('#') {
+            pending = named(line).or(pending);
+            continue;
+        }
+        let line = line.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        let head = line.to_ascii_lowercase();
+        if head == "[interface]" || head == "[peer]" {
+            started = true;
+            in_peer = head == "[peer]";
+            interface |= !in_peer;
+            if in_peer {
+                if conf.peers.len() == MAX_LIST_SERVERS {
+                    break;
+                }
+                conf.peers.push(Section::default());
+            }
+        } else if !started {
+            return None;
+        }
+        let section = match conf.peers.last_mut() {
+            Some(peer) if in_peer => peer,
+            _ => &mut conf.interface,
+        };
+        if let Some(name) = pending.take() {
+            section.name = Some(name);
+        }
+        if let Some((key, value)) = line.split_once('=') {
+            section
+                .keys
+                .push((key.trim().to_ascii_lowercase(), value.trim().to_string()));
+        }
+    }
+    if let Some(name) = pending {
+        conf.interface.name.get_or_insert(name);
+    }
+    interface.then_some(conf)
+}
+
+/// Whether `text` is a `.conf` file.
+pub fn is_conf(text: &str) -> bool {
+    read(text).is_some()
+}
+
+/// The links of the conf's peers, or none when `text` is no conf. `name` is
+/// used where the file names a server nowhere.
+pub fn links_of_conf(text: &str, name: &str) -> Option<Vec<String>> {
+    let conf = read(text)?;
+    let face = &conf.interface;
+    // Each link repeats the interface's values, so all of them together are
+    // bounded too.
+    let mut length = 0;
+    let links = conf.peers.iter().filter_map(|peer| {
+        let (host, port) = host_and_port(peer.last("endpoint"))?;
+        let port = port?;
+        let public = peer.last("publickey");
+        let psk = peer.last("presharedkey");
+        let address = face.get("address");
+        let dns = face.get("dns");
+        let allowed = peer.get("allowedips");
+        let mut params = vec![
+            ("publickey", public),
+            ("presharedkey", psk),
+            ("address", address.as_str()),
+            ("dns", dns.as_str()),
+            ("mtu", face.last("mtu")),
+            ("keepalive", peer.last("persistentkeepalive")),
+            ("allowedips", allowed.as_str()),
+        ];
+        params.extend(AMNEZIA_NAMES.iter().map(|key| (*key, face.last(key))));
+        let name = peer
+            .name
+            .as_deref()
+            .or(face.name.as_deref())
+            .or(Some(name).filter(|name| !name.is_empty()))
+            .unwrap_or(&host);
+        let user = percent_encode(face.last("privatekey"));
+        Some(write("wireguard", &user, &host, port, &params, name))
+    });
+    let held = links.take_while(|link| {
+        length += link.len();
+        length <= MAX_CONF
+    });
+    Some(held.collect())
+}
+
+/// The links of the conf a `vpn://` link holds, or why it holds none that is
+/// read.
+pub fn links_of_vpn(link: &str) -> Result<Vec<String>, &'static str> {
+    let link = link.trim();
+    let body = link.strip_prefix("vpn://").ok_or(VPN_NO_CONFIG)?;
+    if body.len() > MAX_VPN_LINK {
+        return Err(VPN_NO_CONFIG);
+    }
+    let (body, name) = body.split_once('#').unwrap_or((body, ""));
+    let config =
+        GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent);
+    let bytes = [URL_SAFE, STANDARD]
+        .iter()
+        .find_map(|alphabet| {
+            GeneralPurpose::new(alphabet, config)
+                .decode(body.trim())
+                .ok()
+        })
+        .ok_or(VPN_NO_CONFIG)?;
+    // AmneziaVPN's own key: four bytes of length, then zlib's stream.
+    if bytes.get(4) == Some(&0x78) && bytes.first() == Some(&0) {
+        return Err(VPN_COMPRESSED);
+    }
+    let text = String::from_utf8(bytes).map_err(|_| VPN_NO_CONFIG)?;
+    if text.trim_start().starts_with('{') {
+        return Err(VPN_COMPRESSED);
+    }
+    links_of_conf(&text, url_decode(name).trim())
+        .filter(|links| !links.is_empty())
+        .ok_or(VPN_NO_CONFIG)
+}
+
+/// `lines` with each `vpn://` one that holds a config replaced by its links.
+/// Another stays, to be shown with why it is not read.
+pub fn expand_vpn(lines: Vec<String>) -> Vec<String> {
+    if !lines.iter().any(|line| line.starts_with("vpn://")) {
+        return lines;
+    }
+    let mut out = Vec::with_capacity(lines.len());
+    for line in lines {
+        // A list shows no more servers than this, whatever they came in.
+        if out.len() > MAX_LIST_SERVERS {
+            break;
+        }
+        match links_of_vpn(&line) {
+            Ok(links) => out.extend(links),
+            Err(_) => out.push(line),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wireguard::parse_wireguard;
+    use base64::engine::general_purpose::{STANDARD as B64, URL_SAFE_NO_PAD};
+
+    fn key(byte: u8) -> String {
+        B64.encode([byte; 32])
+    }
+
+    fn conf() -> String {
+        format!(
+            "# made by a panel\n\
+             [Interface]\n\
+             PrivateKey = {}   # mine\n\
+             Address = 10.8.0.2/32\n\
+             address = fd00::2/128\n\
+             DNS = 1.1.1.1, lan\n\
+             MTU = 1280\n\
+             PostUp = iptables -A FORWARD\n\
+             Jc = 4\nJmin = 40\nJmax = 70\nS1 = 15\nS2 = 20\n\
+             H1 = 100-200\nH2 = 300\nH3 = 400\nH4 = 500\n\
+             I1 = <b 0xc7><r 16>\n\
+             \n\
+             # Name = Berlin\n\
+             [Peer]\n\
+             PublicKey = {}\n\
+             PresharedKey = {}\n\
+             AllowedIPs = 0.0.0.0/0\n\
+             AllowedIPs = ::/0\n\
+             Endpoint = [2001:db8::1]:51820\n\
+             PersistentKeepalive = 25\n",
+            key(1),
+            key(2),
+            key(3)
+        )
+    }
+
+    #[test]
+    fn a_conf_of_one_peer_is_one_server() {
+        let links = links_of_conf(&conf(), "").expect("a conf");
+        assert_eq!(links.len(), 1);
+        let line = parse_wireguard(&links[0]).expect("a line");
+        assert_eq!(line.label, "Berlin");
+        assert_eq!((line.host.as_str(), line.port), ("2001:db8::1", 51820));
+        assert_eq!(line.private_key, key(1));
+        assert_eq!(line.public_key, key(2));
+        assert_eq!(line.preshared_key, Some(key(3)));
+        assert_eq!(line.addresses, ["10.8.0.2/32", "fd00::2/128"]);
+        assert_eq!(line.dns, ["1.1.1.1"]);
+        assert_eq!(line.allowed_ips, ["0.0.0.0/0", "::/0"]);
+        assert_eq!((line.mtu, line.keepalive), (Some(1280), Some(25)));
+        let amnezia = line.amnezia.expect("amnezia");
+        assert_eq!((amnezia.jc, amnezia.s2), (Some(4), Some(20)));
+        assert_eq!(amnezia.h1.as_deref(), Some("100-200"));
+        assert_eq!(amnezia.i1.as_deref(), Some("<b 0xc7><r 16>"));
+    }
+
+    #[test]
+    fn each_peer_with_an_endpoint_is_a_server() {
+        let text = format!(
+            "[interface]\nprivatekey={}\n\
+             [PEER]\nPublicKey={}\nEndpoint=one.example:1\n# Name = First\n\
+             [Peer]\nPublicKey={}\n\
+             [Peer]\n# name=Second\nPublicKey={}\nEndpoint=two.example:2\n\
+             [Peer]\nPublicKey={}\nEndpoint=nowhere\n\
+             [Peer]\nPublicKey=broken\nEndpoint=three.example:3\n",
+            key(1),
+            key(2),
+            key(2),
+            key(4),
+            key(5)
+        );
+        let links = links_of_conf(&text, "").expect("a conf");
+        let names: Vec<String> = links
+            .iter()
+            .map(|link| url_decode(link.rsplit_once('#').expect("a name").1))
+            .collect();
+        // a name right above a `[Peer]` is that peer's
+        assert_eq!(names, ["one.example", "Second", "three.example"]);
+        // a broken key is said when the link is read, not dropped
+        assert!(parse_wireguard(&links[2]).is_err());
+    }
+
+    #[test]
+    fn a_name_at_the_top_is_the_files() {
+        let text = format!(
+            "# Name = Home\n[Interface]\nPrivateKey={}\n[Peer]\nPublicKey={}\nEndpoint=a.example:1\n",
+            key(1),
+            key(2)
+        );
+        let links = links_of_conf(&text, "").expect("a conf");
+        assert!(links[0].ends_with("#Home"), "{}", links[0]);
+    }
+
+    #[test]
+    fn a_text_that_is_no_conf_is_none() {
+        for text in [
+            "",
+            "vless://u@a.example:443",
+            "PrivateKey = x",
+            "name\n[Interface]",
+            "[Peer]\nEndpoint = a.example:1",
+            "[proxies]\n",
+            "[1, 2]",
+            "{\"outbounds\": []}",
+        ] {
+            assert_eq!(links_of_conf(text, ""), None, "{text}");
+        }
+        // a conf that names no server is still a conf: its lines are no list
+        assert_eq!(
+            links_of_conf("[Interface]\nPrivateKey = x\n", ""),
+            Some(Vec::new())
+        );
+    }
+
+    #[test]
+    fn a_vpn_link_is_the_base64_of_a_conf() {
+        for encoded in [URL_SAFE_NO_PAD.encode(conf()), B64.encode(conf())] {
+            let links = links_of_vpn(&format!("vpn://{encoded}")).expect("links");
+            assert_eq!(links, links_of_conf(&conf(), "").expect("a conf"));
+        }
+        let bare = conf().replace("# Name = Berlin\n", "");
+        let link = format!("vpn://{}#From%20link", URL_SAFE_NO_PAD.encode(bare));
+        let links = links_of_vpn(&link).expect("links");
+        assert!(links[0].ends_with("#From%20link"), "{}", links[0]);
+    }
+
+    #[test]
+    fn what_a_vpn_link_cannot_be_read_for_is_said() {
+        let of = |bytes: &[u8]| links_of_vpn(&format!("vpn://{}", URL_SAFE_NO_PAD.encode(bytes)));
+        assert_eq!(of(&[0, 0, 4, 0, 0x78, 0xda, 1, 2]), Err(VPN_COMPRESSED));
+        assert_eq!(of(br#"{"containers":[]}"#), Err(VPN_COMPRESSED));
+        assert_eq!(of(b"nothing"), Err(VPN_NO_CONFIG));
+        assert_eq!(of(&[0xff, 0xfe]), Err(VPN_NO_CONFIG));
+        assert_eq!(of(b"[Interface]\n"), Err(VPN_NO_CONFIG));
+        for link in ["vpn://", "vpn://***", "vpn://a", "tuic://x"] {
+            assert_eq!(links_of_vpn(link), Err(VPN_NO_CONFIG), "{link}");
+        }
+        let long = format!("vpn://{}", "A".repeat(MAX_VPN_LINK + 4));
+        assert_eq!(links_of_vpn(&long), Err(VPN_NO_CONFIG));
+    }
+
+    #[test]
+    fn a_list_shows_what_its_vpn_lines_hold() {
+        let held = format!("vpn://{}", URL_SAFE_NO_PAD.encode(conf()));
+        let lines = vec!["vpn://junk".to_string(), held, "x://y".to_string()];
+        let out = expand_vpn(lines);
+        assert_eq!(out.len(), 3);
+        assert_eq!(out[0], "vpn://junk");
+        assert!(out[1].starts_with("wireguard://"));
+        assert_eq!(out[2], "x://y");
+    }
+
+    #[test]
+    fn a_hostile_conf_is_bounded() {
+        let many = format!(
+            "[Interface]\n{}",
+            "[Peer]\nEndpoint=a.example:1\n".repeat(5000)
+        );
+        assert_eq!(
+            links_of_conf(&many, "").expect("a conf").len(),
+            MAX_LIST_SERVERS
+        );
+        assert!(!is_conf(&format!("[Interface]\n{}", "a".repeat(MAX_CONF))));
+        // what every server repeats is bounded in all
+        let heavy = format!(
+            "[Interface]\nI1={}\n{}",
+            "a".repeat(100_000),
+            "[Peer]\nEndpoint=a.example:1\n".repeat(2000)
+        );
+        let links = links_of_conf(&heavy, "").expect("a conf");
+        assert!(links.iter().map(String::len).sum::<usize>() <= MAX_CONF);
+        assert!(!links.is_empty());
+    }
+}
