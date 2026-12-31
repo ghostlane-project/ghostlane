@@ -938,20 +938,6 @@ fn a_plain_http_answer_says_nothing() {
 #[test]
 fn every_config_is_read_as_the_links_the_vector_says() {
     let v = vector(CONFIGS);
-    // Links of a kind no case of the vector has yet are not held to it: the
-    // app's twin of this reader writes the vector, and may be behind.
-    let unwritten: Vec<&str> = ["tuic://", "anytls://", "wireguard://", "masque://"]
-        .into_iter()
-        .filter(|scheme| {
-            !cases(&v).iter().any(|case| {
-                case["links"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|link| link.as_str().is_some_and(|l| l.starts_with(scheme)))
-            })
-        })
-        .collect();
     let mut failures = Vec::new();
     for case in cases(&v) {
         let name = text(case, "name");
@@ -962,10 +948,7 @@ fn every_config_is_read_as_the_links_the_vector_says() {
         let want: Option<Vec<&str>> = case["links"]
             .as_array()
             .map(|links| links.iter().map(|link| link.as_str().unwrap()).collect());
-        let got = configs::links_of(&body).map(|mut links| {
-            links.retain(|link| !unwritten.iter().any(|s| link.starts_with(s)));
-            links
-        });
+        let got = configs::links_of(&body);
         let got: Option<Vec<&str>> = got
             .as_ref()
             .map(|links| links.iter().map(String::as_str).collect());
