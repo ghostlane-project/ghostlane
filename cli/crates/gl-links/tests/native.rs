@@ -2,6 +2,7 @@
 //! configs of Clash, sing-box and Xray.
 
 use gl_links::configs::links_of;
+use gl_links::share::connection_of;
 use gl_links::{decode_body, entries, parse_native, Entry, Kind, NativeLine, WireGuardLine};
 
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -406,4 +407,43 @@ fn hostile_texts_are_an_error_or_nothing_and_never_a_panic() {
         let _ = links_of(&text);
         let _ = listed(&text);
     }
+}
+
+/// What a running connection is compared by after a list is fetched again.
+#[test]
+fn a_connection_is_the_servers_and_the_credentials_and_not_the_name() {
+    let of = |link: String| connection_of(&link).expect("a connection");
+    let wireguard = |port: u16, tail: &str| {
+        of(format!(
+            "wg://{}@a.example:{port}?publickey={}{tail}",
+            key(1).trim_end_matches('='),
+            key(2).trim_end_matches('=')
+        ))
+    };
+    for (one, same, other) in [
+        (
+            of(format!("tuic://{ID}:p@a.example:1?sni=a#one")),
+            of(format!("tuic://{ID}:p@a.example:1?sni=b#two")),
+            of(format!("tuic://{ID}:q@a.example:1#one")),
+        ),
+        (
+            of("anytls://p@a.example:1?sni=a#one".to_string()),
+            of("anytls://p@a.example:1?fp=qq#two".to_string()),
+            of("anytls://p@b.example:1#one".to_string()),
+        ),
+        (
+            wireguard(1, "#one"),
+            wireguard(1, "&keepalive=5#two"),
+            wireguard(1, "&jc=3#one"),
+        ),
+        (
+            of("masque://u:p@a.example:1#one".to_string()),
+            of("masque://u:p@a.example:1?sni=b#two".to_string()),
+            of("masque://u:p@a.example:1?alpn=h2#one".to_string()),
+        ),
+    ] {
+        assert_eq!(one, same);
+        assert_ne!(one, other);
+    }
+    assert_eq!(connection_of("tuic://token@a.example:1"), None);
 }
