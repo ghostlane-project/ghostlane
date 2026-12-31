@@ -10,8 +10,8 @@
 //! - the front (`start_front`): a core in a process of its own whose inbound
 //!   is the probe's (and, in proxy mode, the proxy the person asked for), its
 //!   way out the line itself (VLESS, over TCP or XHTTP, and Hysteria2) or the
-//!   SOCKS port of the engine in front of it (a room); in tun mode hev
-//!   (`gl-routes`) takes what the device carries to that inbound;
+//!   SOCKS port of the engine in front of it (a room); in tun mode it serves
+//!   the tun (`gl_routes::tun`) itself, beside that inbound;
 //! - the probe: one request through a SOCKS port.
 //!
 //! Proxy mode is the core's own inbound. No other program stands in front.
@@ -30,7 +30,7 @@ use coreconfig::{
     Keepalive, Masque, Own, Plan, RealityKeys, SocksLogin, Spec, Tls, Transport, Tuic, WireGuard,
 };
 use gl_links::NativeLine;
-use gl_routes::hev::HevParams;
+use gl_routes::tun::TUN_NAME;
 use gocompat::time::Timestamp;
 use serde_json::{json, Value};
 use ureq::config::Config;
@@ -328,13 +328,35 @@ pub fn core_config(
     user: Option<&UserInbound>,
     through: Option<(&str, u16, &str, &str)>,
 ) -> Result<String, String> {
-    let plan = Plan {
-        own: Own::Tunnel {
-            port: i32::from(probe_port),
-            login: probe_login.clone(),
-        },
-        lan: None,
+    let own = Own::Tunnel {
+        port: i32::from(probe_port),
+        login: probe_login.clone(),
     };
+    config_of(spec, own, user, through)
+}
+
+/// [`core_config`] for tun mode: the core serves the system's tunnel itself,
+/// beside the probe's inbound.
+pub fn tunnel_config(
+    spec: &Spec,
+    probe_port: u16,
+    probe_login: &SocksLogin,
+    through: Option<(&str, u16, &str, &str)>,
+) -> Result<String, String> {
+    let own = Own::System {
+        port: i32::from(probe_port),
+        login: probe_login.clone(),
+    };
+    config_of(spec, own, None, through)
+}
+
+fn config_of(
+    spec: &Spec,
+    own: Own,
+    user: Option<&UserInbound>,
+    through: Option<(&str, u16, &str, &str)>,
+) -> Result<String, String> {
+    let plan = Plan { own, lan: None };
     let text = build_plan(spec, &plan, false).map_err(|e| e.to_string())?;
     if user.is_none() && through.is_none() {
         return Ok(text);
@@ -425,24 +447,6 @@ fn split_address(address: &str) -> Result<(String, u16), String> {
 // ---------------------------------------------------------------------------
 // The engine, the front
 
-/// The program that stands in front of the tun and its rules.
-pub fn locate_hev() -> Result<PathBuf, String> {
-    let named = std::env::var_os("GHOSTLANE_HEV").filter(|n| !n.is_empty());
-    let path = match named {
-        Some(named) => PathBuf::from(named),
-        None => std::env::current_exe()
-            .map_err(|e| format!("this program's own path: {e}"))?
-            .parent()
-            .ok_or("this program has no directory to look for ghostlane-hev in")?
-            .join("ghostlane-hev"),
-    };
-    if path.is_file() {
-        Ok(path)
-    } else {
-        Err(format!("no ghostlane-hev at {}", path.display()))
-    }
-}
-
 fn options(state_dir: &Path, log: &Log) -> Result<Options, String> {
     let program = engine_child::locate_here()?;
     let mut options = Options::new(program, state_dir.join("sessions"));
@@ -453,16 +457,15 @@ fn options(state_dir: &Path, log: &Log) -> Result<Options, String> {
     Ok(options)
 }
 
-/// A core in a process of its own, with the tun's hev in front of it in tun
-/// mode.
+/// A core in a process of its own; in tun mode it serves the tun.
 struct CoreFront {
     core: engine_child::EngineChild,
 }
 
 impl Front for CoreFront {
     fn close(&self) -> Result<(), String> {
-        // the tun is not the line's: it stays, and refuses what it takes
-        // until another core listens where it sends
+        // the tun is not the line's: it stays, and what goes into it goes
+        // nowhere until another core takes it
         Engine::stop(&self.core)
     }
 }
@@ -478,50 +481,40 @@ fn start_front(
     let options = options(state_dir, log)?;
     let (_, probe_port) = split_address(&p.probe_listen)?;
     let login = SocksLogin::new(&p.probe_user, &p.probe_pass);
+    let serves_tun = p.mode == "tun" && !p.preflight;
     let user = (!p.preflight && p.mode == "proxy").then(|| UserInbound {
         listen: p.proxy_listen.clone(),
         port: p.proxy_port,
         user: p.proxy_user.clone(),
         pass: p.proxy_pass.clone(),
     });
-    let text = if p.upstream == "socks" {
+    let (spec, through) = if p.upstream == "socks" {
         let (host, port) = split_address(&p.upstream_addr)?;
-        core_config(
-            &placeholder(),
-            probe_port,
-            &login,
-            user.as_ref(),
-            Some((
-                host.as_str(),
-                port,
-                p.upstream_user.as_str(),
-                p.upstream_pass.as_str(),
-            )),
-        )?
+        (placeholder(), Some((host, port)))
     } else {
-        let spec = in_mode(resolved(spec_from_link(&p.line)?)?, &p.mode);
-        core_config(&spec, probe_port, &login, user.as_ref(), None)?
+        (in_mode(resolved(spec_from_link(&p.line)?)?, &p.mode), None)
     };
-    let core = engine_child::start_core(
-        &options,
-        &text,
-        Some((p.probe_user.as_str(), p.probe_pass.as_str())),
-        None,
-        None,
-    )?;
-    if p.mode == "tun" && !p.preflight {
-        let params = HevParams {
-            binary: locate_hev()?,
-            work_dir: state_dir.join("hev"),
-            socks_addr: p.probe_listen.clone(),
-            user: p.probe_user.clone(),
-            pass: p.probe_pass.clone(),
-            bypass_uid: Some(uid),
-        };
-        if let Some(note) = tun.stand(manager, &params)? {
+    let through = through.as_ref().map(|(host, port)| {
+        (
+            host.as_str(),
+            *port,
+            p.upstream_user.as_str(),
+            p.upstream_pass.as_str(),
+        )
+    });
+    let inbound = (p.probe_user.as_str(), p.probe_pass.as_str());
+    let core = if serves_tun {
+        let text = tunnel_config(&spec, probe_port, &login, through)?;
+        tun.stand(manager, uid)?;
+        let core = engine_child::start_tunnel(&options, &text, inbound, TUN_NAME)?;
+        if let Some(note) = tun.route(Some(uid))? {
             log(note);
         }
-    }
+        core
+    } else {
+        let text = core_config(&spec, probe_port, &login, user.as_ref(), through)?;
+        engine_child::start_core(&options, &text, Some(inbound), None, None)?
+    };
     Ok(Box::new(CoreFront { core }))
 }
 
@@ -1303,6 +1296,29 @@ mod answer_tests {
         };
         assert!(!written("proxy").contains("resolvers"));
         assert!(written("tun").contains(r#""resolvers":["77.88.8.8","9.9.9.9","1.1.1.1","#));
+    }
+
+    /// In tun mode the core serves the tunnel beside the probe's inbound, a
+    /// room's included; the other modes have no tunnel inbound.
+    #[test]
+    fn a_tunnel_config_has_the_systems_inbound_beside_the_probes() {
+        let spec = spec_from_link(XHTTP_LINK).expect("a spec");
+        let login = SocksLogin::new("u", "p");
+        let protocols = |text: &str| -> Vec<String> {
+            let doc: Value = serde_json::from_str(text).expect("json");
+            doc["inbounds"]
+                .as_array()
+                .expect("inbounds")
+                .iter()
+                .map(|inbound| inbound["protocol"].as_str().expect("protocol").to_owned())
+                .collect()
+        };
+        for through in [None, Some(("127.0.0.1", 31_001, "a", "b"))] {
+            let text = tunnel_config(&spec, 31_000, &login, through).expect("a config");
+            assert_eq!(protocols(&text), ["socks", "tun"]);
+        }
+        let text = core_config(&spec, 31_000, &login, None, None).expect("a config");
+        assert_eq!(protocols(&text), ["socks"]);
     }
 
     /// An encrypted line reaches the core as the link says it: the value,

@@ -23,14 +23,9 @@ contents:
     dst: /usr/bin/ghostlane
     file_info:
       mode: 0755
-  # the core's engine and the tun's hev: the program looks for both beside its
-  # own file
+  # the core's engine: the program looks for it beside its own file
   - src: dist/linux-${ARCH}/ghostlane-engine
     dst: /usr/bin/ghostlane-engine
-    file_info:
-      mode: 0755
-  - src: dist/linux-${ARCH}/ghostlane-hev
-    dst: /usr/bin/ghostlane-hev
     file_info:
       mode: 0755
   # @EXT_MODULE@

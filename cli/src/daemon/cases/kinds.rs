@@ -92,7 +92,7 @@ pub fn a_wireguard_conf_is_added_as_its_servers_and_is_there_after_a_restart() {
 }
 
 #[test]
-pub fn a_vpn_link_is_added_and_a_compressed_key_says_why_not() {
+pub fn a_vpn_link_is_added_and_a_broken_key_says_why_not() {
     let conf = format!(
         "[Interface]\nPrivateKey = {PRIVATE}\n[Peer]\nPublicKey = {PUBLIC}\n\
          Endpoint = 203.0.113.9:51820\n"
@@ -107,7 +107,7 @@ pub fn a_vpn_link_is_added_and_a_compressed_key_says_why_not() {
     assert_eq!(rig.entries()[0].label, "Office");
     let response = rig.add("vpn://AAAAAHja");
     assert!(
-        !response.ok && response.message.contains("AmneziaVPN"),
+        !response.ok && response.message.contains("vpn:// key"),
         "{response:?}"
     );
 }

@@ -12,8 +12,8 @@ Everything below is for building the app yourself; the [downloads](../../../../R
 | iOS: System VPN | the core reads the packet tunnel itself for a server's line; `hev-socks5-tunnel` in front of a room and of the external module | `ghostlane-core`, one Rust library inside the extension |
 | macOS: TUN, proxy | root daemon via `SMAppService` that makes the `utun` the engine's core serves (hev for a line of the external module); OS proxy settings and a PAC otherwise | `ghostlane-engine`, a child of the app, and of the daemon with the kill switch on |
 | Windows: TUN, proxy | Wintun, served by the engine's core (hev for a line of the external module), the line leaving by the interface the machine leaves by; the tunnel answers every name itself and the firewall refuses port 53 beside it; OS proxy settings otherwise | `ghostlane-engine`, a child of the app; a second run of it keeps the adapter while the tunnel stands |
-| Linux: TUN | an interface the engine's core serves (hev for a line of the external module) + policy routes; an optional kill switch on a dummy device | `ghostlane-engine`, a child of the app |
-| Linux CLI | the same interface and policy routes, or a local proxy | `ghostlane-engine`, a child of the CLI |
+| Linux: TUN | an interface the engine's core serves (hev for a line of the external module and for a room with no core in front of it) + policy routes; an optional kill switch on a dummy device | `ghostlane-engine`, a child of the app |
+| Linux CLI | an interface the engine's core serves + policy routes, or a local proxy | `ghostlane-engine`, a child of the CLI |
 
 On Windows the system-wide tunnel asks for UAC elevation when it starts and uses the bundled
 Wintun. On Linux it asks for the password through `pkexec` and needs `iproute2` and

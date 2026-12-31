@@ -8,7 +8,7 @@
 //! accepted connections, the local network and the daemon's own user pass.
 //!
 //! The kill switch's table also holds ports 53 and 853 to loopback and the
-//! tun, so that the local network's router is not asked for names while no
+//! tun, as the tun's does once names are asked through it, so that the local network's router is not asked for names while no
 //! line stands, by a program or by a resolver that binds to the link.
 
 use std::io::Write as _;

@@ -22,12 +22,12 @@ help, `make shell-files` writes the completions and the man page in
 `packaging/shell` again, and a test fails until it is done.
 
 `ghostlane-engine` is the core's program at the pin in
-`../scripts/ghostlane-core-pin.sh`, and `ghostlane-hev` is hev-socks5-tunnel; the
-Core build makes both, and `packaging/build-arch.sh` stages them with the program.
+`../scripts/ghostlane-core-pin.sh`; the Core build makes it, and
+`packaging/build-arch.sh` stages it with the program. In tun mode it serves the
+tun itself.
 
 ## Licence
 
 MIT, as the Ghostlane app (GPL-3.0-or-later up to 1.0.521). The engine
-([xray-rust](https://github.com/ghostlane-project/xray-rust), MPL-2.0) and
-hev-socks5-tunnel (MIT) are separate programs in the package, each under its own
-licence. See `COPYRIGHT` and `../THIRD_PARTY_NOTICES.md`.
+([xray-rust](https://github.com/ghostlane-project/xray-rust), MPL-2.0) is a
+separate program in the package, under its own licence. See `COPYRIGHT` and `../THIRD_PARTY_NOTICES.md`.

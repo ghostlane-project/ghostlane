@@ -335,7 +335,6 @@ jobs:
     env:
       TARGET: x86_64-unknown-linux-musl
       CORE_OUT: ${{ github.workspace }}/out/linux
-      HEV_OUT: ${{ github.workspace }}/out/hev-linux
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -350,18 +349,12 @@ jobs:
           echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
           echo "engine_key=core-build-${TARGET}-${GHOSTLANE_CORE_COMMIT}-rust-${GHOSTLANE_CORE_TOOLCHAIN}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
           echo "own_key=rust-desktop-engine-${TARGET}-${GHOSTLANE_CORE_COMMIT}-rust-${GHOSTLANE_CORE_TOOLCHAIN}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
-          echo "hev_key=core-build-hev-linux-$(git rev-parse HEAD:androidApp/src/main/jni/hev-socks5-tunnel)-${{ hashFiles('scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
       - name: The Core build's engine
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/linux
           key: ${{ steps.pin.outputs.engine_key }}
           restore-keys: ${{ steps.pin.outputs.own_key }}
-      - name: The Core build's hev
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: out/hev-linux
-          key: ${{ steps.pin.outputs.hev_key }}
       - name: What the cache did not hold
         id: core
         run: |
@@ -397,7 +390,7 @@ jobs:
         run: |
           set -euo pipefail
           pin="$GHOSTLANE_CORE_COMMIT"
-          smoke='ghostlane version --json | tee /dev/stderr | grep -q "\"core\": \"'"$pin"'\"" && id ghostlane && test -x /usr/bin/ghostlane-engine && test -x /usr/bin/ghostlane-hev'
+          smoke='ghostlane version --json | tee /dev/stderr | grep -q "\"core\": \"'"$pin"'\"" && id ghostlane && test -x /usr/bin/ghostlane-engine'
           # the completions and the man page (packaging/shell), where each system looks
           shell='test -s /usr/share/bash-completion/completions/ghostlane && test -s /usr/share/fish/vendor_completions.d/ghostlane.fish && test -s /usr/share/man/man1/ghostlane.1.gz'
           zsh='test -s /usr/share/zsh/site-functions/_ghostlane'

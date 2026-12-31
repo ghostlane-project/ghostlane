@@ -14,7 +14,7 @@ mod names;
 mod netlink;
 mod watch;
 
-pub mod hev;
+pub mod tun;
 
 pub use names::resolvectl;
 pub use watch::Watcher;
@@ -816,6 +816,34 @@ impl Manager {
         }
     }
 
+    /// Refuses ports 53 and 853 beside the tun, once names are asked through
+    /// it: the tun has no carrier while no engine holds it, and a resolver that
+    /// binds to a link then asks by the machine's own.
+    pub fn hold_names(&self, uid: u32, tun: &str) {
+        let _g = self.guard();
+        beside::put(beside::TUN_TABLE, uid, tun, true);
+    }
+
+    /// Takes the interface numbered `index` away.
+    pub fn remove_link(&self, index: u32) -> Result<(), Error> {
+        let _g = self.guard();
+        Self::remove_link_locked(&mut open()?, index)
+    }
+
+    fn remove_link_locked(sock: &mut Socket, index: u32) -> Result<(), Error> {
+        // ifinfomsg: any family, the index, no flags to change
+        let mut header = [0u8; 16];
+        header[4..8].copy_from_slice(&index.to_ne_bytes());
+        sock.request(
+            netlink::RTM_DELLINK,
+            netlink::NLM_F_REQUEST | netlink::NLM_F_ACK,
+            &header,
+            &[],
+        )
+        .map(drop)
+        .map_err(|e| Error::os(e, "link del"))
+    }
+
     /// Takes the tun's rules and table 2022 out.
     pub fn remove_tun_rules(&self) -> Result<(), Error> {
         let _g = self.guard();
@@ -842,8 +870,9 @@ impl Manager {
     }
 
     /// Removes what a crashed run left: our rules, the engine's rules (9000 to
-    /// 9010), every route of table 2022 and the kill switch (the daemon puts it
-    /// back at once when the stored selection asks). The box has one tun, ours.
+    /// 9010), every route of table 2022, the tun itself, which outlives its
+    /// maker, and the kill switch (the daemon puts it back at once when the
+    /// stored selection asks). The box has one tun, ours.
     pub fn cleanup_stale(&self) -> Result<(), Error> {
         let _g = self.guard();
         let mut errors = Vec::new();
@@ -865,6 +894,11 @@ impl Manager {
                 if !skip_v6(family, &e) {
                     errors.push(e);
                 }
+            }
+        }
+        if let Some(index) = tun::index_of(&self.exclude_iface) {
+            if let Err(e) = Self::remove_link_locked(&mut sock, index) {
+                errors.push(e);
             }
         }
         Error::join(errors)

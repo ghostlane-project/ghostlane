@@ -139,11 +139,14 @@ case "$FAMILY" in
   tar)
     stage="$tmp/stage"; mkdir -p "$stage"; tar -C "$stage" -xzf "$tmp/$asset"
     as_root install -d "$ROOT/usr/local/bin" "$ROOT/etc/systemd/system" "$ROOT/usr/local/share/doc/ghostlane-cli"
-    # the program, the core's engine and the tun's hev: it looks for the other
-    # two beside its own file
-    for f in ghostlane ghostlane-engine ghostlane-hev; do
+    # the program and the core's engine, which it looks for beside its own file
+    for f in ghostlane ghostlane-engine; do
       as_root install -m 0755 "$stage/$f" "$ROOT/usr/local/bin/$f"
     done
+    # a release whose tun needs hev beside the program carries it
+    if [ -f "$stage/ghostlane-hev" ]; then
+      as_root install -m 0755 "$stage/ghostlane-hev" "$ROOT/usr/local/bin/ghostlane-hev"
+    fi
     # the external module's program, when the release carries one, beside them
     if [ -f "$stage/ghostlane-ext" ]; then
       as_root install -m 0755 "$stage/ghostlane-ext" "$ROOT/usr/local/bin/ghostlane-ext"

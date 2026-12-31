@@ -93,14 +93,6 @@ jobs:
           chmod 0755 "$engine"
           echo "GHOSTLANE_ENGINE=$PWD/$engine" >> "$GITHUB_ENV"
 
-      - name: hev, from the app's tree
-        run: |
-          set -euo pipefail
-          cp -a androidApp/src/main/jni/hev-socks5-tunnel "$RUNNER_TEMP/hev-src"
-          make -C "$RUNNER_TEMP/hev-src" -j"$(nproc)" exec > "$RUNNER_TEMP/hev.log" 2>&1 ||
-            { tail -50 "$RUNNER_TEMP/hev.log"; exit 1; }
-          echo "GHOSTLANE_LEAKS_HEV=$RUNNER_TEMP/hev-src/bin/hev-socks5-tunnel" >> "$GITHUB_ENV"
-
       - name: What the questions need
         run: |
           set -euo pipefail
@@ -138,7 +130,6 @@ jobs:
           mkdir -p cli/dist/linux-amd64
           install -m 0755 cli/target/release/ghostlane cli/dist/linux-amd64/ghostlane
           install -m 0755 "$GHOSTLANE_ENGINE" cli/dist/linux-amd64/ghostlane-engine
-          install -m 0755 "$GHOSTLANE_LEAKS_HEV" cli/dist/linux-amd64/ghostlane-hev
           bash cli/packaging/install-nfpm.sh "$RUNNER_TEMP/nfpm"
           cd cli
           gzip -9nc packaging/shell/ghostlane.1 > dist/ghostlane.1.gz
