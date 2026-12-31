@@ -540,8 +540,8 @@ def rospanel(lab):
 def newer_core(lab):
     """Xray's newest release beside Marzban, where `marzban core-update` puts it.
 
-    The image's own is of December 2024. It looks for the padding of XHTTP's requests where no client has put it
-    since January 2025, and answers every one of them with an error.
+    The image's own is 24.12.31. It looks for the padding of XHTTP's requests where no client has put it since
+    25.1.30, and answers every one of them with an error.
     """
     image = KNOWN_GOOD.get("marzban-core", "ghcr.io/xtls/xray-core:latest")
     folder = os.path.join(lab.work, "marzban-core")
