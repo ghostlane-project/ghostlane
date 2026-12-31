@@ -1,5 +1,6 @@
 # The Mac's leak check (scripts/leak-checks/mac.sh): the app's own tunnel
-# controller and engine start, the real helper and hev, real browsers, and
+# controller and engine start, the real helper and engine serving its utun (and
+# then, shortly, hev), real browsers, and
 # tcpdump on the physical interface from before the control to the end. A red
 # run says that something a person does left the Mac beside the tunnel.
 #
