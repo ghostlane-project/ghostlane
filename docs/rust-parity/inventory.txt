@@ -97,7 +97,7 @@ room.check                           | a,m,l,w | sharedUI/src/androidMain/kotlin
 room.failover.engine                 | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::failoverRoomIds | The engine moves to the next room of a failover group while the session is live
 room.failover.ios                    | i | docs/dev/ios-room-failover.md::room | On iOS the tunnel extension reads the next room off the list's header and hands it to the engine, through the tunnel
 room.failure-reasons                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/OlcrtcFailure.kt::OlcrtcFailure | A failed room says why: a dead key, an empty room, a full room, a tunnel that carried nothing
-carrier.telemost                     | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_TELEMOST | olcRTC over Yandex Telemost
+carrier.telemost                     | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_TELEMOST | olcRTC over Yandex Telemost, a room is the meeting's link or its number, over vp8channel
 carrier.wbstream                     | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_WB_STREAM | olcRTC over WB Stream
 carrier.jitsi                        | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_JITSI | olcRTC over Jitsi, self-hosted rooms included
 carrier.salutejazz                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_SALUTEJAZZ | olcRTC over Sber SaluteJazz, always over datachannel

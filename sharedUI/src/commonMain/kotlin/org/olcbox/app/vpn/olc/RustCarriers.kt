@@ -7,9 +7,9 @@ import org.olcbox.app.net.LocationKind
  * Which olcRTC carriers and lanes the Rust core can carry, asked before any
  * tunnel is made.
  *
- * Telemost and WB Stream have no path in the Rust client, and neither has the
- * SEI lane. A room on one of them used to fail late, when the engine was told
- * its provider. Here it is refused up front, with a sentence the caller can
+ * WB Stream has no path in the Rust client, and neither has the SEI lane. A
+ * room on one of them used to fail late, when the engine was told its
+ * provider. Here it is refused up front, with a sentence the caller can
  * show. Jitsi is carried (WebSocket and BOSH, over datachannel): it is named in
  * [carriedProviders] and is never in [retiredProviders]. A carrier the app
  * knows is in exactly one of the two, which a test holds.
@@ -28,14 +28,12 @@ object RustCarriers {
         LocationConfig.PROVIDER_KTALK,
         LocationConfig.PROVIDER_VKTEAMS,
         LocationConfig.PROVIDER_BITRIX24,
-        LocationConfig.PROVIDER_JITSI
+        LocationConfig.PROVIDER_JITSI,
+        LocationConfig.PROVIDER_TELEMOST
     )
 
     /** Carriers (canonical names) the Rust core does not carry. */
-    val retiredProviders: Set<String> = setOf(
-        LocationConfig.PROVIDER_TELEMOST,
-        LocationConfig.PROVIDER_WB_STREAM
-    )
+    val retiredProviders: Set<String> = setOf(LocationConfig.PROVIDER_WB_STREAM)
 
     /** Lanes the Rust core does not carry, whatever the carrier. */
     val retiredTransports: Set<String> = setOf(LocationConfig.TRANSPORT_SEICHANNEL)

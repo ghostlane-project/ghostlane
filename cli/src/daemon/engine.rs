@@ -108,8 +108,8 @@ pub fn logged(world: &World, part: &str) -> bool {
         .any(|line| line.contains(part))
 }
 
-/// A recorded list. Its rooms are of the days when Telemost and WB Stream could be joined: the
-/// daemon's cases need rooms that can be, so the same rooms stand on two other services here.
+/// A recorded list. Its rooms are on Telemost and on WB Stream, which cannot be joined: the daemon's
+/// cases need rooms that can be, and are written for these two services.
 pub fn fixture(name: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("testdata/links")

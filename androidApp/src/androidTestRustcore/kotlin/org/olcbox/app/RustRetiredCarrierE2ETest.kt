@@ -16,9 +16,9 @@ import org.olcbox.app.vpn.service.RustCore
 import org.olcbox.app.vpn.service.RustOlcParams
 
 /**
- * A room on a carrier, or over a lane, that the Rust client no longer carries (Telemost, WB
- * Stream, the SEI lane) is refused with the sentence the app shows for it, before the olcRTC
- * runtime is told anything: by the session, which then starts no engine, and by the engine itself.
+ * A room on a carrier, or over a lane, that the Rust client no longer carries (WB Stream, the SEI
+ * lane) is refused with the sentence the app shows for it, before the olcRTC runtime is told
+ * anything: by the session, which then starts no engine, and by the engine itself.
  * No carrier is reached: the room names nothing, and the refusal comes first.
  */
 @RunWith(AndroidJUnit4::class)
@@ -32,15 +32,15 @@ class RustRetiredCarrierE2ETest {
     }
 
     @Test
-    fun aTelemostRoomIsRefusedBeforeAnEngineIsStarted() {
+    fun aWbStreamRoomIsRefusedBeforeAnEngineIsStarted() {
         e2e.consent()
         e2e.save(
             LocationConfig(
                 name = "e2e-room",
                 id = "e2e-retired-room",
                 key = "ab".repeat(32),
-                bypassProvider = LocationConfig.PROVIDER_TELEMOST,
-                transport = LocationConfig.TRANSPORT_VP8CHANNEL,
+                bypassProvider = LocationConfig.PROVIDER_WB_STREAM,
+                transport = LocationConfig.TRANSPORT_DATACHANNEL,
                 kind = LocationKind.Olcrtc
             )
         )
@@ -48,8 +48,8 @@ class RustRetiredCarrierE2ETest {
             e2e.start()
             e2e.waitFor("a status that says why", 60_000) { e2e.error() != null }
             val message = e2e.error().orEmpty()
-            e2e.say("RESULT a Telemost room on the Rust core: $message")
-            assertTrue("the status names the carrier and what to use instead: '$message'", message.contains("Telemost rooms are no longer carried"))
+            e2e.say("RESULT a WB Stream room on the Rust core: $message")
+            assertTrue("the status names the carrier and what to use instead: '$message'", message.contains("WB Stream rooms are no longer carried"))
             assertFalse(
                 "no olcRTC engine was started: ${e2e.logSinceStart().takeLast(20)}",
                 e2e.logged("Starting olcRTC (Rust core)")
@@ -63,7 +63,6 @@ class RustRetiredCarrierE2ETest {
     @Test
     fun theEngineRefusesARetiredCarrierOrLaneWithItsSentence() {
         val cases = listOf(
-            Triple(LocationConfig.PROVIDER_TELEMOST, LocationConfig.TRANSPORT_VP8CHANNEL, "Telemost rooms are no longer carried"),
             Triple(LocationConfig.PROVIDER_WB_STREAM, LocationConfig.TRANSPORT_DATACHANNEL, "WB Stream rooms are no longer carried"),
             Triple(LocationConfig.PROVIDER_SALUTEJAZZ, LocationConfig.TRANSPORT_SEICHANNEL, "The SEI lane is no longer carried"),
         )

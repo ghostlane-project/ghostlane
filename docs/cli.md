@@ -186,8 +186,8 @@ A key of Amnezia's own service is listed with a note, for only their app is let
 in there. A server of a `.conf` is named by `# Name = …`, or else by a comment
 right above or right below its `[Peer]`; with neither, by its host.
 
-A room on Yandex Telemost or WB Stream is listed but not joined, and so is the
-`seichannel` transport.
+A room on WB Stream is listed but not joined, and so is the `seichannel`
+transport.
 
 **Which core carries what.** Every line runs in the program `ghostlane-engine`,
 which the daemon starts. An olcRTC room and an XHTTP line each get an engine

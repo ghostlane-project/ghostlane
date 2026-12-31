@@ -141,7 +141,7 @@ class RustCheckE2ETest {
     @Test
     fun a4_aCarrierTheCoreDoesNotCarryIsRefusedBeforeAnyRoom() {
         hub.reset(PipeHub.Room.Ends("app room check: unused"))
-        // Guard: on the Go runtime these two carriers would dial their real API hosts.
+        // Guard: on the Go runtime this carrier would dial its real API host.
         // Prove the Rust core is the one answering, with the carrier none on loopback,
         // before any other carrier is named.
         val guard = runBlocking { OlcRtcConnectionChecker.checkRoom(request("guard"), context) }
@@ -151,13 +151,12 @@ class RustCheckE2ETest {
             guard.engine
         )
         hub.reset(PipeHub.Room.Ends("app room check: unused"))
-        for (carrier in listOf("telemost", "wbstream")) {
-            val (r, _) = timed("check on $carrier") {
-                runBlocking { OlcRtcConnectionChecker.checkRoom(request("unused-$carrier", provider = carrier), context) }
-            }
-            assertFailedOnRust(r)
-            assertTrue(r.reason.orEmpty(), r.reason.orEmpty().contains(carrier))
+        val carrier = "wbstream"
+        val (r, _) = timed("check on $carrier") {
+            runBlocking { OlcRtcConnectionChecker.checkRoom(request("unused-$carrier", provider = carrier), context) }
         }
+        assertFailedOnRust(r)
+        assertTrue(r.reason.orEmpty(), r.reason.orEmpty().contains(carrier))
         assertEquals(emptyList<String>(), hub.joined)
     }
 

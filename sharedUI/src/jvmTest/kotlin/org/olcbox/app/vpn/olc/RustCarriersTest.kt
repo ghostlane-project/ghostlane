@@ -11,7 +11,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Telemost, WB Stream and the SEI transport have no path in the Rust core.
+ * WB Stream and the SEI transport have no path in the Rust core.
  * They are refused with a sentence before any tunnel starts, hidden in the
  * carrier picker, and the default carrier is one that is live.
  */
@@ -19,7 +19,7 @@ class RustCarriersTest {
 
     @Test
     fun retiredCarriersAreRefusedWithASentence() {
-        for (name in listOf("telemost", "Telemost", "yandex", "yandex_telemost", "wbstream", "WB-Stream", "wildberries")) {
+        for (name in listOf("wbstream", "WB-Stream", "wildberries")) {
             val why = RustCarriers.refusal(name, LocationConfig.TRANSPORT_VP8CHANNEL)
             assertNotNull(why, name)
             assertTrue(why.endsWith("."), "a sentence: $why")
@@ -29,7 +29,6 @@ class RustCarriersTest {
 
     @Test
     fun theSentenceNamesTheCarrier() {
-        assertTrue("Telemost" in RustCarriers.refusal(LocationConfig.PROVIDER_TELEMOST, LocationConfig.TRANSPORT_VP8CHANNEL)!!)
         assertTrue("WB Stream" in RustCarriers.refusal(LocationConfig.PROVIDER_WB_STREAM, LocationConfig.TRANSPORT_VP8CHANNEL)!!)
     }
 
@@ -77,8 +76,7 @@ class RustCarriersTest {
     /** A carrier the app knows is carried or retired, never neither: a new one needs a decision here. */
     @Test
     fun everyCarrierTheAppKnowsIsCarriedOrRetired() {
-        val known = LocationConfig.supportedBypassProviders.toSet() +
-            LocationConfig.PROVIDER_TELEMOST + LocationConfig.PROVIDER_WB_STREAM
+        val known = LocationConfig.supportedBypassProviders.toSet() + LocationConfig.PROVIDER_WB_STREAM
         for (provider in known) {
             val carried = provider in RustCarriers.carriedProviders
             val retired = provider in RustCarriers.retiredProviders
@@ -98,7 +96,6 @@ class RustCarriersTest {
     @Test
     fun thePickerHidesTheRetiredOnes() {
         val offered = LocationConfig.supportedBypassProviders
-        assertFalse(LocationConfig.PROVIDER_TELEMOST in offered, "$offered")
         assertFalse(LocationConfig.PROVIDER_WB_STREAM in offered, "$offered")
         for (provider in offered) {
             assertNull(RustCarriers.refusal(provider, LocationConfig.normalizeTransport(LocationConfig.DEFAULT_TRANSPORT, provider)), provider)
@@ -207,6 +204,25 @@ class RustCarriersTest {
             "This version of the app does not carry \"vkt\" rooms. Update the app.",
             RustCarriers.refusal("vkt", "vp8channel")
         )
+    }
+
+    @Test
+    fun telemostIsCarriedAndRunsVp8channelAlone() {
+        for (name in listOf("telemost", " Telemost ", "yandex", "yandex_telemost")) {
+            assertNull(RustCarriers.refusal(name, "vp8channel"), name)
+            assertEquals(LocationConfig.PROVIDER_TELEMOST, LocationConfig.normalizeProvider(name))
+        }
+        assertEquals(
+            listOf(LocationConfig.TRANSPORT_VP8CHANNEL),
+            LocationConfig.supportedTransportsForProvider("telemost")
+        )
+        assertEquals("Telemost", LocationConfig.providerDisplayName("telemost"))
+        assertEquals(
+            LocationConfig.TRANSPORT_VP8CHANNEL,
+            LocationConfig.normalizeTransport(LocationConfig.TRANSPORT_DATACHANNEL, "telemost")
+        )
+        assertNotNull(RustCarriers.refusal("telemost", LocationConfig.TRANSPORT_SEICHANNEL))
+        assertEquals(1, LocationConfig.supportedBypassProviders.count { it == LocationConfig.PROVIDER_TELEMOST })
     }
 
     @Test

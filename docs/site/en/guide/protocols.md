@@ -119,8 +119,8 @@ carries. Its rooms hold a fixed number of seats. For the rooms of the project's 
 before you join. We maintain the engine at
 [ghostlane-project/olcrtc](https://github.com/ghostlane-project/olcrtc).
 
-olcRTC rides eight meeting services: Sber SaluteJazz, VK Calls, MTS Link, DION,
-Kontur Talk, VK Teams, Bitrix24 and Jitsi. Yandex Telemost and WB Stream rooms
+olcRTC rides nine meeting services: Sber SaluteJazz, VK Calls, MTS Link, DION,
+Kontur Talk, VK Teams, Bitrix24, Yandex Telemost and Jitsi. WB Stream rooms
 are not carried: connecting to one says so. A server list says which one each room is on, and
 a provider that offers one exit over several of them shows up as a server per
 service. SaluteJazz admits a guest to a call's data channels only, so its rooms
@@ -129,7 +129,8 @@ MTS Link room its meeting's, and both run over `vp8channel`; a DION room is its
 event, written as the event's link or as the bare slug a list carries, and runs
 over `vp8channel` too; a Kontur Talk room is its room's link, with or without
 the `https://`, and runs over `datachannel`; a VK Teams room is its call's join link, or the bare hash, and runs over `vp8channel`; a Bitrix24 room is
-its portal and alias, `<portal>/<alias>`, or the conference's link, and runs over `datachannel`.
+its portal and alias, `<portal>/<alias>`, or the conference's link, and runs over `datachannel`;
+a Telemost room is its meeting's link, or the number in it, and runs over `vp8channel`.
 
 A meeting service can stop letting guests in, and then no room on it opens,
 whatever the app. That is so for VK Calls and SaluteJazz.

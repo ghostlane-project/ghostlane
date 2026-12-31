@@ -248,7 +248,7 @@ data class LocationConfig(
         const val PROVIDER_BITRIX24 = "bitrix24"
         /**
          * The carrier a room with no carrier name (a blank one) lands on. A
-         * live one: Telemost and WB Stream are refused by the Rust core
+         * live one: WB Stream is refused by the Rust core
          * (vpn/olc/RustCarriers), and so is a name the app does not know.
          */
         const val DEFAULT_BYPASS_PROVIDER = PROVIDER_SALUTEJAZZ
@@ -262,8 +262,8 @@ data class LocationConfig(
         const val DEFAULT_VP8_BATCH = 64
 
         /**
-         * What the carrier picker offers. Telemost and WB Stream are not here:
-         * they are still read (an old list names them), and refused at connect.
+         * What the carrier picker offers. WB Stream is not here: it is still
+         * read (an old list names it), and refused at connect.
          */
         val supportedBypassProviders = listOf(
             PROVIDER_JITSI,
@@ -273,7 +273,8 @@ data class LocationConfig(
             PROVIDER_DION,
             PROVIDER_KTALK,
             PROVIDER_VKTEAMS,
-            PROVIDER_BITRIX24
+            PROVIDER_BITRIX24,
+            PROVIDER_TELEMOST
         )
 
         val supportedTransports = listOf(
@@ -284,7 +285,8 @@ data class LocationConfig(
 
         fun supportedTransportsForProvider(provider: String): List<String> {
             return when (normalizeProvider(provider)) {
-                PROVIDER_TELEMOST -> listOf(TRANSPORT_VP8CHANNEL, TRANSPORT_SEICHANNEL)
+                // Telemost relays a guest's camera: vp8channel alone.
+                PROVIDER_TELEMOST -> listOf(TRANSPORT_VP8CHANNEL)
                 PROVIDER_JITSI -> listOf(TRANSPORT_DATACHANNEL)
                 // SaluteJazz guests get data channels only, no media track.
                 PROVIDER_SALUTEJAZZ -> listOf(TRANSPORT_DATACHANNEL)
