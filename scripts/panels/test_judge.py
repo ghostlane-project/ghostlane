@@ -71,6 +71,35 @@ class Compare(unittest.TestCase):
     def test_a_list_that_was_not_added_is_wrong_once(self):
         self.assertEqual(["the app added nothing: Http 500"], self.wrong(lambda s: s.update(imported=False, failure="Http 500")))
 
+    def test_the_new_kinds_are_held_to_the_panels_names_like_the_others(self):
+        tags = ["tuic", "anytls", "wireguard", "amneziawg", "masque"]
+        entry = {"panel": "lab", "version": "1", "servers": tags, "leftOut": []}
+
+        def seen(names):
+            return lambda s: s.update(leftOut={"notSupported": 0, "damaged": 0, "thisDevice": 0},
+                                      servers=[{"name": n, "scheme": "x"} for n in names])
+        self.assertEqual([], self.wrong(seen([f"{t}-lab" for t in tags]), entry=entry))
+        self.assertEqual(["masque: open on the panel, and no such servers in the app"], self.wrong(seen(tags[:-1]), entry=entry))
+
+    def test_a_server_that_loses_its_tag_is_known_by_the_name_the_panel_entry_gives(self):
+        entry = {"panel": "lab", "version": "1", "servers": ["ss", "amneziawg"], "leftOut": [], "called": {"amneziawg": "x.panel.test"}}
+        change = lambda s: s.update(leftOut={"notSupported": 0, "damaged": 0, "thisDevice": 0},
+                                    servers=[{"name": "ss", "scheme": "ss"}, {"name": "x.panel.test", "scheme": "wireguard"}])
+        self.assertEqual([], self.wrong(change, entry=entry))
+        del entry["called"]
+        self.assertEqual(2, len(self.wrong(change, entry=entry)))
+
+    def test_a_list_beside_the_customers_has_its_own_servers(self):
+        item = {"id": "wireguard file", "expect": {}, "servers": ["x.panel.test"]}
+
+        def file(*names):
+            return lambda s: s.update(leftOut={"notSupported": 0, "damaged": 0, "thisDevice": 0},
+                                      servers=[{"name": n, "scheme": "wireguard"} for n in names])
+        self.assertEqual([], self.wrong(file("x.panel.test"), item=item))
+        for names in ((), ("x.panel.test", "x.panel.test"), ("other",)):
+            with self.subTest(names=names):
+                self.assertEqual(1, len(self.wrong(file(*names), item=item)))
+
     def test_a_list_of_an_ended_customer_may_have_to_fail(self):
         item = {"id": "ended", "expect": {"failure": "Rejected"}}
         self.assertEqual([], self.wrong(lambda s: s.update(failure="Rejected", imported=False, servers=[]), item=item))
@@ -110,9 +139,28 @@ class Control(unittest.TestCase):
                 line = json.dumps(judge.nowhere(config)["outbounds"][0])
                 self.assertIn(judge.NOBODY, line)
                 settings = config["outbounds"][0]["settings"]
+                if config["outbounds"][0]["protocol"] == "wireguard":
+                    for peer in settings["peers"]:
+                        self.assertNotIn(f'"{peer["endpoint"]}"', line)
+                    continue
                 servers = [settings, *settings.get("vnext", []), *settings.get("servers", [])]
                 for address in {p["address"] for p in servers if "address" in p}:
                     self.assertNotIn(f'"address": "{address}"', line)
+
+    def test_a_wireguard_server_moves_by_its_endpoint_and_keeps_the_tunnels_addresses(self):
+        for endpoint in ("server.example:51820", "203.0.113.9:51820", "[2001:db8::1]:51820"):
+            with self.subTest(endpoint):
+                settings = {"address": ["10.0.0.2/32"], "peers": [{"publicKey": "k", "endpoint": endpoint}]}
+                config = {"outbounds": [{"protocol": "wireguard", "settings": settings}]}
+                changed = judge.nowhere(config)["outbounds"][0]["settings"]
+                self.assertEqual(f"{judge.NOBODY}:51820", changed["peers"][0]["endpoint"])
+                self.assertEqual(["10.0.0.2/32"], changed["address"])
+                self.assertEqual(endpoint, settings["peers"][0]["endpoint"])
+
+    def test_a_config_with_no_server_or_two_is_no_control(self):
+        for peers in ([], [{"endpoint": "a.example:1"}, {"endpoint": "b.example:1"}]):
+            with self.subTest(len(peers)), self.assertRaises(ValueError):
+                judge.nowhere({"outbounds": [{"protocol": "wireguard", "settings": {"peers": peers}}]})
 
 
 if __name__ == "__main__":
