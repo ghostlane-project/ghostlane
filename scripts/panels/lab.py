@@ -537,6 +537,24 @@ def rospanel(lab):
 # ---- Marzban (Xray) --------------------------------------------------------------------------------------------------
 
 
+def newer_core(lab):
+    """Xray's newest release beside Marzban, where `marzban core-update` puts it.
+
+    The image's own is of December 2024. It looks for the padding of XHTTP's requests where no client has put it
+    since January 2025, and answers every one of them with an error.
+    """
+    image = KNOWN_GOOD.get("marzban-core", "ghcr.io/xtls/xray-core:latest")
+    folder = os.path.join(lab.work, "marzban-core")
+    os.makedirs(folder, exist_ok=True)
+    run("docker", "rm", "-f", "marzban-core", check=False)
+    run("docker", "pull", "-q", image)
+    run("docker", "create", "--name", "marzban-core", image)
+    run("docker", "cp", "marzban-core:/usr/local/bin/xray", os.path.join(folder, "xray"))
+    run("docker", "rm", "marzban-core")
+    IMAGES["marzban-core"] = json.loads(run("docker", "image", "inspect", image))[0]["RepoDigests"][0]
+    return folder
+
+
 def marzban(lab):
     host, image = f"marzban.{DOMAIN}", "gozargah/marzban:latest"
     says, password = lab.says("Marzban"), secrets.token_urlsafe(16)
@@ -544,9 +562,11 @@ def marzban(lab):
         "UVICORN_PORT": "12800", "SUDO_USERNAME": "lab", "SUDO_PASSWORD": password,
         "XRAY_SUBSCRIPTION_URL_PREFIX": f"https://{host}:{FRONT_PORT}", "SUB_PROFILE_TITLE": says["name"],
         "SUB_SUPPORT_URL": says["support"], "SUB_UPDATE_INTERVAL": str(says["interval"]),
+        "XRAY_EXECUTABLE_PATH": "/var/lib/marzban/xray-core/xray",
     }
     # On the machine's own network, as its installer puts it: without a certificate it answers this machine alone.
     version = docker("marzban", image, "--network", "host", "-v", f"{lab.certs}:/certs:ro",
+                     "-v", f"{newer_core(lab)}:/var/lib/marzban/xray-core:ro",
                      *[a for k, v in settings.items() for a in ("-e", f"{k}={v}")])
     api = Api("http://127.0.0.1:12800", host=host)
     api.headers["Authorization"] = "Bearer " + until("Marzban lets its admin in", 90, lambda: api(

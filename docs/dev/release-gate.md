@@ -102,6 +102,8 @@ limit, and opens every kind of server the panel has. Then:
 - **A panel whose newest image does not come up**, or whose own set-up changed, is started from
   the image in `scripts/panels/known-good.json`. A release then goes on with a warning; the daily
   run is red, so that somebody mends the set-up.
+- **Marzban** runs with the newest Xray, put where its own `marzban core-update` puts it. Its image
+  holds one of December 2024, which refuses XHTTP to every client since January 2025.
 - **ProofKit** is a service with no image to start. Its job reads a test subscription on a machine
   of its own and prints kinds and counts, never a name, an address or a word of the list.
 - The panels are other people's images, with the first passwords every copy has. They run only on
