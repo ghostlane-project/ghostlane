@@ -40,12 +40,22 @@ jobs:
   knobs:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        lines: [websocket]
-        machine: [1, 2, 3, 4, 5]
+        lines: [reality, plain, httpupgrade, websocket, xhttp, grpc, trojan, vmess, shadowsocks, anytls]
+        machine: [1]
+        told: [knobs]
+        program: [knoblab.py]
+        include:
+          - {lines: websocket, machine: 2, told: knobs, program: knoblab.py}
+          - {lines: wireguard, machine: 1, told: knobs-wg, program: knoblab.py}
+          - {lines: amneziawg, machine: 1, told: knobs-wg, program: knoblab.py}
+          - {lines: masque, machine: 1, told: knobs-wg, program: knoblab.py}
+          - {lines: vpn, machine: 1, told: knobs-vpn, program: vpnlab.py}
+          - {lines: vpn, machine: 2, told: knobs-vpn, program: vpnlab.py}
+          - {lines: vpn, machine: 3, told: knobs-vpn, program: vpnlab.py}
     name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -55,6 +65,17 @@ jobs:
         with:
           name: knobs-engine
           path: lab
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        if: matrix.lines == 'amneziawg'
+        with:
+          go-version: '1.26.5'
+          cache: false
+      - name: AmneziaWG's server
+        if: matrix.lines == 'amneziawg'
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOBIN="$RUNNER_TEMP/bin" go install -trimpath github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261221
+          sudo install "$RUNNER_TEMP/bin/amneziawg-go" /usr/local/bin/
       - name: The programs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,9 +87,13 @@ jobs:
       - name: Measure
         env:
           MEASURED: ${{ matrix.lines }}
+          TOLD: ${{ matrix.told }}
+          PROGRAM: ${{ matrix.program }}
         run: |
           set -euo pipefail
-          VARIANTS="$(tr '\n' ';' < scripts/speed/knobs)"; export VARIANTS="${VARIANTS%;}"
-          sudo --preserve-env=VARIANTS python3 -u scripts/speed/knoblab.py measure --engines engines --ghostlane lab/ghostlane-engine \
-            --previous before/ghostlane-engine --only ghostlane,previous --lines "$MEASURED" --tries 3 --seconds 1.5 --out results.json | tee said
+          VARIANTS="$(tr '\n' ';' < "scripts/speed/$TOLD")"; export VARIANTS="${VARIANTS%;}"
+          only=ghostlane,previous
+          case "$MEASURED" in vpn|wireguard|masque) only=ghostlane,xray;; amneziawg) only=ghostlane,mihomo;; esac
+          sudo --preserve-env=VARIANTS python3 -u "scripts/speed/$PROGRAM" measure --engines engines --ghostlane lab/ghostlane-engine \
+            --previous before/ghostlane-engine --only "$only" --lines "$MEASURED" --tries 3 --seconds 1.5 --out results.json | tee said
           sed -n '/^### /,$p' said >> "$GITHUB_STEP_SUMMARY"
