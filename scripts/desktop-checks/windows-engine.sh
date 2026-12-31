@@ -416,14 +416,17 @@ done
 say "$(cat "$work/servers.out")"
 
 # WindowsHostEngineRealTest, as the app's build runs its tests. --rerun: what it reads
-# is no input Gradle knows of, and a result from the build cache ran nothing.
+# is no input Gradle knows of, and a result from the build cache ran nothing. The engine that
+# serves the adapter loads wintun.dll from beside itself, where the class path puts it
+# (HEV_WINDOWS_DIR).
 results="$root/sharedUI/build/test-results/jvmTest"
 class=org.olcbox.app.vpn.desktop.engine.host.WindowsHostEngineRealTest
 rm -f "$results/TEST-$class.xml"
 set +e
 (
   cd "$root"
-  WINDOWS_ENGINE_CHECK="$work/check.json" HEV_OUT="$hev_out" GHOSTLANE_ENGINE_BINARY="$engine" GHOSTLANE_CORE_COMMIT="$commit" \
+  WINDOWS_ENGINE_CHECK="$work/check.json" HEV_OUT="$hev_out" HEV_WINDOWS_DIR="$hev_out" \
+    GHOSTLANE_ENGINE_BINARY="$engine" GHOSTLANE_CORE_COMMIT="$commit" \
     ./gradlew :sharedUI:jvmTest --rerun --tests "$class" --stacktrace
 )
 gradle=$?
