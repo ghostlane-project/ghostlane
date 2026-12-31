@@ -44,27 +44,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lines: [xhttp]
-        machine: [1, 2, 3, 4]
-        told: [knobs-h2]
+        lines: [vpn]
+        machine: [1, 2, 3, 4, 5]
+        told: [knobs-vpnup]
         program: [knoblab.py]
         include:
+          - {lines: trojan, machine: 1, told: knobs-up, program: knoblab.py}
+          - {lines: trojan, machine: 2, told: knobs-up, program: knoblab.py}
+          - {lines: trojan, machine: 3, told: knobs-up, program: knoblab.py}
+          - {lines: trojan, machine: 4, told: knobs-up, program: knoblab.py}
+          - {lines: httpupgrade, machine: 1, told: knobs-up, program: knoblab.py}
+          - {lines: httpupgrade, machine: 2, told: knobs-up, program: knoblab.py}
+          - {lines: httpupgrade, machine: 3, told: knobs-up, program: knoblab.py}
+          - {lines: plain, machine: 1, told: knobs-up, program: knoblab.py}
+          - {lines: plain, machine: 2, told: knobs-up, program: knoblab.py}
+          - {lines: websocket, machine: 1, told: knobs-up, program: knoblab.py}
+          - {lines: vmess, machine: 1, told: knobs-up, program: knoblab.py}
           - {lines: wireguard, machine: 1, told: knobs-wg, program: knoblab.py}
           - {lines: wireguard, machine: 2, told: knobs-wg, program: knoblab.py}
           - {lines: wireguard, machine: 3, told: knobs-wg, program: knoblab.py}
           - {lines: wireguard, machine: 4, told: knobs-wg, program: knoblab.py}
-          - {lines: vpn, machine: up-1, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
-          - {lines: vpn, machine: up-2, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
-          - {lines: vpn, machine: up-3, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
-          - {lines: vpn, machine: up-4, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
-          - {lines: wireguard, machine: eight-1, told: knobs-none, program: perflab.py, order: 'D', streams: '8'}
-          - {lines: wireguard, machine: eight-2, told: knobs-none, program: perflab.py, order: 'D', streams: '8'}
-          - {lines: wireguard, machine: eight-3, told: knobs-none, program: perflab.py, order: 'D', streams: '8'}
-          - {lines: trojan, machine: up-1, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
-          - {lines: trojan, machine: up-2, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
-          - {lines: trojan, machine: up-3, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
-          - {lines: trojan, machine: up-4, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
-          - {lines: websocket, machine: up-1, told: knobs-none, program: perflab.py, order: 'U', streams: '1'}
     name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
