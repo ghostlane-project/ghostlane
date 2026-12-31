@@ -13,16 +13,17 @@
 #     that went away;
 #   - the watch sees the move, tells it until the line is bound to the second
 #     network, and the line is started again bound there; a fetch through the
-#     same tun (the same device under the same hev process) is carried again,
-#     from the second network.
+#     same tun (the same device, taken by the new run of the engine) is carried
+#     again, from the second network.
 #
 # Two namespaces joined by two veth pairs, one per network:
 #   machine  neta0 10.241.1.2/24 (the first network) and netb0 10.241.2.2/24
-#            (the second); the default route by 10.241.1.1 on neta0. hev,
-#            built from the app's tree and run as root, holds the tun ghostlane-app0;
-#            table 51820 is its default route, and the rules send every
-#            socket there but root's and those bound to an interface, as the
-#            app's Linux tunnel does. The test (Gradle, as the user) runs here.
+#            (the second); the default route by 10.241.1.1 on neta0. The tun
+#            ghostlane-app0, made by root for the user and served by the core of
+#            the test's engine, is the default route of table 51820, and the
+#            rules send every socket there but root's and those bound to an
+#            interface, as the app's Linux tunnel does. The test (Gradle, as the
+#            user) runs here.
 #   world    peera0 10.241.1.1/24 and peerb0 10.241.2.1/24; on its loopback
 #            a VLESS server over plain TCP (10.242.0.10:443), the line's, and
 #            an HTTP origin (10.242.0.30:80), each writing down the address
@@ -37,8 +38,8 @@
 # with GHOSTLANE_ENGINE (the program), GHOSTLANE_CORE_COMMIT (the commit it
 # must say it was built from), DESKTOP_CHECK_OS and DESKTOP_CHECK_WORK (an
 # empty directory of its own). On another OS it says so and passes. Needs
-# passwordless sudo, iproute2, Python 3.9 or later, make and a C compiler
-# (hev), and Java 21 with the Android SDK for the Gradle build.
+# passwordless sudo, iproute2, Python 3.9 or later, and Java 21 with the Android
+# SDK for the Gradle build.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -60,7 +61,7 @@ work="$(cd "$work" && pwd)"
 
 # ---- what it needs ------------------------------------------------------------
 sudo -n true 2> /dev/null || die "no passwordless sudo: no namespace can be made"
-for tool in ip make cc; do
+for tool in ip; do
   command -v "$tool" > /dev/null || die "no $tool on this machine"
 done
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2> /dev/null || die "no Python 3.9 or later"
@@ -83,17 +84,6 @@ print("ghostlane-engine %s at %s (%s)" % (v["engine"], v["pin"][:12], v["target"
 PY
 )" || die "the program is not the pin's: $said"
 say "$said"
-
-# ---- hev, from the app's tree --------------------------------------------------
-hev_tree="androidApp/src/main/jni/hev-socks5-tunnel"
-hev_rev="$(git -C "$root" rev-parse "HEAD:$hev_tree" 2> /dev/null || echo unknown)"
-rm -rf "$work/hev-src"
-cp -a "$root/$hev_tree" "$work/hev-src"
-make -C "$work/hev-src" -j"$(nproc)" exec REV_ID="${hev_rev:0:12}" > "$work/hev-build.log" 2>&1 ||
-  die "hev did not build: $(tail -c 800 "$work/hev-build.log")"
-hev="$work/hev-src/bin/hev-socks5-tunnel"
-[ -x "$hev" ] || die "the build wrote no hev-socks5-tunnel"
-say "hev-socks5-tunnel built from the app's tree ${hev_rev:0:12}"
 
 # ---- the namespaces --------------------------------------------------------------
 machine="gl-l4-m-$$"
@@ -247,48 +237,21 @@ for service in line origin; do
 done
 
 # ---- the standing tun ---------------------------------------------------------------
-# hev's file is this check's own, the shape of the app's: the tun, and the
-# line's port with a login. The port is the one the test's line listens on.
+# As the app's Linux tunnel makes it: root makes the interface for the user, and
+# the engine, the user's, serves it with its core. It stays when the engine goes.
+# The line also has a port with a login, which the test asks for.
 port=17080
 username=watch-user
 password="$(python3 -I -c 'import secrets; print(secrets.token_hex(12))')"
-cat > "$work/hev.yml" <<YAML
-tunnel:
-  name: ghostlane-app0
-  mtu: 1500
-  multi-queue: false
-  ipv4: 10.0.88.88
-
-socks5:
-  address: 127.0.0.1
-  port: $port
-  username: '$username'
-  password: '$password'
-
-misc:
-  log-file: stderr
-  log-level: warn
-YAML
-chmod 0600 "$work/hev.yml"
-in_machine "$hev" "$work/hev.yml" > "$work/hev.log" 2>&1 &
-# `ip link show ... up` names the device only while it is up.
-tun_up() { [ -n "$(in_machine ip link show dev ghostlane-app0 up 2> /dev/null || true)" ]; }
-for _ in $(seq 1 100); do
-  tun_up && break
-  sleep 0.1
-done
-tun_up || die "hev made no tun: $(tail -c 600 "$work/hev.log")"
-hev_pid=""
-for pid in $(sudo -n ip netns pids "$machine"); do
-  if [ "$(cat "/proc/$pid/comm" 2> /dev/null)" = hev-socks5-tunn ]; then hev_pid="$pid"; fi
-done
-[ -n "$hev_pid" ] || die "hev is not running in the machine's namespace"
+in_machine ip tuntap add dev ghostlane-app0 mode tun user "$(id -u)" || die "no tun interface could be made"
+in_machine ip addr add 10.0.88.88/32 dev ghostlane-app0
+in_machine ip link set ghostlane-app0 mtu 1500 up || die "the tun interface did not come up"
 in_machine sysctl -qw net.ipv4.conf.ghostlane-app0.rp_filter=0
 in_machine ip route add default dev ghostlane-app0 table 51820
 in_machine ip rule add uidrange 0-0 lookup main pref 10
 in_machine ip rule add lookup 51820 pref 20
 tun_index="$(in_machine cat /sys/class/net/ghostlane-app0/ifindex)"
-say "hev holds ghostlane-app0 (index $tun_index, process $hev_pid); the machine leaves by neta0"
+say "ghostlane-app0 (index $tun_index) is the machine's way for the user; it leaves by neta0"
 
 # ---- the move, and what the test reads --------------------------------------------------
 cat > "$work/move.sh" <<'SH'
@@ -318,7 +281,6 @@ json.dump({
     "origin_log": "$work/world-origin.log",
     "tun": "ghostlane-app0",
     "tun_index": $tun_index,
-    "hev_pid": $hev_pid,
     "outcomes": "$work/outcomes.txt",
 }, open(sys.argv[1], "w"), indent=2)
 PY
@@ -408,7 +370,6 @@ out = "".join(e.text or "" for e in suite.iter("system-out"))
 print("== what the test printed, its end")
 print("\n".join(out.splitlines()[-120:]))
 PY
-  echo "== hev"; tail -n 20 "$work/hev.log" || true
   echo "== the line's server"; tail -n 20 "$work/world-line.log" || true
 fi
 
@@ -423,7 +384,6 @@ esac
   echo "#### the physical interface watch (K2)"
   echo
   echo "- $said"
-  echo "- hev-socks5-tunnel from the app's tree \`${hev_rev:0:12}\`"
   echo "- PhysicalInterfaceWatchRealTest: $verdict"
   sed 's/^/- /' "$work/outcomes.txt"
 } >> "$summary"

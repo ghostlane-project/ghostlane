@@ -26,8 +26,8 @@ Every release also asks, for each system it builds (iPhone and iPad aside), whet
 | Workflow | What it asks | What it does not cover |
 | --- | --- | --- |
 | `linux-leaks.yml` | The app and the installed console package, asked as a user, as root, from a container and by two browsers, while connected and while lines change | Other distributions than the runner's |
-| `mac-leaks.yml` | The app's tunnel controller with its helper and hev in front of a SOCKS port, real browsers, the engine or hev killed, proxy mode | A signed release package; Apple chips only when asked |
-| `windows-leaks.yml` | The real controller, hold and engine on a network that pushes its own routes, with browsers | The installer |
+| `mac-leaks.yml` | The app's tunnel controller with its helper and the engine serving its utun, then shortly hev, real browsers, the engine or hev killed, proxy mode | A signed release package; Apple chips only when asked |
+| `windows-leaks.yml` | The real controller, hold and engine serving the adapter, then shortly hev, on a network that pushes its own routes, with browsers | The installer |
 | `android-leaks.yml` | Emulators of API 29 and 35, every app in the tunnel, the app killed and started again | A real phone |
 
 An iPhone or iPad needs a real phone, so no workflow checks it. A change of what the iPhone is told of the tunnel (its profile, the tunnel's settings, hev's) therefore goes to TestFlight alone first: a signed release of every system is refused until a phone has connected with that build and `scripts/iphone-tried.record` says so (`scripts/release-guard.sh phone`). `gate: skip` leaves the leak checks out with the gate, and the release says so. A signed release also needs its page of news in English and Russian (`scripts/release-guard.sh notes`).

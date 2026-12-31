@@ -1,7 +1,8 @@
 name: Windows leaks
 # What leaves a Windows computer beside the tunnel: the physical adapter is
 # captured while every kind of question is asked at each moment of a session,
-# with the real controller, hold and engine (scripts/desktop-checks/windows-leaks.ps1,
+# with the real controller, hold and engine, the tunnel served by the engine's
+# core and then, shortly, by hev (scripts/desktop-checks/windows-leaks.ps1,
 # scripts/leak-checks/). With "without_hold" the hold is left out and the run
 # must be red. No secret, nothing signed or published.
 on:
@@ -37,6 +38,7 @@ on:
       - scripts/hev-patches/**
       - scripts/ghostlane-core-pin.sh
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/Windows*.kt
+      - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/engine/**
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/PacServer.kt
       - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/WinInetConnection.kt
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/WindowsLeakRealTest.kt
@@ -149,6 +151,7 @@ jobs:
             ${{ runner.temp }}/windows-leaks/*.json
             ${{ runner.temp }}/windows-leaks/*.pcapng
             ${{ runner.temp }}/windows-leaks/engine.err
+            ${{ runner.temp }}/windows-leaks/steps.log
             sharedUI/build/test-results/jvmTest/*.xml
           if-no-files-found: ignore
           retention-days: 7

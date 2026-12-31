@@ -17,6 +17,10 @@
 # The program is a stand-in that follows the engine's run contract (pf-group.sh);
 # the watch's own timing is PhysicalInterfaceWatchTest's.
 #
+# The tunnel here is hev's, which a line of the external module still uses; the
+# block and the group are the same for the utun the engine serves, whose handover
+# own-tunnel.sh checks.
+#
 #   sudo bash scripts/mac-checks/watch.sh <helper-check> <hev> <user> <stand-in-line> [<engine>]
 #
 #

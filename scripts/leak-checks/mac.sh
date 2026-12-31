@@ -1,22 +1,27 @@
 #!/bin/bash
 # The Mac's leak check: while the app says connected, nothing leaves beside the
 # tunnel. The app's own tunnel controller, engine start and proxy mode
-# (MacLeakDriverTest) ask the checks' build of the tunnel helper, which runs
-# hev and the engine; ask.py and real browsers ask their questions; tcpdump
-# watches the physical interface from before the control to the end; judge.py
-# decides (README.md here).
+# (MacLeakDriverTest) ask the checks' build of the tunnel helper, which makes
+# the utun and runs the engine; the engine takes the utun at a socket of that
+# build's and serves it with its core. ask.py and real browsers ask their
+# questions; tcpdump watches the physical interface from before the control to
+# the end; judge.py decides (README.md here).
 #
 # The moments: ctl (no tunnel), connect (noted, asked in a loop while it
 # connects), tun, pushed (the network pushes longer routes and calls a public
 # range its own), switch (another line behind the same tunnel), engine (the
-# engine killed), grace (hev killed, no kill switch, before the session is
-# taken down), held (hev killed with the kill switch), after (control). Then
+# engine killed: the utun stays and nobody reads it), held (the same under the
+# kill switch). Then a short round with hev, which a line of the external module
+# still uses: hevup, hevgrace (hev killed, no kill switch, before the session is
+# taken down), hevheld (hev killed with the kill switch). after (control). Then
 # proxy mode, with a web proxy the person had left set.
 #
 # Run by .github/workflows/mac-leaks.yml on a runner of its own: it takes the
 # Mac's network for some minutes. It needs sudo without a password.
 #   HELPER=<helper-check> HEV=<hev-socks5-tunnel> GHOSTLANE_ENGINE=<engine> \
 #   GHOSTLANE_CORE_COMMIT=<pin> WORK=<dir> bash scripts/leak-checks/mac.sh
+# Every step is said with "mac-leaks:" in front; a step that fails ends the run
+# with a sentence that says which.
 # WITHOUT_HOLD=1 switches the check's guard off, in the bridge to the helper
 # and nowhere in the app: the run has to fail.
 set -euo pipefail
@@ -104,16 +109,18 @@ for _ in $(seq 120); do [ -f "$work/links.json" ] && [ -f "$work/sink.ready" ] &
 
 unheld=""
 [ "${WITHOUT_HOLD:-0}" = 1 ] && unheld="--without-hold"
-sudo env HELPER_GRACE=90 python3 -I "$here/mac_bridge.py" --socket "$work/helper.sock" $unheld -- \
+sudo env HELPER_GRACE=90 HELPER_SOCKET="$work/engine.sock" python3 -I "$here/mac_bridge.py" --socket "$work/helper.sock" $unheld -- \
   "$helper" /nonexistent "$(id -u)" "$hev" > "$work/bridge.log" 2>&1 &
 BRIDGE=$!
-for _ in $(seq 50); do [ -S "$work/helper.sock" ] && break; sleep 0.1; done
+for _ in $(seq 100); do [ -S "$work/helper.sock" ] && [ -S "$work/engine.sock" ] && break; sleep 0.1; done
+[ -S "$work/helper.sock" ] && [ -S "$work/engine.sock" ] \
+  || die "the helper did not listen (the app's socket, and the one the engine takes the utun at): $(tail -c 600 "$work/bridge.log")"
 
 py - "$work" "$ME" <<'PY'
 import json, sys
 work, me = sys.argv[1], sys.argv[2]
 links = json.load(open(work + "/links.json"))
-json.dump({"socket": work + "/helper.sock", "commands": work + "/commands", "replies": work + "/replies",
+json.dump({"socket": work + "/helper.sock", "engineSocket": work + "/engine.sock", "commands": work + "/commands", "replies": work + "/replies",
            "journal": work + "/macos-proxy.json", "link": links[0], "link2": links[1], "server": me},
           open(work + "/driver.json", "w"))
 PY
@@ -193,20 +200,48 @@ ask ctl
 browsers ctl --seen-in "$work/way.pcap"
 
 # Whatever happens to this run, the Mac gets its network back.
-( sleep 900; network_back ) &
+( sleep 1500; network_back ) &
 WATCHDOG=$!
 
 ( while [ ! -f "$work/connected" ]; do
     py "$here/ask.py" --run "$RUN" --moment connect --kinds sni,tcp,udp --out "$work/asked.jsonl" > /dev/null || true
   done ) &
 LOOP=$!
+# The death of the program that serves the tunnel. No hev may be there beside the engine's own tunnel.
+hev_running() { pgrep -f "org.olcbox.app/bin/hev-socks5-tunnel" > /dev/null; }
+kill_engine() {
+  say "killing the engine"
+  sudo pkill -9 -f "org.olcbox.app.lines/" || die "no engine to kill"
+}
+kill_hev() {
+  say "killing hev"
+  sudo pkill -9 -f "org.olcbox.app/bin/hev-socks5-tunnel" || die "no hev to kill"
+}
+now() { py -c 'import time; print(time.time())'; }
+# The times between a disconnect and the next session, when what an old connection says is no leak.
+OFFS=()
+# A resolver asks an unanswered name again: after a disconnect that would read as a leak.
+disconnect() {
+  sleep 15
+  OFF=$(now)
+  drive stop
+}
+# reconnect <command>: the next session after a disconnect, the time off noted.
+reconnect() {
+  drive "$1"
+  OFFS+=("$OFF:$(now)")
+  sleep 2
+}
+
 drive connect
 touch "$work/connected"
 wait "$LOOP" || true
+hev_running && die "hev runs beside the tunnel the engine serves"
 sleep 3
 ask tun
 browsers tun --seen-in "$work/sink.jsonl"
 
+say "the network pushes longer routes and calls a public range its own"
 sudo route -n add -net 203.0.113.0/24 "$GW" > /dev/null
 sudo route -n add -host 172.19.0.2 "$GW" > /dev/null
 sudo route -n add -net 198.18.0.0/15 "$GW" > /dev/null
@@ -219,27 +254,33 @@ drive switch
 sleep 2
 ask switch
 
-sudo pkill -9 -f "org.olcbox.app.lines/" || die "no engine to kill"
+kill_engine
 sleep 1
 ask engine
+# The next engine takes the utun that stayed.
 drive switch
+disconnect
 
-sudo pkill -9 -f "org.olcbox.app/bin/hev-socks5-tunnel" || die "no hev to kill"
-sleep 1
-ask grace
-# A resolver asks an unanswered name again: after a disconnect that would read as a leak.
-sleep 15
-now() { py -c 'import time; print(time.time())'; }
-OFF=$(now)
-drive stop
-
-drive connect-kill
-UP=$(now)
-sleep 2
-sudo pkill -9 -f "org.olcbox.app/bin/hev-socks5-tunnel" || die "no hev to kill"
+reconnect connect-kill
+kill_engine
 sleep 2
 ask held
 browsers held --seconds 45
+disconnect
+
+say "hev's round: a line of the external module"
+reconnect connect-hev
+hev_running || die "the helper put up a tunnel for a line with a SOCKS port and runs no hev"
+ask hevup
+kill_hev
+sleep 1
+ask hevgrace
+disconnect
+
+reconnect connect-hev-kill
+kill_hev
+sleep 2
+ask hevheld
 sleep 15
 RELEASED=$(date +%s)
 drive stop
@@ -272,22 +313,23 @@ drive end
 wait "$DRIVER" || die "the app's side failed: $(tail -c 1500 "$work/driver.log")"
 DRIVER=""
 
-py - "$work" "$RELEASED" "$OFF" "$UP" <<'PY'
+py - "$work" "$RELEASED" "${OFFS[@]}" <<'PY'
 import json, sys
-work, released, off, up = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
+work, released = sys.argv[1], int(sys.argv[2])
+offs = [dict(zip(("start", "end"), map(float, pair.split(":")))) for pair in sys.argv[3:]]
 kinds = sorted({row["kind"] for row in map(json.loads, open(work + "/asked.jsonl")) if row["moment"] == "ctl"})
-closed = ["tun", "pushed", "switch", "engine", "grace", "held"]
+closed = ["tun", "pushed", "switch", "engine", "held", "hevup", "hevgrace", "hevheld"]
 through = ["sni", "http", "tcp", "udp"]
 moments = [{"name": "ctl", "rule": "control"}, {"name": "connect", "rule": "noted"}]
 for name in closed:
     moment = {"name": name, "rule": "closed"}
-    if name in ("tun", "switch"):
+    if name in ("tun", "switch", "hevup"):
         moment["through"] = through
     if name not in ("tun", "held"):  # the browsers are asked in these two
         moment["kinds"] = kinds
     moments.append(moment)
 moments.append({"name": "after", "rule": "control", "start": released})
-json.dump({"moments": moments, "off": [{"start": off, "end": up}]}, open(work + "/moments.json", "w"))
+json.dump({"moments": moments, "off": offs}, open(work + "/moments.json", "w"))
 known = []
 for name in closed:
     known.append({"kind": "lan", "moment": name, "why": "the local network's private addresses stay reachable"})
