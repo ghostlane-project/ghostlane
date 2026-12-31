@@ -1,5 +1,7 @@
 ### On every system
 
+- Five more protocols: TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE. A server comes by its link, the text of a `.conf`, AmneziaVPN's own key, or a list made for Clash, sing-box or Xray.
+- In VPN mode what your apps send goes straight into Ghostlane's own engine, with no second program in between: faster, and with less work for the processor.
 - A list made for another app works as it is: captions under the servers, settings written inside the list, routing rules in INCY's form, a spare address given with the list's own.
 - Every parameter of a server's link is read: XHTTP's `extra`, a pinned certificate, gRPC of many streams, a disguise as plain HTTP.
 - A provider can ask for the first packet to be sent in pieces.
@@ -22,10 +24,6 @@
 
 - Calls: what the other side sent could be lost when the calling app had also reached a server by its name through the same socket.
 
-### Android
-
-- In VPN mode a server's line reads the system's tunnel itself, with no second program in between: faster, and with less work for the processor.
-
 ### Android TV
 
 - A step of the remote to the first row of a sheet no longer pulls the sheet down.
@@ -34,3 +32,4 @@
 
 - The list refreshes by itself, as often as the provider asks or every hour.
 - Servers are taken out of whole Xray, sing-box and Clash configs, captions are shown, and a spare address is asked.
+- It connects the five new protocols too, and its tunnel is served by the same engine.
