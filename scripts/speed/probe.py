@@ -146,8 +146,7 @@ class Far:
             subprocess.run(["nsenter", "--net=/run/netns/" + self.name, "sysctl", "-qw", "%s=%s" % (key, " ".join(value))], check=True)
         speed_lines.HERE, speed_lines.SERVER = "0.0.0.0", "10.9.0.1"
         run = speed.Group.run
-        speed.Group.run = lambda group, command, cpus, log: run(
-            group, (["nsenter", "--net=/run/netns/" + self.name] if group.path.endswith("server") else []) + command, cpus, log)
+        speed.Group.run = lambda group, *words: self.there(run, group, *words) if group.path.endswith("server") else run(group, *words)
 
     def there(self, make, *words):
         """What `make` makes, in the far network."""
