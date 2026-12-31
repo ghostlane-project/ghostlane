@@ -69,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         # Each on a machine of its own, together no longer than one of them.
-        lines: ${{ fromJSON(inputs.lines && format('[{0}]', toJSON(inputs.lines)) || '["reality,plain", "lists,xhttp", "hysteria2,websocket", "grpc,trojan", "vmess,shadowsocks", "httpupgrade,relay"]') }}
+        lines: ${{ fromJSON(inputs.lines && format('[{0}]', toJSON(inputs.lines)) || '["reality,plain", "vpn,lists", "xhttp,hysteria2", "websocket,grpc", "trojan,vmess", "shadowsocks,httpupgrade,relay"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
