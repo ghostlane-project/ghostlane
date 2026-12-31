@@ -99,7 +99,7 @@ proxies:
     assert_eq!(line.addresses, ["10.0.0.2", "fd00::2"]);
     assert_eq!(line.preshared_key, Some(key(3)));
     assert_eq!(line.reserved, Some([1, 2, 3]));
-    assert_eq!((line.mtu, line.keepalive), (Some(1400), Some(25)));
+    assert_eq!((line.mtu, line.keepalive), (Some(1400), Some((25, 25))));
     assert_eq!(line.dns, ["1.1.1.1"]);
     let amnezia = line.amnezia.as_ref().expect("amnezia");
     assert_eq!(amnezia.h2.as_deref(), Some("200-300"));
@@ -203,7 +203,7 @@ fn sing_boxs_outbounds_and_endpoints_are_read() {
     let new = wireguard(&lines[3]);
     assert_eq!(new.addresses, ["10.0.0.3/32"]);
     assert_eq!(new.preshared_key, Some(key(3)));
-    assert_eq!(new.keepalive, Some(5));
+    assert_eq!(new.keepalive, Some((5, 5)));
     assert_eq!(new.allowed_ips, ["::/0"]);
 }
 
@@ -350,7 +350,7 @@ fn a_list_of_links_names_each_kind() {
         ]
     );
     assert_eq!(entries[3].label, "a.example");
-    assert!(entries[5].problem.contains("AmneziaVPN"));
+    assert!(entries[5].problem.contains("vpn:// key"));
     assert_eq!(entries[5].label, "amnezia");
     // a line that is not read is named without what it holds
     assert_eq!(entries[6].label, "tuic://\u{2026}");

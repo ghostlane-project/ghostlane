@@ -27,8 +27,8 @@ use std::fmt;
 use json::{strings, Json, Object};
 pub use lines::{hello_note, reality_hello};
 pub use spec::{
-    Amnezia, AnyTls, HttpDisguise, Lan, Masque, Own, Plan, RealityKeys, SocksLogin, Spec, Tls,
-    Transport, Tuic, Vless, WireGuard,
+    Amnezia, AnyTls, HttpDisguise, Keepalive, Lan, Masque, Own, Plan, RealityKeys, SocksLogin,
+    Spec, Tls, Transport, Tuic, Vless, WireGuard,
 };
 pub use support::hello_name;
 

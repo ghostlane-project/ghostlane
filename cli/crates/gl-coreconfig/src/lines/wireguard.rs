@@ -8,7 +8,7 @@ use base64::Engine;
 
 use super::{not_mine, Line};
 use crate::json::{strings, Json, Object};
-use crate::spec::{Amnezia, Spec};
+use crate::spec::{Amnezia, Keepalive, Spec};
 
 pub struct WireGuard;
 
@@ -54,8 +54,9 @@ fn is_endpoint_host(host: &str) -> bool {
 }
 
 /// Whether a tunnel with these differs from plain WireGuard: junk packets,
-/// padding, a message type other than WireGuard's own, or a packet before the
-/// handshake. `jmin` and `jmax` without a `jc` change nothing.
+/// padding, a message type other than WireGuard's own, a packet before the
+/// handshake, or anything of the third version. `jmin` and `jmax` without a
+/// `jc` change nothing.
 fn obfuscated(values: &Amnezia) -> bool {
     let positive = |number: &Option<u32>| number.is_some_and(|n| n > 0);
     [&values.jc, &values.s1, &values.s2, &values.s3, &values.s4]
@@ -68,6 +69,22 @@ fn obfuscated(values: &Amnezia) -> bool {
         || [&values.i1, &values.i2, &values.i3, &values.i4, &values.i5]
             .into_iter()
             .any(|packet| packet.as_ref().is_some_and(|p| !p.trim().is_empty()))
+        || later(values).iter().any(|(_, value)| value.is_some())
+        || values.random_trailers
+        || values.disable_cookies
+}
+
+/// The third version's texts, by the names the core has for them.
+fn later(values: &Amnezia) -> [(&'static str, &Option<String>); 7] {
+    [
+        ("headerProtectionKey", &values.header_protection_key),
+        ("contentPaddingAddition", &values.content_padding_addition),
+        ("rekeyAfterTime", &values.rekey_after_time),
+        ("rekeyTimeout", &values.rekey_timeout),
+        ("rejectAfterTime", &values.reject_after_time),
+        ("keepaliveTimeout", &values.keepalive_timeout),
+        ("maxHandshakeAttempts", &values.max_handshake_attempts),
+    ]
 }
 
 fn put_amnezia(values: &Amnezia) -> Object {
@@ -95,9 +112,20 @@ fn put_amnezia(values: &Amnezia) -> Object {
         ("i3", &values.i3),
         ("i4", &values.i4),
         ("i5", &values.i5),
-    ] {
+    ]
+    .into_iter()
+    .chain(later(values))
+    {
         if let Some(value) = value {
             out.put(name, value);
+        }
+    }
+    for (name, on) in [
+        ("randomTrailers", values.random_trailers),
+        ("disableCookies", values.disable_cookies),
+    ] {
+        if on {
+            out.put(name, true);
         }
     }
     out
@@ -177,8 +205,10 @@ impl Line for WireGuard {
             format!("{}:{}", s.host, s.port)
         };
         peer.put("endpoint", endpoint);
-        if let Some(seconds) = s.keepalive {
-            peer.put("keepAlive", seconds);
+        match &s.keepalive {
+            Some(Keepalive::Seconds(seconds)) => peer.put("keepAlive", i32::from(*seconds)),
+            Some(Keepalive::Range(range)) => peer.put("keepAlive", range),
+            None => {}
         }
         if !s.allowed_ips.is_empty() {
             peer.put("allowedIPs", strings(&s.allowed_ips));

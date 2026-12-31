@@ -8,7 +8,7 @@
 
 | Из вашего списка | Что он делает |
 | --- | --- |
-| Комнаты olcRTC, Hysteria2, VLESS поверх TCP или XHTTP с Reality или TLS, TUIC, AnyTLS, WireGuard, AmneziaWG ([до 2.0](../../../cli.ru.md#что-может-быть-в-списке)), MASQUE | Подключает |
+| Комнаты olcRTC, Hysteria2, VLESS поверх TCP или XHTTP с Reality или TLS, TUIC, AnyTLS, WireGuard, AmneziaWG, MASQUE | Подключает |
 | VLESS поверх WebSocket, HTTPUpgrade (значит, и WebTunnel), gRPC или HTTP/2, Trojan, Shadowsocks, VMess, SOCKS | Показывает с пометкой |
 | Целый конфиг Xray, sing-box или Clash или `.conf` обычным текстом | Берёт из него серверы |
 | `profile-title`, `subscription-userinfo`, любой отказ, [подпись](list.md#подпись-под-названием) под названием | Показывает |

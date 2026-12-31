@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use coreconfig::spec::{HttpDisguise, Hysteria2, Noise, PortHop, Relay, Vless};
 use coreconfig::{
     build_plan, download_name, pin_download, pin_host, text::is_ip_literal, Amnezia, AnyTls,
-    Masque, Own, Plan, RealityKeys, SocksLogin, Spec, Tls, Transport, Tuic, WireGuard,
+    Keepalive, Masque, Own, Plan, RealityKeys, SocksLogin, Spec, Tls, Transport, Tuic, WireGuard,
 };
 use gl_links::NativeLine;
 use gl_routes::hev::HevParams;
@@ -222,7 +222,7 @@ fn native_spec(line: NativeLine) -> Spec {
             preshared_key: line.preshared_key,
             addresses: line.addresses,
             allowed_ips: line.allowed_ips,
-            keepalive: line.keepalive,
+            keepalive: line.keepalive.map(Keepalive::from),
             mtu: line.mtu,
             reserved: line
                 .reserved
@@ -245,6 +245,15 @@ fn native_spec(line: NativeLine) -> Spec {
                 i3: values.i3,
                 i4: values.i4,
                 i5: values.i5,
+                header_protection_key: values.header_protection_key,
+                content_padding_addition: values.content_padding_addition,
+                rekey_after_time: values.rekey_after_time,
+                rekey_timeout: values.rekey_timeout,
+                reject_after_time: values.reject_after_time,
+                keepalive_timeout: values.keepalive_timeout,
+                max_handshake_attempts: values.max_handshake_attempts,
+                random_trailers: values.random_trailers,
+                disable_cookies: values.disable_cookies,
             }),
             tag: line.label,
         }),

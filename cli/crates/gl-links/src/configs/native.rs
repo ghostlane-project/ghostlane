@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::{
     filled, flag, lower, masks_of, name_of, obj, objects, port, text, texts, too_deep, Object,
 };
-use crate::native::{host_and_port, write};
+use crate::native::{folded, host_and_port, write};
 use crate::text::percent_encode;
 use crate::wireguard::AMNEZIA_NAMES;
 
@@ -79,9 +79,13 @@ fn either(o: &Object, key: &str, other: &str) -> String {
     filled(text(o, key)).unwrap_or_else(|| text(o, other))
 }
 
+/// AmneziaWG's own, whichever way a client writes their names:
+/// `headerProtectionKey`, `header-protection-key`.
 fn say_amnezia(server: &mut Native, values: &Object) {
     for name in AMNEZIA_NAMES {
-        server.say(name, text(values, name));
+        if let Some(key) = values.keys().find(|key| folded(key) == name) {
+            server.say(name, text(values, key));
+        }
     }
 }
 

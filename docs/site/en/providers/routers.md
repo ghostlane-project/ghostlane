@@ -8,7 +8,7 @@ The [command-line client](../../../cli.md) runs on Linux servers and on [routers
 
 | From your list | What it does |
 | --- | --- |
-| olcRTC rooms, Hysteria2, VLESS over TCP or XHTTP with Reality or TLS, TUIC, AnyTLS, WireGuard, AmneziaWG ([up to 2.0](../../../cli.md#what-a-list-may-hold)), MASQUE | Connects them |
+| olcRTC rooms, Hysteria2, VLESS over TCP or XHTTP with Reality or TLS, TUIC, AnyTLS, WireGuard, AmneziaWG, MASQUE | Connects them |
 | VLESS over WebSocket, HTTPUpgrade (so WebTunnel), gRPC or HTTP/2, Trojan, Shadowsocks, VMess, SOCKS | Lists them with a note |
 | A whole Xray, sing-box or Clash config, or a `.conf`, as plain text | Takes the servers out of it |
 | `profile-title`, `subscription-userinfo`, every refusal, a [caption](list.md#a-caption-under-a-name) under a name | Shows them |

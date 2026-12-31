@@ -429,7 +429,7 @@ pub struct WireGuard {
     /// None of them for everything.
     pub allowed_ips: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub keepalive: Option<i32>,
+    pub keepalive: Option<Keepalive>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mtu: Option<i32>,
     /// Three bytes.
@@ -442,9 +442,31 @@ pub struct WireGuard {
     pub tag: String,
 }
 
+/// Seconds between WireGuard's keepalives: a number, or a range `from-to` to
+/// pick from each time.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Keepalive {
+    Seconds(u16),
+    Range(String),
+}
+
+impl From<(u16, u16)> for Keepalive {
+    fn from((from, to): (u16, u16)) -> Self {
+        match from == to {
+            true => Self::Seconds(from),
+            false => Self::Range(format!("{from}-{to}")),
+        }
+    }
+}
+
+fn is_off(switch: &bool) -> bool {
+    !switch
+}
+
 /// AmneziaWG's values, as the core's `amnezia` object takes them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Amnezia {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jc: Option<u32>,
@@ -478,6 +500,24 @@ pub struct Amnezia {
     pub i4: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub i5: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_protection_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_padding_addition: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rekey_after_time: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rekey_timeout: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reject_after_time: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keepalive_timeout: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_handshake_attempts: Option<String>,
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub random_trailers: bool,
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub disable_cookies: bool,
 }
 
 /// A MASQUE proxy (CONNECT-IP) over HTTP/3, or HTTP/2 where the ALPN says so.

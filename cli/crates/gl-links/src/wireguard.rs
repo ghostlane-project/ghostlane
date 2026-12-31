@@ -14,11 +14,34 @@ use crate::native::{comma_list, cut, Params};
 use crate::share::Refusal;
 use crate::text::percent_decode;
 
-/// The names AmneziaWG's values go by in a link, a `.conf` and a Clash list,
-/// in the order they are written.
-pub const AMNEZIA_NAMES: [&str; 16] = [
-    "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4",
+/// The names AmneziaWG's values go by in a link, a `.conf` and a Clash list, in
+/// the order they are written: a `.conf`'s in lower case.
+pub const AMNEZIA_NAMES: [&str; 25] = [
+    "jc",
+    "jmin",
+    "jmax",
+    "s1",
+    "s2",
+    "s3",
+    "s4",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "i1",
+    "i2",
+    "i3",
+    "i4",
     "i5",
+    "headerprotectionkey",
+    "contentpaddingaddition",
+    "rekeyaftertime",
+    "rekeytimeout",
+    "rejectaftertime",
+    "keepalivetimeout",
+    "maxhandshakeattempts",
+    "randomtrailers",
+    "disablecookies",
 ];
 
 const NO_PRIVATE_KEY: &str = "the link's WireGuard private key is not one (32 bytes)";
@@ -28,6 +51,9 @@ const BAD_ADDRESS: &str = "the link's tunnel address is not one";
 const BAD_ALLOWED_IPS: &str = "the link's allowedips are not address ranges";
 const BAD_RESERVED: &str = "the link's reserved is not three bytes";
 const BAD_SIGNATURE: &str = "the link's AmneziaWG signature packet is too long or not text";
+const BAD_HEADER_KEY: &str = "the link's AmneziaWG header protection key is not one";
+const NO_ROOM_FOR_HEADER_KEY: &str =
+    "the link's AmneziaWG header protection needs s1, s2, s3 and s4 of 12 or more";
 
 /// The most ranges of `allowedips` the core takes, and addresses of `dns`.
 const MAX_ALLOWED_IPS: usize = 256;
@@ -35,10 +61,15 @@ const MAX_DNS: usize = 8;
 /// What the core takes for an MTU; another is brought to the nearer of the two.
 const MTU: (i32, i32) = (1280, 1420);
 const MAX_SIGNATURE: usize = 16 * 1024;
+/// The key of the messages' heads is used with the padding before each message,
+/// which has to be this long.
+const PROTECTED_PADDING: u32 = 12;
 
 /// AmneziaWG's values: numbers, the four message types (a number or a range
-/// `from-to`) and the signature packets in AmneziaWG's own notation.
+/// `from-to`), the signature packets in AmneziaWG's own notation, and what its
+/// third version added: a key in base64, ranges, and two switches.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Amnezia {
     pub jc: Option<u32>,
     pub jmin: Option<u32>,
@@ -56,21 +87,46 @@ pub struct Amnezia {
     pub i3: Option<String>,
     pub i4: Option<String>,
     pub i5: Option<String>,
+    pub header_protection_key: Option<String>,
+    pub content_padding_addition: Option<String>,
+    pub rekey_after_time: Option<String>,
+    pub rekey_timeout: Option<String>,
+    pub reject_after_time: Option<String>,
+    pub keepalive_timeout: Option<String>,
+    pub max_handshake_attempts: Option<String>,
+    pub random_trailers: bool,
+    pub disable_cookies: bool,
 }
 
 impl Amnezia {
-    /// Whether a byte on the wire differs from plain WireGuard's: junk before
-    /// the handshake, padding, a message type of its own, a signature packet.
+    /// Whether a tunnel with these differs from plain WireGuard: junk before the
+    /// handshake, padding, a message type of its own, a signature packet, or
+    /// anything of the third version.
     pub fn changes_anything(&self) -> bool {
         let sizes = [self.jc, self.s1, self.s2, self.s3, self.s4];
         let types = [&self.h1, &self.h2, &self.h3, &self.h4];
-        let signatures = [&self.i1, &self.i2, &self.i3, &self.i4, &self.i5];
+        let texts = [
+            &self.i1,
+            &self.i2,
+            &self.i3,
+            &self.i4,
+            &self.i5,
+            &self.header_protection_key,
+            &self.content_padding_addition,
+            &self.rekey_after_time,
+            &self.rekey_timeout,
+            &self.reject_after_time,
+            &self.keepalive_timeout,
+            &self.max_handshake_attempts,
+        ];
         sizes.iter().any(|size| size.is_some_and(|size| size > 0))
             || types.iter().zip(1u32..).any(|(said, plain)| {
                 said.as_deref()
                     .is_some_and(|said| range(said) != Some((plain, plain)))
             })
-            || signatures.iter().any(|packet| packet.is_some())
+            || texts.iter().any(|text| text.is_some())
+            || self.random_trailers
+            || self.disable_cookies
     }
 }
 
@@ -89,7 +145,8 @@ pub struct WireGuardLine {
     pub dns: Vec<String>,
     pub allowed_ips: Vec<String>,
     pub mtu: Option<i32>,
-    pub keepalive: Option<i32>,
+    /// Seconds between keepalives, picked anew each time where the two differ.
+    pub keepalive: Option<(u16, u16)>,
     pub reserved: Option<[u8; 3]>,
     /// None for plain WireGuard.
     pub amnezia: Option<Amnezia>,
@@ -240,6 +297,13 @@ fn range(text: &str) -> Option<(u32, u32)> {
     (from <= to).then_some((from, to))
 }
 
+/// `25`, or `22-30` as AmneziaWG writes it; none for anything else, and for 0.
+fn seconds(text: &str) -> Option<(u16, u16)> {
+    let (from, to) = text.split_once('-').unwrap_or((text, text));
+    let (from, to) = (from.trim().parse().ok()?, to.trim().parse().ok()?);
+    (0 < from && from <= to).then_some((from, to))
+}
+
 fn amnezia(params: &Params) -> Result<Option<Amnezia>, String> {
     let bad = |name: &str| format!("the link's AmneziaWG value {name} is not a number");
     let number = |name: &str| match params.said(name) {
@@ -269,6 +333,27 @@ fn amnezia(params: &Params) -> Result<Option<Amnezia>, String> {
         }
         said => Ok(said),
     };
+    // WireGuard's own is said by nothing at all, by a zero, or in a word.
+    let picked = |name: &str| -> Result<Option<String>, String> {
+        if params.said(name).as_deref() == Some("(off)") {
+            return Ok(None);
+        }
+        Ok(message_type(name)?.filter(|said| said != "0"))
+    };
+    let switch = |name: &str| {
+        let said = params.said(name).map(|said| said.to_ascii_lowercase());
+        match said.as_deref() {
+            None | Some("0" | "false" | "off" | "no") => Ok(false),
+            Some("1" | "true" | "on" | "yes") => Ok(true),
+            Some(_) => Err(format!(
+                "the link's AmneziaWG value {name} is not on or off"
+            )),
+        }
+    };
+    let header_key = match params.said("headerprotectionkey") {
+        Some(said) => Some(key(&said).ok_or(BAD_HEADER_KEY)?).filter(|key| !is_zero_key(key)),
+        None => None,
+    };
     let read = Amnezia {
         jc: number("jc")?,
         jmin: number("jmin")?,
@@ -286,7 +371,21 @@ fn amnezia(params: &Params) -> Result<Option<Amnezia>, String> {
         i3: signature("i3")?,
         i4: signature("i4")?,
         i5: signature("i5")?,
+        header_protection_key: header_key,
+        content_padding_addition: picked("contentpaddingaddition")?,
+        rekey_after_time: picked("rekeyaftertime")?,
+        rekey_timeout: picked("rekeytimeout")?,
+        reject_after_time: picked("rejectaftertime")?,
+        keepalive_timeout: picked("keepalivetimeout")?,
+        max_handshake_attempts: picked("maxhandshakeattempts")?,
+        random_trailers: switch("randomtrailers")?,
+        disable_cookies: switch("disablecookies")?,
     };
+    let paddings = [read.s1, read.s2, read.s3, read.s4];
+    let room = |padding: &Option<u32>| padding.is_some_and(|size| size >= PROTECTED_PADDING);
+    if read.header_protection_key.is_some() && !paddings.iter().all(room) {
+        return Err(NO_ROOM_FOR_HEADER_KEY.to_string());
+    }
     Ok(Some(read).filter(Amnezia::changes_anything))
 }
 
@@ -308,7 +407,6 @@ pub fn parse_wireguard(line: &str) -> Result<WireGuardLine, Refusal> {
         said => Some(key(said).ok_or_else(|| broken(BAD_PRESHARED_KEY))?)
             .filter(|key| !is_zero_key(key)),
     };
-    let number = |text: &str| text.trim().parse::<u16>().ok().map(i32::from);
     let mtu = q
         .get("mtu")
         .trim()
@@ -324,7 +422,7 @@ pub fn parse_wireguard(line: &str) -> Result<WireGuardLine, Refusal> {
         dns: resolvers(q.get("dns")),
         allowed_ips: allowed_ips(q.get("allowedips")).ok_or_else(|| broken(BAD_ALLOWED_IPS))?,
         mtu: mtu.map(|mtu| mtu.clamp(MTU.0, MTU.1)),
-        keepalive: number(q.first(&["keepalive", "persistentkeepalive"])).filter(|s| *s > 0),
+        keepalive: seconds(q.first(&["keepalive", "persistentkeepalive"])),
         reserved: reserved(q.get("reserved")).map_err(broken)?,
         amnezia: amnezia(q).map_err(Refusal::Line)?,
         label: link.label(),
@@ -381,7 +479,7 @@ mod tests {
                 dns: vec!["1.1.1.1".to_string(), "2606:4700:4700::1111".to_string()],
                 allowed_ips: vec!["0.0.0.0/0".to_string(), "::/0".to_string()],
                 mtu: Some(1380),
-                keepalive: Some(25),
+                keepalive: Some((25, 25)),
                 reserved: Some([1, 2, 3]),
                 amnezia: None,
                 label: "WARP one".to_string(),
@@ -437,7 +535,7 @@ mod tests {
                 let line = parse_wireguard(&link).expect(&link);
                 assert_eq!(line.addresses, ["10.1.0.2"]);
                 assert_eq!(line.preshared_key.as_deref(), Some(private.as_str()));
-                assert_eq!(line.keepalive, Some(15));
+                assert_eq!(line.keepalive, Some((15, 15)));
             }
         }
     }
@@ -526,6 +624,41 @@ mod tests {
     }
 
     #[test]
+    fn the_third_versions_values_are_carried_as_they_are_written() {
+        let key = STANDARD.encode([4; 32]);
+        let line = read(&format!(
+            "keepalive=22-30&s1=12&s2=12&s3=12&s4=12&header-protection-key={}&contentpaddingaddition=10-100\
+             &rekeyaftertime=120-120&rekeytimeout=0&rejectaftertime=(off)&randomtrailers=on&disablecookies=false",
+            key.replace('+', "%2B")
+        ));
+        assert_eq!(line.keepalive, Some((22, 30)));
+        assert_eq!(
+            line.amnezia,
+            Some(Amnezia {
+                s1: Some(12),
+                s2: Some(12),
+                s3: Some(12),
+                s4: Some(12),
+                header_protection_key: Some(key),
+                content_padding_addition: Some("10-100".to_string()),
+                rekey_after_time: Some("120".to_string()),
+                random_trailers: true,
+                ..Amnezia::default()
+            })
+        );
+        for value in ["1", "true", "On", "yes"] {
+            let line = read(&format!("disablecookies={value}"));
+            assert!(line.amnezia.expect("amnezia").disable_cookies, "{value}");
+        }
+        // a key of zeroes is none, and needs no padding
+        let none = STANDARD.encode([0; 32]);
+        assert_eq!(read(&format!("headerprotectionkey={none}")).amnezia, None);
+        for none in ["0", "30-22", "1-2-3", "0-5", "-5", "soon", "70000"] {
+            assert_eq!(read(&format!("keepalive={none}")).keepalive, None, "{none}");
+        }
+    }
+
+    #[test]
     fn what_cannot_be_dialled_is_refused_without_its_keys() {
         let (private, public) = keys();
         let zero = STANDARD.encode([0u8; 32]);
@@ -579,9 +712,22 @@ mod tests {
             "h1=5-4",
             "h2=4294967296",
             "jmin=1x",
+            "rekeytimeout=7-3",
         ] {
             let said = refused(&link(&private, &format!("{base}&{bad}")));
             assert!(said.contains("is not a number"), "{bad}: {said}");
+        }
+        let short = format!(
+            "s1=12&s2=12&s3=12&s4=11&headerprotectionkey={}",
+            STANDARD.encode([4; 32])
+        );
+        for (bad, why) in [
+            ("randomtrailers=perhaps", "randomtrailers is not on or off"),
+            ("headerprotectionkey=abc", BAD_HEADER_KEY),
+            (short.as_str(), NO_ROOM_FOR_HEADER_KEY),
+        ] {
+            let said = refused(&link(&private, &format!("{base}&{bad}")));
+            assert!(said.contains(why), "{bad}: {said}");
         }
         let many = vec!["10.0.0.0/8"; 257].join(",");
         let said = refused(&link(&private, &format!("{base}&allowedips={many}")));

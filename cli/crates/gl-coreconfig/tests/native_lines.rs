@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use coreconfig::lines;
 use coreconfig::{
-    build, pin_host, refusal, Amnezia, AnyTls, Masque, RealityKeys, SocksLogin, Spec, Tls, Tuic,
-    WireGuard, DEFAULT_SOCKS_PORT,
+    build, pin_host, refusal, Amnezia, AnyTls, Keepalive, Masque, RealityKeys, SocksLogin, Spec,
+    Tls, Tuic, WireGuard, DEFAULT_SOCKS_PORT,
 };
 
 const ID: &str = "00010203-0405-0607-0809-0a0b0c0d0e0f";
@@ -183,7 +183,7 @@ fn a_wireguard_line_has_no_stream_settings() {
         preshared_key: Some(PUBLIC.to_string()),
         addresses: vec!["10.0.0.2/32".to_string(), "fd00::2/128".to_string()],
         allowed_ips: vec!["0.0.0.0/0".to_string()],
-        keepalive: Some(25),
+        keepalive: Some(Keepalive::Seconds(25)),
         mtu: Some(1380),
         reserved: Some(vec![1, 2, 3]),
         dns: vec!["9.9.9.9".to_string()],
@@ -202,6 +202,22 @@ fn a_wireguard_line_has_no_stream_settings() {
         outbound(&Spec::WireGuard(full)),
         format!(
             r#"{{"tag":"out","protocol":"wireguard","settings":{{"secretKey":"{PRIVATE}","address":["10.0.0.2/32","fd00::2/128"],"peers":[{{"publicKey":"{PUBLIC}","preSharedKey":"{PUBLIC}","endpoint":"[2001:db8::7]:51820","keepAlive":25,"allowedIPs":["0.0.0.0/0"]}}],"mtu":1380,"reserved":[1,2,3],"remoteDNS":["9.9.9.9"],"amnezia":{{"jc":4,"jmin":40,"jmax":70,"s1":0,"h1":"5-9","i1":"<r 16>"}}}}}}"#
+        )
+    );
+    // The third version alone makes the line AmneziaWG's.
+    let third = WireGuard {
+        keepalive: Some(Keepalive::Range("22-30".to_string())),
+        amnezia: Some(Amnezia {
+            rekey_timeout: Some("3-7".to_string()),
+            random_trailers: true,
+            ..Amnezia::default()
+        }),
+        ..wireguard()
+    };
+    assert_eq!(
+        outbound(&Spec::WireGuard(third)),
+        format!(
+            r#"{{"tag":"out","protocol":"wireguard","settings":{{"secretKey":"{PRIVATE}","peers":[{{"publicKey":"{PUBLIC}","endpoint":"203.0.113.7:51820","keepAlive":"22-30"}}],"amnezia":{{"rekeyTimeout":"3-7","randomTrailers":true}}}}}}"#
         )
     );
 }

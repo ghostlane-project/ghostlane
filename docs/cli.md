@@ -180,11 +180,11 @@ What the client takes from a list and its headers:
 
 A list larger than 4 MiB is refused.
 
-Of a `vpn://` link the client reads a `.conf` in it, as 3x-ui shares a server,
-and not AmneziaVPN's own key: export the `.conf` from that app and add it. It
-reads AmneziaWG up to 2.0: header protection, random trailers and ranges of
-times are not read, and a server that uses them does not answer. A server of a
-`.conf` is named by `# Name = …`, or else by its host.
+A `vpn://` key holds a `.conf`, as 3x-ui shares a server, or is AmneziaVPN's
+own: its WireGuard, AmneziaWG and Xray servers are taken, the one in use first.
+A key of Amnezia's own service is listed with a note, for only their app is let
+in there. A server of a `.conf` is named by `# Name = …`, or else by a comment
+right above or right below its `[Peer]`; with neither, by its host.
 
 A room on Yandex Telemost or WB Stream is listed but not joined, and so is the
 `seichannel` transport.
