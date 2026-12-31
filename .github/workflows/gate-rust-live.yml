@@ -5,7 +5,7 @@ name: Gate, Rust client live
 # the pin, runs the engine's suite as the client `rust`, scenarios S0-S3, with the
 # same thresholds as the Go legs, in the same rooms: the first entry of each
 # carrier's pool (SaluteJazz makes its own). One leg per carrier the Rust client
-# has (DION, Kontur Talk, VK Teams and Bitrix24 in the release gate; Jitsi,
+# has (DION, Kontur Talk, VK Teams and Bitrix24 in the release gate; Jitsi, Telemost,
 # SaluteJazz, VK Calls, MTS Link by hand). scripts/gate-run.sh run-rust is the
 # one way in; the reports it leaves are folded into the gate's report as the client
 # `rust` (scripts/gate-merge-reports.py rust-live).
@@ -35,7 +35,7 @@ on:
   workflow_call:
     inputs:
       providers:
-        description: Carriers, comma-separated; the ones the Rust client has are run (dion, ktalk, vkteams, bitrix24; a hand run may name jitsi, salutejazz, vkcalls, mtslink too)
+        description: Carriers, comma-separated; the ones the Rust client has are run (dion, ktalk, vkteams, bitrix24; a hand run may name jitsi, telemost, salutejazz, vkcalls, mtslink too)
         type: string
         default: dion,ktalk,vkteams,bitrix24
       pin:
@@ -66,7 +66,7 @@ on:
   workflow_dispatch:
     inputs:
       providers:
-        description: Carriers, comma-separated (dion, ktalk, vkteams, bitrix24, jitsi, salutejazz, vkcalls, mtslink)
+        description: Carriers, comma-separated (dion, ktalk, vkteams, bitrix24, jitsi, telemost, salutejazz, vkcalls, mtslink)
         type: string
         default: dion,ktalk,vkteams,bitrix24
       pin:
@@ -100,7 +100,7 @@ jobs:
           out='['
           # The names come from this list alone, never from an input, so each is
           # safe to write into JSON; the runner is one of two fixed strings.
-          for p in dion ktalk vkteams bitrix24 jitsi salutejazz vkcalls mtslink; do
+          for p in dion ktalk vkteams bitrix24 jitsi telemost salutejazz vkcalls mtslink; do
             case ",${PROVIDERS// /}," in
               *",${p},"*)
                 runner='"ubuntu-latest"'
@@ -224,6 +224,7 @@ jobs:
       # The first step that holds the leg's secrets: it registers them with the masker.
       - name: Mask the leg's secrets
         env:
+          GATE_TELEMOST_ROOMS: ${{ matrix.provider == 'telemost' && secrets.GATE_TELEMOST_ROOMS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
@@ -236,6 +237,7 @@ jobs:
 
       - name: Check the leg's secrets
         env:
+          GATE_TELEMOST_ROOMS: ${{ matrix.provider == 'telemost' && secrets.GATE_TELEMOST_ROOMS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
@@ -266,6 +268,7 @@ jobs:
       - name: The suite in the live room, with the Rust client
         timeout-minutes: 55
         env:
+          GATE_TELEMOST_ROOMS: ${{ matrix.provider == 'telemost' && secrets.GATE_TELEMOST_ROOMS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}
@@ -292,6 +295,7 @@ jobs:
         id: scrub
         if: always()
         env:
+          GATE_TELEMOST_ROOMS: ${{ matrix.provider == 'telemost' && secrets.GATE_TELEMOST_ROOMS || '' }}
           GATE_VKCALLS_ROOMS: ${{ matrix.provider == 'vkcalls' && secrets.GATE_VKCALLS_ROOMS || '' }}
           GATE_MTSLINK_ROOMS: ${{ matrix.provider == 'mtslink' && secrets.GATE_MTSLINK_ROOMS || '' }}
           GATE_DION_ROOMS: ${{ matrix.provider == 'dion' && secrets.GATE_DION_ROOMS || '' }}

@@ -44,6 +44,7 @@ carriers=(
   "mtslink|mtslink.sh|"
   "dion|dion.sh|"
   "ktalk|ktalk.sh|"
+  "telemost|telemost.sh|"
 )
 
 failed=0

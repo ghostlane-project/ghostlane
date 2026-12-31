@@ -2340,7 +2340,7 @@ class RustClient(unittest.TestCase):
     """The gate's Rust leg (D12, K4): ghostlane-engine on the fake carriers."""
 
     FAKES = {"salutejazz": "fakeroom", "vkcalls": "vkfake", "mtslink": "mtsfake", "dion": "dionfake",
-             "ktalk": "ktalkfake"}
+             "ktalk": "ktalkfake", "telemost": "telemostfake"}
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -2412,11 +2412,11 @@ class RustClient(unittest.TestCase):
     def test_the_fakes_fold_into_a_report_as_the_rust_client_one_leg_a_carrier(self):
         self.all_green()
         rep = self.fold(self.go_report())
-        self.assertEqual((12, 12, 12, 0), (rep["planned"], rep["executed"], rep["passed"], rep["failed"]))
+        self.assertEqual((14, 14, 14, 0), (rep["planned"], rep["executed"], rep["passed"], rep["failed"]))
         legs = [leg for leg in rep["legs"] if leg["client"] == "rust"]
         self.assertEqual(sorted(self.FAKES), sorted(leg["provider"] for leg in legs))
         self.assertEqual({"ghostlane-engine"}, {leg["build"] for leg in legs})
-        self.assertEqual(10, len([c for c in rep["cells"] if c["client"] == "rust"]))
+        self.assertEqual(12, len([c for c in rep["cells"] if c["client"] == "rust"]))
         self.assertEqual(sorted(c["id"] for c in rep["cells"]), [c["id"] for c in rep["cells"]])
         r = self.decide(rep, "--fakes-result", "success")
         self.assertEqual(0, r.returncode, r.stdout)
@@ -2432,6 +2432,7 @@ class RustClient(unittest.TestCase):
         self.put("vkcalls", self.fake_report("vkcalls"))
         self.put("dion", self.fake_report("dion"))
         self.put("ktalk", self.fake_report("ktalk"))
+        self.put("telemost", self.fake_report("telemost"))
         rep = self.fold(self.go_report())
         marker = {c["id"]: c for c in rep["cells"]}["mtsfake-linux/mtslink/*/rust/*"]
         self.assertEqual("fail", marker["status"])
@@ -2439,7 +2440,7 @@ class RustClient(unittest.TestCase):
         self.assertEqual(1, rep["failed"])
         r = self.decide(rep, "--fakes-result", "success")
         self.assertEqual(1, r.returncode)
-        self.assertIn("1 of 11 cells failed", r.stdout)
+        self.assertIn("1 of 13 cells failed", r.stdout)
 
     def test_a_report_for_another_target_or_client_or_a_broken_one_is_rejected(self):
         self.put("salutejazz", self.fake_report("salutejazz", target="interop"))
@@ -2447,12 +2448,14 @@ class RustClient(unittest.TestCase):
         self.put("mtslink", "{not json")
         self.put("dion", self.fake_report("dion", target="mtsfake"))
         self.put("ktalk", self.fake_report("ktalk", client="cli"))
+        self.put("telemost", self.fake_report("telemost", target="dionfake"))
         rep = self.fold(self.go_report())
         legs = {leg["provider"]: leg for leg in rep["legs"] if leg["client"] == "rust"}
         self.assertEqual("target 'interop', not fakeroom", legs["salutejazz"]["reason"])
         self.assertIn("the client 'cli'", legs["vkcalls"]["reason"])
         self.assertEqual("it is not JSON", legs["mtslink"]["reason"])
         self.assertEqual("target 'mtsfake', not dionfake", legs["dion"]["reason"])
+        self.assertEqual("target 'dionfake', not telemostfake", legs["telemost"]["reason"])
         self.assertEqual({"rejected"}, {leg["report"] for leg in legs.values()})
         self.assertEqual(0, len([c for c in rep["cells"] if c["client"] == "rust" and c["status"] == "pass"]))
 
@@ -2521,11 +2524,11 @@ class RustClient(unittest.TestCase):
         rep = self.fold_live(self.fold(self.go_report()))
         live = [c for c in rep["cells"] if c["client"] == "rust" and c["platform"] == "engine-linux"]
         self.assertEqual(16, len(live))
-        self.assertEqual(10, len([c for c in rep["cells"] if c["client"] == "rust" and c["platform"] != "engine-linux"]))
+        self.assertEqual(12, len([c for c in rep["cells"] if c["client"] == "rust" and c["platform"] != "engine-linux"]))
         legs = [leg for leg in rep["legs"] if leg["client"] == "rust" and leg.get("live")]
         self.assertEqual(["jitsi", "mtslink", "salutejazz", "vkcalls"], sorted(leg["provider"] for leg in legs))
         self.assertEqual({"local"}, {leg["target"] for leg in legs})
-        self.assertEqual(2 + 10 + 16, rep["planned"])
+        self.assertEqual(2 + 12 + 16, rep["planned"])
         self.assertEqual(rep["planned"], rep["executed"])
         r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
         self.assertEqual(0, r.returncode, r.stdout)
@@ -2588,7 +2591,7 @@ class RustClient(unittest.TestCase):
         rep = self.fold_live(self.fold(self.go_report()))
         r = self.decide(rep, "--fakes-result", "success", "--rust-live-result", "success")
         self.assertEqual(1, r.returncode)
-        self.assertIn("4 of 28 cells failed", r.stdout)
+        self.assertIn("4 of 30 cells failed", r.stdout)
 
     def test_a_live_job_that_failed_or_was_cancelled_fails_the_verdict(self):
         self.all_green()
@@ -2602,7 +2605,7 @@ class RustClient(unittest.TestCase):
 
     def test_a_provider_the_rust_client_has_not_is_left_out_of_the_live_fold(self):
         self.live_all_green()
-        rep = self.fold_live(self.go_report(), "jitsi,telemost,wbstream")
+        rep = self.fold_live(self.go_report(), "jitsi,max,wbstream")
         self.assertEqual(["jitsi"], [leg["provider"] for leg in rep["legs"] if leg.get("live")])
 
     def test_the_live_table_is_appended_when_asked(self):
@@ -2661,7 +2664,7 @@ class RustClient(unittest.TestCase):
             self.assertEqual(0, r.returncode, r.stderr)
             self.assertIn("-olcrtc.gate-transports=vp8channel", box.go_calls()[0]["argv"])
             bad = box.run("gate-run.sh", "run-rust", str(core), str(engine), str(out),
-                          env=box.env(GATE_PROVIDER="telemost", GATE_TELEMOST_ROOMS=MTS_ROOM))
+                          env=box.env(GATE_PROVIDER="wbstream", GATE_WBSTREAM_ROOMS=MTS_ROOM))
             self.assertEqual(1, bad.returncode)
             self.assertIn("the Rust client has no other carrier", bad.stderr)
         finally:
@@ -2838,6 +2841,23 @@ class RustClient(unittest.TestCase):
         self.assertEqual((1, []), (r.returncode, calls))
         self.assertIn("the vkteams leg needs GATE_VKTEAMS_ROOMS", r.stderr)
 
+    def test_run_rust_accepts_telemost_on_vp8channel(self):
+        r, (call,) = self.run_rust("telemost", "vp8channel", GATE_TELEMOST_ROOMS=f"{TELEMOST_URL},{TELEMOST_SPARE}",
+                                   **self.ALL_LIVE)
+        self.assertEqual(0, r.returncode, r.stderr)
+        argv = call["argv"]
+        self.assertIn("-olcrtc.gate-providers=telemost", argv)
+        self.assertIn("-olcrtc.gate-transports=vp8channel", argv)
+        self.assertIn("-olcrtc.gate-rust-live-scenarios=S0,S1,S2,S3", argv)
+        self.assertFalse([a for a in argv if "telemost.example" in a])
+        # The first room of its pool, and no other carrier's.
+        self.assertEqual(TELEMOST_URL, call["env"]["OLCRTC_GATE_TELEMOST_ROOMS"])
+        self.assertEqual(["OLCRTC_GATE_TELEMOST_ROOMS"],
+                         sorted(k for k in call["env"] if "ROOMS" in k or "SESSION" in k))
+        r, calls = self.run_rust("telemost", "vp8channel", GATE_DION_ROOMS=DION_ROOM)
+        self.assertEqual((1, []), (r.returncode, calls))
+        self.assertIn("the telemost leg needs GATE_TELEMOST_ROOMS", r.stderr)
+
     def test_run_rust_accepts_bitrix24_on_datachannel_with_its_session(self):
         r, (call,) = self.run_rust("bitrix24", "datachannel", **self.ALL_LIVE)
         self.assertEqual(0, r.returncode, r.stderr)
@@ -2910,7 +2930,7 @@ class RustClient(unittest.TestCase):
         live = (REPO / ".github" / "workflows" / "gate-rust-live.yml").read_text()
         self.assertIn("gate-run.sh run-rust", live)
         self.assertNotRegex(live, Wiring.ENGINE_NAMES)
-        for name in ("GATE_TELEMOST_ROOMS", "GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN"):
+        for name in ("GATE_WBSTREAM_ROOMS", "GATE_WBSTREAM_TOKEN"):
             self.assertNotIn(name, live)
         for line in (l.strip() for l in live.splitlines() if "secrets." in l):
             m = re.fullmatch(r"(GATE_[A-Z0-9_]+): \$\{\{ matrix\.provider == '([a-z0-9]+)' && secrets\.(GATE_[A-Z0-9_]+) \|\| '' \}\}", line)
@@ -2971,7 +2991,7 @@ class RustClient(unittest.TestCase):
         (interop / "lib.sh").write_text(
             'OLC_WORK=%s/work\nolc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % self.root)
         for script, fake in (("fakeroom.sh", "fakeroom"), ("vkcalls.sh", "vkfake"), ("mtslink.sh", "mtsfake"),
-                             ("dion.sh", "dionfake"), ("ktalk.sh", "ktalkfake")):
+                             ("dion.sh", "dionfake"), ("ktalk.sh", "ktalkfake"), ("telemost.sh", "telemostfake")):
             (interop / script).write_text(
                 '#!/usr/bin/env bash\nset -e\nmkdir -p "%s/work/gate-artifacts"\n'
                 'echo "$@" > "%s/work/gate-artifacts/args-%s"\n'
@@ -2998,7 +3018,7 @@ class RustClient(unittest.TestCase):
         (interop / "lib.sh").write_text(
             'OLC_WORK=%s/work\nolc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % self.root)
         for script, fake in (("fakeroom.sh", "fakeroom"), ("vkcalls.sh", "vkfake"), ("mtslink.sh", "mtsfake"),
-                             ("dion.sh", "dionfake"), ("ktalk.sh", "ktalkfake")):
+                             ("dion.sh", "dionfake"), ("ktalk.sh", "ktalkfake"), ("telemost.sh", "telemostfake")):
             (interop / script).write_text(
                 '#!/usr/bin/env bash\nset -e\nmkdir -p "%s/work/gate-artifacts"\n'
                 'echo "$@" > "%s/work/gate-artifacts/args-%s"\n'
@@ -3036,7 +3056,7 @@ class RustClient(unittest.TestCase):
         (interop / "lib.sh").write_text(
             'OLC_WORK=%s/work\nolc_engine_client() { printf "#!/bin/sh\\n" > "$2"; chmod +x "$2"; }\n' % self.root)
         for script, fake in (("fakeroom.sh", "fakeroom"), ("vkcalls.sh", "vkfake"), ("mtslink.sh", "mtsfake"),
-                             ("dion.sh", "dionfake"), ("ktalk.sh", "ktalkfake")):
+                             ("dion.sh", "dionfake"), ("ktalk.sh", "ktalkfake"), ("telemost.sh", "telemostfake")):
             (interop / script).write_text(
                 '#!/usr/bin/env bash\nset -e\nmkdir -p "%s/work/gate-artifacts"\n'
                 'echo "$@" > "%s/work/gate-artifacts/args-%s"\n'
@@ -3050,7 +3070,9 @@ class RustClient(unittest.TestCase):
                            capture_output=True, text=True, timeout=60)
         self.assertEqual(0, r.returncode, r.stderr)
         self.assertEqual({"target": "ktalkfake"}, json.loads((out / "ktalk" / "gate-report.json").read_text()))
-        self.assertEqual("gate", (self.root / "work" / "gate-artifacts" / "args-ktalk.sh").read_text().split()[-1])
+        # The last carrier's scratch space is still there: what its script was told.
+        self.assertIn('"telemost|telemost.sh|"', fakes)
+        self.assertEqual("gate", (self.root / "work" / "gate-artifacts" / "args-telemost.sh").read_text().split()[-1])
 
     def test_merge_reports_names_ktalkfake_and_s8r(self):
         self.assertEqual("ktalkfake", merge.RUST_CARRIERS["ktalk"])
