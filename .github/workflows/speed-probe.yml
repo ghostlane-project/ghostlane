@@ -6,22 +6,53 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
+  build:
+    name: The lab's engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build
+        env:
+          GHOSTLANE_CORE_PIN_OVERRIDE: 91b626330ebe480fb0a358211e292c0a67b482e1
+          GHOSTLANE_CORE_SRC: ${{ runner.temp }}/core-src
+          GHOSTLANE_MUSL_TOOLCHAIN_DIR: ${{ runner.temp }}/musl
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends cmake clang lld llvm libclang-dev >/dev/null
+          bash scripts/build-ghostlane-core-host.sh out x86_64-unknown-linux-musl
+          for knob in GL_TURN GL_ARRIVAL GL_MAXMARK GL_INNODELAY; do
+            grep -a -q "$knob" out/bin/x86_64-unknown-linux-musl/ghostlane-engine || { echo "the engine has no $knob"; exit 1; }
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: speed-engine
+          path: out/bin/x86_64-unknown-linux-musl
+          if-no-files-found: error
+          retention-days: 3
+
   probe:
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {lines: "grpc", more: "--orders U"}
-          - {lines: "grpc", more: "--orders U --rounds 4"}
-          - {lines: "httpupgrade", more: "--orders U --profile"}
-          - {lines: "plain", more: "--orders U --profile"}
-          - {lines: "reality", more: "--orders U --profile"}
-          - {lines: "reality", more: "--orders U --profile --rounds 4"}
+          - {lines: "shadowsocks", more: "--orders MD"}
+          - {lines: "vmess", more: "--orders MD"}
+          - {lines: "plain", more: "--orders MD"}
+          - {lines: "grpc", more: "--orders MDU"}
+          - {lines: "xhttp", more: "--orders MDU"}
+          - {lines: "websocket", more: "--orders MD"}
+          - {lines: "httpupgrade", more: "--orders MD"}
+          - {lines: "trojan", more: "--orders MD"}
+          - {lines: "reality", more: "--orders MD"}
     name: ${{ matrix.lines }} ${{ matrix.more }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -31,8 +62,6 @@ jobs:
         with:
           name: speed-engine
           path: lab
-          run-id: 52860964045
-          github-token: ${{ github.token }}
       - name: The programs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,12 +71,11 @@ jobs:
           python3 -I scripts/speed/speed.py fetch engines
           python3 -I scripts/speed/speed.py release now
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends bpftrace "linux-tools-$(uname -r)"
-          sudo sysctl -qw kernel.kptr_restrict=0 kernel.perf_event_paranoid=-1
+          sudo apt-get install -y -qq --no-install-recommends bpftrace
       - name: Probe
         env:
           MEASURED: ${{ matrix.lines }}
-          MORE: ${{ matrix.more || '--orders UD' }}
+          MORE: ${{ matrix.more }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086

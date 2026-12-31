@@ -23,10 +23,12 @@ CALLS = ("write", "writev", "sendto", "sendmsg", "sendmmsg", "read", "readv", "r
 # what the lab's engine is told, by the direction and by the line
 # (BUFFER is the relay's own, in KiB; RMEM and WMEM are the most the kernel lets a socket's queues grow to, everybody's)
 KNOBS = {
-    "U": [""],
-    "D": ["", "GL_RCVLOWAT=32768", "GL_RCVLOWAT=65536", "GL_RCVLOWAT=131072", "GL_RCVLOWAT=262144", "GL_RCVLOWAT=65536 GL_INNOTSENT=131072"],
+    "U": ["", "GL_INNODELAY=1"],
+    "D": ["", "GL_ARRIVAL=0", "GL_MAXMARK=128", "GL_ARRIVAL=1000", "GL_TURN=128"],
+    # eight downloads with a small page beside them
+    "M": ["", "GL_TURN=0", "GL_TURN=256", "GL_TURN=128", "GL_TURN=64", "GL_ARRIVAL=0", "GL_ARRIVAL=0 GL_TURN=128", "GL_INNODELAY=1"],
 }
-MORE = {
+MORE = {} and {
     ("grpc", "U"): ["GL_GRPC=16367 GL_GRPC_TRUST=1", "GL_GRPC=16367 GL_GRPC_TRUST=1 GL_H2BUF=65536", "GL_GRPC=16367 GL_GRPC_TRUST=1 GL_H2BUF=131072",
                     "GL_GRPC=16367 GL_GRPC_TRUST=1 GL_H2BUF=262144", "GL_GRPC_TRUST=1 GL_H2BUF=131072"],
     ("httpupgrade", "U"): ["BUFFER=64", "BUFFER=32", "BUFFER=16", "RMEM=1048576 WMEM=1048576"],
@@ -100,22 +102,32 @@ def with_buffer(path, kib):
         json.dump(session, f)
 
 
-def one(line, order, command, port, engine_cpu, log, server, trace, quota, profile):
+def one(line, order, command, port, engine_cpu, log, server, trace, quota, profile, page_port, page_cpus):
     group, _, _ = speed.started(command, port, engine_cpu, log)
     try:
         if quota:
             with open(group.path + "/cpu.max", "w") as f:
                 f.write("%d 20000" % (200 * quota))
-        load = speed.Load(port, order, 1, speed_lines.inside_tls(line))
+        tls = speed_lines.inside_tls(line)
+        load = speed.Load(port, "D" if order == "M" else order, 8 if order == "M" else 1, tls)
         time.sleep(0.7)
+        reader = order == "M" and subprocess.Popen(
+            ["taskset", "-c", page_cpus, sys.executable, "-I", speed.__file__, "pages", str(speed.Way.socks), str(page_port), "4"] + ["--tls"] * tls,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         t0, m0, c0, s0 = time.monotonic(), sum(load.moved), cpu(group), cpu(server)
-        time.sleep(3)
+        time.sleep(4 if reader else 3)
         t1, m1, c1, s1 = time.monotonic(), sum(load.moved), cpu(group), cpu(server)
+        page = 0.0
+        if reader:
+            said, wrong = reader.communicate(timeout=60)
+            if reader.returncode:
+                raise RuntimeError("the page: " + wrong[-300:])
+            page = float(said)
         calls = traced(group, server, 2) if trace else {}
         shares = by_function(server, 4) if trace and profile else {}
         load.stop()
         took, moved = t1 - t0, max((m1 - m0) / 1e9, 1e-9)
-        return dict({"gbit": moved * 8 / took, "busy": (c1["usage_usec"] - c0["usage_usec"]) / took, "server_busy": (s1["usage_usec"] - s0["usage_usec"]) / took},
+        return dict({"page": page, "gbit": moved * 8 / took, "busy": (c1["usage_usec"] - c0["usage_usec"]) / took, "server_busy": (s1["usage_usec"] - s0["usage_usec"]) / took},
                     **{"c_" + k[:4]: (c1[k] - c0[k]) / moved for k in c0}, **{"s_" + k[:4]: (s1[k] - s0[k]) / moved for k in s0}), calls, shares
     finally:
         group.end()
@@ -176,7 +188,8 @@ def main():
                     speed.give(folder)
                     was = queues(told)
                     try:
-                        result, calls, by = one(line, order, command, ports[0], engine_cpu, log, server, number == args.rounds - 1, args.quota, args.profile)
+                        result, calls, by = one(line, order, command, ports[0], engine_cpu, log, server, number == args.rounds - 1, args.quota, args.profile,
+                                                ports[1], server_cpus)
                     except RuntimeError as e:
                         print("%s, %s: %s" % (line, name, e))
                         continue
@@ -188,11 +201,13 @@ def main():
                     found[(name, told)].append(result)
                     if calls:
                         seen[(name, told)] = calls
-            print("\n=== %s, %s" % (line, {"U": "one upload", "D": "one download"}[order]) + (", the engine has %d %% of its processor" % args.quota if args.quota else ""))
+            print("\n=== %s, %s" % (line, {"U": "one upload", "D": "one download", "M": "eight downloads with a page beside them"}[order]) + (", the engine has %d %% of its processor" % args.quota if args.quota else ""))
             for variant, tries in found.items():
                 if not tries:
                     continue
                 m = {k: statistics.median(t[k] for t in tries) for k in tries[0]}
+                if m["page"]:
+                    print("%-46s a page in %.0f ms (%s)" % (" ".join(variant), m["page"], " ".join("%.0f" % t["page"] for t in tries)))
                 print("%-46s %6.2f Gbit/s (%s) | client %.2f of a core, %.2f s/GB (user %.2f, system %.2f) | server %.2f cores, %.2f s/GB (user %.2f, system %.2f)" % (
                     " ".join(variant), m["gbit"], " ".join("%.2f" % t["gbit"] for t in tries),
                     m["busy"], m["c_usag"], m["c_user"], m["c_syst"], m["server_busy"], m["s_usag"], m["s_user"], m["s_syst"]))

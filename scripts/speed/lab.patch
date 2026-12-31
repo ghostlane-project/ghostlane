@@ -1,435 +1,134 @@
 diff --git a/crates/xray-core-rs/src/policy.rs b/crates/xray-core-rs/src/policy.rs
-index accaec4b..369d63d5 100644
+index f4d6ca22..600f9ef1 100644
 --- a/crates/xray-core-rs/src/policy.rs
 +++ b/crates/xray-core-rs/src/policy.rs
-@@ -496,6 +496,39 @@ where
-             writer.flush().await?;
-             buffer.flushed();
-         }
-+        if buffer.unflushed() > 0 && xray_transport::lab::flush_at_once() {
-+            let waits = std::future::poll_fn(|cx| {
-+                std::task::Poll::Ready(buffer.poll_read(cx, std::pin::Pin::new(&mut *reader)))
-+            })
-+            .await;
-+            match waits {
-+                std::task::Poll::Pending => {
-+                    writer.flush().await?;
-+                    buffer.flushed();
-+                }
-+                std::task::Poll::Ready(read) => {
-+                    let len = read?;
-+                    if len == 0 {
-+                        writer.flush().await?;
-+                        writer.shutdown().await?;
-+                        return Ok(total);
-+                    }
-+                    writer.write_all(buffer.filled(len)).await?;
-+                    total = total.saturating_add(len as u64);
-+                    xray_transport::lab::moved(total - len as u64, total);
-+                    if let Some(counter) = counter {
-+                        counter.fetch_add(len as u64, std::sync::atomic::Ordering::Relaxed);
-+                    }
-+                    buffer.written(len);
-+                    activity.record(len);
-+                    if buffer.unflushed() >= COPY_FLUSH_THRESHOLD {
-+                        writer.flush().await?;
-+                        buffer.flushed();
-+                    }
-+                    continue;
-+                }
-+            }
-+        }
-         tokio::select! {
-             read = std::future::poll_fn(|cx| buffer.poll_read(cx, std::pin::Pin::new(&mut *reader))) => {
-                 let len = read?;
-@@ -510,6 +543,8 @@ where
+@@ -485,12 +485,14 @@ where
+     );
+     let flush_deadline = tokio::time::sleep(COPY_FLUSH_INTERVAL);
+     tokio::pin!(flush_deadline);
+-    let mut left = TURN;
++    let _ = TURN;
++    let turn = xray_transport::lab::turn();
++    let mut left = turn;
  
-                 writer.write_all(buffer.filled(len)).await?;
-                 total = total.saturating_add(len as u64);
-+                #[cfg(target_os = "linux")]
-+                xray_transport::lab::moved(total - len as u64, total);
-                 if let Some(counter) = counter {
-                     counter.fetch_add(len as u64, std::sync::atomic::Ordering::Relaxed);
+     loop {
+         if left == 0 {
+             tokio::task::yield_now().await;
+-            left = TURN;
++            left = turn;
+         }
+         if taken_over() {
+             if let Some(Err(error)) = buffer.take_end() {
+@@ -512,7 +514,7 @@ where
+                 let read = buffer.poll_read(cx, std::pin::Pin::new(&mut *reader));
+                 if read.is_pending() {
+                     // While this waits the thread is the others' anyway.
+-                    left = TURN;
++                    left = turn;
                  }
+                 read
+             }) => {
 diff --git a/crates/xray-core-rs/src/policy/splice.rs b/crates/xray-core-rs/src/policy/splice.rs
-index bf6cc2f1..263b74f6 100644
+index b4f34ca9..64de79d7 100644
 --- a/crates/xray-core-rs/src/policy/splice.rs
 +++ b/crates/xray-core-rs/src/policy/splice.rs
-@@ -224,6 +224,7 @@ struct Delivered<'c> {
- impl Delivered<'_> {
-     fn add(&mut self, bytes: usize) {
-         self.total = self.total.saturating_add(bytes as u64);
-+        xray_transport::lab::moved(self.total - bytes as u64, self.total);
-         self.counter.fetch_add(bytes as u64, Ordering::Relaxed);
-         self.activity.record(bytes);
-     }
-@@ -465,7 +466,7 @@ fn turn() -> usize {
+@@ -464,7 +464,8 @@ fn turn() -> usize {
      if let Some(turn) = tests::TURN_SEEN.with(std::cell::Cell::get) {
          return turn;
      }
 -    TURN
-+    xray_transport::lab::turn(TURN)
++    let _ = TURN;
++    xray_transport::lab::turn()
  }
  
  /// Waits until the thread's other tasks, and its sockets, had their turn.
 diff --git a/crates/xray-core-rs/src/socks.rs b/crates/xray-core-rs/src/socks.rs
-index 7d0e4c2f..553331c3 100644
+index 7d0e4c2f..1fc7aa9a 100644
 --- a/crates/xray-core-rs/src/socks.rs
 +++ b/crates/xray-core-rs/src/socks.rs
-@@ -353,6 +353,8 @@ pub async fn serve_socks_listener(
-                     }
-                 };
-                 accept_backoff.reset();
-+                #[cfg(target_os = "linux")]
-+                xray_transport::lab::inbound(std::os::fd::AsRawFd::as_raw_fd(&stream));
-                 let settings = Arc::clone(&settings);
-                 let inbound_tag = inbound_tag.clone();
-                 let config = Arc::clone(&config);
-diff --git a/crates/xray-proxy/src/shadowsocks2022/stream.rs b/crates/xray-proxy/src/shadowsocks2022/stream.rs
-index 04dd2a8b..e0f17c23 100644
---- a/crates/xray-proxy/src/shadowsocks2022/stream.rs
-+++ b/crates/xray-proxy/src/shadowsocks2022/stream.rs
-@@ -257,7 +257,7 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for ClientStream<S> {
-         if input.is_empty() {
-             return Poll::Ready(Ok(0));
-         }
--        let n = input.len().min(MAX_WRITE_PAYLOAD);
-+        let n = input.len().min(crate::write_batch::batch() - OVERHEAD);
-         // Reuse the owned pending frame. No plaintext temporary, growth during
-         // encryption, or eager per-connection buffer allocation.
-         crate::write_batch::reserve(&mut this.pending, OVERHEAD + n);
-diff --git a/crates/xray-proxy/src/vmess/records.rs b/crates/xray-proxy/src/vmess/records.rs
-index 8623bb39..151d5e7f 100644
---- a/crates/xray-proxy/src/vmess/records.rs
-+++ b/crates/xray-proxy/src/vmess/records.rs
-@@ -7,6 +7,7 @@ use sha3::{
- /// The longest record this writer makes, as Xray's: one of its 8 KiB buffers.
- const MAX_WIRE_RECORD: usize = 8192;
- /// The most records one write seals.
-+#[allow(dead_code)]
- pub(super) const WRITE_BATCH_RECORDS: usize = crate::write_batch::MAX_BATCH / MAX_WIRE_RECORD;
- 
- /// One AEAD and SHAKE state per direction. No counter wraps are permitted.
-@@ -87,7 +88,9 @@ impl Records {
-             return Err(invalid("VMess pending frames must be drained"));
-         }
-         let max = self.max_payload();
--        let n = payload.len().min(WRITE_BATCH_RECORDS * max);
-+        let n = payload
-+            .len()
-+            .min(crate::write_batch::batch() / MAX_WIRE_RECORD * max);
-         // Reserve before copying plaintext, each record of 8 KiB at most.
-         let records = n.div_ceil(max);
-         if records != 0 {
-diff --git a/crates/xray-proxy/src/write_batch.rs b/crates/xray-proxy/src/write_batch.rs
-index c8cdfb8e..c99a746a 100644
---- a/crates/xray-proxy/src/write_batch.rs
-+++ b/crates/xray-proxy/src/write_batch.rs
-@@ -6,7 +6,17 @@ use std::cell::Cell;
- /// What the records one write seals may come to, 32 KiB. Eight records of
- /// 8 KiB (64 KiB) cut 4 more points of instructions from 8 uploading flows and
- /// cost three times the peak memory.
--pub(crate) const MAX_BATCH: usize = 32 * 1024;
-+pub(crate) const MAX_BATCH: usize = 64 * 1024;
-+/// Lab: how much of it one write takes.
-+pub(crate) fn batch() -> usize {
-+    static BATCH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-+    *BATCH.get_or_init(|| {
-+        std::env::var("GL_BATCH")
-+            .ok()
-+            .and_then(|v| v.parse().ok())
-+            .unwrap_or(32 * 1024)
-+    })
-+}
- /// The room a quiet stream may keep: one record of 8 KiB.
- pub(crate) const MAX_KEPT: usize = 8 * 1024;
- 
+@@ -327,7 +327,12 @@ pub async fn serve_socks_listener(
+             }
+             accepted = listener.accept() => {
+                 let (stream, _) = match accepted {
+-                    Ok(accepted) => accepted,
++                    Ok(accepted) => {
++                        if xray_transport::lab::inbound_nodelay() {
++                            let _ = accepted.0.set_nodelay(true);
++                        }
++                        accepted
++                    }
+                     Err(error) => {
+                         if !accept_error_wants_backoff(error.kind()) {
+                             continue;
 diff --git a/crates/xray-transport/src/lab.rs b/crates/xray-transport/src/lab.rs
 new file mode 100644
-index 00000000..3aaf30cf
+index 00000000..605b42e0
 --- /dev/null
 +++ b/crates/xray-transport/src/lab.rs
-@@ -0,0 +1,97 @@
-+//! Lab: sizes of the kernel's queues and wake-ups, from the environment.
-+use std::sync::atomic::{AtomicI32, Ordering};
+@@ -0,0 +1,33 @@
++//! The lab's knobs, read from the environment once.
 +use std::sync::OnceLock;
 +
-+static OUT: AtomicI32 = AtomicI32::new(-1);
-+static IN: AtomicI32 = AtomicI32::new(-1);
-+
-+struct Knobs {
-+    notsent: i32,
-+    sndbuf: i32,
-+    rcvbuf: i32,
-+    out_lowat: i32,
-+    in_lowat: i32,
-+    in_notsent: i32,
-+    turn: i32,
-+    flush: i32,
++fn read(name: &str, unset: usize) -> usize {
++    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(unset)
 +}
 +
-+pub fn flush_at_once() -> bool {
-+    knobs().flush != 0
-+}
-+
-+/// Whether each part of a gathered write begins a record of its own.
-+pub fn apart() -> bool {
-+    static APART: OnceLock<bool> = OnceLock::new();
-+    *APART.get_or_init(|| std::env::var_os("GL_WSHEAD").is_some())
-+}
-+
-+fn knobs() -> &'static Knobs {
-+    static KNOBS: OnceLock<Knobs> = OnceLock::new();
-+    KNOBS.get_or_init(|| {
-+        let knob = |name| {
-+            std::env::var(name)
-+                .ok()
-+                .and_then(|v: String| v.parse().ok())
-+                .unwrap_or(0)
-+        };
-+        Knobs {
-+            notsent: knob("GL_NOTSENT"),
-+            sndbuf: knob("GL_SNDBUF"),
-+            rcvbuf: knob("GL_RCVBUF"),
-+            out_lowat: knob("GL_RCVLOWAT"),
-+            in_lowat: knob("GL_INLOWAT"),
-+            in_notsent: knob("GL_INNOTSENT"),
-+            turn: knob("GL_TURN"),
-+            flush: knob("GL_FLUSH"),
-+        }
++/// GL_TURN: what a direction moves in a turn, in KiB; 0 for no bound.
++pub fn turn() -> usize {
++    static TURN: OnceLock<usize> = OnceLock::new();
++    *TURN.get_or_init(|| match read("GL_TURN", 512) {
++        0 => usize::MAX,
++        kib => kib * 1024,
 +    })
 +}
 +
-+#[cfg(target_os = "linux")]
-+fn set(fd: i32, level: i32, name: i32, value: i32) {
-+    if value > 0 && fd >= 0 {
-+        unsafe {
-+            libc::setsockopt(
-+                fd,
-+                level,
-+                name,
-+                (&raw const value).cast(),
-+                std::mem::size_of::<i32>() as libc::socklen_t,
-+            );
-+        }
-+    }
++/// GL_ARRIVAL: what a mark may take to arrive, in microseconds; 0 for no marks.
++pub fn arrival() -> u128 {
++    static ARRIVAL: OnceLock<usize> = OnceLock::new();
++    *ARRIVAL.get_or_init(|| read("GL_ARRIVAL", 500)) as u128 * 1000
 +}
 +
-+#[cfg(target_os = "linux")]
-+pub fn outbound(fd: i32) {
-+    OUT.store(fd, Ordering::Relaxed);
-+    let k = knobs();
-+    set(fd, libc::IPPROTO_TCP, libc::TCP_NOTSENT_LOWAT, k.notsent);
-+    set(fd, libc::SOL_SOCKET, libc::SO_SNDBUF, k.sndbuf);
-+    set(fd, libc::SOL_SOCKET, libc::SO_RCVBUF, k.rcvbuf);
++/// GL_MAXMARK: the largest mark, in KiB.
++pub fn max_mark() -> usize {
++    static MARK: OnceLock<usize> = OnceLock::new();
++    *MARK.get_or_init(|| read("GL_MAXMARK", 256) * 1024)
 +}
 +
-+#[cfg(target_os = "linux")]
-+pub fn inbound(fd: i32) {
-+    IN.store(fd, Ordering::Relaxed);
-+    set(fd, libc::IPPROTO_TCP, libc::TCP_NOTSENT_LOWAT, knobs().in_notsent);
-+}
-+
-+/// A direction has moved this much: from here on it is woken for more at once.
-+#[cfg(target_os = "linux")]
-+pub fn moved(before: u64, now: u64) {
-+    const BULK: u64 = 8 * 1024 * 1024;
-+    if before < BULK && now >= BULK {
-+        let k = knobs();
-+        set(OUT.load(Ordering::Relaxed), libc::SOL_SOCKET, libc::SO_RCVLOWAT, k.out_lowat);
-+        set(IN.load(Ordering::Relaxed), libc::SOL_SOCKET, libc::SO_RCVLOWAT, k.in_lowat);
-+    }
-+}
-+
-+pub fn turn(default: usize) -> usize {
-+    match knobs().turn {
-+        0 => default,
-+        turn => turn as usize,
-+    }
++/// GL_INNODELAY=1: TCP_NODELAY on what an app's connection is answered through.
++pub fn inbound_nodelay() -> bool {
++    static NODELAY: OnceLock<bool> = OnceLock::new();
++    *NODELAY.get_or_init(|| read("GL_INNODELAY", 0) == 1)
 +}
 diff --git a/crates/xray-transport/src/lib.rs b/crates/xray-transport/src/lib.rs
-index 3b5f3c6a..625f4287 100644
+index 72dd00e4..0d458512 100644
 --- a/crates/xray-transport/src/lib.rs
 +++ b/crates/xray-transport/src/lib.rs
-@@ -15,6 +15,8 @@ use std::os::fd::AsRawFd;
- #[cfg(windows)]
+@@ -16,6 +16,7 @@ use std::os::fd::AsRawFd;
  use std::os::windows::io::AsRawSocket;
  
-+#[allow(missing_docs, unsafe_code)]
-+pub mod lab;
  mod chrome_parrot;
++pub mod lab;
  #[cfg(target_os = "macos")]
  mod connected_quic;
-@@ -746,6 +748,8 @@ pub async fn connect_tcp_stream(
-     // The relay carries many latency-sensitive small frames (VLESS headers,
-     // Vision blocks, TLS records); Nagle would delay them behind ACKs.
-     stream.set_nodelay(true).map_err(TransportError::Tcp)?;
-+    #[cfg(target_os = "linux")]
-+    lab::outbound(std::os::fd::AsRawFd::as_raw_fd(&stream));
-     Ok(stream)
+ 
+diff --git a/crates/xray-transport/src/server_socket.rs b/crates/xray-transport/src/server_socket.rs
+index a91acc61..d47ed9ab 100644
+--- a/crates/xray-transport/src/server_socket.rs
++++ b/crates/xray-transport/src/server_socket.rs
+@@ -134,13 +134,14 @@ impl BulkReads {
+ 
+ /// The mark for a socket that brought `taken` bytes in `elapsed`.
+ fn mark_for(taken: usize, elapsed: Duration) -> Option<usize> {
+-    let arrives = taken as u128 * ARRIVAL.as_nanos() / elapsed.as_nanos().max(1);
++    let _ = ARRIVAL;
++    let arrives = taken as u128 * crate::lab::arrival() / elapsed.as_nanos().max(1);
+     in_marks(usize::try_from(arrives).unwrap_or(usize::MAX))
  }
  
-diff --git a/crates/xray-transport/src/stream/grpc/stream.rs b/crates/xray-transport/src/stream/grpc/stream.rs
-index 5a0b130e..8a5a47f6 100644
---- a/crates/xray-transport/src/stream/grpc/stream.rs
-+++ b/crates/xray-transport/src/stream/grpc/stream.rs
-@@ -296,6 +296,10 @@ impl GrpcStream {
-                 &self.pending_write[offset..]
-             }
-         };
-+        static TRUST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-+        if *TRUST.get_or_init(|| std::env::var_os("GL_GRPC_TRUST").is_some()) {
-+            return true;
-+        }
-         input[..accepted] == *expected
-     }
+ /// The largest mark within `bytes`.
+ fn in_marks(bytes: usize) -> Option<usize> {
+-    (bytes >= *MARKS.start()).then(|| 1 << bytes.min(*MARKS.end()).ilog2())
++    (bytes >= *MARKS.start()).then(|| 1 << bytes.min(crate::lab::max_mark()).ilog2())
+ }
  
-@@ -912,7 +916,14 @@ impl AsyncWrite for GrpcStream {
-         // today's callers rather than of this transport. One that did would see
-         // its write split across two `Hunk`s, which is the only framing a peer
-         // capped at 4 MiB per message could have taken in the first place.
--        let input = &input[..input.len().min(MAX_HUNK_PAYLOAD_LEN)];
-+        static HUNK: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-+        let hunk = *HUNK.get_or_init(|| {
-+            std::env::var("GL_GRPC")
-+                .ok()
-+                .and_then(|v| v.parse().ok())
-+                .unwrap_or(MAX_HUNK_PAYLOAD_LEN)
-+        });
-+        let input = &input[..input.len().min(hunk)];
- 
-         // One write, one `Hunk`: `HunkReaderWriter.Write` hands the whole
-         // buffer to a single `Send` (`hunkconn.go:131-141`), so the peer's
-diff --git a/crates/xray-transport/src/stream/websocket.rs b/crates/xray-transport/src/stream/websocket.rs
-index b9836069..d59a98df 100644
---- a/crates/xray-transport/src/stream/websocket.rs
-+++ b/crates/xray-transport/src/stream/websocket.rs
-@@ -353,8 +353,20 @@ impl WebSocketStream {
- 
-     fn poll_flush_out(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-         while self.out_pos < self.out.len() {
--            let written = match Pin::new(&mut self.inner).poll_write(cx, &self.out[self.out_pos..])
--            {
-+            let out = &self.out[self.out_pos..];
-+            let polled = if self.out_pos == 0 && out.len() > 16 * 1024 && crate::lab::apart() {
-+                let head = match out[1] & 0x7f {
-+                    127 => 14,
-+                    126 => 8,
-+                    _ => 6,
-+                };
-+                let (head, payload) = out.split_at(head);
-+                Pin::new(&mut self.inner)
-+                    .poll_write_vectored(cx, &[io::IoSlice::new(head), io::IoSlice::new(payload)])
-+            } else {
-+                Pin::new(&mut self.inner).poll_write(cx, out)
-+            };
-+            let written = match polled {
-                 Poll::Ready(Ok(written)) => written,
-                 Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
-                 Poll::Pending => return Poll::Pending,
-diff --git a/crates/xray-transport/src/stream/websocket_frame.rs b/crates/xray-transport/src/stream/websocket_frame.rs
-index fdf111ba..4213232e 100644
---- a/crates/xray-transport/src/stream/websocket_frame.rs
-+++ b/crates/xray-transport/src/stream/websocket_frame.rs
-@@ -35,6 +35,16 @@ const LENGTH_MASK: u8 = 0x7f;
- const MAX_CONTROL_PAYLOAD: usize = 125;
- const MAX_INBOUND_PAYLOAD: u64 = 64 * 1024 * 1024;
- 
-+fn lab_frame() -> usize {
-+    static FRAME: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-+    *FRAME.get_or_init(|| {
-+        std::env::var("GL_WS")
-+            .ok()
-+            .and_then(|v| v.parse().ok())
-+            .unwrap_or(MAX_FRAME_PAYLOAD)
-+    })
-+}
-+
- /// Encodes one write as a masked binary message, in frames of [`MAX_FRAME_PAYLOAD`] at most.
- ///
- /// An empty payload still produces one empty frame, matching gorilla's
-@@ -47,7 +57,7 @@ pub fn encode_client_frames(payload: &[u8]) -> Vec<u8> {
-         return out;
-     }
- 
--    let mut chunks = payload.chunks(MAX_FRAME_PAYLOAD).peekable();
-+    let mut chunks = payload.chunks(lab_frame()).peekable();
-     let mut first = true;
-     while let Some(chunk) = chunks.next() {
-         let opcode = if first {
-diff --git a/crates/xray-transport/src/tls_stream.rs b/crates/xray-transport/src/tls_stream.rs
-index 7c7326fd..f3ceeec8 100644
---- a/crates/xray-transport/src/tls_stream.rs
-+++ b/crates/xray-transport/src/tls_stream.rs
-@@ -488,7 +488,16 @@ where
-             return Poll::Ready(Ok(0));
-         }
-         self.get_mut()
--            .poll_write_with(cx, |writer| writer.write_vectored(inputs))
-+            .poll_write_with(cx, |writer| {
-+                if !crate::lab::apart() {
-+                    return writer.write_vectored(inputs);
-+                }
-+                let mut written = 0;
-+                for input in inputs {
-+                    written += writer.write(input)?;
-+                }
-+                Ok(written)
-+            })
-     }
- 
-     fn is_write_vectored(&self) -> bool {
-diff --git a/vendor/h2/src/codec/framed_write.rs b/vendor/h2/src/codec/framed_write.rs
-index 2847e15a..84c8de0f 100644
---- a/vendor/h2/src/codec/framed_write.rs
-+++ b/vendor/h2/src/codec/framed_write.rs
-@@ -83,7 +83,17 @@ where
-     B: Buf,
- {
-     pub fn new(inner: T) -> FramedWrite<T, B> {
--        let chain_threshold = if inner.is_write_vectored() {
-+        // Lab: DATA frames are copied into the codec's buffer, this many bytes a write.
-+        static COALESCED: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-+        let coalesced = *COALESCED.get_or_init(|| {
-+            std::env::var("GL_H2BUF")
-+                .ok()
-+                .and_then(|v| v.parse().ok())
-+                .unwrap_or(0)
-+        });
-+        let chain_threshold = if coalesced > 0 {
-+            frame::DEFAULT_MAX_FRAME_SIZE as usize + 1
-+        } else if inner.is_write_vectored() {
-             CHAIN_THRESHOLD
-         } else {
-             CHAIN_THRESHOLD_WITHOUT_VECTORED_IO
-@@ -93,7 +103,9 @@ where
-             final_flush_done: false,
-             encoder: Encoder {
-                 hpack: hpack::Encoder::default(),
--                buf: Cursor::new(BytesMut::with_capacity(DEFAULT_BUFFER_CAPACITY)),
-+                buf: Cursor::new(BytesMut::with_capacity(
-+                    DEFAULT_BUFFER_CAPACITY + coalesced + frame::HEADER_LEN + 1,
-+                )),
-                 next: None,
-                 last_data_frame: None,
-                 max_frame_size: frame::DEFAULT_MAX_FRAME_SIZE,
-diff --git a/vendor/h2/src/proto/streams/prioritize.rs b/vendor/h2/src/proto/streams/prioritize.rs
-index 910b2573..dd1044b0 100644
---- a/vendor/h2/src/proto/streams/prioritize.rs
-+++ b/vendor/h2/src/proto/streams/prioritize.rs
-@@ -520,7 +520,14 @@ impl Prioritize {
-         self.reclaim_frame(buffer, store, dst);
- 
-         // The max frame length
--        let max_frame_len = dst.max_send_frame_size();
-+        static CAP: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-+        let cap = *CAP.get_or_init(|| {
-+            std::env::var("GL_H2")
-+                .ok()
-+                .and_then(|v| v.parse().ok())
-+                .unwrap_or(usize::MAX)
-+        });
-+        let max_frame_len = dst.max_send_frame_size().min(cap);
- 
-         tracing::trace!("buffer_pending");
- 
+ /// Whether the kernel, when a mark is taken back, wakes the reader for what is
