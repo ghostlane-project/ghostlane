@@ -1,6 +1,7 @@
 package org.olcbox.app.net
 
 import org.olcbox.app.crypt.CryptCodec
+import org.olcbox.app.data.datasource.ListReader
 import org.olcbox.app.data.device.asciiHeader
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.ImportLink.payloadOf
@@ -89,8 +90,33 @@ class LinkVectorsTest {
             "providers", "transports", "labels",
         )
         assertEquals(emptySet<String>(), expected - names, "a Go link case is missing from links.json")
-        assertEquals(161, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
+        assertEquals(192, names.count { !it.startsWith("envelope-") }, "the number of exported link cases")
     }
+
+    /** A WireGuard link that is a `.conf` file in base64: null links are a line left as it is. */
+    @Test fun everyWireGuardFileLinkIsReadAsTheVectorSays() {
+        val cases = links.list("cases").filter { it.str("group") == "wg-file" }
+        assertEquals(16, cases.size)
+        for (vector in cases) {
+            val repeated = (vector["repeat"] as? JsonPrimitive)?.content.orEmpty()
+            val times = (vector["times"] as? JsonPrimitive)?.content?.toInt() ?: 0
+            val line = vector.str("line") + repeated.repeat(times)
+            assertEquals(vector.wantedLinks(), WgQuick.linksOfKey(line), vector.str("name"))
+        }
+    }
+
+    /** A server a list writes twice is one row; two that differ on the wire are two. */
+    @Test fun everyWireGuardListIsReadAsTheVectorSays() {
+        val cases = links.list("cases").filter { it.str("group") == "wg-list" }
+        assertEquals(15, cases.size)
+        for (vector in cases) {
+            val read = ListReader.read(vector.str("body"), subscriptionUrl = "https://list.example/s")
+            assertEquals(vector.wantedLinks(), read?.bundle?.locations?.map { it.rawLink }, vector.str("name"))
+        }
+    }
+
+    private fun JsonObject.wantedLinks(): List<String>? =
+        (getValue("expect").jsonObject["links"] as? JsonArray)?.map { it.jsonPrimitive.content }
 
     @Test fun theAppsParserOpensEveryParsedShareLink() {
         for (vector in links.list("cases")) {

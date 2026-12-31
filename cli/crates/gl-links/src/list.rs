@@ -115,7 +115,7 @@ pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<Stri
     }
     let text = unmarked(&text);
     if let Some(links) = configs::links_of(&text) {
-        return links;
+        return wgconf::expand_vpn(links);
     }
     let lines = text
         .replace("\r\n", "\n")

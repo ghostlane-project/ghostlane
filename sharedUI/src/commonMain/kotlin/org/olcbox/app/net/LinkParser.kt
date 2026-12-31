@@ -47,7 +47,10 @@ object LinkParser {
             t.startsWith("masque://") -> ProxyLinks.masque(t)
             // One link is one server: the first of those the key holds.
             t.startsWith(WgQuick.VPN_SCHEME) -> WgQuick.linksOfKey(t)?.first()?.let(::parse)
-            else -> ProxyLinks.WIREGUARD_SCHEMES.firstOrNull { t.startsWith(it) }?.let { ProxyLinks.wireGuard(t, it) }
+            else -> ProxyLinks.WIREGUARD_SCHEMES.firstOrNull { t.startsWith(it) }?.let { scheme ->
+                // A link that is a file in base64 is read as the file.
+                WgQuick.linksOfKey(t)?.let { parse(it.first()) } ?: ProxyLinks.wireGuard(t, scheme)
+            }
         }
     }
 

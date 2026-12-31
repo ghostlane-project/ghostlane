@@ -2997,6 +2997,306 @@
       "line": "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?security=tls&sni=s.example&type=xhttp&path=%2Fx&extra=%7B%22downloadSettings%22%3A%7B%22address%22%3A%22203.0.113.10%22%2C%22port%22%3A443%2C%22network%22%3A%22xhttp%22%2C%22security%22%3A%22reality%22%2C%22realitySettings%22%3A%7B%22publicKey%22%3A%22K%22%2C%22serverName%22%3A%22r.example%22%2C%22fingerprint%22%3A%22360%22%7D%2C%22xhttpSettings%22%3A%7B%22path%22%3A%22%2Fd%22%7D%7D%7D#E",
       "name": "xhttp-second-server-reality-360",
       "note": "the core has no Reality hello of that name, as for the line itself"
+    },
+    {
+      "expect": {
+        "links": [
+          "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&allowedips=0.0.0.0%2F0%2C%20%3A%3A%2F0&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#DE%20Berlin"
+        ]
+      },
+      "group": "wg-file",
+      "line": "amneziawg://IyBmcm9tIHRoZSBwYW5lbApbSW50ZXJmYWNlXQpQcml2YXRlS2V5ID0gQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRT0KQWRkcmVzcyA9IDEwLjguMS4yLzMyCkpjID0gNApKbWluID0gNDAKSm1heCA9IDcwClMxID0gMTUKUzIgPSAyMApTMyA9IDEwClM0ID0gNQpIMSA9IDEwMDAwMC0yMDAwMDAKSDIgPSAzMDAwMDAKSDMgPSA0MDAwMDAKSDQgPSA1MDAwMDAKSTEgPSA8YiAweGM3MDAwMDAwMDE-PHIgMTY-CgpbUGVlcl0KUHVibGljS2V5ID0gQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnST0KQWxsb3dlZElQcyA9IDAuMC4wLjAvMCwgOjovMApFbmRwb2ludCA9IDE5OC41MS4xMDAuNzo1MTgyMAo#DE%20Berlin",
+      "name": "wg-file-amneziawg2-named-after-the-hash"
+    },
+    {
+      "expect": {
+        "links": [
+          "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&keepalive=22-30&allowedips=0.0.0.0%2F0%2C%20%3A%3A%2F0&s1=12&s2=12&s3=12&s4=12&headerprotectionkey=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ%3D&contentpaddingaddition=10-100&rekeyaftertime=100-120&randomtrailers=on&disablecookies=on#Third"
+        ]
+      },
+      "group": "wg-file",
+      "line": "awg://W0ludGVyZmFjZV0KUHJpdmF0ZUtleSA9IEFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUU9CkFkZHJlc3MgPSAxMC44LjEuMi8zMgpTMSA9IDEyClMyID0gMTIKUzMgPSAxMgpTNCA9IDEyCkhlYWRlclByb3RlY3Rpb25LZXkgPSBCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRPQpDb250ZW50UGFkZGluZ0FkZGl0aW9uID0gMTAtMTAwClJla2V5QWZ0ZXJUaW1lID0gMTAwLTEyMApSYW5kb21UcmFpbGVycyA9IG9uCkRpc2FibGVDb29raWVzID0gb24KCiMgTmFtZSA9IFRoaXJkCltQZWVyXQpQdWJsaWNLZXkgPSBBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJPQpBbGxvd2VkSVBzID0gMC4wLjAuMC8wLCA6Oi8wCkVuZHBvaW50ID0gMTk4LjUxLjEwMC43OjUxODIwClBlcnNpc3RlbnRLZWVwYWxpdmUgPSAyMi0zMAo=",
+      "name": "wg-file-amneziawg31-padded-named-by-the-file"
+    },
+    {
+      "expect": {
+        "links": [
+          "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&dns=1.1.1.1&mtu=1380&allowedips=0.0.0.0%2F0%2C%20%3A%3A%2F0#Home"
+        ]
+      },
+      "group": "wg-file",
+      "line": "wireguard://W0ludGVyZmFjZV0KUHJpdmF0ZUtleSA9IEFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUU9CkFkZHJlc3MgPSAxMC44LjEuMi8zMgpETlMgPSAxLjEuMS4xCk1UVSA9IDEzODAKCiMgTmFtZSA9IEluIHRoZSBmaWxlCltQZWVyXQpQdWJsaWNLZXkgPSBBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJPQpBbGxvd2VkSVBzID0gMC4wLjAuMC8wLCA6Oi8wCkVuZHBvaW50ID0gMTk4LjUxLjEwMC43OjUxODIwCg#Home",
+      "name": "wg-file-plain-the-hash-wins-over-the-file"
+    },
+    {
+      "expect": {
+        "links": [
+          "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&allowedips=0.0.0.0%2F0%2C%20%3A%3A%2F0#198.51.100.7"
+        ]
+      },
+      "group": "wg-file",
+      "line": "wg://W0ludGVyZmFjZV0KUHJpdmF0ZUtleSA9IEFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUU9CkFkZHJlc3MgPSAxMC44LjEuMi8zMgoKW1BlZXJdClB1YmxpY0tleSA9IEFnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0k9CkFsbG93ZWRJUHMgPSAwLjAuMC4wLzAsIDo6LzAKRW5kcG9pbnQgPSAxOTguNTEuMTAwLjc6NTE4MjAK?x=1",
+      "name": "wg-file-no-name-is-the-host-and-a-query-is-passed-over"
+    },
+    {
+      "expect": {
+        "links": [
+          "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&allowedips=0.0.0.0%2F0%2C%20%3A%3A%2F0#One",
+          "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@two.example:2?publickey=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM%3D&address=10.8.1.2%2F32&allowedips=0.0.0.0%2F0%2C%20%3A%3A%2F0#Both"
+        ]
+      },
+      "group": "wg-file",
+      "line": "amneziawg://W0ludGVyZmFjZV0KUHJpdmF0ZUtleSA9IEFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUU9CkFkZHJlc3MgPSAxMC44LjEuMi8zMgoKIyBOYW1lID0gT25lCltQZWVyXQpQdWJsaWNLZXkgPSBBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJPQpBbGxvd2VkSVBzID0gMC4wLjAuMC8wLCA6Oi8wCkVuZHBvaW50ID0gMTk4LjUxLjEwMC43OjUxODIwCgpbUGVlcl0KUHVibGljS2V5ID0gQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TT0KQWxsb3dlZElQcyA9IDAuMC4wLjAvMCwgOjovMApFbmRwb2ludCA9IHR3by5leGFtcGxlOjIK#Both",
+      "name": "wg-file-two-peers-are-named-as-in-a-vpn-link"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "amneziawg://not*base64#x",
+      "name": "wg-file-not-base64"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "amneziawg://A#x",
+      "name": "wg-file-cut-base64"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "amneziawg://aGVsbG8sIHRoaXMgaXMgbm8gZmlsZQ#x",
+      "name": "wg-file-words-in-base64"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "wireguard://eyJjb250YWluZXJzIjpbXX0",
+      "name": "wg-file-json-in-base64"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "awg://__5bSW50ZXJmYWNlXQo",
+      "name": "wg-file-not-text"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "wg://W1BlZXJdCkVuZHBvaW50ID0gMTk4LjUxLjEwMC43OjEK",
+      "name": "wg-file-no-interface"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "amneziawg://W0ludGVyZmFjZV0KUHJpdmF0ZUtleSA9IEFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUU9CkFkZHJlc3MgPSAxMC44LjEuMi8zMgoKW1BlZXJdClB1YmxpY0tleSA9IEFnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0k9Cg",
+      "name": "wg-file-no-endpoint"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "amneziawg://#x",
+      "name": "wg-file-empty"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D#old",
+      "name": "wg-file-a-link-of-the-old-form"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "wireguard://198.51.100.7:51820#old",
+      "name": "wg-file-an-old-link-without-a-key"
+    },
+    {
+      "expect": {
+        "links": null
+      },
+      "group": "wg-file",
+      "line": "amneziawg://",
+      "name": "wg-file-a-megabyte",
+      "repeat": "QUFB",
+      "times": 262144
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\nvpn://AAACjXjajVJbb4IwFP4rpM-KBVQcURPnTMbMFha3vYhZKhxNEywE6mUj_PedU3V7Wyy0fJceoF9bsyRXWkgFZcUCa1n_caRM7BR8S9EWx63LWsiPW5RrlolKf-LMjSTO6pidSYwsZstQaSg3IoFVHKuolAehYQ5f1siavM7ub-wjrJ2kaQlVhYUOt13ObRw7novOw8uCVNtcLQTkOWg8v72T4fl9JE8J4i6BnVQEucHihNgnvHBoco-Qi8g1mme-R6iLiMxHM41Ta7vmQSJVeL_MM--_MlN5ZSGVD9cWPyU-PzdnPCwtpz9GF-9lBFCasPbrTCaXrLbh9MZussqy_AhpGFFc3OTBO7xlBUGH_mGm0iKXStNC7gZ2D2PDPP2g5wzMqiM8AbLSoPQcoBCZPAAFQquPWcOaZoX7n8JG7DM9_e-MpFAlpSy0zBXZH4Uyqqocopcdu0juWTJ7x5ofKbm7uA\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-a-link-and-its-vpn-key-are-one-server"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&s1=12&s2=12&s3=12&s4=12&headerprotectionkey=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ%3D&contentpaddingaddition=10-100&rekeyaftertime=100-120&randomtrailers=on&disablecookies=on#Third\nvpn://AAACvnjajVJRa8IwEP4rJc9a2zrnVvBBO2EiG910e7EyYnOVYE1KGhVX_O-7i869DWkT7rvvEr77Lg3LtbJcKjA1i71F84cRMr5V8C15mx_WEWshPqwx3bCS1_YLKwtJmDUZO4MMUcYWE2XBFDyHZZap1Mg9tzCFozfwhm_j0Y1rgGeHQhioazwYBn4UBD7unW6EzNPrjLK--1oYEBci8TL_IKLbv0cwCymm-ll0jbrX6O43egYuwKRGW8it1OosdnS7WhKboHOgbMqFkGqN0iVd5bS3wyDAinfYwHFYoDlzuQXHIBU5iiuht3PDZYmjQEor6lLWfFVCovVGwjWL_yIFMM7d3aqU-cXc9SS5cTlzy1IfQExSujhwBgadoOXFcYcUjZWotFSWZD4--D30GQfQj3vhg1Ocok5ZU8dTgIqXck8dRT0SyE7sdFrigxFQ8F1pk_8elYA6N7Iis4j-rJTLqjokeBnxJRWdU27Y7PQDRHLV9g\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&s1=12&s2=12&s3=12&s4=12&headerprotectionkey=BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ%3D&contentpaddingaddition=10-100&rekeyaftertime=100-120&randomtrailers=on&disablecookies=on#Third"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-a-third-version-pair-is-one-server"
+    },
+    {
+      "body": "vpn://AAACjXjajVJbb4IwFP4rpM-KBVQcURPnTMbMFha3vYhZKhxNEywE6mUj_PedU3V7Wyy0fJceoF9bsyRXWkgFZcUCa1n_caRM7BR8S9EWx63LWsiPW5RrlolKf-LMjSTO6pidSYwsZstQaSg3IoFVHKuolAehYQ5f1siavM7ub-wjrJ2kaQlVhYUOt13ObRw7novOw8uCVNtcLQTkOWg8v72T4fl9JE8J4i6BnVQEucHihNgnvHBoco-Qi8g1mme-R6iLiMxHM41Ta7vmQSJVeL_MM--_MlN5ZSGVD9cWPyU-PzdnPCwtpz9GF-9lBFCasPbrTCaXrLbh9MZussqy_AhpGFFc3OTBO7xlBUGH_mGm0iKXStNC7gZ2D2PDPP2g5wzMqiM8AbLSoPQcoBCZPAAFQquPWcOaZoX7n8JG7DM9_e-MpFAlpSy0zBXZH4Uyqqocopcdu0juWTJ7x5ofKbm7uA\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\n",
+      "expect": {
+        "links": [
+          "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.200.0.2%2F32&dns=1.1.1.1%2C%201.0.0.1&mtu=1376&keepalive=25&allowedips=0.0.0.0%2F0%2C%20%3A%3A%2F0&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#Vpn"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-the-first-of-the-two-stays"
+    },
+    {
+      "body": "amneziawg://W0ludGVyZmFjZV0KUHJpdmF0ZUtleSA9IEFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUU9CkFkZHJlc3MgPSAxMC44LjEuMi8zMgpNVFUgPSAxNDIwCkpjID0gNApKbWluID0gNDAKSm1heCA9IDcwClMxID0gMTUKUzIgPSAyMApTMyA9IDEwClM0ID0gNQpIMSA9IDEwMDAwMC0yMDAwMDAKSDIgPSAzMDAwMDAKSDMgPSA0MDAwMDAKSDQgPSA1MDAwMDAKSTEgPSA8YiAweGM3MDAwMDAwMDE-PHIgMTY-CgpbUGVlcl0KUHVibGljS2V5ID0gQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnST0KQWxsb3dlZElQcyA9IDAuMC4wLjAvMCwgOjovMApFbmRwb2ludCA9IDE5OC41MS4xMDAuNzo1MTgyMAo#Incy\nvpn://AAACjXjajVJbb4IwFP4rpM-KBVQcURPnTMbMFha3vYhZKhxNEywE6mUj_PedU3V7Wyy0fJceoF9bsyRXWkgFZcUCa1n_caRM7BR8S9EWx63LWsiPW5RrlolKf-LMjSTO6pidSYwsZstQaSg3IoFVHKuolAehYQ5f1siavM7ub-wjrJ2kaQlVhYUOt13ObRw7novOw8uCVNtcLQTkOWg8v72T4fl9JE8J4i6BnVQEucHihNgnvHBoco-Qi8g1mme-R6iLiMxHM41Ta7vmQSJVeL_MM--_MlN5ZSGVD9cWPyU-PzdnPCwtpz9GF-9lBFCasPbrTCaXrLbh9MZussqy_AhpGFFc3OTBO7xlBUGH_mGm0iKXStNC7gZ2D2PDPP2g5wzMqiM8AbLSoPQcoBCZPAAFQquPWcOaZoX7n8JG7DM9_e-MpFAlpSy0zBXZH4Uyqqocopcdu0juWTJ7x5ofKbm7uA\n",
+      "expect": {
+        "links": [
+          "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&mtu=1420&allowedips=0.0.0.0%2F0%2C%20%3A%3A%2F0&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#Incy"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-a-file-in-base64-and-its-vpn-key-are-one-server"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32#Plain\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=0&jmin=40&jmax=70&s1=0&s2=0&h1=1&h2=2&h3=3&h4=4&mtu=1280&keepalive=15&dns=9.9.9.9#Plain%20again\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32#Plain"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-values-that-change-nothing-make-no-second-server"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@VPN.example:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32#Upper\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@vpn.example:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32#Lower\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@VPN.example:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32#Upper"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-a-host-in-capitals-is-the-same"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\namneziawg://BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First",
+          "amneziawg://BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-two-keys-stay-two"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First",
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-two-peers-stay-two"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.8:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First",
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.8:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-two-hosts-stay-two"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51821?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First",
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51821?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-two-ports-stay-two"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&presharedkey=BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First",
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&presharedkey=BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-two-preshared-keys-stay-two"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100001-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First",
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100001-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-two-headers-stay-two"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=5&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First",
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=5&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#B"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-two-junk-counts-stay-two"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E&reserved=1,2,3#B\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First",
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E&reserved=1,2,3#B"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-two-reserved-stay-two"
+    },
+    {
+      "body": "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First\namneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32#B\n",
+      "expect": {
+        "links": [
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&s3=10&s4=5&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#First",
+          "amneziawg://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@198.51.100.7:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.8.1.2%2F32#B"
+        ]
+      },
+      "group": "wg-list",
+      "name": "wg-list-plain-and-amnezia-stay-two"
     }
   ]
 }

@@ -447,3 +447,55 @@ fn a_connection_is_the_servers_and_the_credentials_and_not_the_name() {
     }
     assert_eq!(connection_of("tuic://token@a.example:1"), None);
 }
+
+fn file_link(conf: &str) -> String {
+    format!("amneziawg://{}", URL_SAFE_NO_PAD.encode(conf))
+}
+
+fn tunnel_conf() -> String {
+    format!(
+        "[Interface]\nPrivateKey = {}\nAddress = 10.8.0.2/32\nJc = 4\n\
+         [Peer]\nPublicKey = {}\nEndpoint = 198.51.100.7:51820\n",
+        key(1),
+        key(2)
+    )
+}
+
+#[test]
+fn one_link_that_is_a_file_is_the_server_of_the_file() {
+    let link = format!("{}#My%20server", file_link(&tunnel_conf()));
+    let line = parse_native(&link).expect("a link").expect("a line");
+    let line = wireguard(&line);
+    assert_eq!(line.label, "My server");
+    assert_eq!((line.host.as_str(), line.port), ("198.51.100.7", 51820));
+    assert_eq!(line.amnezia.as_ref().and_then(|a| a.jc), Some(4));
+}
+
+#[test]
+fn servers_that_cannot_be_dialled_are_not_taken_for_one() {
+    let broken = "wireguard://short@198.51.100.7:1?publickey=x";
+    assert_eq!(listed(&format!("{broken}#a\n{broken}#b\n")).len(), 2);
+}
+
+#[test]
+fn a_server_written_twice_does_not_count_against_the_limit() {
+    let (private, public) = (key(1).replace('=', "%3D"), key(2).replace('=', "%3D"));
+    let body: String = (1..=1500)
+        .map(|n| {
+            let line = format!("wireguard://{private}@h{n}.example:1?publickey={public}");
+            format!("{line}#a\n{line}#b\n")
+        })
+        .collect();
+    let held = format!("{body}{}\n", file_link(&tunnel_conf()));
+    assert_eq!(listed(&held).len(), 1501);
+}
+
+#[test]
+fn a_config_that_names_a_server_twice_gives_it_once() {
+    let peer = format!(
+        "[Peer]\nPublicKey = {}\nEndpoint = 198.51.100.7:51820\n",
+        key(2)
+    );
+    let conf = format!("[Interface]\nPrivateKey = {}\n{peer}{peer}", key(1));
+    assert_eq!(listed(&conf).len(), 1);
+}

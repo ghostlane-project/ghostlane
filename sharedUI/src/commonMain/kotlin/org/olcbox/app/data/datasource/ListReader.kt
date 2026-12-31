@@ -272,11 +272,14 @@ internal object ListReader {
         subscriptionUrl: String? = null,
         fragment: String? = null
     ): LocationBundleV4? {
+        // The WireGuard servers already read, so that one written in two forms is one row.
+        val servers = HashSet<Any>()
         val entries = text.lineSequence()
             .map { it.normalizedImportText() }
             .filter { line -> LinkParser.supports(line) }
-            // A `vpn://` key holds a file, which may name several servers. One that holds
-            // none stays a line, to be counted as one that brought no server.
+            // A `vpn://` key holds a file, which may name several servers, and so does a
+            // WireGuard link that is one in base64. One that holds none stays a line, to be
+            // counted as one that brought no server.
             .flatMap { line -> WgQuick.linksOfKey(line)?.asSequence() ?: sequenceOf(line) }
             // A panel that turns a device away writes its reason as a socks line
             // at an address no server has (PlaceholderRefusal). Where the answer
@@ -285,6 +288,8 @@ internal object ListReader {
             .map { line -> if (fragment == null) line else withFragment(line, fragment) }
             .mapNotNull { line ->
                 val spec = LinkParser.parse(line) ?: return@mapNotNull null
+                val server = (spec as? OutboundSpec.WireGuard)?.sameServerAs()
+                if (server != null && !servers.add(server)) return@mapNotNull null
                 val location = outboundToLocation(spec, line).normalized()
                 val base = location.storageSlug().ifBlank { location.name }
                 val storageId = ids.take("imported_$base")
