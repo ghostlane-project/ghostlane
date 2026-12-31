@@ -541,7 +541,8 @@ def newer_core(lab):
     """Xray's newest release beside Marzban, where `marzban core-update` puts it.
 
     The image's own is 24.12.31. It looks for the padding of XHTTP's requests where no client has put it since
-    25.1.30, and answers every one of them with an error.
+    25.1.30, and answers every one of them with an error. With a core from 25.8.29 on, which prints a key in other words,
+    the panel takes no REALITY inbound that leaves its `publicKey` out.
     """
     image = KNOWN_GOOD.get("marzban-core", "ghcr.io/xtls/xray-core:latest")
     folder = os.path.join(lab.work, "marzban-core")
@@ -571,12 +572,12 @@ def marzban(lab):
     api = Api("http://127.0.0.1:12800", host=host)
     api.headers["Authorization"] = "Bearer " + until("Marzban lets its admin in", 90, lambda: api(
         "POST", "/api/admin/token", form={"username": "lab", "password": password})["access_token"])
-    private, _ = x25519()
+    private, public = x25519()
 
     def reality(network, **more):
         return {"network": network, "security": "reality", **more, "realitySettings": {
             "show": False, "xver": 0, "dest": f"{REALITY_SITE}:443", "serverNames": [REALITY_SITE], "privateKey": private,
-            "shortIds": ["0123456789abcdef"]}}
+            "publicKey": public, "shortIds": ["0123456789abcdef"]}}
 
     def tls(network, **more):
         return {"network": network, "security": "tls", **more, "tlsSettings": {
