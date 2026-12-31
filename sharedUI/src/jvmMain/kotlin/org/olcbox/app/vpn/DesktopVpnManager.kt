@@ -1125,8 +1125,9 @@ class DesktopVpnManager private constructor(
                     // the Rust engine it does in the tunnel too).
                     frontPort ?: effectiveSocksPort,
                     requestGeneration,
-                    // What hev has to send: the session's endpoint, as the tun's
-                    // outbound sends it on the other systems.
+                    engineTunnel = engineTunnel,
+                    // What hev has to send where the core does not serve the
+                    // tunnel: the session's endpoint, as on the other systems.
                     login = LineSupervision.endpointOf(
                         isOlcrtc = isOlcrtc,
                         linePort = effectiveSocksPort,
@@ -1355,12 +1356,38 @@ class DesktopVpnManager private constructor(
         }
     }
 
-    private suspend fun startLinuxTun(socksPort: Int, requestGeneration: Long, login: SocksLogin?) {
+    private suspend fun startLinuxTun(
+        socksPort: Int,
+        requestGeneration: Long,
+        engineTunnel: EngineTunnel?,
+        login: SocksLogin?
+    ) {
+        tunProcess = if (engineTunnel != null) {
+            linuxTunController.startForEngine(
+                engineTunnel,
+                socksPort,
+                killSwitch = _socksProxySettings.value.killSwitch,
+                abandoned = { requestGeneration != generation }
+            )
+        } else {
+            startLinuxHev(socksPort, requestGeneration, login)
+        }
+
+        if (requestGeneration != generation) {
+            throw CancellationException("Desktop start superseded")
+        }
+
+        startTunLogReader(tunProcess ?: error("the tunnel's process is missing"))
+        tunnelTraffic = LinuxTunTraffic()
+    }
+
+    /** hev in front of [socksPort], for a line with no core to serve the tunnel. */
+    private suspend fun startLinuxHev(socksPort: Int, requestGeneration: Long, login: SocksLogin?): Process {
         val hevBinary = DesktopNativeAssets.resolveHevSocks5TunnelBinary()
         // Root runs only a copy that has the hash of the program this build carries.
         val hevSha256 = LinuxRoot.bundledSha256("native/${DesktopNativeAssets.hevSocks5TunnelFileName()}")
             ?: error("this build carries no hev-socks5-tunnel, and root runs nothing else")
-        tunProcess = linuxTunController.start(
+        return linuxTunController.start(
             hevBinary,
             hevSha256,
             socksPort,
@@ -1369,13 +1396,6 @@ class DesktopVpnManager private constructor(
             password = login?.password.orEmpty(),
             abandoned = { requestGeneration != generation }
         )
-
-        if (requestGeneration != generation) {
-            throw CancellationException("Desktop start superseded")
-        }
-
-        startTunLogReader(tunProcess ?: error("hev-socks5-tunnel process is missing"))
-        tunnelTraffic = LinuxTunTraffic()
     }
 
     /**
@@ -3973,9 +3993,10 @@ class DesktopVpnManager private constructor(
 
     /** The tunnel that the core of a session in [mode] is to serve; null in proxy mode. */
     private fun tunnelFor(mode: DesktopMode): EngineTunnel? = when (mode) {
+        DesktopMode.LinuxTun -> EngineTunnel(LinuxTunController.TUN_NAME, onLost = ::tunnelInterfaceGone)
         DesktopMode.WindowsTun -> EngineTunnel(WindowsTunController.ADAPTER, onLost = ::tunnelInterfaceGone)
         DesktopMode.MacTun -> macOsTunController.engineTunnel()
-        DesktopMode.LinuxTun, DesktopMode.SystemProxy -> null
+        DesktopMode.SystemProxy -> null
     }
 
     /**
@@ -3990,8 +4011,13 @@ class DesktopVpnManager private constructor(
                 val line = sessionLine ?: return@withLock
                 val program = tunProcess ?: return@withLock
                 if (line.session.built.tunnel?.taken != false) return@withLock
+                if (line.desktopMode == DesktopMode.LinuxTun) {
+                    // Root's program is let go, and takes down what it laid.
+                    if (!linuxTunController.engineLost(program)) return@withLock
+                } else {
+                    program.destroyForcibly()
+                }
                 addLog("The tunnel's interface is gone from under the engine")
-                program.destroyForcibly()
             }
         }
     }

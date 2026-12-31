@@ -82,24 +82,6 @@ class HostRoomTest {
     private fun posix(): Boolean = "posix" in FileSystems.getDefault().supportedFileAttributeViews()
 
     @Test
-    fun aFrontThatServesTheTunnelNamesItAndSendsWhatComesOutOfItByTheRoom() {
-        val front = RoomFront(10809, SocksLogin("front-user", "front-pass"), rules(RoutingMode.Global), false, null)
-        val text = session(request(front).copy(tunnel = EngineTunnel("Ghostlane-Tun")))
-        assertEquals("Ghostlane-Tun", text.getValue("tunnel").jsonObject.getValue("interface").jsonPrimitive.content)
-        val core = text.getValue("core").jsonObject
-        assertEquals(
-            listOf("socks", "tun"),
-            core.getValue("inbounds").jsonArray.map { it.jsonObject.getValue("protocol").jsonPrimitive.content },
-        )
-        val names = core.getValue("routing").jsonObject.getValue("rules").jsonArray.map { it.jsonObject }
-            .first { it["port"]?.jsonPrimitive?.content == "53" }
-        assertTrue("tun" in names.getValue("inboundTag").jsonArray.map { it.jsonPrimitive.content }, "$names")
-        // With no core before the room there is nothing that could serve a tunnel.
-        assertFalse("tunnel" in session(request().copy(tunnel = EngineTunnel("Ghostlane-Tun"))).keys)
-        assertFalse("tunnel" in session(request(front)).keys, "hev's, or proxy mode's")
-    }
-
-    @Test
     fun aRoomWithoutAFrontIsARoomHalfAloneAndKeepsPrivateAddressesOffTheRoom() {
         val text = session(request())
         assertEquals(setOf("version", "room"), text.keys)
@@ -316,8 +298,12 @@ class HostRoomTest {
         val names = core.getValue("routing").jsonObject.getValue("rules").jsonArray.map { it.jsonObject }
             .single { it["port"]?.jsonPrimitive?.content == "53" && "network" in it }
         assertEquals(listOf("in", "tun"), names.getValue("inboundTag").jsonArray.map { it.jsonPrimitive.content })
+        assertFalse("tunnel" in session(request(front)), "proxy mode's front, or the one behind hev")
         // A room with no core in front of it has nothing to serve a tunnel with.
         assertFalse("tunnel" in session(request().copy(tunnel = handed)))
+        // The port beside a tunnel is not left open to the machine's programs.
+        val open = RoomFront(20808, null, rules(RoutingMode.Global), verboseLogs = false)
+        assertFailsWith<IllegalStateException> { session(request(open).copy(tunnel = handed)) }
     }
 
     @Test

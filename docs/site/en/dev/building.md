@@ -169,10 +169,16 @@ is another `run` on the same adapter. A line of the external module has no core
 to serve a tunnel with: there hev makes the adapter and hands the traffic to the
 module's SOCKS port.
 
-On Linux one root program lasts as long as a connection: it starts hev, waits on
-its standard input, and takes the tunnel down itself on a stop, on hev's death or
-when the app is gone (the kill switch's block stays), so a connection asks for
-the password once.
+On Linux one root program lasts as long as a connection: it makes `ghostlane-app0`
+for the user the app runs as, lays the routes into it, waits on its standard input,
+and takes the tunnel down itself on a stop or when the app is gone (the kill
+switch's block stays), so a connection asks for the password once. The engine,
+which has no right of its own, takes the interface by its name and says when it
+has it and when it is gone; the app calls the tunnel up only then. A change of
+server leaves the interface and its routes standing for the next engine, and
+between the two nothing leaves. An interface that is gone ends the tunnel. The
+core answers the tunnel's DNS itself, with addresses of its own in 198.18.0.0/15.
+For a line of the external module, which has no core, the same program starts hev instead.
 
 Linux privilege override. The supported way to get root is the system prompt (`pkexec`). Every root step runs through the shell (`/bin/sh -c <program>` with the program text as arguments), so a `sudo` rule that let the app run without a password would have to allow the shell with any arguments, which is root for every process of that user: that is not recommended, and `sudo` is meant for development only.
 

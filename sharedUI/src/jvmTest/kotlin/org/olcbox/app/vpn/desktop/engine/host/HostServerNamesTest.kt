@@ -91,7 +91,12 @@ class HostServerNamesTest {
 
     @Test
     fun aBoundLineIsNotGivenAnAddressTheTunnelMadeUp(): Unit = runBlocking {
-        for ((os, made) in listOf(DesktopOs.Linux to "100.64.0.5", DesktopOs.Windows to "100.127.3.4", DesktopOs.MacOS to "198.19.0.7")) {
+        // The core's answers, and hev's on the systems where it has a range of its own.
+        val answers = listOf(
+            DesktopOs.Linux to "198.18.0.9", DesktopOs.Linux to "100.64.0.5", DesktopOs.Windows to "198.19.0.7",
+            DesktopOs.Windows to "100.127.3.4", DesktopOs.MacOS to "198.19.0.7",
+        )
+        for ((os, made) in answers) {
             besides.clear()
             val names = names(os, beside = { listOf("192.0.2.44") }, system = { listOf(made) })
             assertEquals("192.0.2.44", names.address("server.example", own, "eth7"), "$os")
@@ -135,11 +140,8 @@ class HostServerNamesTest {
     /** A gateway that answers from the range of another system's tunnel is the network's own word, there and asked beside. */
     @Test
     fun aRouterThatMakesItsAddressesUpIsBelieved(): Unit = runBlocking {
-        assertEquals("198.18.0.9", names(DesktopOs.Linux, system = { listOf("198.18.0.9") }).address("server.example", own, "eth7"))
+        assertEquals("100.64.0.9", names(DesktopOs.MacOS, system = { listOf("100.64.0.9") }).address("server.example", own, "en0"))
         assertEquals(emptyList(), besides.toList())
-        // Windows's core answers from that range, so there it is the tunnel's own.
-        assertTrue(HostServerNames.madeUpBy(DesktopOs.Windows, "198.18.0.9"))
-        assertFalse(HostServerNames.madeUpBy(DesktopOs.Linux, "198.18.0.9"))
         val mac = names(DesktopOs.MacOS, beside = { listOf("198.18.0.9") }, system = { listOf("198.18.0.9") })
         assertEquals("198.18.0.9", mac.address("server.example", own, "en0"))
         assertEquals(1, besides.size)
