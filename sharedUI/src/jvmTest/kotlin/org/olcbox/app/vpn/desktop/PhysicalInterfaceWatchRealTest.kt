@@ -12,13 +12,13 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import org.junit.Assume
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.vpn.DesktopMode
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.LineStarted
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
@@ -46,19 +46,18 @@ import kotlin.test.fail
  * The watch with the real engine behind a real tun, in network namespaces
  * that scripts/desktop-checks/watch.sh makes (K2, rust-desktop.yml's Linux
  * leg). The machine has two networks, `first` and `second`, and its default
- * route leaves by `first`. hev-socks5-tunnel, started by the script as root,
- * holds the tun; the rules send every socket into it but root's and those
- * bound to an interface, as the app's Linux tunnel does. The test runs as the
- * user: ghostlane-engine, the app's own child ([HostEngine]), is the line
- * behind the tun on the port and login hev's file names, and the test's own
- * fetches enter the tun.
+ * route leaves by `first`. The script makes the tun as root, for the user; the
+ * rules send every socket into it but root's and those bound to an interface,
+ * as the app's Linux tunnel does. The test runs as the user: ghostlane-engine,
+ * the app's own child ([HostEngine]), is the line and its core serves the tun,
+ * and the test's own fetches enter it.
  *
  * Then the first network goes away and the default route leaves by the
  * second. The line's sockets are bound to the first and carry nothing: a
  * fetch fails. The watch sees the move and the session answers it as the
  * manager does: the line is stopped and started again, bound to the second
- * network, behind the tun, which is the same device under the same hev all
- * along, and a fetch through it is carried again, from the second network.
+ * network, behind the tun, which is the same device all along and which the
+ * new engine takes, and a fetch through it is carried again, from the second network.
  *
  * Anywhere but under the script the test is skipped, and the script fails a
  * run in which it was skipped or did not run.
@@ -80,7 +79,6 @@ class PhysicalInterfaceWatchRealTest {
         val originLog: File,
         val tun: String,
         val tunIndex: Int,
-        val hevPid: Long,
         val outcomes: File,
     ) {
         companion object {
@@ -95,7 +93,7 @@ class PhysicalInterfaceWatchRealTest {
                     firstAddress = s("first_address"), secondAddress = s("second_address"),
                     move = o.getValue("move").jsonArray.map { it.jsonPrimitive.content },
                     lineLog = File(s("line_log")), originLog = File(s("origin_log")),
-                    tun = s("tun"), tunIndex = i("tun_index"), hevPid = o.getValue("hev_pid").jsonPrimitive.long,
+                    tun = s("tun"), tunIndex = i("tun_index"),
                     outcomes = File(s("outcomes")),
                 )
             }
@@ -123,6 +121,7 @@ class PhysicalInterfaceWatchRealTest {
 
     @Test
     fun aMoveOfTheDefaultRouteStartsTheLineAgainOnTheNewNetworkBehindTheStandingTun(): Unit = runBlocking {
+        val tunnel = EngineTunnel(check.tun)
         val request = LineRequest(
             spec = requireNotNull(LinkParser.parse(check.link)) { "the check's link does not parse" },
             kind = "Vless",
@@ -135,6 +134,7 @@ class PhysicalInterfaceWatchRealTest {
             autoDetectInterface = true,
             bindInterface = null,
             anotherPort = { error("a line of one process asks for no second port") },
+            tunnel = tunnel,
         )
         val moves = mutableListOf<String?>()
         val restarting = AtomicBoolean(false)
@@ -181,6 +181,7 @@ class PhysicalInterfaceWatchRealTest {
             val first = engine.line.start(request)
             assertTrue(waitForPort(check.port, first.alive), "the engine's port did not open\n${logTail()}")
             assertTrue(waitForLog("the sockets leave by ${check.first}"), "the line is not bound to ${check.first}\n${logTail()}")
+            assertTrue(tunnel.awaitTaken(20_000), "the engine did not take ${check.tun}\n${logTail()}")
             engine.sessionUp(DesktopMode.LinuxTun)
 
             val before = eventually(5) { fetch() }
@@ -219,6 +220,8 @@ class PhysicalInterfaceWatchRealTest {
                     "the line was started again bound to it\n"
             )
 
+            assertTrue(tunnel.awaitTaken(20_000), "the restarted engine did not take ${check.tun}\n${logTail()}")
+
             // The start bound the line to the interface there now: three reads
             // later there is no second tell and the engine still runs.
             delay(3 * PhysicalInterfaceWatch.INTERVAL_MS)
@@ -236,14 +239,12 @@ class PhysicalInterfaceWatchRealTest {
             // The tun stood through it all.
             val tunNow = NetworkInterface.getByName(check.tun)?.index
             assertEquals(check.tunIndex, tunNow, "the tun is not the device the session started with")
-            val hev = File("/proc/${check.hevPid}/comm")
-            assertTrue(hev.isFile && hev.readText().trim().startsWith("hev-socks5"), "hev is not the process the session started with")
             assertFalse(
                 check.originLog.readLines().any { it.contains(" ${check.firstAddress} ") || it.contains(" ${check.secondAddress} ") },
                 "the page was asked for from the machine's own address, around the line\n${check.originLog.readText()}"
             )
             check.outcomes.appendText(
-                "After the move: the page through the same tun (index ${check.tunIndex}, the same hev), the line leaving by ${check.second}\n"
+                "After the move: the page through the same tun (index ${check.tunIndex}), taken by the new engine, the line leaving by ${check.second}\n"
             )
         } finally {
             engine.sessionDown()

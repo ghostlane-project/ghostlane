@@ -18,6 +18,10 @@
 # pf-group.sh; the Linux form and the engine's tests hold those. A real engine
 # would take a session file this script does not write.
 #
+# The tunnel here is hev's, which a line of the external module still uses; the
+# block and the group are the same for the utun the engine serves, whose handover
+# own-tunnel.sh checks.
+#
 #   sudo bash scripts/mac-checks/lan.sh <helper-check> <hev> <user> <stand-in-line> [<engine>]
 #
 #

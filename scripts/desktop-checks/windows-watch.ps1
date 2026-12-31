@@ -5,8 +5,9 @@
 # desktop-check-paths: scripts/desktop-checks/windows-adapter-without-network.ps1
 #
 # WW, the interface watch on a real Windows as an administrator:
-# WindowsWatchRealTest (Gradle, WINDOWS_WATCH_CHECK=1) run with the hev.exe and
-# wintun.dll of scripts/build-hev-windows.sh (HEV_OUT), and held to: every test
+# WindowsWatchRealTest (Gradle, WINDOWS_WATCH_CHECK=1) run with the engine
+# (GHOSTLANE_ENGINE), and the hev.exe and wintun.dll of
+# scripts/build-hev-windows.sh (HEV_OUT), and held to: every test
 # of it run, none skipped, none failed.
 #   - the reader the watch uses names the same way out as the manager's own
 #     read before the tun (`physicalRoute`), never a tunnel adapter, and the
@@ -23,7 +24,7 @@
 #   - of two adapters with one metric the way out is the one Windows takes to
 #     the address the app asks about, and with the tun up, when Windows names
 #     the tun, it does not change;
-#   - WR: with the tun up on a real engine and one spared /32, the move makes
+#   - WR: with the engine's core serving the tun and one spared /32, the move makes
 #     the /32's next hop and interface the new route's (one route, none on the
 #     old interface), the move back makes them the old one's, and after the
 #     stop no route of it is left. The tun carries the traffic meanwhile, so
@@ -80,6 +81,7 @@ $left = @()
 if (Get-NetAdapter -Name 'WatchAlt*', 'WatchDown*' -ErrorAction SilentlyContinue) { $left += 'an adapter' }
 if (Get-NetRoute -InterfaceAlias 'WatchAlt*' -ErrorAction SilentlyContinue) { $left += 'a route' }
 if (Get-Process -Name hev -ErrorAction SilentlyContinue) { $left += 'hev.exe' }
+if (Get-Process -Name ghostlane-engine -ErrorAction SilentlyContinue) { $left += 'ghostlane-engine.exe' }
 if (Get-NetAdapter -Name 'Ghostlane-Tun*' -ErrorAction SilentlyContinue) { $left += 'the tun adapter' }
 if (Get-NetRoute -DestinationPrefix '203.0.113.77/32' -ErrorAction SilentlyContinue) { $left += 'the spared route' }
 if ($left.Count) { Die ("left on the machine: " + ($left -join ', ')) }

@@ -19,6 +19,10 @@
 # (events.jsonl at the pin); a real one-shot would need a hub this script does
 # not run. The engine's own answers are the Linux form's.
 #
+# The tunnel here is hev's, which a line of the external module still uses; the
+# block and the group are the same for the utun the engine serves, whose handover
+# own-tunnel.sh checks.
+#
 #   sudo bash scripts/mac-checks/probe.sh <helper-check> <hev> <user> <stand-in-line> [<engine>]
 #
 #

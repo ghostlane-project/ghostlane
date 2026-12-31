@@ -20,6 +20,10 @@
 # (pf-group.sh); it holds a connection to a public server and opens another
 # when its loopback port is asked.
 #
+# The tunnel here is hev's, which a line of the external module still uses; the
+# block and the group are the same for the utun the engine serves, whose handover
+# own-tunnel.sh checks.
+#
 #   sudo bash scripts/mac-checks/room-front.sh <helper-check> <hev> <user> <stand-in-line> [<engine>]
 #
 #
