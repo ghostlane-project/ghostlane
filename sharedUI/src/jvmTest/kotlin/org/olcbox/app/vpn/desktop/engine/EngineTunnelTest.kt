@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.olcbox.app.vpn.desktop.engine.host.HostEndReason
 import org.olcbox.app.vpn.desktop.engine.host.HostEvent
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -49,5 +50,26 @@ class EngineTunnelTest {
         val began = System.nanoTime()
         assertFalse(tunnel.awaitTaken(60_000))
         assertTrue(System.nanoTime() - began < 10_000_000_000L, "the end is the answer, not the wait")
+    }
+
+    @Test
+    fun anInterfaceThatGoesIsToldOnceAndNotWhenItsMakerTookItDown() {
+        var lost = 0
+        val tunnel = EngineTunnel("Ghostlane-Tun", onLost = { lost++ })
+        val first = tunnel.newRun()
+        first(taken(false))
+        assertEquals(0, lost, "it never had it")
+        first(taken(true))
+        first(taken(false))
+        first(taken(false))
+        assertEquals(1, lost)
+        first(taken(true))
+        tunnel.lost()
+        first(taken(false))
+        assertEquals(1, lost, "taken down by us")
+        first(taken(true))
+        tunnel.newRun()
+        first(taken(false))
+        assertEquals(1, lost, "the engine before is on its way out")
     }
 }

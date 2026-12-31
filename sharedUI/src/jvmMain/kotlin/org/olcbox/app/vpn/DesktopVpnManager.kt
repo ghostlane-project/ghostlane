@@ -1400,8 +1400,8 @@ class DesktopVpnManager private constructor(
         requestGeneration: Long,
         location: LocationConfig,
         login: SocksLogin?,
-        sourceInUsername: Boolean = false,
-        engineTunnel: EngineTunnel? = null
+        sourceInUsername: Boolean,
+        engineTunnel: EngineTunnel?
     ) {
         val program = if (engineTunnel != null) {
             DesktopNativeAssets.ensureWintunRuntime()
@@ -2691,7 +2691,8 @@ class DesktopVpnManager private constructor(
                 requestGeneration,
                 line.location,
                 login = line.session.endpoint.login,
-                sourceInUsername = line.session.built.outsideApps.isNotEmpty()
+                sourceInUsername = line.session.built.outsideApps.isNotEmpty(),
+                engineTunnel = line.session.built.tunnel
             )
             val back = awaitWindowsTunTraffic(
                 requestGeneration,
@@ -3972,9 +3973,27 @@ class DesktopVpnManager private constructor(
 
     /** The tunnel that the core of a session in [mode] is to serve; null in proxy mode. */
     private fun tunnelFor(mode: DesktopMode): EngineTunnel? = when (mode) {
-        DesktopMode.WindowsTun -> EngineTunnel(WindowsTunController.ADAPTER)
+        DesktopMode.WindowsTun -> EngineTunnel(WindowsTunController.ADAPTER, onLost = ::tunnelInterfaceGone)
         DesktopMode.MacTun -> macOsTunController.engineTunnel()
         DesktopMode.LinuxTun, DesktopMode.SystemProxy -> null
+    }
+
+    /**
+     * The engine says the interface it served is gone, and nobody of ours took
+     * it down. The program that keeps the interface is ended, and the session
+     * goes on as when it dies by itself ([startTunExitWatcher]). A Mac's utun
+     * goes only with the helper, which has a watcher of its own.
+     */
+    private fun tunnelInterfaceGone() {
+        scope.launch {
+            mutex.withLock {
+                val line = sessionLine ?: return@withLock
+                val program = tunProcess ?: return@withLock
+                if (line.session.built.tunnel?.taken != false) return@withLock
+                addLog("The tunnel's interface is gone from under the engine")
+                program.destroyForcibly()
+            }
+        }
     }
 
     /** Whether [location]'s line has the engine's core in it, or in front of it, to serve a tunnel with. */

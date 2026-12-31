@@ -97,7 +97,7 @@ class WindowsDefaultTest {
         assertTrue("windowsTunController.startTunnel(program, plan)" in manager, "the controller makes the Windows tun")
         // Where the line has a core it serves the adapter; the external module's has none and keeps hev.
         assertTrue("val engineTunnel = if (hasCore(location)) tunnelFor(desktopMode) else null" in manager)
-        assertTrue("DesktopMode.WindowsTun -> EngineTunnel(WindowsTunController.ADAPTER)" in manager)
+        assertTrue("DesktopMode.WindowsTun -> EngineTunnel(WindowsTunController.ADAPTER, " in manager)
         assertEquals(2, manager.split("tunnel = engineTunnel\n", "tunnel = engineTunnel\r\n").size - 1 - 2, "the line's engine is told of it, and a room's")
         assertTrue("engine = engineTunnel" in manager, "the controller waits for the engine that serves the adapter")
         assertTrue("tunnel = tunnel?.takeIf { front != null }" in manager, "a room serves it with the core before it")

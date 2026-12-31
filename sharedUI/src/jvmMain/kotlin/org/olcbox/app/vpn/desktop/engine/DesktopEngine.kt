@@ -2,6 +2,7 @@ package org.olcbox.app.vpn.desktop.engine
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withTimeoutOrNull
@@ -131,9 +132,14 @@ internal object DesktopEngines {
  * session): the interface's name, the [socket] its maker hands it over on where
  * it cannot be taken by name (the Mac's helper), and what the run of the engine
  * now says of it. One for a session, for the interface outlives the engines
- * that serve it.
+ * that serve it. [onLost] is called when the engine says that the interface it
+ * had is gone.
  */
-internal class EngineTunnel(val interfaceName: String, val socket: String? = null) {
+internal class EngineTunnel(
+    val interfaceName: String,
+    val socket: String? = null,
+    private val onLost: () -> Unit = {}
+) {
     private data class State(val run: Int = 0, val taken: Boolean = false, val ended: Boolean = false)
 
     private val state = MutableStateFlow(State())
@@ -148,14 +154,16 @@ internal class EngineTunnel(val interfaceName: String, val socket: String? = nul
     fun newRun(): (HostEvent) -> Unit {
         val run = state.updateAndGet { State(it.run + 1) }.run
         return { event ->
-            state.update {
+            val said = (event as? HostEvent.Tunnel)?.takeIf { it.interfaceName == interfaceName }?.taken
+            val before = state.getAndUpdate {
                 when {
                     it.run != run -> it
-                    event is HostEvent.Tunnel && event.interfaceName == interfaceName -> it.copy(taken = event.taken)
+                    said != null -> it.copy(taken = said)
                     event is HostEvent.Ended -> it.copy(taken = false, ended = true)
                     else -> it
                 }
             }
+            if (said == false && before.run == run && before.taken) onLost()
         }
     }
 
