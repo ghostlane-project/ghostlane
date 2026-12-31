@@ -137,7 +137,7 @@ internal object CoreRoomFront {
                     addDnsOutbound(directResolvers, rulePlan)
                 }
             }
-            putRouting(rulePlan)
+            putRouting(rulePlan, servesTunnel = plan.own is CoreInbound.System)
         }
         return toTheRoom(written).toString()
     }

@@ -160,7 +160,9 @@ internal class HostServerNames(
         /** Whether [address] is of the range the tunnel of [os] answers names from. */
         fun madeUpBy(os: DesktopOs, address: String): Boolean = when (os) {
             DesktopOs.MacOS -> address.startsWith("198.18.") || address.startsWith("198.19.")
-            else -> WindowsTunController.isMapdnsAddress(address)
+            DesktopOs.Windows -> WindowsTunController.isTunnelAnswer(address)
+            // hev's alone: a gateway may well answer from another system's range.
+            else -> WindowsTunController.isHevAnswer(address)
         }
     }
 }

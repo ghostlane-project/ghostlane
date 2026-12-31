@@ -22,6 +22,7 @@ import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreRoomFront
 import org.olcbox.app.net.toRules
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.RoomFront
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import java.nio.file.FileSystems
@@ -79,6 +80,24 @@ class HostRoomTest {
         Json.parseToJsonElement(HostRoomSession.text(request, bind, geodataDir)).jsonObject
 
     private fun posix(): Boolean = "posix" in FileSystems.getDefault().supportedFileAttributeViews()
+
+    @Test
+    fun aFrontThatServesTheTunnelNamesItAndSendsWhatComesOutOfItByTheRoom() {
+        val front = RoomFront(10809, SocksLogin("front-user", "front-pass"), rules(RoutingMode.Global), false, null)
+        val text = session(request(front).copy(tunnel = EngineTunnel("Ghostlane-Tun")))
+        assertEquals("Ghostlane-Tun", text.getValue("tunnel").jsonObject.getValue("interface").jsonPrimitive.content)
+        val core = text.getValue("core").jsonObject
+        assertEquals(
+            listOf("socks", "tun"),
+            core.getValue("inbounds").jsonArray.map { it.jsonObject.getValue("protocol").jsonPrimitive.content },
+        )
+        val names = core.getValue("routing").jsonObject.getValue("rules").jsonArray.map { it.jsonObject }
+            .first { it["port"]?.jsonPrimitive?.content == "53" }
+        assertTrue("tun" in names.getValue("inboundTag").jsonArray.map { it.jsonPrimitive.content }, "$names")
+        // With no core before the room there is nothing that could serve a tunnel.
+        assertFalse("tunnel" in session(request().copy(tunnel = EngineTunnel("Ghostlane-Tun"))).keys)
+        assertFalse("tunnel" in session(request(front)).keys, "hev's, or proxy mode's")
+    }
 
     @Test
     fun aRoomWithoutAFrontIsARoomHalfAloneAndKeepsPrivateAddressesOffTheRoom() {

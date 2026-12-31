@@ -102,7 +102,7 @@ class WindowsTunRealTest {
 
     private fun jsonString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-    private fun adapterThere(name: String = WindowsTunController.HEV_ADAPTER): Boolean =
+    private fun adapterThere(name: String = WindowsTunController.ADAPTER): Boolean =
         powershell("@(Get-NetAdapter -Name ${name.powershellString()} -ErrorAction SilentlyContinue).Count").trim() != "0"
 
     private fun routeCount(prefix: String): Int =
@@ -130,7 +130,7 @@ class WindowsTunRealTest {
         val engine = startEngine(way.alias)
         val hev = controller.startTunnel(hev(), plan(engine, listOf("203.0.113.77")))
         assertTrue(hev.isAlive, "hev ended at once")
-        val counters = WindowsAdapterTraffic(WindowsTunController.HEV_ADAPTER)
+        val counters = WindowsAdapterTraffic(WindowsTunController.ADAPTER)
         val before = counters.read()
         assertTrue(before != null, "the adapter has no counters")
 
@@ -188,17 +188,17 @@ class WindowsTunRealTest {
         controller.startTunnel(hev(), plan(engine, listOf("203.0.113.77")))
         assertTrue(adapterThere(), "the adapter is up")
         val prefixes = powershell(
-            "Get-NetRoute -AddressFamily IPv4 -InterfaceAlias ${WindowsTunController.HEV_ADAPTER.powershellString()} | ForEach-Object { \$_.DestinationPrefix }"
+            "Get-NetRoute -AddressFamily IPv4 -InterfaceAlias ${WindowsTunController.ADAPTER.powershellString()} | ForEach-Object { \$_.DestinationPrefix }"
         ).lines().map { it.trim() }.filter { it.isNotEmpty() }
         assertTrue("0.0.0.0/1" in prefixes && "128.0.0.0/1" in prefixes, "both halves are on the adapter: $prefixes")
         val six = powershell(
-            "Get-NetRoute -AddressFamily IPv6 -InterfaceAlias ${WindowsTunController.HEV_ADAPTER.powershellString()} | ForEach-Object { \$_.DestinationPrefix }"
+            "Get-NetRoute -AddressFamily IPv6 -InterfaceAlias ${WindowsTunController.ADAPTER.powershellString()} | ForEach-Object { \$_.DestinationPrefix }"
         ).lines().map { it.trim() }.filter { it.isNotEmpty() }
         assertTrue("::/1" in six && "8000::/1" in six, "IPv6 is claimed too, so none of it leaves beside the tunnel: $six")
         fun leavesBy(address: String) =
             powershell("(Find-NetRoute -RemoteIPAddress '$address' | Where-Object { \$_.InterfaceAlias } | Select-Object -First 1).InterfaceAlias").trim()
-        assertEquals(WindowsTunController.HEV_ADAPTER, leavesBy("203.0.113.10"), "an address in the world takes the tunnel")
-        assertEquals(WindowsTunController.HEV_ADAPTER, leavesBy("8.8.8.8"))
+        assertEquals(WindowsTunController.ADAPTER, leavesBy("203.0.113.10"), "an address in the world takes the tunnel")
+        assertEquals(WindowsTunController.ADAPTER, leavesBy("8.8.8.8"))
         assertEquals(way.alias, leavesBy("203.0.113.77"), "the spared address keeps the physical way")
 
         controller.stopTunnel()

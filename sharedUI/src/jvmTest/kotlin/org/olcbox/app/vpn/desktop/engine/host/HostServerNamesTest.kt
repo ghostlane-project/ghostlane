@@ -25,6 +25,7 @@ import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.test.assertFalse
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -136,6 +137,9 @@ class HostServerNamesTest {
     fun aRouterThatMakesItsAddressesUpIsBelieved(): Unit = runBlocking {
         assertEquals("198.18.0.9", names(DesktopOs.Linux, system = { listOf("198.18.0.9") }).address("server.example", own, "eth7"))
         assertEquals(emptyList(), besides.toList())
+        // Windows's core answers from that range, so there it is the tunnel's own.
+        assertTrue(HostServerNames.madeUpBy(DesktopOs.Windows, "198.18.0.9"))
+        assertFalse(HostServerNames.madeUpBy(DesktopOs.Linux, "198.18.0.9"))
         val mac = names(DesktopOs.MacOS, beside = { listOf("198.18.0.9") }, system = { listOf("198.18.0.9") })
         assertEquals("198.18.0.9", mac.address("server.example", own, "en0"))
         assertEquals(1, besides.size)

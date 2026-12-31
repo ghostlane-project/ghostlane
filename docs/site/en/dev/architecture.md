@@ -10,6 +10,7 @@ What runs where when you press Connect, and which repository each part comes fro
      |
      v
  hev-socks5-tunnel  ------------------  turns packets into SOCKS connections
+     |                                   (on Windows the core takes the packets itself)
      |
      v
  the Rust core (ghostlane-core)  ------  routing rules, every protocol,

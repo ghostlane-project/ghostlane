@@ -149,7 +149,8 @@ internal class HostProcess private constructor(
          * Starts `run` over [session] (the session file's text). [onEvent]
          * and [onStderr] are called on threads of their own, in the order the
          * engine printed. [parent] is where the session's directory goes
-         * (the system's temporary directory when null).
+         * (the system's temporary directory when null). [command] is another
+         * that reads a file and is stopped the same way (`interface`).
          */
         fun run(
             binary: Path,
@@ -157,11 +158,12 @@ internal class HostProcess private constructor(
             onEvent: (HostEvent) -> Unit,
             onStderr: (String) -> Unit,
             parent: Path? = null,
+            command: String = "run",
         ): HostProcess {
             val directory = privateDirectory(parent)
             val file = writeSession(directory, session)
             val process = try {
-                ProcessBuilder(binary.toString(), "run", "--session", file.toString())
+                ProcessBuilder(binary.toString(), command, "--session", file.toString())
                     .directory(directory.toFile())
                     .start()
             } catch (e: IOException) {
