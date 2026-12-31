@@ -666,7 +666,7 @@ def start_server(line, programs, keys, port, folder, cpus):
     line = speed_lines.server_line(line)
     kind = speed_lines.server_kind(line)
     if kind == "hysteria":
-        settings = {"listen": "127.0.0.1:%d" % port, "tls": {"cert": keys["cert"], "key": keys["cert_key"]},
+        settings = {"listen": "%s:%d" % (speed_lines.HERE, port), "tls": {"cert": keys["cert"], "key": keys["cert_key"]},
                     "auth": {"type": "password", "password": keys["password"]}}
         command = [programs + "/hysteria", "server", "-c", path]
     elif kind == "olcrtc":

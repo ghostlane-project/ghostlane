@@ -9,6 +9,7 @@ import json
 import os
 import re
 import resource
+import shutil
 import statistics
 import subprocess
 import sys
@@ -89,6 +90,78 @@ def compare(title, shares, cost):
         print("   " + " ".join("%6.0f" % (shares[v].get(f, 0) * cost[v] * 1000) for v in shares) + "  " + f[:140])
 
 
+def waiting(seconds, ports):
+    """What lies in each socket of the way, KiB in the middle and how often it is empty, looked at a thousand times a second."""
+    socks, server, payload = ports
+    seen, until = {}, time.monotonic() + seconds
+    while time.monotonic() < until:
+        now = {}
+        with open("/proc/net/tcp") as f:
+            next(f)
+            for row in f:
+                word = row.split(None, 5)
+                if word[3] != "01":
+                    continue
+                here, there = (int(a.split(":")[1], 16) for a in word[1:3])
+                sent, got = (int(q, 16) / 1024 for q in word[4].split(":"))
+                for port, name in ((socks, "load-engine"), (server, "engine-server"), (payload, "server-end")):
+                    for side, which in ((there, "a"), (here, "b")):
+                        if side == port:
+                            key = name + (" client's" if which == "a" else " listener's")
+                            old = now.get(key, (0, 0))
+                            now[key] = max(old, (sent, got), key=sum)
+        for key, value in now.items():
+            seen.setdefault(key, []).append(value)
+        time.sleep(0.001)
+    out = []
+    for key, values in sorted(seen.items()):
+        for name, column in (("out", 0), ("in", 1)):
+            q = [v[column] for v in values]
+            if max(q) > 1:
+                out.append("%s %s: %.0f KiB in the middle, %.0f at most, empty %.0f%%" % (key, name, statistics.median(q), max(q), 100 * sum(x == 0 for x in q) / len(q)))
+    return out
+
+
+class Far:
+    """The servers and what they lead to in a network of their own, as on another machine: a cable between the two, and
+    each side's packets worked on by its own processors."""
+
+    def __init__(self, engine_cpu, server_cpus, folder):
+        self.name = "gl-far-%d" % os.getpid()
+        for words in (["netns", "add", self.name],
+                      ["link", "add", "gl-near", "mtu", "1500", "type", "veth", "peer", "name", "gl-far", "netns", self.name],
+                      ["address", "add", "10.9.0.2/24", "dev", "gl-near"], ["link", "set", "gl-near", "up"],
+                      ["-n", self.name, "address", "add", "10.9.0.1/24", "dev", "gl-far"], ["-n", self.name, "link", "set", "gl-far", "up"],
+                      ["-n", self.name, "link", "set", "lo", "up"], ["-n", self.name, "address", "add", speed.PAYLOAD_IP + "/32", "dev", "lo"]):
+            subprocess.run(["ip"] + words, check=True)
+        for where, device, cpus in ([], "gl-near", engine_cpu), (["nsenter", "--net=/run/netns/" + self.name], "gl-far", server_cpus):
+            mask = "%x" % sum(1 << int(c) for c in cpus.split(","))
+            subprocess.run(where + ["unshare", "--mount", "bash", "-c", "mount -t sysfs none /sys && echo %s > /sys/class/net/%s/queues/rx-0/rps_cpus" % (mask, device)],
+                           check=True)
+        for key in ("net.ipv4.tcp_rmem", "net.ipv4.tcp_wmem"):
+            value = subprocess.run(["sysctl", "-n", key], check=True, capture_output=True, text=True).stdout.split()
+            subprocess.run(["nsenter", "--net=/run/netns/" + self.name, "sysctl", "-qw", "%s=%s" % (key, " ".join(value))], check=True)
+        speed_lines.HERE, speed_lines.SERVER = "0.0.0.0", "10.9.0.1"
+        run = speed.Group.run
+        speed.Group.run = lambda group, command, cpus, log: run(
+            group, (["nsenter", "--net=/run/netns/" + self.name] if group.path.endswith("server") else []) + command, cpus, log)
+
+    def there(self, make, *words):
+        """What `make` makes, in the far network."""
+        near = os.open("/proc/self/ns/net", os.O_RDONLY)
+        far = os.open("/run/netns/" + self.name, os.O_RDONLY)
+        os.setns(far)
+        try:
+            return make(*words)
+        finally:
+            os.setns(near)
+            os.close(near)
+            os.close(far)
+
+    def end(self):
+        subprocess.run(["ip", "netns", "del", self.name], check=False)
+
+
 def queues(told):
     """Sets the kernel's limits for one variant; returns what puts them back."""
     was = {}
@@ -111,14 +184,14 @@ def with_buffer(path, kib):
         json.dump(session, f)
 
 
-def one(line, order, command, port, engine_cpu, log, server, trace, quota, profile, page_port, page_cpus):
+def one(line, order, command, port, engine_cpu, log, server, trace, quota, profile, page_port, page_cpus, watch=None):
     group, _, _ = speed.started(command, port, engine_cpu, log)
     try:
         if quota:
             with open(group.path + "/cpu.max", "w") as f:
                 f.write("%d 20000" % (200 * quota))
         tls = speed_lines.inside_tls(line)
-        load = speed.Load(port, "D" if order == "M" else order, 8 if order == "M" else 1, tls)
+        load = speed.Load(port, {"M": "D", "V": "U"}.get(order, order), 8 if order in "MV" else 1, tls)
         time.sleep(0.7)
         reader = order == "M" and subprocess.Popen(
             ["taskset", "-c", page_cpus, sys.executable, "-I", speed.__file__, "pages", str(speed.Way.socks), str(page_port), "4"] + ["--tls"] * tls,
@@ -139,8 +212,13 @@ def one(line, order, command, port, engine_cpu, log, server, trace, quota, profi
             if reader.returncode:
                 raise RuntimeError("the page: " + wrong[-300:])
             page = float(said)
-        calls = traced(group, server, 2) if trace else {}
+        calls = traced(group, server, 2) if trace and shutil.which("bpftrace") else {}
+        if trace and profile and not shutil.which("perf"):
+            profile = False
         shares = (by_function(server, 3), by_function(group, 5)) if trace and profile else {}
+        if watch:
+            for row in waiting(1.5, watch):
+                print("               " + row)
         load.stop()
         took, moved = t1 - t0, max((m1 - m0) / 1e9, 1e-9)
         return dict(machine, **{"page": page, "gbit": moved * 8 / took, "busy": (c1["usage_usec"] - c0["usage_usec"]) / took, "server_busy": (s1["usage_usec"] - s0["usage_usec"]) / took},
@@ -160,12 +238,17 @@ def main():
     p.add_argument("--quota", type=int, default=0, help="per cent of its processor the engine may use")
     p.add_argument("--profile", action="store_true", help="the server's time by function")
     p.add_argument("--work", default="probe-work")
+    p.add_argument("--vary", help="what the lab's engine is told in turn, instead of the table: a;b;c")
+    p.add_argument("--others", default="singbox,xray,mihomo")
+    p.add_argument("--ours", default="", help="more engines of ours: name=path,name=path")
+    p.add_argument("--watch", action="store_true", help="what lies in each socket of the way")
+    p.add_argument("--apart", action="store_true", help="the servers as on another machine")
     args = p.parse_args()
     speed.fit()
     engine_cpu, load_cpu, server_cpus = speed.layout()
     os.sched_setaffinity(0, {int(load_cpu)})
     subprocess.run(["ip", "address", "replace", speed.PAYLOAD_IP + "/32", "dev", "lo"], check=True)
-    for name, fit_for in speed.SYSTEM.items():
+    for name, fit_for in speed.SYSTEM.items() if "GL_LAB_BOX" not in os.environ else ():
         now = int(subprocess.run(["sysctl", "-n", name], check=True, capture_output=True, text=True).stdout)
         subprocess.run(["sysctl", "-qw", "%s=%d" % (name, fit_for(now))], check=True)
     _, most = resource.getrlimit(resource.RLIMIT_NOFILE)
@@ -176,25 +259,30 @@ def main():
     programs = {name: os.path.join(engines, name) for name in ("singbox", "xray", "mihomo")}
     programs["released"] = os.path.abspath(args.ghostlane)
     programs["lab"] = os.path.abspath(args.lab)
-    keys = speed.make_keys(programs["xray"], folder)
+    ours = dict(pair.split("=", 1) for pair in args.ours.split(",") if pair)
+    programs.update({name: os.path.abspath(path) for name, path in ours.items()})
+    far = Far(engine_cpu, server_cpus, folder) if args.apart else None
+    keys = far.there(speed.make_keys, programs["xray"], folder) if far else speed.make_keys(programs["xray"], folder)
     server_port, socks_port, *ports = speed.free_ports(4)
-    speed.answering(ports[0], folder, os.sched_getaffinity(0))
-    speed.answering(ports[1], folder, {int(c) for c in server_cpus.split(",")})
+    answering = (lambda *a: far.there(speed.answering, *a)) if far else speed.answering
+    answering(ports[0], folder, os.sched_getaffinity(0))
+    answering(ports[1], folder, {int(c) for c in server_cpus.split(",")})
     print(speed.machine(), "| the engine on", engine_cpu, "| the load on", load_cpu, "| the servers on", server_cpus)
     speed.Way.socks = socks_port
     for line in args.lines.split(","):
         server = speed.start_server(line, engines, keys, server_port, folder, server_cpus)
         for order in args.orders:
-            variants = [("released", "")] + [("lab", told) for told in [""] + KNOBS.get((line, order), [])]
+            told_in_turn = KNOBS.get((line, order), []) if args.vary is None else [v for v in args.vary.split(";") if v]
+            variants = [("released", "")] + [("lab", told) for told in [""] + told_in_turn] + [(name, "") for name in ours]
             if line not in speed_lines.OWN:
-                variants += [(n, "") for n in ("singbox", "xray", "mihomo")]
+                variants += [(n, "") for n in args.others.split(",") if n]
             found, seen, shares = {v: [] for v in variants}, {}, {}
             by_client = {}
             for number in range(args.rounds):
                 first = number * 2 % len(variants)
                 for name, told in variants[first:] + variants[:first]:
                     log = "%s/%s-%s.log" % (folder, line, name)
-                    kind = "ghostlane" if name in ("released", "lab") else name
+                    kind = "ghostlane" if name in ("released", "lab") or name in ours else name
                     command = speed_lines.command(kind, programs[name], line, server_port, keys, socks_port, folder, folder)
                     env = [w for w in told.split() if not w.startswith(("BUFFER=", "RMEM=", "WMEM="))]
                     for word in told.split():
@@ -205,8 +293,11 @@ def main():
                     speed.give(folder)
                     was = queues(told)
                     try:
-                        result, calls, by = one(line, order, command, ports[0], engine_cpu, log, server, number == args.rounds - 1, args.quota, args.profile,
-                                                ports[1], server_cpus)
+                        last = number == args.rounds - 1
+                        if last and args.watch:
+                            print("%s %s, %s:" % (name, told, line))
+                        result, calls, by = one(line, order, command, ports[0], engine_cpu, log, server, last, args.quota, args.profile,
+                                                ports[1], server_cpus, (socks_port, server_port, ports[0]) if last and args.watch else None)
                     except RuntimeError as e:
                         print("%s, %s: %s" % (line, name, e))
                         continue
@@ -218,7 +309,7 @@ def main():
                     found[(name, told)].append(result)
                     if calls:
                         seen[(name, told)] = calls
-            print("\n=== %s, %s" % (line, {"U": "one upload", "D": "one download", "M": "eight downloads with a page beside them"}[order]) + (", the engine has %d %% of its processor" % args.quota if args.quota else ""))
+            print("\n=== %s, %s" % (line, {"U": "one upload", "V": "eight uploads", "D": "one download", "M": "eight downloads with a page beside them"}[order]) + (", the engine has %d %% of its processor" % args.quota if args.quota else ""))
             for variant, tries in found.items():
                 if not tries:
                     continue
@@ -242,6 +333,8 @@ def main():
                 compare("%s, %s: the client" % (line, order), by_client, {v: statistics.median(t["c_usag"] for t in found[v]) for v in by_client})
             sys.stdout.flush()
         server.end()
+    if far:
+        far.end()
 
 
 if __name__ == "__main__":

@@ -6,6 +6,9 @@ outbound. The routing lists go to each in the form its own project made for larg
 import json
 import os
 
+# where the servers listen, and where the engines find them
+HERE = SERVER = "127.0.0.1"
+
 TLS_NAME = "speed.example.com"
 REALITY_NAME = "reality.example.com"
 SS_METHOD = "2022-blake3-aes-128-gcm"
@@ -102,7 +105,7 @@ def server_inbound(line, port, keys):
         if line == "reality":
             client["flow"] = "xtls-rprx-vision"
         kind, settings = "vless", {"clients": [client], "decryption": "none"}
-    return {"tag": line, "listen": "127.0.0.1", "port": port, "protocol": kind, "settings": settings,
+    return {"tag": line, "listen": HERE, "port": port, "protocol": kind, "settings": settings,
             "streamSettings": xray_stream(line, keys, server=True)}
 
 
@@ -136,7 +139,7 @@ def xray_config(line, port, keys, socks_port, lists=None):
         "log": {"loglevel": "error", "access": "none"},
         "inbounds": [{"tag": "in", "listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
                       "settings": {"auth": "noauth", "udp": False}, "sniffing": {"enabled": False}}],
-        "outbounds": [{"tag": "out", "protocol": kind, "settings": dict(user, address="127.0.0.1", port=port), "streamSettings": stream}],
+        "outbounds": [{"tag": "out", "protocol": kind, "settings": dict(user, address=SERVER, port=port), "streamSettings": stream}],
     }
     if lists:
         config["outbounds"].append({"tag": "direct", "protocol": "freedom"})
@@ -152,7 +155,7 @@ def ghostlane_session(line, port, keys, socks_port, lists=None):
     out = core["outbounds"][0]
     kind, user, _ = outbound(line, keys)
     if kind in ("vless", "vmess"):
-        out["settings"] = {"vnext": [{"address": "127.0.0.1", "port": port, "users": [user]}]}
+        out["settings"] = {"vnext": [{"address": SERVER, "port": port, "users": [user]}]}
     elif kind == "trojan":
         out["settings"] = {"servers": [out["settings"]]}
     elif kind == "shadowsocks":
@@ -161,7 +164,7 @@ def ghostlane_session(line, port, keys, socks_port, lists=None):
 
 
 def singbox_config(line, port, keys, socks_port, lists=None):
-    out = {"tag": "out", "server": "127.0.0.1", "server_port": port}
+    out = {"tag": "out", "server": SERVER, "server_port": port}
     tls = {"enabled": True, "server_name": TLS_NAME, "insecure": True, "utls": {"enabled": True, "fingerprint": "chrome"}}
     reality = {"enabled": True, "server_name": REALITY_NAME, "utls": {"enabled": True, "fingerprint": "chrome"},
                "reality": {"enabled": True, "public_key": keys["public"], "short_id": keys["short_id"]}}
@@ -198,7 +201,7 @@ def singbox_config(line, port, keys, socks_port, lists=None):
 
 def mihomo_config(line, port, keys, socks_port, lists=None):
     """mihomo reads YAML, and JSON is YAML."""
-    proxy = {"name": "out", "server": "127.0.0.1", "port": port}
+    proxy = {"name": "out", "server": SERVER, "port": port}
     reality = {"tls": True, "servername": REALITY_NAME, "client-fingerprint": "chrome",
                # an Xray server since 26.7 answers only a hello with this key share; mihomo sends it when told to
                "reality-opts": {"public-key": keys["public"], "short-id": keys["short_id"], "support-x25519mlkem768": True}}
