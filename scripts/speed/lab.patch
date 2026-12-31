@@ -1,496 +1,38 @@
-diff --git a/Cargo.lock b/Cargo.lock
-index 41484a82..6d54198c 100644
---- a/Cargo.lock
-+++ b/Cargo.lock
-@@ -1331,6 +1331,17 @@ dependencies = [
-  "zeroize",
- ]
- 
-+[[package]]
-+name = "ghostlane-aead"
-+version = "0.12.0"
-+dependencies = [
-+ "aes-gcm",
-+ "aws-lc-rs",
-+ "chacha20poly1305 0.11.0",
-+ "ring",
-+ "zeroize",
-+]
-+
- [[package]]
- name = "ghostlane-atomic64"
- version = "0.12.0"
-@@ -2312,7 +2323,7 @@ dependencies = [
-  "serde",
-  "serde_json",
-  "sha1",
-- "sha2 0.11.3",
-+ "sha2",
-  "thiserror 2.0.21",
-  "tokio",
-  "xray-h2",
-@@ -4612,6 +4623,7 @@ dependencies = [
-  "chacha20 0.10.2",
-  "chacha20poly1305 0.11.0",
-  "crc32fast",
-+ "ghostlane-aead",
-  "idna",
-  "md-5 0.11.0",
-  "prost",
-@@ -4725,6 +4737,7 @@ dependencies = [
-  "bytes",
-  "futures-util",
-  "ghash",
-+ "ghostlane-aead",
-  "ghostlane-atomic64",
-  "ghostlane-runtime",
-  "hkdf",
-@@ -4787,6 +4800,7 @@ dependencies = [
-  "base64 0.23.1",
-  "blake3",
-  "ctr",
-+ "ghostlane-aead",
-  "rand 0.8.8",
-  "serde_json",
-  "thiserror 2.0.21",
-diff --git a/Cargo.toml b/Cargo.toml
-index d721de49..df2aa0c5 100644
---- a/Cargo.toml
-+++ b/Cargo.toml
-@@ -35,6 +35,7 @@ members = [
-     "olc/olc-ffi",
-     "olc/interop/oracle-client",
-     "crates/ghostlane-atomic64",
-+    "crates/ghostlane-aead",
-     "crates/ghostlane-runtime",
-     "crates/ghostlane-core",
-     "crates/ghostlane-engine",
-@@ -56,6 +57,8 @@ publish = false
- [workspace.dependencies]
- # AtomicU64/AtomicI64 for every target, mips32 included (crates/ghostlane-atomic64).
- ghostlane-atomic64 = { path = "crates/ghostlane-atomic64" }
-+# AES-GCM and ChaCha20-Poly1305 from the faster of aws-lc-rs and ring (crates/ghostlane-aead).
-+ghostlane-aead = { path = "crates/ghostlane-aead" }
- aho-corasick = "1.1.4"
- aes = { version = "0.9", features = ["zeroize"] }
- aes-gcm = { version = "0.11", features = ["zeroize"] }
-@@ -95,6 +98,7 @@ polyval = { version = "0.7", features = ["zeroize"] }
- prost = "0.14"
- rand = "0.8"
- rcgen = { version = "0.14", default-features = false, features = ["ring"] }
-+ring = { version = "0.17.14", default-features = false, features = ["alloc"] }
- regex = "1"
- quinn = { package = "xray-quinn", path = "vendor/quinn", version = "=0.11.1200", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
- # Named only for congestion-controller callback types; quinn selects the features.
-diff --git a/README.md b/README.md
-index 0af57bdf..a97fc7e9 100644
---- a/README.md
-+++ b/README.md
-@@ -74,6 +74,7 @@ kept in [`docs/`](docs) with our additions: [status](docs/status.md),
- - [`olc/`](olc): the olcRTC client in Rust, ported from the Go engine
- - [`crates/ghostlane-core`](crates/ghostlane-core): the one library the apps link, with both engines
- - [`crates/ghostlane-runtime`](crates/ghostlane-runtime): the runtime, counting allocator and byte budget they share
-+- [`crates/ghostlane-aead`](crates/ghostlane-aead): AES-GCM from whichever cipher library is the faster one on the processor
- - [`crates/xray-ffi`](crates/xray-ffi): a [network reset](docs/ffi.md#network-reset) and a [log callback](docs/ffi.md#runtime-log-abi-121) in the C ABI
- - `crates/xray-core-rs`, `xray-proxy`, `xray-config`: hev-socks5's [`FWD_UDP`](docs/xray-core-differences.md#socks-inbound-fwd_udp-hev-socks5), a [DNS forward rule](docs/config-compatibility.md#dns-outbound), a runtime log that follows the config
- - `crates/xray-transport`, [`vendor/`](vendor): one byte budget for the payload held in flight, HTTP/2 receive credit inside it
-diff --git a/changelog.d/faster-aes.md b/changelog.d/faster-aes.md
-new file mode 100644
-index 00000000..e1e0f1f5
---- /dev/null
-+++ b/changelog.d/faster-aes.md
-@@ -0,0 +1,6 @@
-+- AES-GCM comes from the cipher library that is the faster one on the
-+  processor: *ring* on x86-64 with VAES where aws-lc has no AVX-512 path for it
-+  (Intel's 12th generation and later, Ryzen 5000, and every such processor
-+  under Windows), aws-lc everywhere else. There a gigabyte costs a little over
-+  half of the processor time it took to encrypt. It covers TLS, REALITY, QUIC,
-+  VMess, Shadowsocks and VLESS Encryption; a ClientHello stays what it was.
-diff --git a/crates/ghostlane-aead/Cargo.toml b/crates/ghostlane-aead/Cargo.toml
-new file mode 100644
-index 00000000..3a4d110d
---- /dev/null
-+++ b/crates/ghostlane-aead/Cargo.toml
-@@ -0,0 +1,18 @@
-+[package]
-+name = "ghostlane-aead"
-+version.workspace = true
-+edition.workspace = true
-+rust-version.workspace = true
-+license.workspace = true
-+repository.workspace = true
-+publish.workspace = true
-+description = "AES-GCM and ChaCha20-Poly1305 from whichever of the process's two cipher libraries is the faster one on this processor"
-+
-+[dependencies]
-+aws-lc-rs.workspace = true
-+ring.workspace = true
-+zeroize.workspace = true
-+
-+[dev-dependencies]
-+aes-gcm.workspace = true
-+chacha20poly1305.workspace = true
 diff --git a/crates/ghostlane-aead/src/lib.rs b/crates/ghostlane-aead/src/lib.rs
-new file mode 100644
-index 00000000..1038856b
---- /dev/null
+index e7a3e139..1038856b 100644
+--- a/crates/ghostlane-aead/src/lib.rs
 +++ b/crates/ghostlane-aead/src/lib.rs
-@@ -0,0 +1,295 @@
-+//! AES-GCM and ChaCha20-Poly1305 from the library that is the faster one on
-+//! this processor.
-+//!
-+//! Two of them are in the process: aws-lc-rs, and *ring*, which rustls and
-+//! quinn can run on as well. Their ChaCha20-Poly1305 costs the same. Their
-+//! AES-GCM does not, on x86-64: aws-lc has one for AVX-512, though not on
-+//! Windows, and one that takes 16 bytes at a time everywhere else. *ring* has
-+//! none for AVX-512 and one that takes 32 bytes at a time (VAES with AVX2).
-+//! Most home computers of the last years are that case: Intel's from the 12th
-+//! generation on, AMD's Ryzen 5000. AES-128-GCM on records of 16 KiB, in
-+//! milliseconds a gigabyte to seal:
-+//!
-+//! | processor                     | aws-lc | *ring* |
-+//! | ----------------------------- | -----: | -----: |
-+//! | EPYC 7763 (VAES, no AVX-512)  |    241 |    126 |
-+//! | EPYC 9V45 (AVX-512)           |     40 |     81 |
-+//! | Xeon 6975P-C (AVX-512)        |     54 |     82 |
-+//! | AVX-512 under Windows         |    182 |    108 |
-+//! | EPYC without VAES             |    195 |    195 |
-+//! | Neoverse V3                   |    221 |    308 |
-+
-+#![warn(missing_docs)]
-+
-+use std::fmt;
-+use std::mem::MaybeUninit;
-+use std::sync::OnceLock;
-+
-+use zeroize::Zeroize as _;
-+
-+/// The length of the tag behind what a [`Key`] sealed.
-+pub const TAG_LEN: usize = 16;
-+
-+/// A library with AES-GCM.
-+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-+pub enum Library {
-+    /// `aws_lc_rs`
-+    AwsLc,
-+    /// `ring`
-+    Ring,
-+}
-+
-+impl Library {
-+    /// The one whose AES-GCM is the faster on this processor.
-+    pub fn fastest() -> Self {
-+        static FASTEST: OnceLock<Library> = OnceLock::new();
-+        *FASTEST.get_or_init(|| {
+@@ -44,6 +44,11 @@ impl Library {
+     pub fn fastest() -> Self {
+         static FASTEST: OnceLock<Library> = OnceLock::new();
+         *FASTEST.get_or_init(|| {
 +            match std::env::var("GL_AES").as_deref() {
 +                Ok("ring") => return Self::Ring,
 +                Ok("awslc") => return Self::AwsLc,
 +                _ => {}
 +            }
-+            #[cfg(target_arch = "x86_64")]
-+            {
-+                use std::arch::is_x86_feature_detected as has;
-+                let wide = has!("vaes") && has!("vpclmulqdq") && has!("avx") && has!("avx2");
-+                let widest =
-+                    has!("avx512f") && has!("avx512dq") && has!("avx512bw") && has!("avx512vl");
-+                Self::with(wide, widest && !cfg!(windows))
-+            }
-+            #[cfg(not(target_arch = "x86_64"))]
-+            Self::AwsLc
-+        })
-+    }
-+
-+    /// The faster one where AES comes in registers of 32 bytes (`wide`), and
-+    /// where aws-lc has those of 64 (`widest`).
-+    #[cfg(any(target_arch = "x86_64", test))]
-+    fn with(wide: bool, widest: bool) -> Self {
-+        if wide && !widest {
-+            Self::Ring
-+        } else {
-+            Self::AwsLc
-+        }
-+    }
-+}
-+
-+/// What a [`Key`] seals with.
-+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-+pub enum Cipher {
-+    /// AES-128-GCM, a key of 16 bytes.
-+    Aes128Gcm,
-+    /// AES-256-GCM, a key of 32 bytes.
-+    Aes256Gcm,
-+    /// ChaCha20-Poly1305 with the nonce of RFC 8439, a key of 32 bytes.
-+    ChaCha20Poly1305,
-+}
-+
-+/// A key has the wrong length, or what was to be opened is not what was
-+/// sealed.
-+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-+pub struct Refused;
-+
-+impl fmt::Display for Refused {
-+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-+        f.write_str("the AEAD refused its key or its input")
-+    }
-+}
-+
-+impl std::error::Error for Refused {}
-+
-+/// A key of one [`Cipher`], wiped when it is dropped. Its user answers for
-+/// never sealing twice under one nonce.
-+pub struct Key(Inner);
-+
-+enum Inner {
-+    AwsLc(aws_lc_rs::aead::LessSafeKey),
-+    Ring(RingKey),
-+}
-+
-+impl Key {
-+    /// `key` for `cipher`: [`Refused`] when it is not as long as that takes.
-+    pub fn new(cipher: Cipher, key: &[u8]) -> Result<Self, Refused> {
-+        let library = match cipher {
-+            Cipher::Aes128Gcm | Cipher::Aes256Gcm => Library::fastest(),
-+            Cipher::ChaCha20Poly1305 => Library::AwsLc,
-+        };
-+        Self::of(library, cipher, key)
-+    }
-+
-+    fn of(library: Library, cipher: Cipher, key: &[u8]) -> Result<Self, Refused> {
-+        Ok(Self(match library {
-+            Library::AwsLc => {
-+                use aws_lc_rs::aead;
-+                let algorithm = match cipher {
-+                    Cipher::Aes128Gcm => &aead::AES_128_GCM,
-+                    Cipher::Aes256Gcm => &aead::AES_256_GCM,
-+                    Cipher::ChaCha20Poly1305 => &aead::CHACHA20_POLY1305,
-+                };
-+                let key = aead::UnboundKey::new(algorithm, key).map_err(|_| Refused)?;
-+                Inner::AwsLc(aead::LessSafeKey::new(key))
-+            }
-+            Library::Ring => {
-+                use ring::aead;
-+                let algorithm = match cipher {
-+                    Cipher::Aes128Gcm => &aead::AES_128_GCM,
-+                    Cipher::Aes256Gcm => &aead::AES_256_GCM,
-+                    Cipher::ChaCha20Poly1305 => &aead::CHACHA20_POLY1305,
-+                };
-+                let key = aead::UnboundKey::new(algorithm, key).map_err(|_| Refused)?;
-+                Inner::Ring(RingKey::new(aead::LessSafeKey::new(key)))
-+            }
-+        }))
-+    }
-+
-+    /// Encrypts `data` in place. Its tag, which this returns, belongs behind
-+    /// it. After a refusal `data` may be anything.
-+    pub fn seal(
-+        &self,
-+        nonce: &[u8; 12],
-+        aad: &[u8],
-+        data: &mut [u8],
-+    ) -> Result<[u8; TAG_LEN], Refused> {
-+        let mut bytes = [0; TAG_LEN];
-+        match &self.0 {
-+            Inner::AwsLc(key) => {
-+                use aws_lc_rs::aead::{Aad, Nonce};
-+                let nonce = Nonce::assume_unique_for_key(*nonce);
-+                let tag = key.seal_in_place_separate_tag(nonce, Aad::from(aad), data);
-+                bytes.copy_from_slice(tag.map_err(|_| Refused)?.as_ref());
-+            }
-+            Inner::Ring(key) => {
-+                use ring::aead::{Aad, Nonce};
-+                let nonce = Nonce::assume_unique_for_key(*nonce);
-+                let tag = key
-+                    .get()
-+                    .seal_in_place_separate_tag(nonce, Aad::from(aad), data);
-+                bytes.copy_from_slice(tag.map_err(|_| Refused)?.as_ref());
-+            }
-+        }
-+        Ok(bytes)
-+    }
-+
-+    /// Decrypts `data`, which ends with its tag, in place, and returns how
-+    /// much of it is the plaintext. After a refusal `data` may be anything,
-+    /// what an attacker wrote decrypted included: it is not to be used.
-+    pub fn open(&self, nonce: &[u8; 12], aad: &[u8], data: &mut [u8]) -> Result<usize, Refused> {
-+        let plain = match &self.0 {
-+            Inner::AwsLc(key) => {
-+                use aws_lc_rs::aead::{Aad, Nonce};
-+                let nonce = Nonce::assume_unique_for_key(*nonce);
-+                key.open_in_place(nonce, Aad::from(aad), data)
-+                    .map_err(|_| Refused)?
-+            }
-+            Inner::Ring(key) => {
-+                use ring::aead::{Aad, Nonce};
-+                let nonce = Nonce::assume_unique_for_key(*nonce);
-+                key.get()
-+                    .open_in_place(nonce, Aad::from(aad), data)
-+                    .map_err(|_| Refused)?
-+            }
-+        };
-+        Ok(plain.len())
-+    }
-+}
-+
-+/// A key of *ring*, which holds its key schedule in itself and leaves it
-+/// where it was when it is dropped. aws-lc wipes its own.
-+struct RingKey(Box<MaybeUninit<ring::aead::LessSafeKey>>);
-+
-+// Nothing is left undone when only its bytes are wiped.
-+const _: () = assert!(!std::mem::needs_drop::<ring::aead::LessSafeKey>());
-+
-+impl RingKey {
-+    fn new(key: ring::aead::LessSafeKey) -> Self {
-+        Self(Box::new(MaybeUninit::new(key)))
-+    }
-+
-+    fn get(&self) -> &ring::aead::LessSafeKey {
-+        // SAFETY: `new` wrote it, and nothing but the drop wipes it.
-+        unsafe { self.0.assume_init_ref() }
-+    }
-+}
-+
-+impl Drop for RingKey {
-+    fn drop(&mut self) {
-+        let len = size_of::<ring::aead::LessSafeKey>();
-+        let start = self.0.as_mut_ptr().cast::<MaybeUninit<u8>>();
-+        // SAFETY: these are the bytes of the box, which `self` alone holds,
-+        // and `MaybeUninit` takes any.
-+        unsafe { std::slice::from_raw_parts_mut(start, len) }.zeroize();
-+    }
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use aes_gcm::aead::AeadInOut;
-+    use aes_gcm::{Aes128Gcm, Aes256Gcm, KeyInit};
-+    use chacha20poly1305::ChaCha20Poly1305;
-+
-+    use super::*;
-+
-+    #[test]
-+    fn the_library_with_the_widest_registers_is_the_fastest() {
-+        for (wide, widest, fastest) in [
-+            (false, false, Library::AwsLc),
-+            (true, false, Library::Ring),
-+            (true, true, Library::AwsLc),
-+        ] {
-+            assert_eq!(Library::with(wide, widest), fastest);
-+        }
-+    }
-+
-+    /// Both libraries against a third.
-+    fn seals_and_opens_like<C: AeadInOut + KeyInit>(cipher: Cipher, key: &[u8]) {
-+        let reference = C::new_from_slice(key).unwrap();
-+        for library in [Library::AwsLc, Library::Ring] {
-+            let key = Key::of(library, cipher, key).unwrap();
-+            for size in [0, 1, 16, 255, 1200, 16 * 1024 + 1, 65535] {
-+                for aad in [b"".as_slice(), b"a header"] {
-+                    let mut nonce = [size as u8; 12];
-+                    nonce[0] = aad.len() as u8;
-+                    let plain: Vec<u8> = (0..size).map(|at| (at % 251) as u8).collect();
-+                    let mut expected = plain.clone();
-+                    let by_type = nonce.as_slice().try_into().unwrap();
-+                    reference
-+                        .encrypt_in_place(by_type, aad, &mut expected)
-+                        .unwrap();
-+
-+                    let mut sealed = plain.clone();
-+                    let tag = key.seal(&nonce, aad, &mut sealed).unwrap();
-+                    sealed.extend_from_slice(&tag);
-+                    assert!(sealed == expected, "{library:?} {cipher:?} {size}");
-+                    for wrong in [0, sealed.len() / 2, sealed.len() - 1] {
-+                        let mut broken = sealed.clone();
-+                        broken[wrong] ^= 1;
-+                        assert_eq!(key.open(&nonce, aad, &mut broken), Err(Refused));
-+                    }
-+                    assert_eq!(key.open(&nonce, aad, &mut sealed), Ok(size));
-+                    assert!(sealed[..size] == plain, "{library:?} {cipher:?} {size}");
-+                }
-+            }
-+            assert_eq!(key.open(&[0; 12], b"", &mut [0; 15]), Err(Refused));
-+        }
-+    }
-+
-+    #[test]
-+    fn both_libraries_seal_and_open_as_the_standards_say() {
-+        seals_and_opens_like::<Aes128Gcm>(Cipher::Aes128Gcm, &[7; 16]);
-+        seals_and_opens_like::<Aes256Gcm>(Cipher::Aes256Gcm, &[7; 32]);
-+        seals_and_opens_like::<ChaCha20Poly1305>(Cipher::ChaCha20Poly1305, &[7; 32]);
-+    }
-+
-+    #[test]
-+    fn a_key_of_another_length_is_refused() {
-+        for library in [Library::AwsLc, Library::Ring] {
-+            for (cipher, len) in [
-+                (Cipher::Aes128Gcm, 32),
-+                (Cipher::Aes256Gcm, 16),
-+                (Cipher::ChaCha20Poly1305, 31),
-+            ] {
-+                assert!(Key::of(library, cipher, &vec![1; len]).is_err());
-+            }
-+        }
-+    }
-+}
+             #[cfg(target_arch = "x86_64")]
+             {
+                 use std::arch::is_x86_feature_detected as has;
 diff --git a/crates/xray-core-rs/src/policy.rs b/crates/xray-core-rs/src/policy.rs
-index f4d6ca22..0f838dd2 100644
+index d281c77b..0f838dd2 100644
 --- a/crates/xray-core-rs/src/policy.rs
 +++ b/crates/xray-core-rs/src/policy.rs
-@@ -485,13 +485,8 @@ where
-     );
-     let flush_deadline = tokio::time::sleep(COPY_FLUSH_INTERVAL);
-     tokio::pin!(flush_deadline);
--    let mut left = TURN;
- 
-     loop {
--        if left == 0 {
--            tokio::task::yield_now().await;
--            left = TURN;
--        }
-         if taken_over() {
-             if let Some(Err(error)) = buffer.take_end() {
-                 return Err(error);
-@@ -508,14 +503,7 @@ where
-             buffer.flushed();
-         }
-         tokio::select! {
--            read = std::future::poll_fn(|cx| {
--                let read = buffer.poll_read(cx, std::pin::Pin::new(&mut *reader));
--                if read.is_pending() {
--                    // While this waits the thread is the others' anyway.
--                    left = TURN;
--                }
--                read
--            }) => {
-+            read = std::future::poll_fn(|cx| buffer.poll_read(cx, std::pin::Pin::new(&mut *reader))) => {
-                 let len = read?;
-                 if len == 0 {
-                     if buffer.unflushed() > 0 {
-@@ -527,7 +515,6 @@ where
+@@ -533,7 +533,8 @@ where
                  }
- 
-                 writer.write_all(buffer.filled(len)).await?;
--                left = left.saturating_sub(len);
-                 total = total.saturating_add(len as u64);
-                 if let Some(counter) = counter {
-                     counter.fetch_add(len as u64, std::sync::atomic::Ordering::Relaxed);
-@@ -544,6 +531,12 @@ where
-                         .as_mut()
-                         .reset(tokio::time::Instant::now() + COPY_FLUSH_INTERVAL);
-                 }
-+                // Told from the total: a count of its own would be held by
-+                // every connection for as long as it is open.
+                 // Told from the total: a count of its own would be held by
+                 // every connection for as long as it is open.
+-                if total % (TURN as u64) < len as u64 {
 +                let _ = TURN;
 +                if total % (xray_transport::lab::turn() as u64) < len as u64 {
-+                    tokio::task::yield_now().await;
-+                }
+                     tokio::task::yield_now().await;
+                 }
              }
-             () = &mut flush_deadline, if buffer.unflushed() > 0 => {
-                 writer.flush().await?;
 diff --git a/crates/xray-core-rs/src/policy/splice.rs b/crates/xray-core-rs/src/policy/splice.rs
-index b4f34ca9..83a82bb9 100644
+index 139dd32d..1effb3f7 100644
 --- a/crates/xray-core-rs/src/policy/splice.rs
 +++ b/crates/xray-core-rs/src/policy/splice.rs
-@@ -464,7 +464,8 @@ fn turn() -> usize {
+@@ -468,7 +468,8 @@ fn turn() -> usize {
      if let Some(turn) = tests::TURN_SEEN.with(std::cell::Cell::get) {
          return turn;
      }
@@ -500,219 +42,31 @@ index b4f34ca9..83a82bb9 100644
  }
  
  /// Waits until the thread's other tasks, and its sockets, had their turn.
-diff --git a/crates/xray-proxy/Cargo.toml b/crates/xray-proxy/Cargo.toml
-index 7686d414..85b1025b 100644
---- a/crates/xray-proxy/Cargo.toml
-+++ b/crates/xray-proxy/Cargo.toml
-@@ -22,6 +22,7 @@ md-5.workspace = true
- sha3.workspace = true
- base64.workspace = true
- bytes.workspace = true
-+ghostlane-aead.workspace = true
- idna.workspace = true
- prost.workspace = true
- rand.workspace = true
-diff --git a/crates/xray-proxy/src/aead.rs b/crates/xray-proxy/src/aead.rs
-index e42a25a2..83d7ce4a 100644
---- a/crates/xray-proxy/src/aead.rs
-+++ b/crates/xray-proxy/src/aead.rs
-@@ -1,18 +1,16 @@
--//! Shared record AEAD using the workspace's existing accelerated provider.
-+//! Shared record AEAD on the faster of the process's two providers.
- //! Protocol owners retain nonce allocation, exhaustion and replay checks.
--use aws_lc_rs::aead::{Aad, Algorithm, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
-+pub(crate) use ghostlane_aead::Cipher as Algorithm;
- use std::io;
- use zeroize::{Zeroize, Zeroizing};
- 
--pub(crate) struct Key(LessSafeKey);
-+pub(crate) struct Key(ghostlane_aead::Key);
- 
- impl Key {
--    /// All callers supply fixed-size, protocol-derived keys. AWS-LC owns and
--    /// cleans up its key schedule; callers zeroize the temporary key material.
--    pub(crate) fn new(algorithm: &'static Algorithm, key: &[u8]) -> Self {
--        Self(LessSafeKey::new(
--            UnboundKey::new(algorithm, key).expect("fixed-size AEAD key"),
--        ))
-+    /// All callers supply fixed-size, protocol-derived keys. The key wipes its
-+    /// own schedule; callers zeroize the temporary key material.
-+    pub(crate) fn new(algorithm: Algorithm, key: &[u8]) -> Self {
-+        Self(ghostlane_aead::Key::new(algorithm, key).expect("fixed-size AEAD key"))
-     }
- 
-     pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], bytes: &mut Vec<u8>) -> io::Result<()> {
-@@ -29,13 +27,9 @@ impl Key {
-     ) -> io::Result<()> {
-         // Protocol writers reserve the full frame before copying plaintext.
-         // Other callers may grow here only after encryption has succeeded.
--        match self.0.seal_in_place_separate_tag(
--            Nonce::assume_unique_for_key(*nonce),
--            Aad::from(aad),
--            &mut bytes[start..],
--        ) {
-+        match self.0.seal(nonce, aad, &mut bytes[start..]) {
-             Ok(tag) => {
--                bytes.extend_from_slice(tag.as_ref());
-+                bytes.extend_from_slice(&tag);
-                 Ok(())
-             }
-             Err(_) => {
-@@ -60,11 +54,8 @@ impl Key {
-         aad: &[u8],
-         bytes: &mut [u8],
-     ) -> io::Result<usize> {
--        match self
--            .0
--            .open_in_place(Nonce::assume_unique_for_key(*nonce), Aad::from(aad), bytes)
--        {
--            Ok(plain) => Ok(plain.len()),
-+        match self.0.open(nonce, aad, bytes) {
-+            Ok(len) => Ok(len),
-             Err(_) => {
-                 // A provider may modify the input before rejecting its tag.
-                 // Never leave unauthenticated plaintext available to a caller.
-@@ -99,7 +90,7 @@ impl XChaChaKey {
-         let input = (&nonce[..16]).try_into().unwrap();
-         let mut subkey: Zeroizing<[u8; 32]> =
-             Zeroizing::new(chacha20::hchacha::<chacha20::R20>(key, input).into());
--        let ietf = Key::new(&CHACHA20_POLY1305, &subkey[..]);
-+        let ietf = Key::new(Algorithm::ChaCha20Poly1305, &subkey[..]);
-         subkey.zeroize();
-         let mut ietf_nonce = [0; 12];
-         ietf_nonce[4..].copy_from_slice(&nonce[16..]);
-@@ -142,10 +133,9 @@ impl XChaChaKey {
- mod tests {
-     use super::*;
-     use aes_gcm::{aead::AeadInOut, Aes128Gcm, Aes256Gcm, KeyInit};
--    use aws_lc_rs::aead::{AES_128_GCM, AES_256_GCM};
-     use chacha20poly1305::{ChaCha20Poly1305, XChaCha20Poly1305};
- 
--    fn compare<C: AeadInOut + KeyInit>(algorithm: &'static Algorithm, key: &[u8]) {
-+    fn compare<C: AeadInOut + KeyInit>(algorithm: Algorithm, key: &[u8]) {
-         let candidate = Key::new(algorithm, key);
-         let reference = C::new_from_slice(key).unwrap();
-         for size in [0, 2, 16, 1200, 8192, 65535] {
-@@ -185,9 +175,9 @@ mod tests {
- 
-     #[test]
-     fn providers_agree_on_wire_bytes_and_reject_modified_inputs() {
--        compare::<Aes128Gcm>(&AES_128_GCM, &[7; 16]);
--        compare::<Aes256Gcm>(&AES_256_GCM, &[7; 32]);
--        compare::<ChaCha20Poly1305>(&CHACHA20_POLY1305, &[7; 32]);
-+        compare::<Aes128Gcm>(Algorithm::Aes128Gcm, &[7; 16]);
-+        compare::<Aes256Gcm>(Algorithm::Aes256Gcm, &[7; 32]);
-+        compare::<ChaCha20Poly1305>(Algorithm::ChaCha20Poly1305, &[7; 32]);
-     }
- 
-     /// draft-irtf-cfrg-xchacha-03 A.3.1, the AEAD_XChaCha20_Poly1305 vector.
-diff --git a/crates/xray-proxy/src/shadowsocks/aead2017/mod.rs b/crates/xray-proxy/src/shadowsocks/aead2017/mod.rs
-index 50c80e66..2a1cffe5 100644
---- a/crates/xray-proxy/src/shadowsocks/aead2017/mod.rs
-+++ b/crates/xray-proxy/src/shadowsocks/aead2017/mod.rs
-@@ -8,10 +8,8 @@ mod udp;
- pub use stream::ClientStream;
- pub use udp::UdpSession;
- 
--use aws_lc_rs::{
--    aead::{AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305},
--    hkdf::{KeyType, Salt, HKDF_SHA1_FOR_LEGACY_USE_ONLY},
--};
-+use crate::aead::Algorithm;
-+use aws_lc_rs::hkdf::{KeyType, Salt, HKDF_SHA1_FOR_LEGACY_USE_ONLY};
- use md5::{Digest, Md5};
- use std::{fmt, io};
- use zeroize::{Zeroize, Zeroizing};
-@@ -161,10 +159,10 @@ impl Records {
-         let key = subkey(method, salt);
-         let key = &key[..method.cipher.key_len()];
-         let engine = match method.cipher {
--            Cipher::Aes128Gcm => Engine::Ietf(crate::aead::Key::new(&AES_128_GCM, key)),
--            Cipher::Aes256Gcm => Engine::Ietf(crate::aead::Key::new(&AES_256_GCM, key)),
-+            Cipher::Aes128Gcm => Engine::Ietf(crate::aead::Key::new(Algorithm::Aes128Gcm, key)),
-+            Cipher::Aes256Gcm => Engine::Ietf(crate::aead::Key::new(Algorithm::Aes256Gcm, key)),
-             Cipher::ChaCha20Poly1305 => {
--                Engine::Ietf(crate::aead::Key::new(&CHACHA20_POLY1305, key))
-+                Engine::Ietf(crate::aead::Key::new(Algorithm::ChaCha20Poly1305, key))
-             }
-             Cipher::XChaCha20Poly1305 => Engine::X(crate::aead::XChaChaKey::new(key)),
-         };
-diff --git a/crates/xray-proxy/src/shadowsocks2022/crypto.rs b/crates/xray-proxy/src/shadowsocks2022/crypto.rs
-index 08f7402e..3f6395a6 100644
---- a/crates/xray-proxy/src/shadowsocks2022/crypto.rs
-+++ b/crates/xray-proxy/src/shadowsocks2022/crypto.rs
-@@ -1,6 +1,6 @@
- use super::*;
-+use crate::aead::Algorithm;
- use aes::cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
--use aws_lc_rs::aead::{AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305};
- 
- pub(super) fn derive(context: &str, key: &[u8], salt: &[u8]) -> Zeroizing<[u8; 32]> {
-     let mut hasher = Zeroizing::new(blake3::Hasher::new_derive_key(context));
-@@ -15,9 +15,9 @@ impl Aead {
-     pub(super) fn session(method: &Method, salt: &[u8]) -> Self {
-         let key = derive("shadowsocks 2022 session subkey", method.psk(), salt);
-         let algorithm = match method.cipher {
--            Cipher::Aes128Gcm => &AES_128_GCM,
--            Cipher::Aes256Gcm => &AES_256_GCM,
--            Cipher::ChaCha20Poly1305 => &CHACHA20_POLY1305,
-+            Cipher::Aes128Gcm => Algorithm::Aes128Gcm,
-+            Cipher::Aes256Gcm => Algorithm::Aes256Gcm,
-+            Cipher::ChaCha20Poly1305 => Algorithm::ChaCha20Poly1305,
-         };
-         Self(crate::aead::Key::new(
-             algorithm,
-diff --git a/crates/xray-proxy/src/vmess/crypto.rs b/crates/xray-proxy/src/vmess/crypto.rs
-index 253b9300..dbcabb06 100644
---- a/crates/xray-proxy/src/vmess/crypto.rs
-+++ b/crates/xray-proxy/src/vmess/crypto.rs
-@@ -1,7 +1,7 @@
- //! VMess KDF composition and record counters; AEAD uses the shared provider.
- use super::*;
-+use crate::aead::Algorithm;
- use aes::cipher::{BlockCipherEncrypt, KeyInit};
--use aws_lc_rs::aead::{AES_128_GCM, CHACHA20_POLY1305};
- use sha2::{Digest, Sha256};
- 
- pub(super) fn md5(data: &[u8]) -> Zeroizing<[u8; 16]> {
-@@ -48,14 +48,17 @@ pub(super) struct Aead(crate::aead::Key);
- impl Aead {
-     pub(super) fn new(cipher: Cipher, key: &[u8; 16]) -> Self {
-         match cipher {
--            Cipher::Aes128Gcm => Self(crate::aead::Key::new(&AES_128_GCM, key)),
-+            Cipher::Aes128Gcm => Self(crate::aead::Key::new(Algorithm::Aes128Gcm, key)),
-             Cipher::ChaCha20Poly1305 => {
-                 let first = md5(key);
-                 let second = md5(&*first);
-                 let mut derived = Zeroizing::new([0; 32]);
-                 derived[..16].copy_from_slice(&*first);
-                 derived[16..].copy_from_slice(&*second);
--                Self(crate::aead::Key::new(&CHACHA20_POLY1305, &*derived))
-+                Self(crate::aead::Key::new(
-+                    Algorithm::ChaCha20Poly1305,
-+                    &*derived,
-+                ))
-             }
+diff --git a/crates/xray-proxy/src/record_batch.rs b/crates/xray-proxy/src/record_batch.rs
+index db42299b..72dfbb8b 100644
+--- a/crates/xray-proxy/src/record_batch.rs
++++ b/crates/xray-proxy/src/record_batch.rs
+@@ -74,7 +74,13 @@ impl RecordBatch {
+         if self.record < MIN_RECORD {
+             return None;
          }
+-        let most = room.min(MAX_READ);
++        let _ = MAX_READ;
++        static BATCH: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
++        let batch = *BATCH.get_or_init(|| {
++            let kib = std::env::var("GL_BATCH").ok().and_then(|v| v.parse().ok());
++            kib.unwrap_or(66) * 1024
++        });
++        let most = room.min(batch);
+         let whole = most - most % self.record;
+         (whole > unread).then_some(whole)
      }
-diff --git a/crates/xray-transport/Cargo.toml b/crates/xray-transport/Cargo.toml
-index 35aa3d2b..244d8222 100644
---- a/crates/xray-transport/Cargo.toml
-+++ b/crates/xray-transport/Cargo.toml
-@@ -21,6 +21,7 @@ base64.workspace = true
- blake2.workspace = true
- bytes.workspace = true
- futures-util.workspace = true
-+ghostlane-aead.workspace = true
- ghostlane-atomic64.workspace = true
- ghostlane-runtime = { path = "../ghostlane-runtime" }
- ghash.workspace = true
 diff --git a/crates/xray-transport/src/lab.rs b/crates/xray-transport/src/lab.rs
 new file mode 100644
-index 00000000..e6f626c0
+index 00000000..041d4644
 --- /dev/null
 +++ b/crates/xray-transport/src/lab.rs
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,87 @@
 +//! The lab's knobs, read from the environment once.
 +use std::sync::OnceLock;
 +
@@ -736,13 +90,37 @@ index 00000000..e6f626c0
 +/// GL_KTURN: what the kernel moves of a direction in a turn, in KiB; 0 for no bound.
 +pub fn kernel_turn() -> usize {
 +    static TURN: OnceLock<usize> = OnceLock::new();
-+    *TURN.get_or_init(|| kib("GL_KTURN", 512))
++    *TURN.get_or_init(|| kib("GL_KTURN", 2048))
 +}
 +
 +/// GL_DTURN: what an HTTP/2 connection reads in a turn, in KiB; 0 for no bound.
 +pub fn driver_turn() -> usize {
 +    static TURN: OnceLock<usize> = OnceLock::new();
 +    *TURN.get_or_init(|| kib("GL_DTURN", 0))
++}
++
++/// GL_OVERREAD: 0 for reads of the carrier no longer than the reader's room.
++pub fn over_read() -> bool {
++    static OVER: OnceLock<usize> = OnceLock::new();
++    *OVER.get_or_init(|| read("GL_OVERREAD", 1)) != 0
++}
++
++/// GL_RECBUF: full records in a thread's receive buffer.
++pub fn receive_records() -> usize {
++    static RECORDS: OnceLock<usize> = OnceLock::new();
++    *RECORDS.get_or_init(|| read("GL_RECBUF", 4))
++}
++
++/// GL_HOLD: sessions that may have their receive buffer between two polls.
++pub fn holders() -> usize {
++    static HOLDERS: OnceLock<usize> = OnceLock::new();
++    *HOLDERS.get_or_init(|| read("GL_HOLD", 16))
++}
++
++/// GL_TLSREAD: the most plaintext a read of a session returns, in KiB.
++pub fn tls_read() -> usize {
++    static READ: OnceLock<usize> = OnceLock::new();
++    *READ.get_or_init(|| read("GL_TLSREAD", 64) * 1024)
 +}
 +
 +/// GL_ARRIVAL: what a mark may take to arrive, in microseconds; 0 for no marks.
@@ -777,7 +155,7 @@ index 00000000..e6f626c0
 +    }
 +}
 diff --git a/crates/xray-transport/src/lib.rs b/crates/xray-transport/src/lib.rs
-index 72dd00e4..15e7b8bb 100644
+index b817d20a..02a46413 100644
 --- a/crates/xray-transport/src/lib.rs
 +++ b/crates/xray-transport/src/lib.rs
 @@ -28,6 +28,7 @@ mod dns_pool;
@@ -788,126 +166,11 @@ index 72dd00e4..15e7b8bb 100644
  pub mod header_custom;
  pub mod hysteria;
  pub mod kcp;
-diff --git a/crates/xray-transport/src/reality_rustls.rs b/crates/xray-transport/src/reality_rustls.rs
-index d4a975f5..8668d492 100644
---- a/crates/xray-transport/src/reality_rustls.rs
-+++ b/crates/xray-transport/src/reality_rustls.rs
-@@ -688,7 +688,7 @@ fn reality_crypto_provider() -> CryptoProvider {
-         crypto::aws_lc_rs::kx_group::SECP256R1,
-         crypto::aws_lc_rs::kx_group::SECP384R1,
-     ];
--    crate::tls::without_ml_dsa(provider)
-+    crate::tls::with_fastest_suites(crate::tls::without_ml_dsa(provider))
- }
- 
- /// Exercises the ServerHello capture without exposing it in normal builds.
 diff --git a/crates/xray-transport/src/server_socket.rs b/crates/xray-transport/src/server_socket.rs
-index a91acc61..b91a5575 100644
+index 7094bd78..b91a5575 100644
 --- a/crates/xray-transport/src/server_socket.rs
 +++ b/crates/xray-transport/src/server_socket.rs
-@@ -55,13 +55,20 @@ const REST: Duration = Duration::from_millis(100);
- /// ([`took`](Self::took)) and of every wait ([`waits`](Self::waits)).
- #[derive(Default)]
- pub struct BulkReads {
-+    /// What the reads gave since the clock was last read.
-+    taken: usize,
-+    /// Made once a socket has brought [`PROOF`]. Most never do.
-+    bulk: Option<Box<Bulk>>,
-+}
-+
-+/// A socket that brought a lot.
-+struct Bulk {
-     /// `SO_RCVLOWAT`, where this set it.
-     mark: Option<usize>,
--    /// What the reads gave after `since`.
--    taken: usize,
--    since: Option<Instant>,
-+    /// When the clock was last read.
-+    since: Instant,
-     rests_until: Option<Instant>,
--    /// Ends the wait for a mark. Most sockets never have one.
-+    /// Ends the wait for a mark.
-     alarm: Option<Pin<Box<Sleep>>>,
-     /// Whether the alarm is set for the wait under way.
-     waiting: bool,
-@@ -70,17 +77,52 @@ pub struct BulkReads {
- impl BulkReads {
-     /// A read of `socket` gave `bytes`.
-     pub fn took(&mut self, socket: &TcpStream, bytes: usize) {
--        self.waiting = false;
-         self.taken += bytes;
-+        if let Some(bulk) = &mut self.bulk {
-+            bulk.waiting = false;
-+        }
-         if self.taken < PROOF {
-             return;
-         }
-         let taken = std::mem::take(&mut self.taken);
-+        match &mut self.bulk {
-+            Some(bulk) => bulk.brought(socket, taken),
-+            // The first of them only starts the clock.
-+            None => self.bulk = Some(Box::new(Bulk::new())),
-+        }
-+    }
-+
-+    /// `socket` had nothing to read, and the task of `cx` waits for it.
-+    pub fn waits(&mut self, socket: &TcpStream, cx: &mut Context<'_>) {
-+        if let Some(bulk) = &mut self.bulk {
-+            bulk.waits(socket, cx);
-+        }
-+    }
-+
-+    /// `socket` wakes its reader for any byte again, one that is queued
-+    /// already included.
-+    fn stop(&mut self, socket: &TcpStream) {
-+        if let Some(bulk) = &mut self.bulk {
-+            bulk.stop(socket);
-+        }
-+    }
-+}
-+
-+impl Bulk {
-+    fn new() -> Self {
-+        Self {
-+            mark: None,
-+            since: Instant::now(),
-+            rests_until: None,
-+            alarm: None,
-+            waiting: false,
-+        }
-+    }
-+
-+    /// `socket` brought `taken` bytes since the last time.
-+    fn brought(&mut self, socket: &TcpStream, taken: usize) {
-         let now = Instant::now();
--        // The first of them only starts the clock.
--        let Some(since) = self.since.replace(now) else {
--            return;
--        };
-+        let since = std::mem::replace(&mut self.since, now);
-         if self.rests_until.is_some_and(|until| now < until) {
-             return;
-         }
-@@ -90,8 +132,7 @@ impl BulkReads {
-         }
-     }
- 
--    /// `socket` had nothing to read, and the task of `cx` waits for it.
--    pub fn waits(&mut self, socket: &TcpStream, cx: &mut Context<'_>) {
-+    fn waits(&mut self, socket: &TcpStream, cx: &mut Context<'_>) {
-         if self.mark.is_none() {
-             return;
-         }
-@@ -107,8 +148,6 @@ impl BulkReads {
-         }
-     }
- 
--    /// `socket` wakes its reader for any byte again, one that is queued
--    /// already included.
-     fn stop(&mut self, socket: &TcpStream) {
-         self.waiting = false;
-         if self.mark.is_some() {
-@@ -134,13 +173,14 @@ impl BulkReads {
+@@ -173,13 +173,14 @@ impl Bulk {
  
  /// The mark for a socket that brought `taken` bytes in `elapsed`.
  fn mark_for(taken: usize, elapsed: Duration) -> Option<usize> {
@@ -924,25 +187,6 @@ index a91acc61..b91a5575 100644
  }
  
  /// Whether the kernel, when a mark is taken back, wakes the reader for what is
-@@ -450,14 +490,15 @@ mod tests {
-     async fn a_socket_is_handed_over_without_a_mark() {
-         let (client, _server) = pair().await;
-         let mut client = ServerSocket::from(client);
--        client.reads.set(&client.socket, Some(16 * 1024));
--        assert_eq!(mark_of(&client.socket), 16 * 1024);
-+        client.reads.took(&client.socket, PROOF);
-+        client.reads.took(&client.socket, PROOF);
-+        assert!(mark_of(&client.socket) > 1);
- 
-         let RawRead::Socket(socket) = TransportStream::raw_read(&mut client) else {
-             panic!("a bare socket hides itself");
-         };
-         assert_eq!(mark_of(socket), 1);
--        BulkReads::default().set(socket, Some(16 * 1024));
-+        Bulk::new().set(socket, Some(16 * 1024));
-         let RawRead::Socket(socket) = TransportStream::raw_read(&mut client) else {
-             panic!("a bare socket hides itself");
-         };
 diff --git a/crates/xray-transport/src/stream/grpc/keepalive.rs b/crates/xray-transport/src/stream/grpc/keepalive.rs
 index ad4cc377..aca55f3d 100644
 --- a/crates/xray-transport/src/stream/grpc/keepalive.rs
@@ -977,10 +221,10 @@ index ad4cc377..aca55f3d 100644
          // the socket, which is the opposite of the peer being alive, and
          // stamping it would hold a dead connection off the ping that is
 diff --git a/crates/xray-transport/src/stream/xhttp/h2.rs b/crates/xray-transport/src/stream/xhttp/h2.rs
-index d129abaa..d4184d41 100644
+index bf87998d..3c8d0f72 100644
 --- a/crates/xray-transport/src/stream/xhttp/h2.rs
 +++ b/crates/xray-transport/src/stream/xhttp/h2.rs
-@@ -504,6 +504,7 @@ impl LastRead {
+@@ -502,6 +502,7 @@ impl LastRead {
  struct WatchedIo {
      io: BoxedTransportStream,
      last_read: Option<Arc<LastRead>>,
@@ -988,7 +232,7 @@ index d129abaa..d4184d41 100644
  }
  
  impl WatchedIo {
-@@ -513,6 +514,7 @@ impl WatchedIo {
+@@ -511,6 +512,7 @@ impl WatchedIo {
              Self {
                  io,
                  last_read: last_read.clone(),
@@ -996,7 +240,7 @@ index d129abaa..d4184d41 100644
              },
              last_read,
          )
-@@ -525,8 +527,12 @@ impl AsyncRead for WatchedIo {
+@@ -523,8 +525,12 @@ impl AsyncRead for WatchedIo {
          cx: &mut Context<'_>,
          output: &mut ReadBuf<'_>,
      ) -> Poll<io::Result<()>> {
@@ -1009,531 +253,51 @@ index d129abaa..d4184d41 100644
          if matches!(polled, Poll::Ready(Ok(()))) && output.filled().len() > before {
              if let Some(last_read) = &self.last_read {
                  last_read.mark();
-diff --git a/crates/xray-transport/src/tls.rs b/crates/xray-transport/src/tls.rs
-index 5ee6e511..702792a2 100644
---- a/crates/xray-transport/src/tls.rs
-+++ b/crates/xray-transport/src/tls.rs
-@@ -4,6 +4,7 @@ use std::{
-     sync::{Arc, Mutex},
- };
+diff --git a/crates/xray-transport/src/tls_receive.rs b/crates/xray-transport/src/tls_receive.rs
+index 5dfcfaf9..7bb88dc1 100644
+--- a/crates/xray-transport/src/tls_receive.rs
++++ b/crates/xray-transport/src/tls_receive.rs
+@@ -77,7 +77,7 @@ pub(crate) fn holders() -> &'static AtomicUsize {
  
-+use ghostlane_aead::Library;
- use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
- use rustls::client::WebPkiServerVerifier;
- use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-@@ -212,7 +213,7 @@ impl TlsConnector {
- 
-         let mut client_config = match &*self.source {
-             ConfigSource::Cached(_) => client_config_with_provider(
--                Arc::new(rustls::crypto::ring::default_provider()),
-+                Arc::new(with_fastest_suites(crypto::ring::default_provider())),
-                 config.allow_insecure,
-                 &config.pinned_peer_cert_sha256,
-                 &config.verify_peer_cert_by_name,
-@@ -1065,14 +1066,15 @@ fn reject_unnegotiable_fingerprint(
- /// Builds the client config for a handshake that sends rustls' own
- /// ClientHello, on the *ring* provider plain TLS has always used. Keeping this
- /// branch on *ring* is what makes "no shaping" reproduce the pre-shaping
--/// ClientHello exactly.
-+/// ClientHello exactly. Where aws-lc-rs has the faster AES, the same suites
-+/// come from there.
- fn unshaped_client_config(
-     allow_insecure: bool,
-     pinned_peer_cert_sha256: &[[u8; 32]],
-     verify_peer_cert_by_name: &[String],
- ) -> Result<rustls::ClientConfig, TransportError> {
-     client_config_with_provider(
--        Arc::new(rustls::crypto::ring::default_provider()),
-+        Arc::new(with_fastest_suites(crypto::ring::default_provider())),
-         allow_insecure,
-         pinned_peer_cert_sha256,
-         verify_peer_cert_by_name,
-@@ -1207,7 +1209,30 @@ fn shaping_crypto_provider() -> crypto::CryptoProvider {
-         crypto::aws_lc_rs::kx_group::SECP256R1,
-         crypto::aws_lc_rs::kx_group::SECP384R1,
-     ];
--    without_ml_dsa(provider)
-+    with_fastest_suites(without_ml_dsa(provider))
-+}
-+
-+/// `provider` with the cipher suites of the library whose AES-GCM is the
-+/// faster one on this processor. They stay the same suites in the same order,
-+/// which is what a ClientHello shows of them.
-+pub(crate) fn with_fastest_suites(provider: crypto::CryptoProvider) -> crypto::CryptoProvider {
-+    with_suites_of(Library::fastest(), provider)
-+}
-+
-+fn with_suites_of(
-+    library: Library,
-+    mut provider: crypto::CryptoProvider,
-+) -> crypto::CryptoProvider {
-+    let theirs = match library {
-+        Library::AwsLc => crypto::aws_lc_rs::ALL_CIPHER_SUITES,
-+        Library::Ring => crypto::ring::ALL_CIPHER_SUITES,
-+    };
-+    for suite in &mut provider.cipher_suites {
-+        if let Some(same) = theirs.iter().find(|same| same.suite() == suite.suite()) {
-+            *suite = *same;
-+        }
-+    }
-+    provider
+ fn holders_at_most(class: MemoryClass) -> usize {
+     match class {
+-        MemoryClass::Standard => 16,
++        MemoryClass::Standard => crate::lab::holders(),
+         MemoryClass::Constrained => 4,
+     }
  }
+@@ -88,7 +88,7 @@ thread_local! {
  
- /// Takes the ML-DSA signature schemes and algorithms out of what a provider
-@@ -1351,6 +1376,120 @@ mod ml_dsa_tests {
-                     .starts_with(&[6, 9, 96, 134, 72, 1, 101, 3, 4, 3])));
+ fn buffer_len(class: MemoryClass) -> usize {
+     let records = match class {
+-        MemoryClass::Standard => 4,
++        MemoryClass::Standard => crate::lab::receive_records(),
+         MemoryClass::Constrained => 2,
+     };
+     records * (RECORD_PLAINTEXT + RECORD_OVERHEAD)
+diff --git a/crates/xray-transport/src/tls_stream.rs b/crates/xray-transport/src/tls_stream.rs
+index 4bc7d35c..eceb1fbf 100644
+--- a/crates/xray-transport/src/tls_stream.rs
++++ b/crates/xray-transport/src/tls_stream.rs
+@@ -415,7 +415,8 @@ where
          }
-     }
-+    /// The suite as one library made it.
-+    fn made(suite: &rustls::SupportedCipherSuite) -> *const () {
-+        match suite {
-+            rustls::SupportedCipherSuite::Tls12(suite) => std::ptr::from_ref(*suite).cast(),
-+            rustls::SupportedCipherSuite::Tls13(suite) => std::ptr::from_ref(*suite).cast(),
-+        }
-+    }
-+
-+    #[test]
-+    fn a_provider_keeps_its_suites_whichever_library_they_come_from() {
-+        for provider in [crypto::ring::default_provider(), shaping_crypto_provider()] {
-+            for (library, theirs) in [
-+                (Library::AwsLc, crypto::aws_lc_rs::ALL_CIPHER_SUITES),
-+                (Library::Ring, crypto::ring::ALL_CIPHER_SUITES),
-+            ] {
-+                let chosen = with_suites_of(library, provider.clone());
-+                assert_eq!(chosen.cipher_suites, provider.cipher_suites, "{library:?}");
-+                for suite in &chosen.cipher_suites {
-+                    assert!(
-+                        theirs.iter().any(|one| made(one) == made(suite)),
-+                        "{suite:?}"
-+                    );
-+                }
-+                for suite in chosen.cipher_suites {
-+                    let only = |provider: &crypto::CryptoProvider| crypto::CryptoProvider {
-+                        cipher_suites: provider
-+                            .cipher_suites
-+                            .iter()
-+                            .filter(|one| one.suite() == suite.suite())
-+                            .copied()
-+                            .collect(),
-+                        ..provider.clone()
-+                    };
-+                    let mut client = only(&provider);
-+                    client.cipher_suites = vec![suite];
-+                    for server in [Library::AwsLc, Library::Ring] {
-+                        exchange(
-+                            client.clone(),
-+                            only(&with_suites_of(server, provider.clone())),
-+                        );
-+                    }
-+                }
-+            }
-+        }
-+    }
-+
-+    /// A handshake, and three records each way.
-+    fn exchange(client: crypto::CryptoProvider, server: crypto::CryptoProvider) {
-+        use std::io::{Read as _, Write as _};
-+
-+        let suite = client.cipher_suites[0];
-+        let by_rsa = |suite: &rustls::SupportedCipherSuite| {
-+            matches!(suite, rustls::SupportedCipherSuite::Tls12(suite)
-+                if !suite.sign.contains(&SignatureScheme::ECDSA_NISTP256_SHA256))
-+        };
-+        if by_rsa(&suite) {
-+            return; // The certificate below is not an RSA one.
-+        }
-+        let made = rcgen::generate_simple_self_signed(vec!["server.test".to_owned()]).unwrap();
-+        let mut roots = rustls::RootCertStore::empty();
-+        roots.add(made.cert.der().clone()).unwrap();
-+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(made.signing_key.serialize_der());
-+        let client = rustls_client_config(Arc::new(client), roots, rustls::DEFAULT_VERSIONS);
-+        let server = rustls::ServerConfig::builder_with_provider(Arc::new(server))
-+            .with_protocol_versions(rustls::DEFAULT_VERSIONS)
-+            .unwrap()
-+            .with_no_client_auth()
-+            .with_single_cert(vec![made.cert.der().clone()], key.into())
-+            .unwrap();
-+        let name = ServerName::try_from("server.test").unwrap();
-+        let mut ends: [rustls::Connection; 2] = [
-+            ClientConnection::new(Arc::new(client.unwrap()), name)
-+                .unwrap()
-+                .into(),
-+            rustls::ServerConnection::new(Arc::new(server))
-+                .unwrap()
-+                .into(),
-+        ];
-+
-+        /// What `to` reads of all that `from` has to send.
-+        fn deliver(from: &mut rustls::Connection, to: &mut rustls::Connection) -> Vec<u8> {
-+            let (mut wire, mut read) = (Vec::new(), Vec::new());
-+            while from.wants_write() {
-+                from.write_tls(&mut wire).unwrap();
-+            }
-+            let mut wire = wire.as_slice();
-+            while !wire.is_empty() {
-+                to.read_tls(&mut wire).unwrap();
-+                let state = to.process_new_packets().unwrap();
-+                let at = read.len();
-+                read.resize(at + state.plaintext_bytes_to_read(), 0);
-+                to.reader().read_exact(&mut read[at..]).unwrap();
-+            }
-+            read
-+        }
-+
-+        while ends.iter().any(|end| end.is_handshaking()) {
-+            let [client, server] = &mut ends;
-+            deliver(client, server);
-+            deliver(server, client);
-+        }
-+        let bytes: Vec<u8> = (0..40_000).map(|at| (at % 251) as u8).collect();
-+        for _ in 0..2 {
-+            let [from, to] = &mut ends;
-+            assert_eq!(
-+                from.negotiated_cipher_suite().map(|used| used.suite()),
-+                Some(suite.suite())
-+            );
-+            from.writer().write_all(&bytes).unwrap();
-+            assert!(deliver(from, to) == bytes, "{suite:?}");
-+            ends.swap(0, 1);
-+        }
-+    }
-+
-     #[test]
-     fn the_filter_is_made_per_provider() {
-         let schemes = |provider: &crypto::CryptoProvider| {
-diff --git a/crates/xray-vless-encryption/Cargo.toml b/crates/xray-vless-encryption/Cargo.toml
-index 976a8550..e2227de4 100644
---- a/crates/xray-vless-encryption/Cargo.toml
-+++ b/crates/xray-vless-encryption/Cargo.toml
-@@ -17,6 +17,7 @@ aws-lc-rs.workspace = true
- base64.workspace = true
- blake3.workspace = true
- ctr.workspace = true
-+ghostlane-aead.workspace = true
- rand.workspace = true
- thiserror.workspace = true
- tokio.workspace = true
-diff --git a/crates/xray-vless-encryption/src/crypto.rs b/crates/xray-vless-encryption/src/crypto.rs
-index 65815cd3..2647f2dc 100644
---- a/crates/xray-vless-encryption/src/crypto.rs
-+++ b/crates/xray-vless-encryption/src/crypto.rs
-@@ -1,9 +1,9 @@
- use std::io;
  
- use aes::Aes256;
--use aws_lc_rs::aead::{self, Aad, LessSafeKey, Nonce, UnboundKey};
- use blake3::hazmat::HasherExt as _;
- use ctr::cipher::{KeyIvInit, StreamCipher};
-+use ghostlane_aead::{Cipher, Key};
- use zeroize::Zeroizing;
- 
- use crate::{context_key::context_key, crypto_error, invalid_data};
-@@ -45,7 +45,7 @@ pub(crate) fn derive(context: &[u8], material: &[u8]) -> Zeroizing<[u8; 32]> {
- }
- 
- pub(crate) struct Aead {
--    key: LessSafeKey,
-+    key: Key,
-     pub(crate) nonce: [u8; 12],
-     pub(crate) suite: CipherSuite,
- }
-@@ -53,41 +53,37 @@ pub(crate) struct Aead {
- impl Aead {
-     pub(crate) fn new(context: &[u8], material: &[u8], suite: CipherSuite) -> io::Result<Self> {
-         let key = derive(context, material);
--        let algorithm = match suite {
--            CipherSuite::Aes256Gcm => &aead::AES_256_GCM,
--            CipherSuite::ChaCha20Poly1305 => &aead::CHACHA20_POLY1305,
-+        let cipher = match suite {
-+            CipherSuite::Aes256Gcm => Cipher::Aes256Gcm,
-+            CipherSuite::ChaCha20Poly1305 => Cipher::ChaCha20Poly1305,
-         };
-         Ok(Self {
--            key: LessSafeKey::new(
--                UnboundKey::new(algorithm, key.as_ref()).map_err(|_| crypto_error())?,
--            ),
-+            key: Key::new(cipher, key.as_ref()).map_err(|_| crypto_error())?,
-             nonce: [0; 12],
-             suite,
-         })
-     }
- 
--    fn advance(&mut self) -> Nonce {
-+    fn advance(&mut self) {
-         for byte in self.nonce.iter_mut().rev() {
-             *byte = byte.wrapping_add(1);
-             if *byte != 0 {
-                 break;
-             }
-         }
--        Nonce::assume_unique_for_key(self.nonce)
-     }
- 
-     pub(crate) fn seal(&mut self, data: &mut Vec<u8>, aad: &[u8]) -> io::Result<()> {
--        let nonce = self.advance();
--        self.key
--            .seal_in_place_append_tag(nonce, Aad::from(aad), data)
--            .map_err(|_| crypto_error())
-+        self.advance();
-+        let tag = self.key.seal(&self.nonce, aad, data);
-+        data.extend_from_slice(&tag.map_err(|_| crypto_error())?);
-+        Ok(())
-     }
- 
-     pub(crate) fn open(&mut self, data: &mut [u8], aad: &[u8]) -> io::Result<usize> {
--        let nonce = self.advance();
-+        self.advance();
-         self.key
--            .open_in_place(nonce, Aad::from(aad), data)
--            .map(|plain| plain.len())
-+            .open(&self.nonce, aad, data)
-             .map_err(|_| invalid_data())
-     }
- 
-@@ -95,8 +91,7 @@ impl Aead {
-     // not advance the client's NFS message counter.
-     pub(crate) fn open_server_hello(&self, data: &mut [u8]) -> io::Result<usize> {
-         self.key
--            .open_in_place(Nonce::assume_unique_for_key(MAX_NONCE), Aad::empty(), data)
--            .map(|plain| plain.len())
-+            .open(&MAX_NONCE, &[], data)
-             .map_err(|_| invalid_data())
-     }
- }
-diff --git a/vendor/h2/XRAY-PATCH.diff b/vendor/h2/XRAY-PATCH.diff
-index 2c83306a..541746a0 100644
---- a/vendor/h2/XRAY-PATCH.diff
-+++ b/vendor/h2/XRAY-PATCH.diff
-@@ -1051,13 +1051,22 @@
-              // Try flushing
-              ready!(self.flush(cx))?;
-  
--@@ -136,6 +176,13 @@
-+@@ -136,6 +176,22 @@
-  
-      /// Flush buffered data to the wire
-      pub fn flush(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
- +        let due = self.encoder.buf.get_ref().len();
- +        let flushed = self.flush_buffered(cx);
--+        self.encoder.gathered(due, flushed.is_pending());
-++        match flushed {
-++            Poll::Pending => {
-++                if let Some(gather) = &mut self.encoder.gather {
-++                    gather.waited = true;
-++                }
-++            }
-++            Poll::Ready(Ok(())) => self.encoder.gathered(due),
-++            // What was not written is still in the buffer.
-++            Poll::Ready(Err(_)) => {}
-++        }
- +        flushed
- +    }
- +
-@@ -1065,7 +1074,7 @@
-          let span = tracing::trace_span!("FramedWrite::flush");
-          let _e = span.enter();
-  
--@@ -237,7 +284,11 @@
-+@@ -237,7 +293,11 @@
-                      return Err(PayloadTooBig);
-                  }
-  
-@@ -1078,7 +1087,7 @@
-                      let head = v.head();
-  
-                      // Encode the frame head to the buffer
--@@ -307,9 +358,13 @@
-+@@ -307,9 +367,13 @@
-      }
-  
-      fn has_capacity(&self) -> bool {
-@@ -1094,21 +1103,17 @@
-      }
-  
-      fn is_empty(&self) -> bool {
--@@ -324,6 +379,40 @@
-+@@ -324,6 +388,36 @@
-      fn max_frame_size(&self) -> usize {
-          self.max_frame_size as usize
-      }
- +
- +    /// xray-rust: settles what the next write may take, from how the last one
- +    /// went: `due` bytes were buffered for it.
--+    fn gathered(&mut self, due: usize, waits: bool) {
-++    fn gathered(&mut self, due: usize) {
- +        let Some(gather) = &mut self.gather else {
- +            return;
- +        };
--+        if waits {
--+            gather.waited = true;
--+            return;
--+        }
- +        match due {
- +            0 => {}
- +            1..=FULL_FRAME => gather.small += 1,
-@@ -1135,7 +1140,7 @@
-  }
-  
-  impl<T, B> FramedWrite<T, B> {
--@@ -343,6 +432,45 @@
-+@@ -343,6 +437,45 @@
-          self.encoder.hpack.update_max_size(val);
-      }
-  
-@@ -1155,7 +1160,7 @@
- +            small: 0,
- +        });
- +        self.encoder.min_buffer_capacity = FULL_FRAME;
--+        self.encoder.gathered(0, false);
-++        self.encoder.gathered(0);
- +    }
- +
- +    /// xray-rust: caps the HPACK encoder's dynamic table at `val` bytes.
-@@ -1181,7 +1186,7 @@
-      /// Retrieve the last data frame that has been sent
-      pub fn take_last_data_frame(&mut self) -> Option<frame::Data<B>> {
-          self.encoder.last_data_frame.take()
--@@ -376,3 +504,185 @@
-+@@ -376,3 +509,204 @@
-          }
-      }
-  }
-@@ -1197,11 +1202,12 @@
- +
- +    const FRAME: usize = frame::DEFAULT_MAX_FRAME_SIZE as usize;
- +
--+    /// Takes every write whole and keeps it, or makes it wait.
-++    /// Takes every write whole and keeps it, or makes it wait, or is gone.
- +    #[derive(Debug, Default)]
- +    struct Carrier {
- +        writes: Vec<Vec<u8>>,
- +        waits: bool,
-++        gone: bool,
- +    }
- +
- +    impl AsyncWrite for Carrier {
-@@ -1218,6 +1224,9 @@
- +            _: &mut Context<'_>,
- +            inputs: &[IoSlice<'_>],
- +        ) -> Poll<io::Result<usize>> {
-++            if self.gone {
-++                return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into()));
-++            }
- +            if self.waits {
- +                return Poll::Pending;
- +            }
-@@ -1338,6 +1347,21 @@
- +    }
- +
- +    #[test]
-++    fn a_carrier_that_is_gone_is_an_error_and_what_it_did_not_take_stays() {
-++        let mut writer = writer(8);
-++        let cx = &mut Context::from_waker(Waker::noop());
-++        writer.buffer(data(FRAME, 1).remove(0)).unwrap();
-++        writer.inner.gone = true;
-++        for _ in 0..2 {
-++            let Poll::Ready(Err(error)) = writer.poll_ready(cx) else {
-++                panic!("the carrier is gone");
-++            };
-++            assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
-++            assert_eq!(writer.encoder.buf.get_ref().len(), FULL_FRAME);
-++        }
-++    }
-++
-++    #[test]
- +    fn small_writes_in_a_row_give_the_buffer_back_and_one_between_large_ones_does_not() {
- +        let mut writer = writer(8);
- +        send(&mut writer, data(FRAME, 15));
-diff --git a/vendor/h2/src/codec/framed_write.rs b/vendor/h2/src/codec/framed_write.rs
-index 0b750761..4353bea8 100644
---- a/vendor/h2/src/codec/framed_write.rs
-+++ b/vendor/h2/src/codec/framed_write.rs
-@@ -178,7 +178,16 @@ where
-     pub fn flush(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
-         let due = self.encoder.buf.get_ref().len();
-         let flushed = self.flush_buffered(cx);
--        self.encoder.gathered(due, flushed.is_pending());
-+        match flushed {
-+            Poll::Pending => {
-+                if let Some(gather) = &mut self.encoder.gather {
-+                    gather.waited = true;
-+                }
-+            }
-+            Poll::Ready(Ok(())) => self.encoder.gathered(due),
-+            // What was not written is still in the buffer.
-+            Poll::Ready(Err(_)) => {}
-+        }
-         flushed
-     }
- 
-@@ -382,14 +391,10 @@ impl<B> Encoder<B> {
- 
-     /// xray-rust: settles what the next write may take, from how the last one
-     /// went: `due` bytes were buffered for it.
--    fn gathered(&mut self, due: usize, waits: bool) {
-+    fn gathered(&mut self, due: usize) {
-         let Some(gather) = &mut self.gather else {
-             return;
-         };
--        if waits {
--            gather.waited = true;
--            return;
--        }
-         match due {
-             0 => {}
-             1..=FULL_FRAME => gather.small += 1,
-@@ -448,7 +453,7 @@ impl<T, B> FramedWrite<T, B> {
-             small: 0,
-         });
-         self.encoder.min_buffer_capacity = FULL_FRAME;
--        self.encoder.gathered(0, false);
-+        self.encoder.gathered(0);
-     }
- 
-     /// xray-rust: caps the HPACK encoder's dynamic table at `val` bytes.
-@@ -516,11 +521,12 @@ mod tests {
- 
-     const FRAME: usize = frame::DEFAULT_MAX_FRAME_SIZE as usize;
- 
--    /// Takes every write whole and keeps it, or makes it wait.
-+    /// Takes every write whole and keeps it, or makes it wait, or is gone.
-     #[derive(Debug, Default)]
-     struct Carrier {
-         writes: Vec<Vec<u8>>,
-         waits: bool,
-+        gone: bool,
-     }
- 
-     impl AsyncWrite for Carrier {
-@@ -537,6 +543,9 @@ mod tests {
-             _: &mut Context<'_>,
-             inputs: &[IoSlice<'_>],
-         ) -> Poll<io::Result<usize>> {
-+            if self.gone {
-+                return Poll::Ready(Err(io::ErrorKind::BrokenPipe.into()));
-+            }
-             if self.waits {
-                 return Poll::Pending;
-             }
-@@ -656,6 +665,21 @@ mod tests {
-         );
-     }
- 
-+    #[test]
-+    fn a_carrier_that_is_gone_is_an_error_and_what_it_did_not_take_stays() {
-+        let mut writer = writer(8);
-+        let cx = &mut Context::from_waker(Waker::noop());
-+        writer.buffer(data(FRAME, 1).remove(0)).unwrap();
-+        writer.inner.gone = true;
-+        for _ in 0..2 {
-+            let Poll::Ready(Err(error)) = writer.poll_ready(cx) else {
-+                panic!("the carrier is gone");
-+            };
-+            assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
-+            assert_eq!(writer.encoder.buf.get_ref().len(), FULL_FRAME);
-+        }
-+    }
-+
-     #[test]
-     fn small_writes_in_a_row_give_the_buffer_back_and_one_between_large_ones_does_not() {
-         let mut writer = writer(8);
+         let before = output.filled().len();
+-        let stop = before + output.remaining().min(MAX_READ_LEN);
++        let _ = MAX_READ_LEN;
++        let stop = before + output.remaining().min(crate::lab::tls_read());
+         let result = this.poll_read_records(cx, output, stop);
+         // One who got something may come back for the rest at once.
+         let holds = output.filled().len() > before
+@@ -493,7 +494,10 @@ where
+             self.borrow_receive_buffer();
+             // Without room for a record there is something to come back for,
+             // so the read brings what it can (see `tls_receive`).
+-            let len = if left < RECORD_PLAINTEXT && self.may_hold_receive_buffer() {
++            let len = if left < RECORD_PLAINTEXT
++                && crate::lab::over_read()
++                && self.may_hold_receive_buffer()
++            {
+                 usize::MAX
+             } else {
+                 self.session.read_len_for(left)

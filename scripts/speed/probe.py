@@ -22,17 +22,29 @@ CALLS = ("write", "writev", "sendto", "sendmsg", "sendmmsg", "read", "readv", "r
          "epoll_pwait", "futex", "getrandom", "nanosleep")
 # what the lab's engine is told, by the direction and by the line
 # (BUFFER is the relay's own, in KiB; RMEM and WMEM are the most the kernel lets a socket's queues grow to, everybody's)
+# "M" is eight downloads with a small page beside them
+FRAMES = ["GL_OVERREAD=0", "GL_RECBUF=8", "GL_RECBUF=16"]
+DRIVEN = ["GL_OVERREAD=0", "GL_DTURN=2048", "GL_DTURN=1024", "GL_DTURN=512", "GL_RECBUF=8", "GL_RECBUF=8 GL_DTURN=1024"]
 KNOBS = {
-    "U": ["", "GL_AES=ring", "GL_AES=awslc"],
-    "D": ["", "GL_ARRIVAL=0", "GL_AES=ring", "GL_AES=awslc"],
-    # eight downloads with a small page beside them
-    "M": ["", "GL_TURN=0", "GL_TURN=256", "GL_TURN=128", "GL_TURN=64"],
+    ("grpc", "D"): FRAMES + ["GL_ARRIVAL=0"],
+    ("xhttp", "D"): FRAMES + ["GL_ARRIVAL=0"],
+    ("websocket", "D"): FRAMES + ["GL_ARRIVAL=0"],
+    ("grpc", "M"): DRIVEN,
+    ("xhttp", "M"): DRIVEN,
+    ("websocket", "M"): ["GL_OVERREAD=0", "GL_RECBUF=8"],
+    ("vmess", "D"): ["GL_BATCH=34", "GL_BATCH=130", "GL_ARRIVAL=0"],
+    ("shadowsocks", "D"): ["GL_BATCH=34", "GL_BATCH=130", "GL_ARRIVAL=0"],
+    ("trojan", "D"): ["GL_RECBUF=8 GL_TLSREAD=128", "GL_ARRIVAL=0"],
+    ("httpupgrade", "D"): ["GL_RECBUF=8 GL_TLSREAD=128", "GL_ARRIVAL=0"],
+    ("reality", "M"): ["GL_KTURN=512", "GL_KTURN=1024", "GL_KTURN=4096"],
 }
-MORE = {
-    ("reality", "M"): ["GL_KTURN=0", "GL_KTURN=128", "GL_KTURN=256", "GL_KTURN=1024", "GL_KTURN=2048", "GL_ARRIVAL=0"],
-    ("grpc", "M"): ["GL_DTURN=512", "GL_DTURN=128", "GL_DTURN=128 GL_TURN=128", "GL_DTURN=256 GL_TURN=256"],
-    ("xhttp", "M"): ["GL_DTURN=512", "GL_DTURN=128", "GL_DTURN=128 GL_TURN=128", "GL_DTURN=256 GL_TURN=256"],
-}
+
+
+def processors():
+    """What each processor of the machine has spent so far: all of it, idle, in the kernel's network queues, and taken by the host."""
+    with open("/proc/stat") as f:
+        rows = [row.split() for row in f if re.match(r"cpu\d", row)]
+    return {row[0][3:]: (sum(map(int, row[1:9])), int(row[4]) + int(row[5]), int(row[7]), int(row[8])) for row in rows}
 
 
 def cpu(group):
@@ -111,9 +123,16 @@ def one(line, order, command, port, engine_cpu, log, server, trace, quota, profi
         reader = order == "M" and subprocess.Popen(
             ["taskset", "-c", page_cpus, sys.executable, "-I", speed.__file__, "pages", str(speed.Way.socks), str(page_port), "4"] + ["--tls"] * tls,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        before = processors()
         t0, m0, c0, s0 = time.monotonic(), sum(load.moved), cpu(group), cpu(server)
         time.sleep(4 if reader else 3)
         t1, m1, c1, s1 = time.monotonic(), sum(load.moved), cpu(group), cpu(server)
+        after = processors()
+        machine = {}
+        for number, was in before.items():
+            every, idle, queues_, taken = (b - a for a, b in zip(was, after[number]))
+            every = max(every, 1)
+            machine.update({"p%s_busy" % number: 1 - idle / every, "p%s_soft" % number: queues_ / every, "p%s_host" % number: taken / every})
         page = 0.0
         if reader:
             said, wrong = reader.communicate(timeout=60)
@@ -124,7 +143,7 @@ def one(line, order, command, port, engine_cpu, log, server, trace, quota, profi
         shares = (by_function(server, 3), by_function(group, 5)) if trace and profile else {}
         load.stop()
         took, moved = t1 - t0, max((m1 - m0) / 1e9, 1e-9)
-        return dict({"page": page, "gbit": moved * 8 / took, "busy": (c1["usage_usec"] - c0["usage_usec"]) / took, "server_busy": (s1["usage_usec"] - s0["usage_usec"]) / took},
+        return dict(machine, **{"page": page, "gbit": moved * 8 / took, "busy": (c1["usage_usec"] - c0["usage_usec"]) / took, "server_busy": (s1["usage_usec"] - s0["usage_usec"]) / took},
                     **{"c_" + k[:4]: (c1[k] - c0[k]) / moved for k in c0}, **{"s_" + k[:4]: (s1[k] - s0[k]) / moved for k in s0}), calls, shares
     finally:
         group.end()
@@ -166,13 +185,10 @@ def main():
     for line in args.lines.split(","):
         server = speed.start_server(line, engines, keys, server_port, folder, server_cpus)
         for order in args.orders:
-            variants = [("released", "")] + [("lab", told) for told in KNOBS[order] + MORE.get((line, order), [])]
+            variants = [("released", "")] + [("lab", told) for told in [""] + KNOBS.get((line, order), [])]
             if line not in speed_lines.OWN:
                 variants += [(n, "") for n in ("singbox", "xray", "mihomo")]
             found, seen, shares = {v: [] for v in variants}, {}, {}
-            if (line, order) == ("reality", "M"):
-                variants = [v for v in variants if "GL_TURN" not in v[1]]
-                found = {v: [] for v in variants}
             by_client = {}
             for number in range(args.rounds):
                 first = number * 2 % len(variants)
@@ -212,6 +228,10 @@ def main():
                 print("%-46s %6.2f Gbit/s (%s) | client %.2f of a core, %.2f s/GB (user %.2f, system %.2f) | server %.2f cores, %.2f s/GB (user %.2f, system %.2f)" % (
                     " ".join(variant), m["gbit"], " ".join("%.2f" % t["gbit"] for t in tries),
                     m["busy"], m["c_usag"], m["c_user"], m["c_syst"], m["server_busy"], m["s_usag"], m["s_user"], m["s_syst"]))
+                cores = sorted((k[1:-5] for k in m if k.endswith("_busy") and k != "server_busy"), key=int)
+                print("            the processors: " + ", ".join("%s (%s) busy %.0f%%, queues %.0f%%%s" % (
+                    n, "engine" if n == str(engine_cpu) else "load" if n == str(load_cpu) else "servers", 100 * m["p%s_busy" % n], 100 * m["p%s_soft" % n],
+                    ", the host took %.0f%%" % (100 * m["p%s_host" % n]) if m["p%s_host" % n] > 0.005 else "") for n in cores))
                 for side in "cs":
                     row = ["%s %d/s of %d" % (call, v.get("n", 0) / 2, v.get("b", 0) / max(1, v.get("n", 0)))
                            for (of, call), v in sorted(seen.get(variant, {}).items(), key=lambda i: -i[1].get("n", 0)) if of == side and v.get("n", 0) > 100]
