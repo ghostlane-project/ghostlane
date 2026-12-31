@@ -27,6 +27,7 @@ Rooms
 • A room's link can name the key of its server. The app then takes no other.
 
 Servers
+• Five more protocols, among them WireGuard, TUIC and AnyTLS: by a link, or by the text of a .conf file.
 • A list made for another app works as it is: the captions under its servers, its settings, its rules and its spare address.
 • Servers that went missing from a list without a word now appear, and adding a list says how many were left out and why.
 • Every parameter of a server's link is read.
@@ -57,6 +58,7 @@ A clearer app
 • A new icon you can see at small sizes.
 
 Connecting
+• What your apps send goes straight into the app's own engine, with no second program in between.
 • When the server you tap does not answer, the app connects through another one from the same list, of the same country first, and says so.
 • When a Hysteria2 server connects and nothing comes through, the app goes on over TCP in the same country.
 • A server's country is also read from the flag in its name.
