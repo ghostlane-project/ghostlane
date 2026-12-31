@@ -10,7 +10,8 @@
 # Connect button does (DesktopManagerRealTest, which this script runs and holds
 # to: every test of it run, none skipped, none failed):
 #   - the manager connects a VLESS REALITY Vision line to Xray 26.4.25 in a
-#     network namespace, as the user, with hev as root through `sudo -n`; its
+#     network namespace, as the user, the tunnel's interface made by root
+#     through `sudo -n` and served by the engine; no hev runs; its
 #     own check of the exit (https://1.1.1.1/cdn-cgi/trace through the line)
 #     answers from the far side's server, so Connected is the manager's word;
 #   - the engine the manager started is the program of GHOSTLANE_ENGINE;
@@ -19,7 +20,7 @@
 #     the manager's `subscriptionFetchProxy`) and through the tun, by address;
 #     the far side sees both from its own addresses, never from the client's;
 #   - another location is chosen inside the session, its server named by a
-#     hostname: the tunnel stays (the same hev), its name reaches the network's
+#     hostname: the tunnel's interface stays, its name reaches the network's
 #     resolver beside the tunnel, and a page comes through the new line;
 #   - the manager's stop ends the session: no rule, route or device of the
 #     tunnel, rp_filter as it was, and no engine or hev process left;

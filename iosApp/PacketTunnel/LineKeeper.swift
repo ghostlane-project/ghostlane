@@ -3,8 +3,8 @@ import Foundation
 /// Keeps a session carrying when its server falls silent: asks the server when
 /// the phone sends and nothing comes back (`SilenceWatch`), and when it does not
 /// answer twice, goes over to another server of the same country (`LineMove`).
-/// The tun and hev stay as they are, so nothing leaves the phone outside the
-/// tunnel meanwhile; only the core behind hev's port is started anew.
+/// The tun stays as it is, so nothing leaves the phone outside the tunnel
+/// meanwhile; only the core that serves it is started anew.
 ///
 /// Here and not in the app: iOS suspends the app, and a session lives for hours
 /// without it. The app is told by a file (`SessionMove`) and makes the server

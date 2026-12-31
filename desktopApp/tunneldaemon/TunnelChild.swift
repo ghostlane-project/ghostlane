@@ -19,7 +19,9 @@ enum DaemonError: Error {
     }
 }
 
-/// What a `tun` request asks of hev, read field by field (protocol 5).
+/// What a `tun` request asks for, read field by field: a tunnel that the
+/// engine serves itself (protocol 7, no `socks` and no `mapdns`), or hev in
+/// front of the engine's SOCKS port (protocol 5).
 ///
 /// Never a config: hev's own config can name programs it runs as its tun goes
 /// up and down (`post-up-script`, `pre-down-script`), and this daemon runs hev
@@ -27,7 +29,7 @@ enum DaemonError: Error {
 /// name, an address, a number, a login), and the daemon writes hev's config
 /// from them. A field it does not know is refused, and one that names a
 /// script is refused by its name, wherever in the request it stands.
-struct HevRequest {
+struct TunRequest {
     struct MapDns {
         let address: String
         let port: Int
@@ -36,13 +38,19 @@ struct HevRequest {
         let cacheSize: Int
     }
 
+    /// Where hev hands what it takes.
+    struct Socks {
+        let address: String
+        let port: Int
+        let login: (username: String, password: String)?
+    }
+
     let name: String
     let mtu: Int
     let ipv4: String
     let ipv6: String?
-    let socksAddress: String
-    let socksPort: Int
-    let login: (username: String, password: String)?
+    /// Nil: the engine serves the tunnel, and no hev runs.
+    let socks: Socks?
     let mapdns: MapDns?
     /// What the tun keeps out of itself: the daemon lays its routes around these (Routes).
     let exclude: [Prefix]
@@ -55,19 +63,15 @@ struct HevRequest {
         "mapdns": ["address", "port", "network", "netmask", "cacheSize"],
     ]
 
-    static func parse(_ request: [String: Any]) throws -> HevRequest {
+    static func parse(_ request: [String: Any]) throws -> TunRequest {
         if let script = scriptKey(in: request, at: "") {
-            throw DaemonError.message("hev runs no script of anybody's: \(script) is refused")
+            throw DaemonError.message("a tun request runs no script of anybody's: \(script) is refused")
         }
         try only(in: request, at: "")
         guard let tun = request["tun"] as? [String: Any] else {
             throw DaemonError.message("a tun request names its tun")
         }
         try only(in: tun, at: "tun")
-        guard let socks = request["socks"] as? [String: Any] else {
-            throw DaemonError.message("a tun request names the SOCKS port hev hands what it takes to")
-        }
-        try only(in: socks, at: "socks")
 
         guard let name = tun["name"] as? String, isUtun(name) else {
             throw DaemonError.message("the tunnel's interface is not a utun")
@@ -84,43 +88,13 @@ struct HevRequest {
             ipv6 = text
         }
 
-        // hev is root's and, under the block, in the group the block lets
-        // out: what it hands on goes to this machine and nowhere else.
-        guard let socksAddress = socks["address"] as? String, isLoopback(socksAddress) else {
-            throw DaemonError.message("hev hands what it takes to a SOCKS port on the loopback")
-        }
-        let socksPort = try number(socks["port"], or: nil, in: 1...65535, "the SOCKS port")
-        var login: (username: String, password: String)?
-        if socks["username"] != nil || socks["password"] != nil {
-            guard let username = socks["username"] as? String, let password = socks["password"] as? String,
-                  isLoginText(username), isLoginText(password) else {
-                throw DaemonError.message(
-                    "a SOCKS login is a username and a password, each of 1 to 255 bytes with no control character"
-                )
-            }
-            login = (username, password)
-        }
-
+        // With neither, the tunnel is the engine's; else both are hev's, and
+        // the SOCKS port is what hev cannot run without.
+        var socks: Socks?
         var mapdns: MapDns?
-        if let value = request["mapdns"] {
-            guard let dns = value as? [String: Any] else {
-                throw DaemonError.message("mapdns is an object")
-            }
-            try only(in: dns, at: "mapdns")
-            // hev hands out the network's addresses by number, one a name:
-            // the network sits on its mask, and the names fit in what is under it.
-            guard let address = dns["address"] as? String, isIPv4(address),
-                  let network = dns["network"] as? String, let net = ipv4Bits(network),
-                  let netmask = dns["netmask"] as? String, let mask = maskBits(netmask),
-                  net & ~mask == 0, ~mask >= 255 else {
-                throw DaemonError.message(
-                    "mapdns answers at an IPv4 address and hands out the addresses of an IPv4 network under its mask"
-                )
-            }
-            let port = try number(dns["port"], or: 53, in: 1...65535, "mapdns's port")
-            let room = Int(min(~mask, 1_000_000))
-            let cacheSize = try number(dns["cacheSize"], or: min(10_000, room), in: 1...room, "mapdns's cache size")
-            mapdns = MapDns(address: address, port: port, network: network, netmask: netmask, cacheSize: cacheSize)
+        if request["socks"] != nil || request["mapdns"] != nil {
+            socks = try parseSocks(request["socks"])
+            mapdns = try parseMapDns(request["mapdns"])
         }
 
         // Addresses and networks, each as the system writes one, and no more
@@ -148,16 +122,60 @@ struct HevRequest {
             }
         }
 
-        return HevRequest(
-            name: name, mtu: mtu, ipv4: ipv4, ipv6: ipv6,
-            socksAddress: socksAddress, socksPort: socksPort, login: login, mapdns: mapdns,
-            exclude: exclude
+        return TunRequest(
+            name: name, mtu: mtu, ipv4: ipv4, ipv6: ipv6, socks: socks, mapdns: mapdns, exclude: exclude
         )
+    }
+
+    private static func parseSocks(_ value: Any?) throws -> Socks {
+        guard let socks = value as? [String: Any] else {
+            throw DaemonError.message("a tun request with hev names the SOCKS port hev hands what it takes to")
+        }
+        try only(in: socks, at: "socks")
+        // hev is root's and, under the block, in the group the block lets
+        // out: what it hands on goes to this machine and nowhere else.
+        guard let address = socks["address"] as? String, isLoopback(address) else {
+            throw DaemonError.message("hev hands what it takes to a SOCKS port on the loopback")
+        }
+        let port = try number(socks["port"], or: nil, in: 1...65535, "the SOCKS port")
+        var login: (username: String, password: String)?
+        if socks["username"] != nil || socks["password"] != nil {
+            guard let username = socks["username"] as? String, let password = socks["password"] as? String,
+                  isLoginText(username), isLoginText(password) else {
+                throw DaemonError.message(
+                    "a SOCKS login is a username and a password, each of 1 to 255 bytes with no control character"
+                )
+            }
+            login = (username, password)
+        }
+        return Socks(address: address, port: port, login: login)
+    }
+
+    private static func parseMapDns(_ value: Any?) throws -> MapDns? {
+        guard let value else { return nil }
+        guard let dns = value as? [String: Any] else {
+            throw DaemonError.message("mapdns is an object")
+        }
+        try only(in: dns, at: "mapdns")
+        // hev hands out the network's addresses by number, one a name:
+        // the network sits on its mask, and the names fit in what is under it.
+        guard let address = dns["address"] as? String, isIPv4(address),
+              let network = dns["network"] as? String, let net = ipv4Bits(network),
+              let netmask = dns["netmask"] as? String, let mask = maskBits(netmask),
+              net & ~mask == 0, ~mask >= 255 else {
+            throw DaemonError.message(
+                "mapdns answers at an IPv4 address and hands out the addresses of an IPv4 network under its mask"
+            )
+        }
+        let port = try number(dns["port"], or: 53, in: 1...65535, "mapdns's port")
+        let room = Int(min(~mask, 1_000_000))
+        let cacheSize = try number(dns["cacheSize"], or: min(10_000, room), in: 1...room, "mapdns's cache size")
+        return MapDns(address: address, port: port, network: network, netmask: netmask, cacheSize: cacheSize)
     }
 
     /// hev's config, every value of it one of the request's fields as read
     /// above, each string quoted: hev reads it with libyaml.
-    var yaml: String {
+    func yaml(to socks: Socks) -> String {
         var lines = [
             "tunnel:",
             "  name: \(Self.quoted(name))",
@@ -169,14 +187,14 @@ struct HevRequest {
         lines += [
             "",
             "socks5:",
-            "  address: \(Self.quoted(socksAddress))",
-            "  port: \(socksPort)",
+            "  address: \(Self.quoted(socks.address))",
+            "  port: \(socks.port)",
             // Standard UDP ASSOCIATE: hev's 'tcp' is a command of its own,
             // which no engine behind this port speaks.
             "  udp: 'udp'",
             "  pipeline: false",
         ]
-        if let login {
+        if let login = socks.login {
             lines += [
                 "  username: \(Self.quoted(login.username))",
                 "  password: \(Self.quoted(login.password))",
@@ -332,6 +350,9 @@ final class TunnelChild {
 
     var logTail: String { locked { tail.suffix(40).joined(separator: "\n") } }
 
+    /// Drops what an earlier hev said, for a tunnel that has none.
+    func forgetTail() { locked { tail = [] } }
+
     /// A program the bundle carries, found relative to this binary: the daemon
     /// lives at `ProofKit.app/Contents/MacOS/ProofKitTunnelDaemon` and the
     /// programs at `ProofKit.app/Contents/Resources/<name>`.
@@ -371,8 +392,9 @@ final class TunnelChild {
     /// names and gives it its addresses; the routes are the daemon's (Routes).
     /// [group] is the group the child runs in, for a tunnel started under the
     /// kill switch's block (TrafficHold); nil leaves it in root's own, as ever.
-    func startHev(_ request: HevRequest, group: gid_t? = nil) throws {
+    func startHev(_ request: TunRequest, group: gid_t? = nil) throws {
         stop()
+        guard let socks = request.socks else { throw DaemonError.message("hev needs a SOCKS port") }
 
         let source = hevSource ?? bundled("hev-socks5-tunnel")
         guard FileManager.default.isReadableFile(atPath: source.path) else {
@@ -383,7 +405,7 @@ final class TunnelChild {
         let hev = try install(source, as: "hev-socks5-tunnel", signedAs: PeerAuthority.hevIdentifier, in: binDir)
         // Root's and nobody else's to read: it holds the SOCKS port's login.
         let configURL = Self.stateDir.appendingPathComponent("hev.yml")
-        try writeRootOnly(request.yaml, to: configURL)
+        try writeRootOnly(request.yaml(to: socks), to: configURL)
         try run(hev, [configURL.path], group: group, from: binDir, as: .hev)
     }
 

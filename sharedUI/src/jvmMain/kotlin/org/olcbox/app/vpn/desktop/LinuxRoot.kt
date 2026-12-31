@@ -19,10 +19,11 @@ import java.security.MessageDigest
  * `noexec`: Ubuntu, Debian). The program tries that with a script of its own
  * and, where it is so, puts a tmpfs of the directory's own over it.
  *
- * One root process lasts as long as the tunnel: it starts hev, then waits on
- * its standard input. A stop line, or the input closing because the app is
- * gone, makes it take the tunnel down itself, so one connection asks for the
- * password once.
+ * One root process lasts as long as the tunnel: it makes the interface the
+ * engine serves (or starts hev, for a session with no core to serve it), then
+ * waits on its standard input. A stop line, or the input closing because the
+ * app is gone, makes it take the tunnel down itself, so one connection asks for
+ * the password once.
  */
 internal object LinuxRoot {
     /** The directory only root can write, under `/run`: a fixed name, as the tun's name is. */
@@ -43,10 +44,18 @@ internal object LinuxRoot {
      */
     const val ROOT = "ghostlane: root"
 
-    /** Printed once everything is in place and hev is about to start: the wait for the person is over. */
+    /**
+     * Printed once the wait for the person is over: by `hev` when everything is
+     * in place and hev is about to start, by `tun` when the interface and the
+     * up script are done.
+     */
     const val READY = "ghostlane: ready"
 
-    /** The line that ends hev's config on standard input; what follows it is for the program. */
+    /**
+     * The line that ends hev's config on standard input; what follows it is for
+     * the program. The `tun` mode is sent it alone: an app that gave the
+     * connect up while the password was asked for closes the pipe instead.
+     */
     const val CONFIG_END = "ghostlane: end of config"
 
     /** What the app writes to have the tunnel taken down, the kill switch's block included. */
@@ -74,6 +83,12 @@ internal object LinuxRoot {
      *    ends by itself, or the input closes without that word (the app is
      *    gone, or keeps the kill switch's block), it ends hev and runs GONE,
      *    which leaves the block alone unless a stop was asked for.
+     *  - `tun UID CLEAR UP GONE STOP`: no program. It makes the interface
+     *    ([LinuxTunController.TUN_NAME]) for the user UID, whom the engine
+     *    runs as and who takes it, runs UP and waits as `hev` does; STOP or
+     *    GONE follow in the same way, and only then is the interface deleted,
+     *    so that its routes never go while nothing stands in their place. One
+     *    left by an earlier run is taken away first, after CLEAR.
      *  - `cleanup KEEP|REMOVE DOWN`: runs a script's text once and, for REMOVE,
      *    takes the directory away.
      *  - `engine SRC SHA ARGS...`: the olcRTC engine, run from the directory.
@@ -188,6 +203,49 @@ internal object LinuxRoot {
             fi
             exit "${'$'}rc"
             ;;
+          tun)
+            trap '' INT HUP PIPE
+            # A signal ends the wait below, and the tunnel is taken down as for a closed input.
+            trap ':' TERM
+            case "${'$'}1" in
+              ''|*[!0-9]*) refuse "no user to make the tunnel's interface for" ;;
+            esac
+            go=
+            IFS= read -r go || true
+            if [ "${'$'}go" != "$CONFIG_END" ]; then
+              [ -z "${'$'}made" ] || gone
+              refuse "the app gave the tunnel up"
+            fi
+            tun=${LinuxTunController.TUN_NAME}
+            if ip link show dev "${'$'}tun" >/dev/null 2>&1; then
+              /bin/sh -c "${'$'}2" ghostlane-clear < /dev/null || true
+              ip link del dev "${'$'}tun" 2>/dev/null || true
+            fi
+            unmade() {
+              ip link del dev "${'$'}tun" 2>/dev/null || true
+              [ -e "${'$'}d/linux-rp-filter.state" ] || gone
+              refuse "${'$'}1"
+            }
+            ip tuntap add dev "${'$'}tun" mode tun user "${'$'}1" || unmade "the tunnel's interface could not be made"
+            ip addr add ${LinuxTunController.TUN_IPV4_ADDRESS}/32 dev "${'$'}tun" &&
+              ip link set dev "${'$'}tun" mtu ${LinuxTunController.TUN_MTU} up ||
+              unmade "the tunnel's interface could not be set up"
+            # While no engine holds it the interface has no carrier, and its routes must still be taken.
+            for f in /proc/sys/net/ipv4/conf/"${'$'}tun"/ignore_routes_with_linkdown /proc/sys/net/ipv6/conf/"${'$'}tun"/ignore_routes_with_linkdown; do
+              [ ! -w "${'$'}f" ] || echo 0 > "${'$'}f" || true
+            done
+            /bin/sh -c "${'$'}3" ghostlane-up < /dev/null || true
+            echo "$READY"
+            word=
+            IFS= read -r word || true
+            trap '' TERM
+            if [ "${'$'}word" = "$STOP_WORD" ]; then script=${'$'}5; else script=${'$'}4; fi
+            /bin/sh -c "${'$'}script" ghostlane-end < /dev/null || true
+            ip link del dev "${'$'}tun" 2>/dev/null || true
+            if [ ! -e "${'$'}d/linux-rp-filter.state" ]; then
+              gone
+            fi
+            ;;
           cleanup)
             printf '%s\n' "${'$'}2" > "${'$'}d/linux-tun-down.sh"
             chmod 700 -- "${'$'}d/linux-tun-down.sh"
@@ -223,6 +281,10 @@ internal object LinuxRoot {
             SHELL, "-c", PROGRAM, "ghostlane-root", "hev",
             hevSource, hevSha256, upScript, downScript, goneScript, stopScript
         )
+
+    /** The interface for the engine, made for the user [uid]; [CONFIG_END] goes on standard input. */
+    fun tun(uid: String, clearScript: String, upScript: String, goneScript: String, stopScript: String): List<String> =
+        listOf(SHELL, "-c", PROGRAM, "ghostlane-root", "tun", uid, clearScript, upScript, goneScript, stopScript)
 
     /** One run of [script] as root, then [then] for the directory. */
     fun cleanup(script: String, then: Then): List<String> =

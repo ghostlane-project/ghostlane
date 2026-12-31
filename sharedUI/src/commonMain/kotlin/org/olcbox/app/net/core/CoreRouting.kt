@@ -99,8 +99,9 @@ internal class RulePlan(rules: Routing.RuleBased, val lists: XrayGeodata.Lists?)
  * app itself asks the line ([CoreBlockedOnly.ASKED_NAMES]).
  *
  * Ahead of them all, whoever comes in with [lineLogin] goes by the line.
+ * [servesTunnel]: the system's names come out of the tunnel the core serves.
  */
-internal fun JsonObjectBuilder.putRouting(plan: RulePlan?, lineLogin: SocksLogin? = null) {
+internal fun JsonObjectBuilder.putRouting(plan: RulePlan?, lineLogin: SocksLogin? = null, servesTunnel: Boolean = false) {
     putJsonObject("routing") {
         put("domainStrategy", if (plan?.onlyNamed == true) CoreBlockedOnly.DOMAIN_STRATEGY else "AsIs")
         putJsonArray("rules") {
@@ -113,7 +114,10 @@ internal fun JsonObjectBuilder.putRouting(plan: RulePlan?, lineLogin: SocksLogin
             }
             addJsonObject {
                 put("type", "field")
-                putJsonArray("inboundTag") { add(CoreInbound.TAG) }
+                putJsonArray("inboundTag") {
+                    add(CoreInbound.TAG)
+                    if (servesTunnel) add(CoreInbound.TUN_TAG)
+                }
                 put("network", "tcp,udp"); put("port", 53)
                 put("outboundTag", "dns-out")
             }

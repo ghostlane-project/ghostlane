@@ -98,13 +98,13 @@ class IosSpareLinesTest {
                 XrayConfig.buildIosCore(started(active).spec, login, routing, IosCoreFixtures.lists, refilterDat = true, lineLogin = lineLogin)
             ).jsonObject
             fun JsonObject.rules() = getValue("routing").jsonObject.getValue("rules").jsonArray
-            fun JsonObject.accounts() = getValue("inbounds").jsonArray.single().jsonObject
+            fun JsonObject.accounts() = getValue("inbounds").jsonArray[0].jsonObject
                 .getValue("settings").jsonObject.getValue("accounts").jsonArray.map { it.jsonObject.getValue("user").jsonPrimitive.content }
             val with = core(ask)
             val without = core(null)
             assertEquals(Json.parseToJsonElement("""{"type":"field","user":["asks"],"outboundTag":"out"}"""), with.rules().first(), "$policy")
             assertEquals(without.rules(), JsonArray(with.rules().drop(1)), "$policy")
-            // hev's own login stays the first, which is the one the extension reads back.
+            // The port's own login stays the first, which is the one the extension reads back.
             assertEquals(listOf(login.username, "asks"), with.accounts())
             assertEquals(listOf(login.username), without.accounts())
         }

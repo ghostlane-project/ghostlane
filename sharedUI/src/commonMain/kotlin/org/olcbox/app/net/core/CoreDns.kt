@@ -19,8 +19,8 @@ object CoreDns {
     /**
      * The fake addresses the core hands out for names bound for the tunnel:
      * RFC 2544's benchmarking block, which nothing on the internet answers
-     * from, and the range sing-box's shapes hand out. IPv4 only: hev's tun
-     * carries no IPv6.
+     * from, and the range sing-box's shapes hand out. IPv4 only: a question
+     * for an IPv6 address gets no record ([addDnsOutbound]).
      */
     const val FAKE_IP_POOL = "198.18.0.0/15"
 

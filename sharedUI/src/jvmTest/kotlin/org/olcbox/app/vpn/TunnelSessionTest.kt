@@ -96,4 +96,16 @@ class TunnelSessionTest {
         // And up, it is held from then on, verified or not.
         assertTrue(TunnelSession.holdsInterface(interfaceUp = true, verified = false, startedBySystem = true))
     }
+
+    @Test
+    fun aMoveBetweenTheCoreAndTun2socksNeedsAnotherInterface() {
+        val behindHev = TunSpec("all", emptySet(), emptySet(), mtu = CoreTunnel.HEV_MTU)
+        val served = behindHev.copy(mtu = CoreTunnel.MTU)
+        assertTrue(TunnelSession.needsHandover(behindHev, served))
+        assertTrue(TunnelSession.needsHandover(served, behindHev))
+        assertFalse(TunnelSession.needsHandover(served, served))
+        assertTrue(behindHev.sameLists(served))
+        assertFalse(behindHev.sameLists(served.copy(splitMode = "bypass_selected")))
+        assertFalse(behindHev.sameLists(served.copy(bypassApps = setOf("a.example"))))
+    }
 }

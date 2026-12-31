@@ -407,8 +407,9 @@ def named_lines(args):
 
 def move_socks(config, port):
     inbounds = config.get("inbounds") or []
-    if len(inbounds) != 1 or inbounds[0].get("protocol") != "socks":
-        raise Problem(f"want one SOCKS inbound, found {[i.get('protocol') for i in inbounds]}")
+    kinds = [i.get("protocol") for i in inbounds]
+    if kinds not in (["socks"], ["socks", "tun"]):
+        raise Problem(f"want a SOCKS inbound, and the phone's tunnel at most beside it, found {kinds}")
     inbounds[0]["port"] = port
 
 

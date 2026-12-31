@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
  *
  * An elevated process never starts a program, and never lets one load a
  * library, from a file the person's own account can write. So while the app
- * is elevated, hev.exe, wintun.dll and the engine are placed in a directory
+ * is elevated, the engine, hev.exe and wintun.dll are placed in a directory
  * under Program Files that only SYSTEM and the administrators can write
  * (made there with an explicit ACL), and each file is checked against the
  * SHA-256 of the resource this build bundles before it is used: a file that

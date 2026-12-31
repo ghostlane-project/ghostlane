@@ -220,7 +220,12 @@ object XrayRustSurface {
             }
             config["inbounds"].each("$.inbounds") { inbound, path ->
                 check(inbound, path, INBOUND)
-                if (inbound["protocol"]?.jsonPrimitive?.content != "socks") found.add("$path.protocol is not socks")
+                when (inbound["protocol"]?.jsonPrimitive?.content) {
+                    "socks" -> Unit
+                    // The system's tunnel, which has nothing to set: it is handed over.
+                    "tun" -> if (inbound.keys != setOf("tag", "protocol", "sniffing")) found.add("$path of ${inbound.keys} is not checked here")
+                    else -> found.add("$path.protocol is not socks")
+                }
                 inbound["settings"]?.let { settings ->
                     check(settings, "$path.settings", SOCKS_SETTINGS)
                     (settings as? JsonObject)?.get("accounts").each("$path.settings.accounts") { account, at -> check(account, at, SOCKS_ACCOUNT) }

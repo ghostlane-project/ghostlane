@@ -321,6 +321,7 @@ private fun LineRequest.boundTo(name: String) = LineRequest(
     anotherPort = anotherPort,
     runner = runner,
     beforeLaunch = beforeLaunch,
+    tunnel = tunnel,
 )
 
 /**

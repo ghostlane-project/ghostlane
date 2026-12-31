@@ -4,7 +4,11 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 
-/** A new connection or UDP flow in the tun, as the tunnel program asks about it (olcbox_flow_gate.h). */
+/**
+ * A new connection or UDP flow in the tun, as whoever reads it asks about it:
+ * hev (olcbox_flow_gate.h) by a [ticket] to answer, the core (XrayTunFlow) by
+ * a call that returns the answer.
+ */
 data class FlowQuestion(
     val ticket: Int,
     val protocol: Int,
@@ -31,6 +35,8 @@ data class FlowQuestion(
 object FlowOwner {
     const val TCP = 6
     const val UDP = 17
+
+    private const val DNS_PORT = 53
 
     /** Process.INVALID_UID. */
     const val UNKNOWN = -1
@@ -59,6 +65,43 @@ object FlowOwner {
     ): Boolean =
         owner != UNKNOWN ||
             (allowList && protocol == TCP && destinationPort == DNS_OVER_TLS_PORT && strictPrivateDns())
+
+    /**
+     * Whether the flow asks the tun's own resolver for a name. The core is asked
+     * about these as about any flow and answers them itself, as hev does without
+     * asking: they are carried, whoever sends them.
+     */
+    fun isNameQuestion(question: FlowQuestion, resolver: String): Boolean =
+        (question.protocol == TCP || question.protocol == UDP) &&
+            question.destination.port == DNS_PORT &&
+            question.destination.address == InetAddress.getByName(resolver)
+
+    /** The core's admission of one flow: names go through, and the rest as [carried] says of its owner. */
+    fun admits(question: FlowQuestion, resolver: String, carried: (FlowQuestion) -> Boolean): Boolean =
+        isNameQuestion(question, resolver) || carried(question)
+
+    /**
+     * A question of the core's (XrayTunFlow): [family] 4 or 6, the addresses in
+     * network order in the first 4 or 16 bytes. Null when it is not one.
+     */
+    fun question(
+        protocol: Int,
+        family: Int,
+        sourcePort: Int,
+        destinationPort: Int,
+        source: ByteArray,
+        destination: ByteArray
+    ): FlowQuestion? {
+        val length = when (family) {
+            4 -> 4
+            6 -> 16
+            else -> return null
+        }
+        if (source.size < length || destination.size < length) return null
+        fun address(bytes: ByteArray, port: Int) =
+            InetSocketAddress(InetAddress.getByAddress(bytes.copyOf(length)), port and 0xFFFF)
+        return FlowQuestion(0, protocol, address(source, sourcePort), address(destination, destinationPort))
+    }
 
     /** A question as olcbox_flow_gate.c writes it; null when it is not whole. */
     fun question(raw: ByteArray): FlowQuestion? {

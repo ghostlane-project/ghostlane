@@ -1,6 +1,7 @@
 //! What listens for the traffic a core carries, and who may use it: the
 //! app's `CoreInbound`. One inbound of the core's own, tagged `in` (the
-//! tun's or proxy mode's), and beside it, while the tunnel is shared with
+//! tun's or proxy mode's), with the system's tunnel beside it, tagged `tun`,
+//! where the core serves that itself; and, while the tunnel is shared with
 //! the local network, the LAN's, tagged `lan-in`, in the same core.
 
 use crate::json::{strings, Json, Object};
@@ -9,6 +10,9 @@ use crate::text::{is_blank, trim};
 
 /// The tag the routing matches the core's own inbound by.
 pub const TAG: &str = "in";
+
+/// The tag of the system's tunnel, where the core serves it itself.
+pub const TUN_TAG: &str = "tun";
 
 /// The LAN inbound's tag.
 pub const LAN_TAG: &str = "lan-in";
@@ -68,7 +72,7 @@ pub fn is_private_ipv4(address: &str) -> bool {
 
 fn own_refusal(own: &Own) -> Option<&'static str> {
     match own {
-        Own::Tunnel { port, login } => {
+        Own::Tunnel { port, login } | Own::System { port, login } => {
             port_refusal(*port).or_else(|| login_refusal(login, LOGIN_REFUSAL))
         }
         Own::Proxy {
@@ -144,6 +148,14 @@ pub fn inbounds(plan: &Plan) -> Result<Vec<Json>, &'static str> {
     let mut out = Vec::new();
     match &plan.own {
         Own::Tunnel { port, login } => out.push(socks(TAG, LOOPBACK, *port, Some(login), false)),
+        Own::System { port, login } => {
+            out.push(socks(TAG, LOOPBACK, *port, Some(login), false));
+            let mut tunnel = Object::new();
+            tunnel.put("tag", TUN_TAG);
+            tunnel.put("protocol", "tun");
+            tunnel.put("sniffing", sniffing());
+            out.push(tunnel.into());
+        }
         Own::Proxy {
             port,
             login,
@@ -184,16 +196,28 @@ fn socks(tag: &str, listen: &str, port: i32, login: Option<&SocksLogin>, lan: bo
     if lan {
         settings.put("allowUnauthenticatedLan", true);
     }
-    let mut sniffing = Object::new();
-    sniffing.put("enabled", true);
-    sniffing.put("destOverride", strings(&["http", "tls", "quic"]));
-    sniffing.put("routeOnly", true);
     let mut inbound = Object::new();
     inbound.put("tag", tag);
     inbound.put("protocol", "socks");
     inbound.put("listen", listen);
     inbound.put("port", port);
     inbound.put("settings", settings);
-    inbound.put("sniffing", sniffing);
+    inbound.put("sniffing", sniffing());
     inbound.into()
+}
+
+fn sniffing() -> Object {
+    let mut sniffing = Object::new();
+    sniffing.put("enabled", true);
+    sniffing.put("destOverride", strings(&["http", "tls", "quic"]));
+    sniffing.put("routeOnly", true);
+    sniffing
+}
+
+/// The inbounds the system's name queries come in by.
+pub fn asked_by(own: &Own) -> &'static [&'static str] {
+    match own {
+        Own::System { .. } => &[TAG, TUN_TAG],
+        Own::Tunnel { .. } | Own::Proxy { .. } => &[TAG],
+    }
 }

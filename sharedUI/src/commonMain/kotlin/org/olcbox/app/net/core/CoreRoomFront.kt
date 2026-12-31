@@ -20,8 +20,9 @@ import org.olcbox.app.net.XrayGeodata
  *
  * It is the line's config ([CoreConfig.build]) with the room where the line
  * was, written by the same writers:
- *  - the inbounds of a [CoreInbound.Plan]: proxy mode's on loopback or the
- *    tunnel's, and LAN sharing's beside either (CoreInbound);
+ *  - the inbounds of a [CoreInbound.Plan]: proxy mode's on loopback, the
+ *    tunnel's, or the system's tunnel served by the engine with the port the
+ *    app asks beside it, and LAN sharing's beside any (CoreInbound);
  *  - first among the outbounds, so that what no rule claims rides it, the
  *    way to the room, [ROOM]: plain SOCKS5 to the room's port on loopback
  *    with the room's login, one server written flat. The engine points it at
@@ -137,7 +138,7 @@ internal object CoreRoomFront {
                     addDnsOutbound(directResolvers, rulePlan)
                 }
             }
-            putRouting(rulePlan)
+            putRouting(rulePlan, servesTunnel = plan.own is CoreInbound.System)
         }
         return toTheRoom(written).toString()
     }

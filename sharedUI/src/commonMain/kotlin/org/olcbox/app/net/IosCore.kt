@@ -297,7 +297,8 @@ object IosCore {
 
     /**
      * See [XrayConfig.buildIosCore]. The document is [CoreConfig.build]'s,
-     * for any line the core takes ([refusal] says why it would not).
+     * for any line the core takes ([refusal] says why it would not), with the
+     * phone's tunnel served by the core itself.
      */
     internal fun build(
         spec: OutboundSpec,
@@ -312,7 +313,9 @@ object IosCore {
         CoreInbound.requireLogin(login)
         refusal(spec)?.let { throw IllegalArgumentException("the Rust core cannot run this line: $it") }
         requireNotNull(lineOf(spec)) { "the Rust core writes no shape of this line" }
-        return CoreConfig.build(spec, login, routing, geodata, verboseLogs, socksPort, refilterDat, lineLogin)
+        return CoreConfig.build(
+            spec, login, routing, geodata, verboseLogs, socksPort, refilterDat, lineLogin, servesTunnel = true
+        )
     }
 
     /** Why the Rust core does not run the blocked-only mode without its list ([CoreConfig.BLOCKED_ONLY_REFUSAL]). */

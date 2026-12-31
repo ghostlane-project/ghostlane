@@ -51,9 +51,9 @@ class MacOsTunControllerTest {
     private val running = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":2}"""
     private val idle3 = """{"ok":true,"state":"idle","logTail":"","protocol":4,"hold":false}"""
 
-    /** The helper the app ships now: it holds the traffic with every tunnel (protocol 6). */
-    private val idleHeld6 = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":true}"""
-    private val idle6 = """{"ok":true,"state":"idle","logTail":"","protocol":6,"hold":false}"""
+    /** The helper the app ships now: it holds the traffic with every tunnel (protocol 7). */
+    private val idleHeld7 = """{"ok":true,"state":"idle","logTail":"","protocol":7,"hold":true}"""
+    private val idle7 = """{"ok":true,"state":"idle","logTail":"","protocol":7,"hold":false}"""
     private val runningHeld = """{"ok":true,"state":"running","pid":5,"logTail":"","protocol":4,"hold":true}"""
     private val idleHeld = """{"ok":true,"state":"idle","logTail":"","protocol":4,"hold":true}"""
 
@@ -98,7 +98,7 @@ class MacOsTunControllerTest {
     // that stands the tunnel has to come first, and a helper that can hold
     // none is not asked for one.
     @Test fun aConnectLearnsWhetherABlockStandsAndWhetherTheHelperCanHoldOne() {
-        withFakeDaemon(listOf(idleHeld6)) { daemon ->
+        withFakeDaemon(listOf(idleHeld7)) { daemon ->
             val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
             assertEquals(
                 MacOsTunController.Helper(blockStands = true, current = true),
@@ -128,8 +128,8 @@ class MacOsTunControllerTest {
         listOf(
             idleHeld,
             """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":"","hold":true}""",
-            idle6,
-            idleHeld6
+            idle7,
+            idleHeld7
         )
     ) { daemon ->
         val log = mutableListOf<String>()
@@ -150,8 +150,8 @@ class MacOsTunControllerTest {
         listOf(
             idle,
             """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":""}""",
-            idle6,
-            idleHeld6
+            idle7,
+            idleHeld7
         )
     ) { daemon ->
         val log = mutableListOf<String>()
@@ -171,8 +171,8 @@ class MacOsTunControllerTest {
         listOf(
             idleHeldBeforeLines,
             """{"ok":false,"error":"the tunnel helper was updated and is restarting","restarting":true,"logTail":"","hold":true}""",
-            idleHeld6,
-            idleHeld6
+            idleHeld7,
+            idleHeld7
         )
     ) { daemon ->
         val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
@@ -253,7 +253,7 @@ class MacOsTunControllerTest {
             withFakeDaemon(
                 listOf(
                     steppingAside,
-                    idle6,
+                    idle7,
                     """{"ok":true,"state":"idle","logTail":"","protocol":4,"hold":false,"line":${child.pid()},"program":"/x/olcrtc"}"""
                 )
             ) { daemon ->

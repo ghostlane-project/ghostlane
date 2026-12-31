@@ -27,9 +27,9 @@ enum TunPlatform {
         static let address6 = "fdfe:dcba:9876::1"
         static let prefix6 = 126
         static let mtu = 9000
-        // The resolvers the tun advertises. In front of the Rust core and of
-        // the external module every query to them travels through hev to the
-        // engine: the core's routing sends port 53 to its `dns` outbound
+        // The resolvers the tun advertises. With the Rust core and with the
+        // external module every query to them reaches the engine: the core's
+        // routing sends port 53 to its `dns` outbound
         // (fake addresses for A, the rest forwarded through the line;
         // core.json). In front of a room hev answers the first itself
         // (`resolvers`), and nobody is asked. OpenDNS rather than 1.1.1.1
@@ -73,15 +73,16 @@ enum TunPlatform {
         // app that brings an IPv6 address of its own still is one.
         //
         // What happens to the packets once they are here is the engine's
-        // business. hev-socks5-tunnel takes IPv6 TCP and UDP for any address,
-        // as it takes IPv4, and hands it to the engine behind it as an IPv6
-        // SOCKS address (its lwIP accepts every destination; having no IPv6
-        // address of its own changes nothing). Xray and olcRTC carry it to
+        // business. The Rust core takes both families as they come.
+        // hev-socks5-tunnel takes IPv6 TCP and UDP for any address, as it
+        // takes IPv4, and hands it to the engine behind it as an IPv6 SOCKS
+        // address (its lwIP accepts every destination; having no IPv6 address
+        // of its own changes nothing). The core and a room carry it to
         // the exit. sing-box routes it as it routed IPv6 on its own tun:
         // through `out`, or under Bypass Russia `direct` for a Russian or
         // private address, and Russian names get real AAAA answers there
         // (only the names bound for the tunnel get fake addresses, which are
-        // IPv4 only). hev accepts the connection before the engine has
+        // IPv4 only). The connection is accepted before the engine has
         // dialed, so an exit without IPv6 shows as a reset, not a refusal.
         // Either way the packets no longer leave by another door.
         //

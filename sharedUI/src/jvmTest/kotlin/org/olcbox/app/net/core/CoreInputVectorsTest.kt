@@ -333,6 +333,7 @@ class CoreInputVectorsTest {
         val own = o.getValue("own").jsonObject
         val ownPlan = when (val kind = own.text("kind")) {
             "tunnel" -> CoreInbound.Tunnel(own.number("port"), login(own.getValue("login")))
+            "system" -> CoreInbound.System(own.number("port"), login(own.getValue("login")))
             "proxy" -> CoreInbound.Proxy(
                 own.number("port"),
                 own.getValue("login").let { if (it is JsonNull) null else login(it) },
@@ -439,7 +440,9 @@ class CoreInputVectorsTest {
             runCatching {
                 val spec = spec(case.getValue("spec"))
                 val reference = File(references, "${case.text("reference")}.json").readText()
-                assertEquals(reference, CoreConfig.build(spec, login, socksPort = port), "the builder's config")
+                // The iPhone's core serves the tunnel itself.
+                val servesTunnel = case.text("reference").startsWith("ios-core-")
+                assertEquals(reference, CoreConfig.build(spec, login, socksPort = port, servesTunnel = servesTunnel), "the builder's config")
             }.exceptionOrNull()?.let { "${case.text("name")}: ${it.message?.take(4000)}" }
         }
         assertEquals(emptyList<String>(), failures)
@@ -481,6 +484,10 @@ class CoreInputVectorsTest {
                 val own = plan.own
                 if (own is CoreInbound.Tunnel && plan.lan == null) {
                     assertEquals(expected, CoreConfig.build(spec, own.login, verboseLogs = verbose, socksPort = own.port), "CoreConfig.build")
+                }
+                if (own is CoreInbound.System && plan.lan == null) {
+                    val built = CoreConfig.build(spec, own.login, verboseLogs = verbose, socksPort = own.port, servesTunnel = true)
+                    assertEquals(expected, built, "CoreConfig.build")
                 }
             }.exceptionOrNull()?.let { "${vector.text("name")}: ${it.message?.take(4000)}" }
         }

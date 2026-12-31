@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.desktop
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -19,8 +20,9 @@ internal data class WindowsRouteRecord(val prefix: String, val interfaceIndex: I
 @Serializable
 internal data class WindowsTunRecord(
     val adapter: String,
-    val hev: String? = null,
-    val hevPid: Long? = null,
+    /** The tunnel's program and its process, by the names earlier runs wrote them under. */
+    @SerialName("hev") val program: String? = null,
+    @SerialName("hevPid") val programPid: Long? = null,
     val routes: List<WindowsRouteRecord> = emptyList(),
     val guard: Boolean = false,
 )
@@ -54,13 +56,16 @@ internal fun isRoutePrefix(text: String): Boolean {
 /** The folder only administrators write, where the run's program is always placed; null where Windows names none. */
 internal fun defaultProgramDirectory(): String? = runCatching { WindowsSecureDir.directory().toString() }.getOrNull()
 
-/** True when [path] is the program `hev.exe` directly inside [directory] (letter case does not matter on Windows). */
+/** What the tunnel's program may be called: hev, or the engine keeping the adapter. */
+private val TUNNEL_PROGRAMS = listOf("hev.exe", "ghostlane-engine.exe")
+
+/** True when [path] is one of [TUNNEL_PROGRAMS] directly inside [directory] (letter case does not matter on Windows). */
 internal fun isInProgramDirectory(path: String, directory: String?): Boolean {
     if (directory == null) return false
     val at = path.lastIndexOf('\\')
     if (at < 0) return false
     return path.substring(0, at).equals(directory.trimEnd('\\'), ignoreCase = true) &&
-        path.substring(at + 1).equals("hev.exe", ignoreCase = true)
+        TUNNEL_PROGRAMS.any { path.substring(at + 1).equals(it, ignoreCase = true) }
 }
 
 /**
@@ -71,9 +76,9 @@ internal fun isInProgramDirectory(path: String, directory: String?): Boolean {
  */
 internal fun WindowsTunRecord.refusal(programDirectory: String? = defaultProgramDirectory()): String? {
     if (!ADAPTER_ALIAS.matches(adapter)) return "the adapter's name"
-    if (hev != null && !WINDOWS_PATH.matches(hev)) return "the program's path"
-    if (hev != null && !isInProgramDirectory(hev, programDirectory)) return "the program's folder"
-    if (hevPid != null && hevPid <= 0) return "the program's process number"
+    if (program != null && !WINDOWS_PATH.matches(program)) return "the program's path"
+    if (program != null && !isInProgramDirectory(program, programDirectory)) return "the program's folder"
+    if (programPid != null && programPid <= 0) return "the program's process number"
     for (route in routes) {
         // The one route the app lays outside its adapter: to one server's IPv4 address.
         if (!isRoutePrefix(route.prefix) || !route.prefix.endsWith("/32") || !isIpv4Address(route.prefix.dropLast(3))) {
@@ -152,9 +157,9 @@ internal class WindowsSweeper(
         val record = journal.read()
         val removed = mutableListOf<String>()
         var programLeft = false
-        if (record?.hevPid != null && record.hev != null) {
-            when (endProgram(record.hevPid, record.hev)) {
-                true -> removed += "the tunnel's program (pid ${record.hevPid})"
+        if (record?.programPid != null && record.program != null) {
+            when (endProgram(record.programPid, record.program)) {
+                true -> removed += "the tunnel's program (pid ${record.programPid})"
                 false -> programLeft = true
                 null -> {}
             }
@@ -177,7 +182,7 @@ internal class WindowsSweeper(
                     record.copy(
                         routes = leftRoutes,
                         guard = guardLeft,
-                        hevPid = record.hevPid.takeIf { programLeft },
+                        programPid = record.programPid.takeIf { programLeft },
                     )
                 )
             }

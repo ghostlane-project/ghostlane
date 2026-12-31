@@ -12,12 +12,13 @@ import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportProbe
 import org.olcbox.app.vpn.service.NotificationText
 import org.olcbox.app.vpn.AndroidConnectionMode
+import org.olcbox.app.vpn.FlowQuestion
 import org.olcbox.app.vpn.SessionPort
 import org.olcbox.app.vpn.VpnStatus
 
 /**
  * The seam between the VpnService and whatever carries the transport: the
- * service owns the tun, the bridge in front of the engine's SOCKS port, the
+ * service owns the tun, the bridge in front of a room's SOCKS port, the
  * network callbacks and the status; a session owns the engine. The service
  * asks a session and never names an engine's own classes.
  *
@@ -65,6 +66,18 @@ internal interface EngineSession {
     /** The tunnel was verified and the status became Connected. */
     fun connected()
 
+    /**
+     * Whether what runs is a core line that serves the tun itself, once handed it
+     * ([serveTunnel]); otherwise hev stands in front of the engine's SOCKS port.
+     */
+    val servesTunnel: Boolean
+
+    /** Hands the core the tun behind [fd], of packets up to [mtu] bytes. Throws with the reason. */
+    fun serveTunnel(fd: Int, mtu: Int)
+
+    /** What the tun the core serves has carried, in hev's order; null when the core serves none. */
+    fun tunnelStats(): LongArray?
+
     /** The lane hev carries UDP on towards the engine's SOCKS port: "udp" or "tcp". */
     fun hevUdpLane(): String
 
@@ -87,6 +100,12 @@ internal interface EngineHost {
     val socksPassword: String
     val verboseDebugLogs: Boolean
     val routingSettings: RoutingSettings
+
+    /**
+     * Who the core is to refuse on the tun it serves, asked of each flow; null when
+     * the interface leaves no app out.
+     */
+    fun flowAdmission(): ((FlowQuestion) -> Boolean)?
 
     /** The SOCKS port the bridge targets when a core is active (null: the olcRTC port). */
     var activeCorePort: Int?

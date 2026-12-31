@@ -1,7 +1,7 @@
 import Foundation
 
-/// A SOCKS5 server on 127.0.0.1 that hev-socks5-tunnel forwards to, and the
-/// login it demands.
+/// A SOCKS5 server on 127.0.0.1 and the login it demands: what
+/// hev-socks5-tunnel forwards to, and where the extension asks a line itself.
 ///
 /// Every engine the extension runs listens on one, and every one demands a
 /// login: olcRTC the pair in its parameters, the core the pair the app wrote
@@ -21,9 +21,10 @@ struct LoopbackSocks: Equatable {
 /// What stands behind the tun for one start.
 ///
 /// Decided once, by `decide`, from the files the app left in the shared
-/// container. hev-socks5-tunnel owns the tun on every path; the tun's
-/// resolvers, hev's UDP mode and the start path all follow from the answer,
-/// so they cannot disagree.
+/// container. A line of the core has its tun served by the core itself;
+/// hev-socks5-tunnel owns the tun in front of a room. The tun's resolvers,
+/// hev's UDP mode and the start path all follow from the answer, so they
+/// cannot disagree.
 ///
 /// Since step C of ghostlane-rust-core the extension carries no Go at all:
 /// no sing-box, no Xray, no Go olcRTC. Both engines live in ghostlane-core,
@@ -35,8 +36,16 @@ struct LoopbackSocks: Equatable {
 /// the container the start is refused here too (`refused`).
 enum TunArrangement: Equatable {
 
+    /// The core serves the tun and speaks the line's transport, with no
+    /// program between the two: core.json asks for it with an inbound of the
+    /// protocol "tun". The port beside it is for the extension's own questions
+    /// to the line (`LineKeeper`).
+    case core(LoopbackSocks)
+
     /// An engine of ghostlane-core speaks the transport on a loopback SOCKS
-    /// port and hev owns the tun in front of it.
+    /// port and hev owns the tun in front of it: a room, and a core.json that
+    /// an app of before 1.0.566 wrote, which the system may start an updated
+    /// extension with before the app has run.
     case engineBehindHev(Engine, LoopbackSocks)
 
     /// Nothing to start: the start fails with this reason.
@@ -80,20 +89,29 @@ enum TunArrangement: Equatable {
         }
         if let coreConfig, !coreConfig.isEmpty {
             let login = xraySocksLogin(in: coreConfig)
-            return .engineBehindHev(.core, LoopbackSocks(
+            let socks = LoopbackSocks(
                 port: xraySocksPort(in: coreConfig),
                 username: login?.username,
                 password: login?.password
-            ))
+            )
+            return coreServesTun(coreConfig) ? .core(socks) : .engineBehindHev(.core, socks)
         }
         return .refused(noLine)
     }
 
-    /// The SOCKS server hev forwards to, or nil on a refusal.
-    var hevSocks: LoopbackSocks? {
+    /// The engine's SOCKS server on loopback, or nil on a refusal.
+    var socks: LoopbackSocks? {
         switch self {
-        case .engineBehindHev(_, let socks): return socks
+        case .core(let socks), .engineBehindHev(_, let socks): return socks
         case .refused: return nil
+        }
+    }
+
+    /// Whether the line is one of the core, whoever has the tun.
+    var isCore: Bool {
+        switch self {
+        case .core, .engineBehindHev(.core, _): return true
+        case .engineBehindHev, .refused: return false
         }
     }
 
@@ -104,7 +122,7 @@ enum TunArrangement: Equatable {
     var hevUdp: String {
         switch self {
         case .engineBehindHev(.core, _): return "tcp"
-        case .engineBehindHev(.olcrtc, _), .engineBehindHev(.ext, _), .refused: return "udp"
+        case .engineBehindHev(.olcrtc, _), .engineBehindHev(.ext, _), .core, .refused: return "udp"
         }
     }
 
@@ -122,19 +140,21 @@ enum TunArrangement: Equatable {
     var hevAnswersNames: Bool {
         switch self {
         case .engineBehindHev(.olcrtc, _): return true
-        case .engineBehindHev(.core, _), .engineBehindHev(.ext, _), .refused: return false
+        case .core, .engineBehindHev(.core, _), .engineBehindHev(.ext, _), .refused: return false
         }
     }
 
-    /// Whether the engine of `next` can take this one's place behind the hev
-    /// that already runs, with the tunnel up throughout. hev reads its
-    /// configuration once, and a second run of it in one process is not one
-    /// to count on, so the port, the login, the UDP mode and who answers names
-    /// have to be the same: a line of the core for another, a room for another
-    /// room, which so keeps the addresses the apps were given. From
+    /// Whether the engine of `next` can take this one's place with the tunnel
+    /// up throughout. A core that serves the tun is followed by any other that
+    /// does: it is handed the same tun. Behind hev it has to fit the hev that
+    /// already runs, which reads its configuration once, and a second run of
+    /// it in one process is not one to count on: the port, the login, the UDP
+    /// mode and who answers names have to be the same, so a room follows
+    /// another room, and keeps the addresses the apps were given. From
     /// one kind to the other the tunnel is stopped and started. So is the
     /// external module's line, whose login is made anew for every start.
     func canBeReplaced(by next: TunArrangement) -> Bool {
+        if case .core = self, case .core = next { return true }
         guard case .engineBehindHev(let engine, let socks) = self,
               case .engineBehindHev(let nextEngine, let nextSocks) = next,
               engine != .ext, nextEngine != .ext
@@ -143,9 +163,10 @@ enum TunArrangement: Equatable {
     }
 
     /// The name in the diagnostics and in the app's log: what runs, and
-    /// that hev is in front of it.
+    /// whether hev is in front of it.
     var engineLabel: String {
         switch self {
+        case .core: return Engine.core.rawValue
         case .engineBehindHev(let engine, _): return "\(engine.rawValue)+hev"
         case .refused: return "none"
         }
@@ -180,6 +201,11 @@ enum TunArrangement: Equatable {
             if let port = portNumber(inbound["port"]) { return port }
         }
         return defaultSocksPort
+    }
+
+    /// Whether core.json has the core serve the tun itself.
+    static func coreServesTun(_ configJSON: String) -> Bool {
+        inbounds(in: configJSON)?.contains { $0["protocol"] as? String == "tun" } == true
     }
 
     private static func inbounds(in configJSON: String) -> [[String: Any]]? {

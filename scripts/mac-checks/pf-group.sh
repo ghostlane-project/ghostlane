@@ -321,14 +321,14 @@ LOG="$work/engine.log"
 : > "$LOG"; chown "$ASKER" "$LOG"; chmod 600 "$LOG"
 
 say "a tunnel under hev behind the block"
-expect "the helper speaks the sixth protocol" "$(ask '{"verb":"status"}')" '^ok=True state=idle hold=False protocol=6 '
-expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=6 '
+expect "the helper speaks the seventh protocol" "$(ask '{"verb":"status"}')" '^ok=True state=idle hold=False protocol=7 '
+expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=7 '
 expect "hev runs in the group the block lets out" "$(ps -o gid= -p "$(tunnel_pid)" 2>/dev/null | tr -d ' ')" "^$GROUP\$"
 expect "a TEST-NET address is routed into the tun" "$(route -n get "$TARGET" 2>/dev/null | awk '/interface:/{print $2}')" '^utun239$'
 
 say "the program, started by the helper"
 ARGS=("$TARGET" "$ECHO_PORT" run)
-expect "the helper starts it" "$(ask "$(request_line "$PROGRAM" "$LOG" "${ARGS[@]}")")" '^ok=True state=running hold=True protocol=6 line=[1-9][0-9]* '
+expect "the helper starts it" "$(ask "$(request_line "$PROGRAM" "$LOG" "${ARGS[@]}")")" '^ok=True state=running hold=True protocol=7 line=[1-9][0-9]* '
 LPID=$(line_pid)
 expect "it runs as the user who asked" "$(ps -o uid= -p "$LPID" | tr -d ' ')" "^$ASKER_UID\$"
 expect "in the group the block lets out" "$(ps -o gid= -p "$LPID" | tr -d ' ')" "^$GROUP\$"
@@ -369,16 +369,16 @@ expect "the user has a temporary directory of their own" "$OWN" '^/.*/ghostlane-
 SAID="$OWN/said"
 as_user touch "$SAID"
 expect "the helper runs the program that asks, in place of the one before it" \
-  "$(ask "$(request_line "$work/line/ask-beside.py" "$SAID" "$IF" "$RESOLVER" "$NAME")")" '^ok=True state=running hold=True protocol=6 line=[1-9][0-9]* '
+  "$(ask "$(request_line "$work/line/ask-beside.py" "$SAID" "$IF" "$RESOLVER" "$NAME")")" '^ok=True state=running hold=True protocol=7 line=[1-9][0-9]* '
 expect "which is gone" "$(alive "$LPID")" '^gone$'
 LPID=$(line_pid)
 for _ in $(seq 1 200); do grep -q '^tcp=' "$SAID" 2>/dev/null && break; sleep 0.1; done
 expect "from the group it reaches the site and the resolver" "$(tr '\n' ' ' < "$SAID")" '^site=answered udp=answered tcp=answered $'
 
 say "nothing left behind"
-expect "the helper ends the program" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=6 line=0 '
+expect "the helper ends the program" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=7 line=0 '
 expect "it is gone" "$(alive "$LPID")" '^gone$'
-expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=6 line=0 '
+expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=7 line=0 '
 expect "no rule stands" "$(pfctl -a "$ANCHOR" -s rules 2>/dev/null | grep -c .)" '^0$'
 
 kill -9 "$ECHO" 2>/dev/null

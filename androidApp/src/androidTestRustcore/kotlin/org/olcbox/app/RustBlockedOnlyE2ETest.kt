@@ -18,8 +18,8 @@ import org.olcbox.app.vpn.service.RustCore
 /**
  * Only blocked sites, on the Rust core in the tun's session: the session puts Re:filter's list,
  * as the app bundles it, in the core's geodata directory and tells the core where it is, and the
- * core routes by the list. Asked through the core's SOCKS port, as hev hands it what the phone's
- * apps open: a listed name (under a listed domain) and a listed address go by the line, to a
+ * core routes by the list. Asked through the core's SOCKS port, as the app asks the line beside what
+ * the phone's apps send into the tun: a listed name (under a listed domain) and a listed address go by the line, to a
  * VLESS far end on loopback that answers them itself and never dials them; an unlisted name goes
  * straight out, so its own server answers and the far end never hears of it. What the app asks to
  * learn whether the server is there (1.1.1.1, unlisted) goes by the line all the same: straight

@@ -36,8 +36,12 @@ class CoreBlockedOnlyTest {
     private fun rules(direct: List<String> = emptyList(), tunnel: List<String> = emptyList()) =
         Routing.Rules("/unused", dns, Routing.Policy.BlockedOnly, CustomRules.of(direct, tunnel))
 
-    private fun text(routing: Routing = rules(), refilterDat: Boolean = true, spec: org.olcbox.app.net.OutboundSpec = reality): String =
-        CoreConfig.build(spec, login, routing, refilterDat = refilterDat)
+    private fun text(
+        routing: Routing = rules(),
+        refilterDat: Boolean = true,
+        spec: org.olcbox.app.net.OutboundSpec = reality,
+        servesTunnel: Boolean = false,
+    ): String = CoreConfig.build(spec, login, routing, refilterDat = refilterDat, servesTunnel = servesTunnel)
 
     private fun build(routing: Routing = rules()): JsonObject = Json.parseToJsonElement(text(routing)).jsonObject
 
@@ -72,8 +76,9 @@ class CoreBlockedOnlyTest {
         assertFalse(CoreBlockedOnly.isTheList(byteArrayOf(1)))
     }
 
+    /** But that its core serves the tunnel itself. */
     @Test fun theIPhonesConfigIsEveryonesConfig() {
-        assertEquals(text(), XrayConfig.buildIosCore(reality, login, rules(), refilterDat = true))
+        assertEquals(text(servesTunnel = true), XrayConfig.buildIosCore(reality, login, rules(), refilterDat = true))
     }
 
     @Test fun aCoreNotHandedTheFileIsRefusedTheModeWithAReason() {

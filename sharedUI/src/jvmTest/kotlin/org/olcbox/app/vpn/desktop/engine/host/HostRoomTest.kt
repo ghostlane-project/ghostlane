@@ -22,6 +22,7 @@ import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreRoomFront
 import org.olcbox.app.net.toRules
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.RoomFront
 import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import java.nio.file.FileSystems
@@ -281,5 +282,44 @@ class HostRoomTest {
         )
         file.setExecutable(true, true)
         return file.toPath()
+    }
+
+    @Test
+    fun aFrontInATunnelTheEngineServesHasTheTunInboundAndItsNamesGoToTheCore() {
+        val handed = EngineTunnel("utun231", "/var/run/tunneld")
+        val front = RoomFront(20808, SocksLogin("session-user", "session-pass"), rules(RoutingMode.Global), verboseLogs = false)
+        val text = session(request(front).copy(tunnel = handed))
+        assertEquals("utun231", text.getValue("tunnel").jsonObject.getValue("interface").jsonPrimitive.content)
+        val core = text.getValue("core").jsonObject
+        assertEquals(
+            listOf("in", "tun"),
+            core.getValue("inbounds").jsonArray.map { it.jsonObject.getValue("tag").jsonPrimitive.content }
+        )
+        val names = core.getValue("routing").jsonObject.getValue("rules").jsonArray.map { it.jsonObject }
+            .single { it["port"]?.jsonPrimitive?.content == "53" && "network" in it }
+        assertEquals(listOf("in", "tun"), names.getValue("inboundTag").jsonArray.map { it.jsonPrimitive.content })
+        assertFalse("tunnel" in session(request(front)), "proxy mode's front, or the one behind hev")
+        // A room with no core in front of it has nothing to serve a tunnel with.
+        assertFalse("tunnel" in session(request().copy(tunnel = handed)))
+        // The port beside a tunnel is not left open to the machine's programs.
+        val open = RoomFront(20808, null, rules(RoutingMode.Global), verboseLogs = false)
+        assertFailsWith<IllegalStateException> { session(request(open).copy(tunnel = handed)) }
+    }
+
+    @Test
+    fun whatTheEngineSaysOfItsTunnelIsHeardOfThatTunnelOnly() {
+        // The stand-in program is a shell script.
+        if (!posix()) return
+        val handed = EngineTunnel("utun231", "/var/run/tunneld")
+        val front = RoomFront(20808, SocksLogin("session-user", "session-pass"), rules(RoutingMode.Global), verboseLogs = false)
+        val launch = HostRoom(binary = { error("not run") })
+            .launch(standIn(protocol = 1), request(front).copy(tunnel = handed))
+        launch.heard("""{"event":"ready","inbounds":[]}""")
+        launch.heard("""{"event":"tunnel","interface":"utun9","taken":true}""")
+        assertFalse(handed.taken)
+        launch.heard("""{"event":"tunnel","interface":"utun231","taken":true}""")
+        assertTrue(handed.taken)
+        launch.heard("""{"event":"tunnel","interface":"utun231","taken":false}""")
+        assertFalse(handed.taken)
     }
 }

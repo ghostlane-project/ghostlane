@@ -1586,6 +1586,45 @@
       "verboseLogs": true
     },
     {
+      "name": "system",
+      "case": "reality",
+      "plan": {
+        "own": {
+          "kind": "system",
+          "port": 1080,
+          "login": {
+            "username": "tun-user",
+            "password": "tun-password"
+          }
+        },
+        "lan": null
+      },
+      "verboseLogs": false
+    },
+    {
+      "name": "system-and-lan-verbose",
+      "case": "hysteria2",
+      "plan": {
+        "own": {
+          "kind": "system",
+          "port": 10810,
+          "login": {
+            "username": "ios-tun-user",
+            "password": "ios-tun-password"
+          }
+        },
+        "lan": {
+          "address": "192.168.50.10",
+          "port": 10818,
+          "login": {
+            "username": "ghostlane-guest",
+            "password": "generated-lan-password"
+          }
+        }
+      },
+      "verboseLogs": true
+    },
+    {
       "name": "proxy-open",
       "case": "reality",
       "plan": {
@@ -1700,6 +1739,36 @@
     }
   ],
   "planRefusals": [
+    {
+      "name": "system-port-zero",
+      "plan": {
+        "own": {
+          "kind": "system",
+          "port": 0,
+          "login": {
+            "username": "ios-tun-user",
+            "password": "ios-tun-password"
+          }
+        },
+        "lan": null
+      },
+      "refusal": "a listener's port is from 1 to 65535"
+    },
+    {
+      "name": "system-blank-password",
+      "plan": {
+        "own": {
+          "kind": "system",
+          "port": 1080,
+          "login": {
+            "username": "ios-tun-user",
+            "password": " "
+          }
+        },
+        "lan": null
+      },
+      "refusal": "a loopback SOCKS port other apps can reach needs a login"
+    },
     {
       "name": "tunnel-port-zero",
       "plan": {

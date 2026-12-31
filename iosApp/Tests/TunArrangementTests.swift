@@ -18,11 +18,13 @@ enum TunArrangementTests {
         }
     }
 
-    // core.json's inbound as XrayConfig.buildIosCore writes it, trimmed to
+    // core.json's inbounds as XrayConfig.buildIosCore writes them, trimmed to
     // what the parser reads and one neighbour of each.
     static let core = #"""
-    {"inbounds":[{"tag":"in","port":10810,"listen":"127.0.0.1","protocol":"socks","settings":{"auth":"password","accounts":[{"user":"cu","pass":"cp"}],"udp":true}}],"outbounds":[{"protocol":"vless","tag":"out"}]}
+    {"inbounds":[{"tag":"in","port":10810,"listen":"127.0.0.1","protocol":"socks","settings":{"auth":"password","accounts":[{"user":"cu","pass":"cp"}],"udp":true}},{"tag":"tun","protocol":"tun"}],"outbounds":[{"protocol":"vless","tag":"out"}]}
     """#
+    // The same as the app wrote it up to 1.0.565, for a core behind hev.
+    static let before = core.replacingOccurrences(of: #",{"tag":"tun","protocol":"tun"}"#, with: "")
     // sing-box's SOCKS inbound, which no build writes any more: its users
     // are not Xray's accounts, and its file decides nothing.
     static let singBox = #"""
@@ -57,20 +59,28 @@ enum TunArrangementTests {
         // and neither file a refusal. The app writes one of them for every
         // line it starts and refuses, naming the line, any it cannot.
         let coreSocks = LoopbackSocks(port: 10810, username: "cu", password: "cp")
-        check(TunArrangement.decide(coreConfig: core, olcrtcSocks: nil) == .engineBehindHev(.core, coreSocks),
-              "core.json: the Rust core behind hev, its login read from core.json")
+        check(TunArrangement.decide(coreConfig: core, olcrtcSocks: nil) == .core(coreSocks),
+              "core.json: the Rust core with the tun, its login read from core.json")
+        check(before != core && TunArrangement.decide(coreConfig: before, olcrtcSocks: nil) == .engineBehindHev(.core, coreSocks),
+              "a core.json of an app from before: the core behind hev")
         check(TunArrangement.decide(coreConfig: core, olcrtcSocks: olcrtc) == .engineBehindHev(.olcrtc, olcrtc),
               "olcRTC is asked first, as it always was")
         check(TunArrangement.decide(coreConfig: nil, olcrtcSocks: olcrtc) == .engineBehindHev(.olcrtc, olcrtc),
               "olcrtc.json: the Rust olcRTC client behind hev")
         check(TunArrangement.decide(coreConfig: nil, olcrtcSocks: nil) == .refused(TunArrangement.noLine),
               "neither file: refused")
-        // What the running tunnel takes in place: only what the hev that runs
-        // is already set for.
+        // What the running tunnel takes in place: any core for one that has
+        // the tun, and behind hev only what the hev that runs is set for.
+        let onTun = TunArrangement.core(coreSocks)
         let onCore = TunArrangement.engineBehindHev(.core, coreSocks)
         let onRoom = TunArrangement.engineBehindHev(.olcrtc, olcrtc)
         let onExt = TunArrangement.engineBehindHev(.ext, olcrtc)
-        check(onCore.canBeReplaced(by: onCore), "a line of the core for another")
+        check(onTun.canBeReplaced(by: onTun), "a line of the core for another")
+        check(onTun.canBeReplaced(by: .core(LoopbackSocks(port: 20810, username: "cu", password: "new"))),
+              "a port and a login of its own: nothing in front of the core has the old ones")
+        check(!onTun.canBeReplaced(by: onRoom) && !onRoom.canBeReplaced(by: onTun), "a room, whose tun is hev's")
+        check(!onCore.canBeReplaced(by: onTun) && !onTun.canBeReplaced(by: onCore), "a core behind hev")
+        check(onCore.canBeReplaced(by: onCore), "a line of the core behind hev for another")
         check(onRoom.canBeReplaced(by: onRoom), "a room for another")
         check(!onCore.canBeReplaced(by: onRoom) && !onRoom.canBeReplaced(by: onCore), "another UDP mode and login")
         check(!onCore.canBeReplaced(by: .engineBehindHev(.core, LoopbackSocks(port: 20810, username: "cu", password: "cp"))),
@@ -86,7 +96,7 @@ enum TunArrangementTests {
               "olcrtc.json marked for the external module: the module behind hev")
         check(TunArrangement.decide(coreConfig: core, olcrtcSocks: olcrtc, externalModule: true) == .engineBehindHev(.ext, olcrtc),
               "asked first, as olcrtc.json is")
-        check(TunArrangement.decide(coreConfig: core, olcrtcSocks: nil, externalModule: true) == .engineBehindHev(.core, coreSocks),
+        check(TunArrangement.decide(coreConfig: core, olcrtcSocks: nil, externalModule: true) == .core(coreSocks),
               "the mark means nothing without olcrtc.json")
         check(TunArrangement.engineBehindHev(.ext, olcrtc).hevUdp == "udp", "the external module: UDP ASSOCIATE")
         check(TunArrangement.engineBehindHev(.ext, olcrtc).engineLabel == "ext+hev", "label: ext+hev")
@@ -100,20 +110,22 @@ enum TunArrangementTests {
         // What follows from it: what hev forwards to and how it carries UDP,
         // and what the diagnostics call it.
         let refused = TunArrangement.refused(TunArrangement.noLine)
-        check(TunArrangement.engineBehindHev(.core, coreSocks).hevSocks == coreSocks, "hev forwards to the core's port")
-        check(TunArrangement.engineBehindHev(.olcrtc, olcrtc).hevSocks == olcrtc, "hev forwards to olcRTC's port")
-        check(refused.hevSocks == nil, "nothing to forward to on a refusal")
+        check(onTun.socks == coreSocks && onCore.socks == coreSocks, "the core's port")
+        check(onRoom.socks == olcrtc, "hev forwards to olcRTC's port")
+        check(refused.socks == nil, "nothing to forward to on a refusal")
+        check(onTun.isCore && onCore.isCore && !onRoom.isCore && !onExt.isCore && !refused.isCore, "what is a core's line")
         check(TunArrangement.engineBehindHev(.core, coreSocks).hevUdp == "tcp",
               "the core: UDP in hev's TCP lane (its password inbound refuses UDP ASSOCIATE for 0.0.0.0:0)")
         check(TunArrangement.engineBehindHev(.olcrtc, olcrtc).hevUdp == "udp", "olcRTC: UDP ASSOCIATE, as before")
-        check(TunArrangement.engineBehindHev(.core, coreSocks).engineLabel == "rust+hev", "label: rust+hev, the app's own")
+        check(onTun.engineLabel == "rust", "label: rust, the app's own")
+        check(onCore.engineLabel == "rust+hev", "label: rust+hev")
         check(TunArrangement.engineBehindHev(.olcrtc, olcrtc).engineLabel == "olcrtc+hev", "label: olcrtc+hev")
         check(refused.engineLabel == "none", "label: none")
 
         // Who answers the system's questions about names: hev in front of a
         // room, the engine everywhere else.
         check(onRoom.hevAnswersNames, "a room: hev, with an address it made up")
-        check(!onCore.hevAnswersNames, "the core: its own, by the line's rules")
+        check(!onTun.hevAnswersNames && !onCore.hevAnswersNames, "the core: its own, by the line's rules")
         check(!onExt.hevAnswersNames && !refused.hevAnswersNames, "the external module: the module")
 
         // What hev is told of it.
@@ -156,8 +168,8 @@ enum TunArrangementTests {
                     check(false, "\(name) cannot be read under \(configs.path)")
                     return
                 }
-                guard case .engineBehindHev(.core, let socks) = TunArrangement.decide(coreConfig: text, olcrtcSocks: nil) else {
-                    check(false, "\(name): the Rust core behind hev")
+                guard case .core(let socks) = TunArrangement.decide(coreConfig: text, olcrtcSocks: nil) else {
+                    check(false, "\(name): the Rust core with the tun")
                     return
                 }
                 check(socks.port == 10810, "\(name): the builder's port")

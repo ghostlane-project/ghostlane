@@ -89,7 +89,7 @@ class DesktopDnsResolverTest {
         val resolver = java.io.File("src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/DesktopDnsResolver.kt").readText()
         assertTrue("DesktopOs.Windows -> WindowsTunController.physicalDnsServersNow()" in resolver)
         val tun = java.io.File("src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/WindowsTunController.kt").readText()
-        assertTrue(tun.contains("windowsPowerShell(psScript(PHYSICAL_ROUTE_SCRIPT)"), "physicalRoute and the watch share one script")
+        assertTrue(tun.contains("shell(psScript(PHYSICAL_ROUTE_SCRIPT), 60)"), "physicalRoute and the watch share one script")
     }
 
     /**

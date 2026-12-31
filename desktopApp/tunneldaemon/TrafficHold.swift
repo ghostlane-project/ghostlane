@@ -16,8 +16,8 @@
 //
 //   - whatever is routed into the tunnel's interface, which is named in the
 //     tunnel's config so that the rule can name it before it exists;
-//   - what runs in the tunnel's group (GroupExec): hev, and the line's own
-//     program, which the daemon runs for the app (LineChild). That is every
+//   - what runs in the tunnel's group (GroupExec): hev where it runs, and the
+//     line's own program, which the daemon runs for the app (LineChild). That is every
 //     line's way out, bound to the interface that carries the internet;
 //   - the addresses a request names to let out. The app of this build names
 //     none; an app from before it does, for a line it runs itself;
