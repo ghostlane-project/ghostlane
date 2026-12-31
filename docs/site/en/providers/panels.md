@@ -58,7 +58,9 @@ The panel sends the name, the traffic, the end date and the refresh interval, an
 
 Opened in a browser, a customer's subscription address in Marzban is a page, and the page is made from a template. [marzban-templates](https://github.com/MuhammadAshouri/marzban-templates/tree/master/template-01) has Ghostlane among the apps of its `template-01`, for iPhone, Android and Windows, since 2026-12-30: the customer finds the app in the list, installs it, and presses "Auto Import" beside it. How to put the template in is written on its own page. If you took it before that day, download `index.html` again and restart Marzban; your own changes to the file, such as a logo, have to be made once more. On any other template put [the button](button.md) yourself, with `ghostlane://add/{{ user.subscription_url }}` as its link.
 
-The panel sends the name, the traffic, the end date, the refresh interval, a support link, and the customer's page as your site. Two of them are yours to set in the panel's `.env`: `SUB_PROFILE_TITLE` is the list's name, and `SUB_SUPPORT_URL` is where the support button leads, which goes nowhere useful until you set it. Read in the sources of the panel and of the template on 2026-12-30.
+The panel sends the name, the traffic, the end date, the refresh interval, a support link, and the customer's page as your site. Three things are yours to set in the panel's `.env`. `XRAY_SUBSCRIPTION_URL_PREFIX` is the address your lists are served from, such as `https://sub.example.com`: without it the buttons on the page have no full address to give an app. `SUB_PROFILE_TITLE` is the list's name. `SUB_SUPPORT_URL` is where the support button leads, which goes nowhere useful until you set it. Read in the sources of the panel and of the template on 2026-12-30.
+
+If your servers use XHTTP, update the panel's core with `marzban core-update`. The one in the panel's image is Xray 24.12.31, and over XHTTP it refuses every app that speaks it as Xray does since 25.1.30, Ghostlane among them. The other kinds of server work with either core.
 
 ## ProofKit
 
