@@ -12,7 +12,7 @@ Everything below is for building the app yourself; the [downloads](../../../../R
 | iOS: System VPN | `hev-socks5-tunnel` in front of one engine | `ghostlane-core`, one Rust library inside the extension |
 | macOS: TUN, proxy | root daemon via `SMAppService` running hev behind the engine; OS proxy settings and a PAC otherwise | `ghostlane-engine`, a child of the app, and of the daemon with the kill switch on |
 | Windows: TUN, proxy | hev + Wintun, the line leaving by the interface the machine leaves by; the tunnel answers every name itself and the firewall refuses port 53 beside it; OS proxy settings otherwise | `ghostlane-engine`, a child of the app |
-| Linux: TUN | `hev-socks5-tunnel` + policy routes; an optional kill switch on a dummy device | `ghostlane-engine`, a child of the app |
+| Linux: TUN | an interface `ghostlane-engine` serves itself + policy routes; an optional kill switch on a dummy device. A room with no core in front of it and the external module's lines go through `hev-socks5-tunnel` | `ghostlane-engine`, a child of the app |
 | Linux CLI | the same hev and policy routes, or a local proxy | `ghostlane-engine`, a child of the CLI |
 
 On Windows the system-wide tunnel asks for UAC elevation when it starts and uses the bundled
@@ -159,10 +159,16 @@ keyAlias=...
 keyPassword=...
 ```
 
-On Linux one root program lasts as long as a connection: it starts hev, waits on
-its standard input, and takes the tunnel down itself on a stop, on hev's death or
-when the app is gone (the kill switch's block stays), so a connection asks for
-the password once.
+On Linux one root program lasts as long as a connection: it makes `ghostlane-app0`
+for the user the app runs as, lays the routes into it, waits on its standard input,
+and takes the tunnel down itself on a stop or when the app is gone (the kill
+switch's block stays), so a connection asks for the password once. The engine,
+which has no right of its own, takes the interface by its name and says when it
+has it and when it is gone; the app calls the tunnel up only then. A change of
+server leaves the interface and its routes standing for the next engine, and
+between the two nothing leaves. An interface that is gone ends the tunnel. The
+core answers the tunnel's DNS itself, with addresses of its own in 198.18.0.0/15.
+Where there is no core to serve the tunnel, the same program starts hev instead.
 
 Linux privilege override. The supported way to get root is the system prompt (`pkexec`). Every root step runs through the shell (`/bin/sh -c <program>` with the program text as arguments), so a `sudo` rule that let the app run without a password would have to allow the shell with any arguments, which is root for every process of that user: that is not recommended, and `sudo` is meant for development only.
 

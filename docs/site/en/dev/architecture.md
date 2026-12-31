@@ -9,7 +9,8 @@ What runs where when you press Connect, and which repository each part comes fro
  system tunnel (TUN) or a local proxy
      |
      v
- hev-socks5-tunnel  ------------------  turns packets into SOCKS connections
+ hev-socks5-tunnel, where the core  ---  turns packets into SOCKS connections;
+ does not serve the tunnel itself        on Linux the core does, and hev is not there
      |
      v
  the Rust core (ghostlane-core)  ------  routing rules, every protocol,
