@@ -78,6 +78,9 @@ def at_work(command, ports, cpus, seconds, log, page_cpus, line):
                 load.stop()
                 speed.settle(group.cpu_seconds)
             FOUND.setdefault((name, variant), []).append(row)
+            with open(log, errors="replace") as told_by_engine:
+                for said in [r.strip() for r in told_by_engine if r.startswith("SAY")][:14]:
+                    print(said, flush=True)
         finally:
             group.end()
             for word in told:
