@@ -261,9 +261,7 @@ fn name_by_link(kind: libc::c_int, link: &str) -> std::io::Result<()> {
             sin_family: libc::AF_INET as libc::sa_family_t,
             sin_port: 53u16.to_be(),
             sin_addr: libc::in_addr {
-                s_addr: u32::from_ne_bytes(
-                    INTERNET.parse::<Ipv4Addr>().expect("internet").octets(),
-                ),
+                s_addr: u32::from_ne_bytes(LAN_PEER.parse::<Ipv4Addr>().expect("lan").octets()),
             },
             sin_zero: [0; 8],
         };
@@ -802,7 +800,10 @@ fn netns_tun_end_to_end() {
             assert_eq!(n, 0, "IPv6 must be refused, got {:?}", &buf[..n]);
         }
     }
-    // A resolver that sends by one link and not by the tun is refused.
+    // A resolver that sends by one link and not by the tun is refused, the
+    // local network's too, which the rest of the table lets be reached.
+    let resolver = in_peer(|| TcpListener::bind(format!("{LAN_PEER}:53")).expect("listen"));
+    answer(resolver, "a name\n");
     for (protocol, what) in [(libc::SOCK_DGRAM, "udp"), (libc::SOCK_STREAM, "tcp")] {
         let err = name_by_link(protocol, "gl-veth0").expect_err("a name asked past the tun");
         assert!(
