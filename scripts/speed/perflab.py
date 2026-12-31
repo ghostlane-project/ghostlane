@@ -36,7 +36,7 @@ def split(data, comm, rate):
         groups[key] += 1
         leaves[key][chain[0]] += 1
     for key, n in groups.most_common(12):
-        print("  %-20s %5.1f %%  %.4f s/GB | %s" % (key, 100 * n / total, n / total / rate, ", ".join("%s %.1f" % (leaf[:60], 100 * k / total) for leaf, k in leaves[key].most_common(14 if n > total / 20 else 3))), flush=True)
+        print("  %-20s %5.1f %%  %.4f s/GB | %s" % (key, 100 * n / total, n / total / rate, ", ".join("%s %.1f" % (leaf[:60], 100 * k / total) for leaf, k in leaves[key].most_common((40 if key == "the program" else 14) if n > total / 20 else 3))), flush=True)
 
 
 def at_work(command, ports, cpus, seconds, log, page_cpus, line):
@@ -62,5 +62,6 @@ def at_work(command, ports, cpus, seconds, log, page_cpus, line):
     return {}
 
 
+print(next((l.split(":", 1)[1].strip() for l in open("/proc/cpuinfo") if l.startswith("model name")), "?"), flush=True)
 speed.at_work = at_work
 speed.main()
