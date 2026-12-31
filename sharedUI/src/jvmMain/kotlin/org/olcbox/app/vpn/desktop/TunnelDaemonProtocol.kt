@@ -108,8 +108,11 @@ internal data class DaemonTun(
     companion object {
         const val LOOPBACK = "127.0.0.1"
         const val MTU = 1500
-        /** Without hev the engine reads the utun itself; larger packets cost it fewer turns, and the iPhone's tunnel has the same. */
-        const val OWN_MTU = 9000
+        /**
+         * Without hev the engine reads the utun itself, a call for each packet: the largest there are cost it the
+         * fewest. On a Mac with an M1 an upload took 1.3 s of the processor for a GB, and 4.6 s with 9000.
+         */
+        const val OWN_MTU = 65535
         const val IPV4 = "172.19.0.1"
         const val IPV6 = "fdfe:dcba:9876::1"
     }

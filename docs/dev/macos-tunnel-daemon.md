@@ -31,7 +31,7 @@ port.
 
 The engine's session names the interface and the socket before the interface exists. The engine
 connects and writes `{"verb":"take","interface":"utun225"}`, and asks again every 100 ms until
-the answer is `{"ok":true,"mtu":9000}` with the descriptor beside it (`SCM_RIGHTS`). It then
+the answer is `{"ok":true,"mtu":65535}` with the descriptor beside it (`SCM_RIGHTS`). It then
 says `{"event":"tunnel",…,"taken":true}`, and the app calls the tunnel up only after that.
 
 - One engine at a time: while its connection is open, another is told `another engine has it`.

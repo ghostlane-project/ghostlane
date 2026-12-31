@@ -202,7 +202,7 @@ class MacOsTunControllerEngineTest {
         assertEquals(setOf("verb", "tun", "names", "hold"), request.keys)
         val tun = request["tun"]!!.jsonObject
         assertEquals("utun231", tun["name"]!!.jsonPrimitive.content)
-        assertEquals("9000", tun["mtu"]!!.jsonPrimitive.content)
+        assertEquals("65535", tun["mtu"]!!.jsonPrimitive.content)
         assertEquals(DesktopTunNames.RESOLVER, request["names"]!!.jsonPrimitive.content)
         assertEquals("utun231", request["hold"]!!.jsonObject["interface"]!!.jsonPrimitive.content)
         assertEquals("utun231", controller.engineTunName)

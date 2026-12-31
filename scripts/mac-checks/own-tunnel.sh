@@ -85,7 +85,7 @@ if verb != "tun":
 r = json.load(open(fixture))
 for key in ("socks", "mapdns", "hold"):
     r.pop(key, None)
-r["tun"].update(name=name, mtu=9000)
+r["tun"].update(name=name, mtu=65535)
 if "hold" in rest: r["hold"] = {"interface": name, "pass": []}
 print(json.dumps(r))
 PY
@@ -127,7 +127,7 @@ expect "nothing to take" "$(once)" '^answer ok=False state=idle mtu=None fds=0 '
 
 say "a tunnel with no SOCKS port is the helper's own"
 expect "it runs" "$(ask "$(request tun)")" '^ok=True state=running hold=False protocol=7 tunnel=core routes=[1-9]'
-expect "the utun is up, with its addresses" "$(up_holding)" '^up=yes ipv4=yes ipv6=yes mtu=9000$'
+expect "the utun is up, with its addresses" "$(up_holding)" '^up=yes ipv4=yes ipv6=yes mtu=65535$'
 expect "and the way out goes into it" "$(via 192.0.2.1)" "^$TUN\$"
 expect "the system asks it for names" "$(key_there)" '^1$'
 expect "no hev runs" "$(pgrep -f 'hev-socks5-tunnel /Library' >/dev/null && echo running || echo none)" '^none$'
@@ -138,7 +138,7 @@ expect "not under another name" "$(once utun233)" '^answer ok=False state=idle .
 expect "and the socket takes no other request from an engine" "$(as_user python3 -I "$work/taker.py" "$SOCKET" '{"verb":"stop"}' say)" '^answer ok=False .* error=an engine may only take the tunnel$'
 expect "which left the tunnel running" "$(ask "$(request status)")" '^ok=True state=running '
 serve first
-expect "the user who put it up takes it" "$(answer first)" '^answer ok=True state=None mtu=9000 fds=1 '
+expect "the user who put it up takes it" "$(answer first)" '^answer ok=True state=None mtu=65535 fds=1 '
 expect "a second is refused while the first has it" "$(once)" '^answer ok=False .* fds=0 error=another engine has it$'
 
 say "what goes into the tunnel comes out of the descriptor, and back"

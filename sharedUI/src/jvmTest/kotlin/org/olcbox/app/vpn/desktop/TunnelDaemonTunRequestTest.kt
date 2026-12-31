@@ -96,7 +96,7 @@ class TunnelDaemonTunRequestTest {
             TunnelDaemonProtocol.tunRequest(DaemonTun(interfaceName = "utun226", mtu = DaemonTun.OWN_MTU))
         ).jsonObject
         assertEquals(setOf("verb", "tun"), request.keys)
-        assertEquals("9000", (request["tun"] as JsonObject)["mtu"].toString())
+        assertEquals("65535", (request["tun"] as JsonObject)["mtu"].toString())
     }
 
     @Test
