@@ -9,6 +9,11 @@ name: Rust CLI netns
 # this file, and by hand.
 on:
   workflow_dispatch:
+    inputs:
+      pin:
+        description: Serve the tun with this commit of the core (40 hex) instead of the pin in scripts/ghostlane-core-pin.sh
+        type: string
+        default: ''
   push:
     branches: [rust/all, main, ghostlane]
     paths:
@@ -40,9 +45,11 @@ jobs:
       # the program that serves the tun in the daemon's cases
       - name: The commit of the core
         id: pin
+        env:
+          PIN: ${{ inputs.pin }}
         run: |
           set -euo pipefail
-          bash scripts/ghostlane-core-resolve.sh > "$RUNNER_TEMP/core.env"
+          bash scripts/ghostlane-core-resolve.sh "$PIN" > "$RUNNER_TEMP/core.env"
           . "$RUNNER_TEMP/core.env"
           echo "commit=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_OUTPUT"
           echo "toolchain=$GHOSTLANE_CORE_TOOLCHAIN" >> "$GITHUB_OUTPUT"
@@ -56,6 +63,8 @@ jobs:
           restore-keys: rust-desktop-engine-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}
 
       - name: The engine, built when no cache held it
+        env:
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ inputs.pin }}
         run: |
           set -euo pipefail
           engine=out/linux/bin/x86_64-unknown-linux-musl/ghostlane-engine
