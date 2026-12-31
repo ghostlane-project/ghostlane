@@ -81,14 +81,6 @@ class Compare(unittest.TestCase):
         self.assertEqual([], self.wrong(seen([f"{t}-lab" for t in tags]), entry=entry))
         self.assertEqual(["masque: open on the panel, and no such servers in the app"], self.wrong(seen(tags[:-1]), entry=entry))
 
-    def test_a_server_that_loses_its_tag_is_known_by_the_name_the_panel_entry_gives(self):
-        entry = {"panel": "lab", "version": "1", "servers": ["ss", "amneziawg"], "leftOut": [], "called": {"amneziawg": "x.panel.test"}}
-        change = lambda s: s.update(leftOut={"notSupported": 0, "damaged": 0, "thisDevice": 0},
-                                    servers=[{"name": "ss", "scheme": "ss"}, {"name": "x.panel.test", "scheme": "wireguard"}])
-        self.assertEqual([], self.wrong(change, entry=entry))
-        del entry["called"]
-        self.assertEqual(2, len(self.wrong(change, entry=entry)))
-
     def test_a_list_beside_the_customers_has_its_own_servers(self):
         item = {"id": "wireguard file", "expect": {}, "servers": ["x.panel.test"]}
 

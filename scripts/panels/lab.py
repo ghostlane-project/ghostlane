@@ -305,20 +305,22 @@ def s_ui(lab):
 # ---- 3x-ui (Xray) ----------------------------------------------------------------------------------------------------
 
 
-def amneziawg_server():
-    """The server block of 3x-ui's page with its "AWG 2.0" preset.
-
-    The page's default is 3.1, whose header protection and random trailers the app does not speak.
-    """
+def amneziawg_server(subnet, third):
+    """The server block of 3x-ui's page: as it fills one in by itself ([third], version 3.1), or by its "AWG 2.0" preset."""
     private, public = wireguard_keys()
     return {
-        "privateKey": private, "publicKey": public, "subnetIp": "10.8.1.0", "subnetCidr": 24, "primaryDns": "8.8.8.8",
+        "privateKey": private, "publicKey": public, "subnetIp": subnet, "subnetCidr": 24, "primaryDns": "8.8.8.8",
         "secondaryDns": "8.8.4.4", "externalInterface": "", "kernelMode": False, "ipv6Enabled": False, "ipv6Subnet": "",
         "ipv6ExternalInterface": "", "jc": 4, "jmin": 50, "jmax": 200, "s1": 25, "s2": 41, "s3": 30, "s4": 16,
-        "h1": "100000000-100100000", "h2": "600000000-600100000", "h3": "1100000000-1100100000", "h4": "1600000000-1600100000",
-        "i1": "<r 128>", "i2": "", "i3": "", "i4": "", "i5": "", "headerProtectionKey": "", "contentPaddingAddition": "",
-        "rekeyAfterTime": "", "rekeyTimeout": "", "rejectAfterTime": "", "keepaliveTimeout": "", "maxHandshakeAttempts": "",
-        "randomTrailers": False, "disableCookies": False,
+        "i1": "<r 128>", "i2": "", "i3": "", "i4": "", "i5": "",
+        **({"h1": "100000000", "h2": "600000000", "h3": "1100000000", "h4": "1600000000",
+            "headerProtectionKey": wireguard_keys()[0], "contentPaddingAddition": "16-40", "rekeyAfterTime": "110-130",
+            "rekeyTimeout": "4-7", "rejectAfterTime": "170-230", "keepaliveTimeout": "10-15", "maxHandshakeAttempts": "20-35"}
+           if third else
+           {"h1": "100000000-100100000", "h2": "600000000-600100000", "h3": "1100000000-1100100000", "h4": "1600000000-1600100000",
+            "headerProtectionKey": "", "contentPaddingAddition": "", "rekeyAfterTime": "", "rekeyTimeout": "",
+            "rejectAfterTime": "", "keepaliveTimeout": "", "maxHandshakeAttempts": ""}),
+        "randomTrailers": third, "disableCookies": third,
     }
 
 
@@ -372,7 +374,8 @@ def three_x_ui(lab):
             "authentication_timeout": 3, "max_udp_relay_packet_size": 1500, "sni": ""}}, {}),
         ("wireguard", "wireguard", {"mtu": 1420, "secretKey": wireguard_keys()[0], "peers": [], "subnetIp": "10.0.0.0",
                                     "subnetCidr": 24}, {}),
-        ("amneziawg", "amneziawg", {"server": amneziawg_server()}, {}),
+        ("amneziawg", "amneziawg", {"server": amneziawg_server("10.8.1.0", True)}, {}),
+        ("amneziawg-2", "amneziawg", {"server": amneziawg_server("10.8.2.0", False)}, {}),
         ("masque", "masque", {"address": ["10.14.0.1/24", "fd14::1/64"]},
          {"network": "masque", "masqueSettings": {"path": "/.well-known/masque/ip/*/*/"}, **tls("h3")}),
     ]
@@ -396,8 +399,7 @@ def three_x_ui(lab):
     time.sleep(8)
     until("3x-ui is back", 60, lambda: api.raw("GET", "/csrf-token")[0] == 200)
     address = f"https://{host}:{FRONT_PORT}/sub"
-    # The name of an AmneziaWG server stands in its file as a bare comment, which is no name to the app: it shows the host.
-    return {"version": version, "host": host, "port": 12097, "servers": [k[0] for k in kinds], "called": {"amneziawg": host}, "lists": [
+    return {"version": version, "host": host, "port": 12097, "servers": [k[0] for k in kinds], "lists": [
         {"id": "customer", "add": f"{address}/lab-0123456789", "device": lab.phone, "expect": lab.expect("3x-ui")},
         {"id": "second device", "add": f"{address}/lab-0123456789", "device": lab.second_phone, "expect": {"refused": "LimitReached"}},
         {"id": "ended", "add": f"{address}/lab-ended-0123456789", "device": lab.phone, "expect": lab.expect("3x-ui", expires=ended)},

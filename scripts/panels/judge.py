@@ -50,14 +50,8 @@ def size(amount):
     return f"{int(value * 10) / 10:.1f} {units[0]}" if value < 10 else f"{int(value)} {units[0]}"
 
 
-def tag_of(name, tags, called=()):
-    """Which of the panel's [tags] the app's server [name] is: a panel may write its own words round the tag.
-
-    [called] is for a form of list that loses the tag: the tag to the name the app shows in its place.
-    """
-    for tag, shown in dict(called).items():
-        if name == shown:
-            return tag
+def tag_of(name, tags):
+    """Which of the panel's [tags] the app's server [name] is: a panel may write its own words round the tag."""
     return max((t for t in tags if t in name), key=len, default=None)
 
 
@@ -102,7 +96,7 @@ def compare(entry, item, seen):
             wrong.append(f"the list has {item['servers']}, and the app shows {[s['name'] for s in seen['servers']]}")
     elif "servers" in entry and item["id"] == "customer":
         tags = entry["servers"] + entry["leftOut"]
-        shown = [tag_of(s["name"], tags, entry.get("called", {})) for s in seen["servers"]]
+        shown = [tag_of(s["name"], tags) for s in seen["servers"]]
         for tag in entry["servers"]:
             if shown.count(tag) != 1:
                 wrong.append(f"{tag}: open on the panel, and {shown.count(tag) or 'no'} such servers in the app")
