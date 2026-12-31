@@ -14,7 +14,7 @@ Python 3.8) that has nothing else to do:
 ```bash
 git clone --depth 1 https://github.com/ghostlane-project/ghostlane
 sudo python3 ghostlane/scripts/speed/speed.py run --quick   # one protocol, five minutes
-sudo python3 ghostlane/scripts/speed/speed.py run           # everything, about an hour and a half
+sudo python3 ghostlane/scripts/speed/speed.py run           # everything, about two hours
 ```
 
 It downloads the four engines from their own projects' releases, holds each to
@@ -44,7 +44,8 @@ built and held against the release.
 
 ## What is measured
 
-For every protocol one official server runs, and the engines take turns as its
+For every protocol one server runs, its project's own or that of the engine most people
+serve it with, and the engines take turns as its
 client, five times each, the order moving on by one every time. The server and
 what the engines fetch stand in a network of their own, a network namespace at the
 other end of a cable that is in the kernel alone (`veth`), as on another computer.
@@ -69,6 +70,18 @@ real handshake, two short exchanges, and after them records of the right shape
 full of random bytes.
 That matters for VLESS with the Vision flow, where an engine may stop encrypting
 what is encrypted already. The line *not HTTPS inside* is the same without it.
+
+**WireGuard and AmneziaWG** carry packets, not connections, so without the rights of the
+system every engine makes the connections itself, as it does inside a phone's app. WireGuard's
+server is Linux itself, which works on its packets on every processor, the engine's too, a
+little for all of them alike. AmneziaWG has the settings the 3x-ui panel
+fills in for a new server (version 3.1), and its project's own server, which comes as source
+alone. The line is left out unless that server is here:
+
+```bash
+go install github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261221
+sudo install ~/go/bin/amneziawg-go /usr/local/bin/
+```
 
 **VPN mode** is how most people use such an app: the engine has no port. The
 system hands it the packets of programs that know of no proxy, and it makes

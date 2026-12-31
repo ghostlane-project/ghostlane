@@ -69,7 +69,7 @@ jobs:
       fail-fast: false
       matrix:
         # Each on a machine of its own, together no longer than one of them.
-        lines: ${{ fromJSON(inputs.lines && format('[{0}]', toJSON(inputs.lines)) || '["reality,plain", "vpn,lists", "xhttp,hysteria2", "websocket,grpc", "trojan,vmess", "shadowsocks,httpupgrade,relay"]') }}
+        lines: ${{ fromJSON(inputs.lines && format('[{0}]', toJSON(inputs.lines)) || '["reality,plain", "vpn,lists", "xhttp,hysteria2", "websocket,grpc", "trojan,vmess", "shadowsocks,httpupgrade,relay", "tuic,anytls", "wireguard,amneziawg,masque"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -119,6 +119,19 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends coturn
           sudo systemctl disable --now coturn
+
+      # The server of the line "amneziawg". Its project publishes the source; Go holds that to its public list of sums.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        if: contains(matrix.lines, 'amneziawg')
+        with:
+          go-version: '1.26.5'
+          cache: false
+      - name: AmneziaWG's server
+        if: contains(matrix.lines, 'amneziawg')
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOBIN="$RUNNER_TEMP/bin" go install -trimpath github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261221
+          sudo install "$RUNNER_TEMP/bin/amneziawg-go" /usr/local/bin/
 
       - name: Measure
         env:

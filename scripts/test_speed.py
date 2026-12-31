@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "speed")
 sys.path.insert(0, HERE)
@@ -20,6 +21,7 @@ import speed  # noqa: E402
 
 KEYS = dict(private="PRIVATE", public="PUBLIC", short_id="ab12cd34", uuid="b831381d-6324-4d53-ad4f-8cda48b30811", password="secret",
             ss_key="AAAAAAAAAAAAAAAAAAAAAA==", cert="/c", cert_key="/k", cert_sha256="ab" * 32, target="127.0.0.1:9", relay_port=3478,
+            wg_client=["CLIENT+KEY=", "CLIENT/PUB="], wg_server=["SERVER+KEY=", "SERVER/PUB="], wg_header="HEADER+KEY=",
             room="https://room.example.com:4430/speed", room_key="cd" * 32)
 ONE = dict(many_gbit=3.0, down_gbit=3.0, up_gbit=3.0, page_ms=50.0, down_cpu=2.0, up_cpu=2.0, many_cpu=2.0, rest_mib=5.0, peak_mib=10.0,
            open_mib=20.0, starting_mib=6.0, start_ms=20.0)
@@ -272,6 +274,29 @@ class Settings(unittest.TestCase):
                     self.assertEqual(line != "olcrtc", lines.SERVER in text, (name, line))
                     self.assertEqual(line == lines.VPN, "1080" not in text, "a port in VPN mode, or none beside it: %s, %s" % (name, line))
                     self.assertEqual(line == lines.VPN, lines.TUN in text, (name, line))
+
+    def test_a_line_is_asked_of_the_engines_that_have_it(self):
+        self.assertEqual(["ghostlane", "previous", "singbox", "mihomo"], lines.carriers("tuic", speed.CLIENTS))
+        self.assertEqual(["ghostlane", "previous", "xray"], lines.carriers("masque", speed.CLIENTS))
+        self.assertEqual(list(speed.CLIENTS), lines.carriers("xhttp", speed.CLIENTS))
+        self.assertEqual(["ghostlane", "previous"], lines.carriers("relay", speed.CLIENTS))
+
+    def test_the_amneziawg_server_is_told_what_its_clients_are(self):
+        keys = dict(KEYS, wg_client=["QQ==", "Qg=="], wg_server=["Qw==", "RA=="], wg_header="RQ==")
+        told = dict(row.split("=", 1) for row in lines.amnezia_server(51820, keys).split("\n") if row)
+        self.assertEqual(("43", "42", "45", "51820"), tuple(told[k] for k in ("private_key", "public_key", "header_protection_key", "listen_port")))
+        self.assertEqual(("16-40", "true", "<r 128>"), tuple(told[k] for k in ("content_padding_addition", "random_trailers", "i1")))
+        ours = lines.outbound("amneziawg", 51820, keys)[1]
+        self.assertEqual(("QQ==", "RA==", "RQ=="), (ours["secretKey"], ours["peers"][0]["publicKey"], ours["amnezia"]["headerProtectionKey"]))
+        theirs = lines.mihomo_config("amneziawg", 51820, keys, 1080)["proxies"][0]["amnezia-wg-option"]
+        self.assertEqual({k: v for k, v in told.items() if k in ("jc", "s4", "h1", "rekey_after_time")},
+                         {"jc": str(theirs["jc"]), "s4": str(theirs["s4"]), "h1": theirs["h1"], "rekey_after_time": theirs["rekey-after-time"]})
+
+    def test_what_is_not_here_is_left_out(self):
+        with mock.patch.object(speed.shutil, "which", return_value=None), mock.patch.dict(os.environ, clear=True):
+            self.assertEqual({"relay", "olcrtc", "amneziawg"}, set(speed.lacking()))
+        with mock.patch.object(speed.shutil, "which", return_value="/usr/bin/x"), mock.patch.dict(os.environ, {speed.ROOM_HOST: "x"}):
+            self.assertEqual([], speed.lacking())
 
     def test_every_program_is_held_to_its_sum(self):
         for name, one in speed.engines().items():

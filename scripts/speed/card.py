@@ -192,7 +192,7 @@ def card(version, run_url, results, engines, most=None):
     if run_url is None:
         return "\n".join(parts).rstrip() + "\n"
     parts += [
-        "**Run it yourself.** On a Linux computer with nothing else to do, five minutes, or an hour and a half without `--quick`:", "",
+        "**Run it yourself.** On a Linux computer with nothing else to do, five minutes, or two hours without `--quick`:", "",
         "```bash", "git clone --depth 1 --branch v%s https://github.com/%s" % (version, REPO),
         "sudo python3 ghostlane/scripts/speed/speed.py run --version %s --quick" % version, "```", "",
         "Without a computer: fork the repository and start the workflow *Speed* on its Actions page. "
@@ -212,7 +212,7 @@ def card(version, run_url, results, engines, most=None):
     parts += folded("How it is measured", [
         "Again for every release, on GitHub's machines: the source every Ghostlane app is built from, and the others, each in its own release "
         "for Linux and set up as its documentation says, with nothing tuned. One program runs at a time and has one processor thread. The server "
-        "is the official one of its kind. It stands in a network of its own on the same machine, as on another computer with a cable between, "
+        "is the protocol's own one, or that of the engine most people serve it with. It stands in a network of its own on the same machine, as on another computer with a cable between, "
         "so no real line is in the numbers. What is carried is HTTPS, as nearly all of a "
         "person's traffic is. In VPN mode the system hands the engine the packets of programs that know of no proxy. "
         "Each number is the middle one of several tries. Memory is what the engine itself holds; inside a phone app any of "

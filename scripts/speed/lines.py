@@ -4,6 +4,7 @@ One line is one way to reach a server. Every engine gets the settings its own do
 line, with nothing tuned: a SOCKS5 port on 127.0.0.1 without a password, no sniffing, errors alone in the log, one
 outbound. The routing lists go to each in the form its own project made for large ones. In VPN mode the port is
 replaced by an interface of the system."""
+import base64
 import json
 import os
 
@@ -15,6 +16,17 @@ REALITY_NAME = "reality.example.com"
 SS_METHOD = "2022-blake3-aes-128-gcm"
 SERVICE = "speed"
 PATH = "/speed"
+USER = "speed"
+MASQUE_PATH = "/speed/{target}/{ipproto}/"
+# WireGuard and AmneziaWG: the server's interface on the other computer, its address, and the client's
+WG_TUN = "gl-speed-wg"
+WG_SERVER_IP = "10.77.0.1"
+WG_CLIENT_IP = "10.77.0.2"
+# AmneziaWG as 3x-ui fills in a new server (version 3.1), which also has a key of its own; packets that fit a cable of 1500 with all that is added
+AMNEZIA = {"jc": 4, "jmin": 50, "jmax": 200, "s1": 25, "s2": 41, "s3": 30, "s4": 16, "h1": "100000000", "h2": "600000000", "h3": "1100000000", "h4": "1600000000",
+           "i1": "<r 128>", "contentPaddingAddition": "16-40", "randomTrailers": True, "disableCookies": True, "rekeyAfterTime": "110-130",
+           "rekeyTimeout": "4-7", "rejectAfterTime": "170-230", "keepaliveTimeout": "10-15", "maxHandshakeAttempts": "20-35"}
+AMNEZIA_MTU = 1360
 
 # The heaviest thing an app is asked to hold: the largest list of names and the largest list of addresses of the public
 # routing files (engines.json, "lists"). What is on them goes directly, all else to the server.
@@ -32,13 +44,25 @@ LINES = {
     "trojan": ("Trojan + TLS", "xray"),
     "vmess": ("VMess", "xray"),
     "shadowsocks": ("Shadowsocks 2022", "xray"),
+    "tuic": ("TUIC", "singbox"),
+    "anytls": ("AnyTLS", "singbox"),
+    "wireguard": ("WireGuard", "linux"),
+    "amneziawg": ("AmneziaWG", "amneziawg-go"),
+    "masque": ("MASQUE", "xray"),
+}
+# the other engines that have it, for a line not every one of them has; one that is not here is asked and may refuse
+HAVE = {
+    "tuic": ("singbox", "mihomo"),
+    "anytls": ("singbox", "mihomo"),
+    "wireguard": ("singbox", "xray", "mihomo"),
+    "amneziawg": ("mihomo",),
+    "masque": ("xray",),
 }
 # Ghostlane's own: no other engine has them, so they are held against the release before and have a table of their own
 OWN = {
     "relay": ("Hysteria 2 through a TURN relay", "hysteria"),
     "olcrtc": ("olcRTC inside a video call (Jitsi)", "olcrtc"),
 }
-RELAY_USER = "speed"
 # not protocols: the first line with the routing lists loaded, the first line carrying what is not HTTPS, and the first
 # line in VPN mode, where the system hands the engine the packets of programs that know of no proxy
 LISTS = "lists"
@@ -60,7 +84,8 @@ def server_kind(line):
 
 def carriers(line, engines):
     """The engines that have the line at all."""
-    return [name for name in engines if line not in OWN or name in ("ghostlane", "previous")]
+    others = () if line in OWN else HAVE.get(line, engines)
+    return [name for name in engines if name in ("ghostlane", "previous") or name in others]
 
 
 def server_line(line):
@@ -105,6 +130,11 @@ def xray_stream(line, keys, server):
 
 def server_inbound(line, port, keys):
     """The line's inbound on the Xray server."""
+    if line == "masque":
+        return {"tag": line, "listen": SERVER, "port": port, "protocol": "masque",
+                "settings": {"users": [{"email": USER, "pass": keys["password"]}], "address": ["10.77.0.1/24"]},
+                "streamSettings": {"network": "masque", "security": "tls", "masqueSettings": {"path": MASQUE_PATH},
+                                   "tlsSettings": {"alpn": ["h3"], "certificates": [{"certificateFile": keys["cert"], "keyFile": keys["cert_key"]}]}}}
     if line == "trojan":
         kind, settings = "trojan", {"clients": [{"password": keys["password"]}]}
     elif line == "vmess":
@@ -120,16 +150,60 @@ def server_inbound(line, port, keys):
             "streamSettings": xray_stream(line, keys, server=True)}
 
 
-def outbound(line, keys):
-    """The kind of the client's outbound, who it signs in as, and its stream: Xray-core and Ghostlane name them alike."""
+def singbox_server(line, port, keys):
+    """The line's server where sing-box is it."""
+    tls = {"enabled": True, "certificate_path": keys["cert"], "key_path": keys["cert_key"]}
+    if line == "tuic":
+        more = {"users": [{"uuid": keys["uuid"], "password": keys["password"]}], "congestion_control": "bbr", "tls": dict(tls, alpn=["h3"])}
+    else:
+        more = {"users": [{"name": USER, "password": keys["password"]}], "tls": tls}
+    return {"log": {"level": "error"}, "inbounds": [dict({"type": line, "tag": line, "listen": SERVER, "listen_port": port}, **more)]}
+
+
+def amnezia_server(port, keys):
+    """What the AmneziaWG server is told over its socket, in the words of WireGuard's cross-platform interface."""
+    def word(name):
+        return "".join("_" + c.lower() if c.isupper() else c for c in name)
+
+    def hexadecimal(key):
+        return base64.b64decode(key).hex()
+
+    told = [("private_key", hexadecimal(keys["wg_server"][0])), ("listen_port", port), ("header_protection_key", hexadecimal(keys["wg_header"]))]
+    told += [(word(name), str(value).lower() if isinstance(value, bool) else value) for name, value in AMNEZIA.items()]
+    told += [("public_key", hexadecimal(keys["wg_client"][1])), ("allowed_ip", WG_CLIENT_IP + "/32")]
+    return "set=1\n" + "".join("%s=%s\n" % pair for pair in told) + "\n"
+
+
+def outbound(line, port, keys):
+    """The kind of the client's outbound, its settings with who it signs in as, and its stream: Xray-core and Ghostlane name them alike."""
+    server = {"address": SERVER, "port": port}
+    if line in ("wireguard", "amneziawg"):
+        settings = {"secretKey": keys["wg_client"][0], "address": [WG_CLIENT_IP + "/32"],
+                    "peers": [{"endpoint": "%s:%d" % (SERVER, port), "publicKey": keys["wg_server"][1]}]}
+        if line == "amneziawg":
+            settings.update(mtu=AMNEZIA_MTU, amnezia=dict(AMNEZIA, headerProtectionKey=keys["wg_header"]))
+        return "wireguard", settings, None
+    kind, user, stream = signed_in(line, keys)
+    return kind, dict(user, **server), stream
+
+
+def signed_in(line, keys):
+    pinned = {"serverName": TLS_NAME, "pinnedPeerCertSha256": keys["cert_sha256"]}
+    if line == "tuic":
+        return "tuic", {"uuid": keys["uuid"], "password": keys["password"], "congestion": "bbr"}, {
+            "network": "tuic", "security": "tls", "tlsSettings": dict(pinned, alpn=["h3"])}
+    if line == "anytls":
+        return "anytls", {"password": keys["password"]}, {"network": "raw", "security": "tls", "tlsSettings": dict(pinned, fingerprint="chrome")}
+    if line == "masque":
+        return "masque", {}, {"network": "masque", "security": "tls", "tlsSettings": dict(pinned, alpn=["h3"]),
+                              "masqueSettings": {"path": MASQUE_PATH, "user": USER, "pass": keys["password"]}}
     if line in ("hysteria2", "relay"):
-        stream = {"network": "hysteria", "security": "tls",
-                  "tlsSettings": {"serverName": TLS_NAME, "pinnedPeerCertSha256": keys["cert_sha256"]},
+        stream = {"network": "hysteria", "security": "tls", "tlsSettings": pinned,
                   "hysteriaSettings": {"version": 2, "auth": keys["password"]}}
         if line == "relay":
             stream["finalmask"] = {"udp": [{"type": "relay", "settings": {
                 "service": "turn", "servers": ["turn:%s:%d?transport=udp" % (SERVER, keys["relay_port"])],
-                "username": RELAY_USER, "password": keys["password"]}}]}
+                "username": USER, "password": keys["password"]}}]}
         return "hysteria", {"version": 2}, stream
     stream = xray_stream(line, keys, server=False)
     if line == "trojan":
@@ -145,12 +219,12 @@ def outbound(line, keys):
 
 
 def xray_config(line, port, keys, socks_port, lists=None):
-    kind, user, stream = outbound(line, keys)
+    kind, settings, stream = outbound(line, port, keys)
     config = {
         "log": {"loglevel": "error", "access": "none"},
         "inbounds": [{"tag": "in", "listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
                       "settings": {"auth": "noauth", "udp": False}, "sniffing": {"enabled": False}}],
-        "outbounds": [{"tag": "out", "protocol": kind, "settings": dict(user, address=SERVER, port=port), "streamSettings": stream}],
+        "outbounds": [dict({"tag": "out", "protocol": kind, "settings": settings}, **({"streamSettings": stream} if stream else {}))],
     }
     if lists:
         config["outbounds"].append({"tag": "direct", "protocol": "freedom"})
@@ -164,9 +238,9 @@ def ghostlane_session(line, port, keys, socks_port, lists=None):
     """The session file Ghostlane's apps hand their engine: its version, and the core's settings as the apps write them."""
     core = xray_config(line, port, keys, socks_port, lists)
     out = core["outbounds"][0]
-    kind, user, _ = outbound(line, keys)
+    kind = out["protocol"]
     if kind in ("vless", "vmess"):
-        out["settings"] = {"vnext": [{"address": SERVER, "port": port, "users": [user]}]}
+        out["settings"] = {"vnext": [{"address": SERVER, "port": port, "users": [signed_in(line, keys)[1]]}]}
     elif kind == "trojan":
         out["settings"] = {"servers": [out["settings"]]}
     elif kind == "shadowsocks":
@@ -199,9 +273,18 @@ def singbox_config(line, port, keys, socks_port, lists=None):
         out.update(type="shadowsocks", method=SS_METHOD, password=keys["ss_key"])
     elif line == "hysteria2":
         out.update(type="hysteria2", password=keys["password"], tls={"enabled": True, "server_name": TLS_NAME, "insecure": True})
+    elif line == "tuic":
+        out.update(type="tuic", uuid=keys["uuid"], password=keys["password"], congestion_control="bbr",
+                   tls={"enabled": True, "server_name": TLS_NAME, "insecure": True, "alpn": ["h3"]})
+    elif line == "anytls":
+        out.update(type="anytls", password=keys["password"], tls=tls)
     config = {"log": {"level": "error"},
               "inbounds": [{"type": "socks", "tag": "in", "listen": "127.0.0.1", "listen_port": socks_port}],
               "outbounds": [out], "route": {"final": "out"}}
+    if line == "wireguard":
+        del config["outbounds"]
+        config["endpoints"] = [{"type": "wireguard", "tag": "out", "address": [WG_CLIENT_IP + "/32"], "private_key": keys["wg_client"][0],
+                                "peers": [{"address": SERVER, "port": port, "public_key": keys["wg_server"][1], "allowed_ips": ["0.0.0.0/0"]}]}]
     if lists:
         config["outbounds"].append({"type": "direct", "tag": "direct"})
         config["route"].update(
@@ -242,6 +325,18 @@ def mihomo_config(line, port, keys, socks_port, lists=None):
         proxy.update({"type": "ss", "cipher": SS_METHOD, "password": keys["ss_key"]})
     elif line == "hysteria2":
         proxy.update({"type": "hysteria2", "password": keys["password"], "sni": TLS_NAME, "skip-cert-verify": True})
+    elif line == "tuic":
+        proxy.update({"type": "tuic", "uuid": keys["uuid"], "password": keys["password"], "sni": TLS_NAME, "skip-cert-verify": True,
+                      "alpn": ["h3"], "congestion-controller": "bbr", "udp-relay-mode": "native"})
+    elif line == "anytls":
+        proxy.update({"type": "anytls", "password": keys["password"], "sni": TLS_NAME, "skip-cert-verify": True,
+                      "client-fingerprint": "chrome"})
+    elif line in ("wireguard", "amneziawg"):
+        proxy.update({"type": "wireguard", "ip": WG_CLIENT_IP, "private-key": keys["wg_client"][0], "public-key": keys["wg_server"][1],
+                      "allowed-ips": ["0.0.0.0/0"], "udp": True})
+        if line == "amneziawg":
+            words = {"".join("-" + c.lower() if c.isupper() else c for c in name): value for name, value in AMNEZIA.items()}
+            proxy.update({"mtu": AMNEZIA_MTU, "amnezia-wg-option": dict(words, version=3, **{"header-protection-key": keys["wg_header"]})})
     config = {"socks-port": socks_port, "allow-lan": False, "bind-address": "127.0.0.1", "mode": "rule", "log-level": "error",
               "ipv6": False, "proxies": [proxy], "rules": ["MATCH,out"]}
     if lists:
@@ -291,7 +386,7 @@ def room_session(keys, socks_port):
 def relay_command(port, keys, folder):
     """The relay between, coturn: it takes the engine in with a name and a password and sends its datagrams on."""
     return ["turnserver", "-n", "--listening-ip=" + SERVER, "--relay-ip=" + SERVER, "--listening-port=%d" % port,
-            "--lt-cred-mech", "--realm=" + TLS_NAME, "--user=%s:%s" % (RELAY_USER, keys["password"]), "--no-tls", "--no-dtls",
+            "--lt-cred-mech", "--realm=" + TLS_NAME, "--user=%s:%s" % (USER, keys["password"]), "--no-tls", "--no-dtls",
             "--no-cli", "--relay-threads=2", "--log-file=stdout", "--simple-log",
             "--pidfile=%s/relay.pid" % folder, "--userdb=%s/relay.db" % folder]
 
