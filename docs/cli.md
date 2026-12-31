@@ -186,8 +186,8 @@ reads AmneziaWG up to 2.0: header protection, random trailers and ranges of
 times are not read, and a server that uses them does not answer. A server of a
 `.conf` is named by `# Name = …`, or else by its host.
 
-A room on Yandex Telemost or WB Stream is listed but not joined, and so is the
-`seichannel` transport.
+A room on WB Stream is listed but not joined, and so is the `seichannel`
+transport.
 
 **Which core carries what.** Every line runs in the program `ghostlane-engine`,
 which the daemon starts. An olcRTC room and an XHTTP line each get an engine

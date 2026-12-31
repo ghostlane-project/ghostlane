@@ -291,7 +291,7 @@ starts() {
   "$PY" -I "$HOST/lines.py" rules "$REFS/bypass-ios-core-bundled-lists.json" "$work/direct-rules.txt"
   "$host" olcrtc none - "$limit" joins || failed=1
   "$host" olcrtc none "$work/direct-rules.txt" "$limit" joins || failed=1
-  "$host" olcrtc telemost - "$limit" refused || failed=1
+  "$host" olcrtc wbstream - "$limit" refused || failed=1
   return "$failed"
 }
 

@@ -95,18 +95,17 @@ final class RoomCheckTests: XCTestCase {
         XCTAssertLessThan(took, 6.5)
     }
 
-    /// Telemost and WB Stream are carriers this build does not carry: the
-    /// check is refused naming the carrier, and no room is dialed.
+    /// WB Stream is a carrier this build does not carry: the check is refused
+    /// naming the carrier, and no room is dialed.
     func testACarrierThisBuildDoesNotCarryIsRefusedBeforeAnyRoom() throws {
         let hub = try PipeHub(.ends("app room check: unused"))
         defer { hub.stop() }
-        for carrier in ["telemost", "wbstream"] {
-            let (result, _) = timed("check on \(carrier)") {
-                SwiftOlcRtcManager().check(request: request(hub.url("app-\(carrier)"), carrier: carrier))
-            }
-            assertFailed(result)
-            XCTAssertTrue(result.message?.contains(carrier) ?? false, result.message ?? "")
+        let carrier = "wbstream"
+        let (result, _) = timed("check on \(carrier)") {
+            SwiftOlcRtcManager().check(request: request(hub.url("app-\(carrier)"), carrier: carrier))
         }
+        assertFailed(result)
+        XCTAssertTrue(result.message?.contains(carrier) ?? false, result.message ?? "")
         XCTAssertEqual(hub.joined, [])
     }
 

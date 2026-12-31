@@ -480,12 +480,11 @@ enum Parsed {
     Native(NativeLine),
 }
 
-/// Why a room that is read cannot be joined, or nothing. The engine has no way into these services nor
+/// Why a room that is read cannot be joined, or nothing. The engine has no way into this service nor
 /// over this lane (the app's `RustCarriers` refuses the same). A sentence names the refused service and
 /// no other: one named as the way out may close too.
 fn no_way_into(room: &OlcrtcLine) -> &'static str {
     match (room.provider.as_str(), room.transport.as_str()) {
-        ("telemost", _) => "Telemost rooms are no longer carried",
         ("wbstream", _) => "WB Stream rooms are no longer carried",
         (provider, "seichannel") if is_carried(provider) => "the SEI lane is no longer carried",
         _ => "",
@@ -1120,17 +1119,12 @@ mod module_tests {
     fn a_room_the_engine_has_no_way_into_is_listed_and_not_offered() {
         for (line, name, problem) in [
             (
-                "telemost?vp8channel@1",
-                "telemost",
-                "Telemost rooms are no longer carried",
-            ),
-            (
-                "yandex?vp8channel@1",
-                "telemost",
-                "Telemost rooms are no longer carried",
-            ),
-            (
                 "wbstream?datachannel@r",
+                "wbstream",
+                "WB Stream rooms are no longer carried",
+            ),
+            (
+                "wildberries?vp8channel@r",
                 "wbstream",
                 "WB Stream rooms are no longer carried",
             ),
@@ -1160,6 +1154,8 @@ mod module_tests {
             "ktalk",
             "vkteams",
             "bitrix24",
+            "telemost",
+            "yandex",
         ] {
             let entry = entries("u", &[format!("olcrtc://{name}?vp8channel@r#{KEY}$DE")]).remove(0);
             assert!(entry.connectable(), "{name}: {}", entry.problem);
