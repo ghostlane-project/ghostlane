@@ -53,8 +53,8 @@ internal class LinuxTunTraffic(
 }
 
 /**
- * macOS: the tun is hev's, and the kernel counts what crosses it, as it does
- * for Linux. There is no sing-box behind an engine's tunnel to ask for flows,
+ * macOS: the kernel counts what crosses the utun, the engine's or hev's, as it
+ * does for Linux. There is nothing behind an engine's tunnel to ask for flows,
  * so the utun's own link counters are the count: what it received is on its
  * way in, what it transmitted is on its way out. The lines behind it leave
  * beside the tun, in the helper's group or bound to the physical interface,

@@ -18,6 +18,7 @@ import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.desktopRulesHome
 import java.io.File
 import java.nio.file.Files
+import org.olcbox.app.vpn.desktop.engine.HandedTunnel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -185,5 +186,35 @@ class MacRoutingTest {
 
         val start = manager.substringAfter("private suspend fun startDesktopMode(").substringBefore("try {")
         assertEquals(2, start.split("macOsTunController.endRestart()").size - 1, "another mode, and no server to start")
+    }
+
+    // The session the engine serves the Mac's tunnel from: the core's `tun`
+    // inbound beside its port, the name rule naming both, and the interface
+    // with the socket the engine asks for its descriptor on.
+    @Test
+    fun aLineInATunnelTheEngineServesNamesTheInterfaceAndTheSocket() = runTest {
+        val handed = HandedTunnel("utun231", "/var/run/org.olcbox.app.tunneld.sock")
+        val asked = LineRequest(
+            spec = requireNotNull(LinkParser.parse(reality)),
+            kind = "Vless",
+            port = 10808,
+            routing = Routing.Global,
+            verboseLogs = false,
+            login = SocksLogin("session-user", "session-pass"),
+            serverResolver = null,
+            autoDetectInterface = true,
+            bindInterface = "en0",
+            anotherPort = { error("one process, one port") },
+            tunnel = handed,
+        )
+        val line = HostSession.line(asked, noName) { "en0" }
+        val core = Json.parseToJsonElement(line.core).jsonObject
+        val inbounds = core.getValue("inbounds").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("in", "tun"), inbounds.map { it.getValue("tag").jsonPrimitive.content })
+        assertEquals("password", inbounds[0].getValue("settings").jsonObject.getValue("auth").jsonPrimitive.content)
+        val session = Json.parseToJsonElement(HostSession.text(line.core, bind = line.bind, tunnel = handed)).jsonObject
+        val tunnel = session.getValue("tunnel").jsonObject
+        assertEquals("utun231", tunnel.getValue("interface").jsonPrimitive.content)
+        assertEquals("/var/run/org.olcbox.app.tunneld.sock", tunnel.getValue("socket").jsonPrimitive.content)
     }
 }

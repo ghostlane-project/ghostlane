@@ -30,6 +30,7 @@ import org.olcbox.app.vpn.desktop.DesktopDnsResolver
 import org.olcbox.app.vpn.desktop.engine.DesktopEngine
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
 import org.olcbox.app.vpn.desktop.engine.FrontRequest
+import org.olcbox.app.vpn.desktop.engine.HandedTunnel
 import org.olcbox.app.vpn.desktop.engine.LineEngine
 import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.LineStarted
@@ -171,7 +172,7 @@ internal object HostSession {
                 SocksLogin(lanSettings.lanUsername, lanSettings.lanPassword),
             )
         } else null
-        val plan = CoreInbound.Plan(CoreInbound.Proxy(request.port, request.login), lan)
+        val plan = CoreInbound.Plan(own(request.port, request.login, request.tunnel), lan)
         CoreInbound.refusal(plan)?.let { refuse(it) }
         val core = try {
             CoreInbound.build(spec, plan, handed.routing, geodata, request.verboseLogs, refilterDat = blockedOnly)
@@ -193,13 +194,37 @@ internal object HostSession {
         return CoreDns.directResolvers(named ?: DirectDns.Servers(emptyList()))
     }
 
-    /** The session file: protocol 1, the halves given, and the interface to bind to. */
-    fun text(core: String?, room: String? = null, bind: String? = null, geodataDir: String? = null): String = buildJsonObject {
+    /**
+     * The core's own inbound: proxy mode's port, and with a [tunnel] of the
+     * system's the core's `tun` inbound beside it, the port then asking for the
+     * session's login.
+     */
+    fun own(port: Int, login: SocksLogin?, tunnel: HandedTunnel?): CoreInbound.Own =
+        if (tunnel == null) CoreInbound.Proxy(port, login)
+        else CoreInbound.System(port, requireNotNull(login) { "a tunnel's session demands a login on its port" })
+
+    /**
+     * The session file: protocol 1, the halves given, the interface to bind to
+     * and the system's tunnel the core half serves.
+     */
+    fun text(
+        core: String?,
+        room: String? = null,
+        bind: String? = null,
+        geodataDir: String? = null,
+        tunnel: HandedTunnel? = null,
+    ): String = buildJsonObject {
         put("version", HostAssets.PROTOCOL)
         core?.let { put("core", Json.parseToJsonElement(it)) }
         room?.let { put("room", Json.parseToJsonElement(it)) }
         bind?.let { name -> putJsonObject("bind") { put("interface", name) } }
         geodataDir?.let { put("geodata_dir", it) }
+        tunnel?.let {
+            putJsonObject("tunnel") {
+                put("interface", it.interfaceName)
+                put("socket", it.socket)
+            }
+        }
     }.toString()
 
     private fun refuse(why: String): Nothing = throw IllegalStateException("$REFUSED: $why")
@@ -239,7 +264,7 @@ private class HostLine(
             log("$NAME: LAN sharing was left out: $problem")
             return sharing.copy(shareOnLan = false) to problem
         }
-        val own = CoreInbound.Proxy(request.port, request.login)
+        val own = HostSession.own(request.port, request.login, request.tunnel)
         // A line the core refuses for its own sake is still refused below:
         // only what the LAN inbound adds is left out here.
         if (CoreInbound.refusal(CoreInbound.Plan(own)) == null) {
@@ -278,8 +303,14 @@ private class HostLine(
         }
         val download = CoreLines.downloadServer(line.spec)
         request.beforeLaunch(line.spec.host, download)
-        val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir)
-        val onEvent = { event: HostEvent -> HostEvents.logLine(event)?.let { log("$NAME: $it") } ?: Unit }
+        val tunnel = request.tunnel
+        // The engine before this one is gone, and what it said of the tunnel with it.
+        tunnel?.forget()
+        val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir, tunnel = tunnel)
+        val onEvent = { event: HostEvent ->
+            if (event is HostEvent.Tunnel && event.interfaceName == tunnel?.interfaceName) tunnel?.heard(event.taken)
+            HostEvents.logLine(event)?.let { log("$NAME: $it") } ?: Unit
+        }
         val onStderr = { text: String -> log("$NAME: $text") }
         val run = if (runner == null) {
             HostProcess.run(program, session, onEvent, onStderr, sessionParent).also { current = it }

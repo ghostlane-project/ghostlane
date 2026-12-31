@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.desktop
 
+import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.SessionFailover
@@ -7,6 +8,7 @@ import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.vpn.DesktopMode
 import org.olcbox.app.vpn.DesktopSocksProxySettings
+import org.olcbox.app.vpn.desktop.engine.HandedTunnel
 
 /** Which of a connected desktop session's processes died. */
 internal enum class DeadProcess {
@@ -55,7 +57,13 @@ internal data class SessionBuild(
      * sign in with and the core to read. Fixed for as long as the tunnel lives, so a line that
      * would be given another list is a full restart.
      */
-    val outsideApps: List<String> = emptyList()
+    val outsideApps: List<String> = emptyList(),
+    /**
+     * The tunnel the engine's core serves itself, which every line of the
+     * session is then given; null where hev stands in front of the session's
+     * port, or nothing does.
+     */
+    val tunnel: HandedTunnel? = null
 )
 
 /** What becomes of a session when another location is chosen while it runs. */
@@ -83,6 +91,13 @@ internal enum class LineChange {
 
     /** See [SessionBuild.letsEveryLineOut]. */
     TunBuiltForOneLine,
+
+    /**
+     * The tunnel is served by the engine's core ([SessionBuild.tunnel]), and
+     * the line chosen has no core in front of it to serve it: the external
+     * module's.
+     */
+    NoCoreForTheTun,
 
     /**
      * A room, where another program takes this app's connections over. What
@@ -190,7 +205,9 @@ internal object LineSupervision {
         /** What a start of the line now would hand the engine of the programs kept outside the line. */
         outsideApps: List<String> = session?.outsideApps ?: emptyList(),
         /** The line is a room, and another program takes this app's connections over. */
-        roomTakenOver: Boolean = false
+        roomTakenOver: Boolean = false,
+        /** The line has the engine's core in it, or in front of it, to serve a tunnel with. */
+        lineHasCore: Boolean = true
     ): LineChange {
         if (session == null) return LineChange.NoSession
         return when {
@@ -199,6 +216,7 @@ internal object LineSupervision {
             outsideApps != session.outsideApps -> LineChange.RoutingChanged
             !sameListener(socks, session.socks) -> LineChange.SocksChanged
             !tunRunning -> LineChange.TunNotRunning
+            session.tunnel != null && !lineHasCore -> LineChange.NoCoreForTheTun
             !session.letsEveryLineOut -> LineChange.TunBuiltForOneLine
             roomTakenOver && mode == DesktopMode.WindowsTun -> LineChange.RoomBeforeTheTun
             else -> LineChange.BehindTun
@@ -287,10 +305,17 @@ internal object LineSupervision {
     fun linesToTry(
         candidates: List<SmartConnect.Step>,
         session: SessionBuild,
-        engine: FailedEngine
+        engine: FailedEngine,
+        /** Whether a line has the engine's core in it, or in front of it, to serve a tunnel with. */
+        hasCore: (LocationConfig) -> Boolean = { true }
     ): LinesToTry {
         if (!session.letsEveryLineOut) return LinesToTry(emptyList(), tunLetsNoOtherLineOut = true)
-        if (session.mode != DesktopMode.LinuxTun) return LinesToTry(candidates)
+        if (session.mode != DesktopMode.LinuxTun) {
+            // A line with no core cannot take a tunnel the core serves over.
+            return LinesToTry(
+                if (session.tunnel == null) candidates else candidates.filter { hasCore(it.entry.location) }
+            )
+        }
         return when (engine) {
             FailedEngine.Down -> LinesToTry(candidates)
             FailedEngine.Running -> LinesToTry(emptyList(), rootEngineRuns = true)

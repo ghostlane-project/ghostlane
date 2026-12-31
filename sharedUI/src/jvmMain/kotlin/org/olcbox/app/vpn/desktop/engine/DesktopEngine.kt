@@ -15,6 +15,9 @@ import org.olcbox.app.vpn.desktop.PhysicalInterfaceWatch
 import org.olcbox.app.vpn.desktop.WatchedEngine
 import org.olcbox.app.vpn.desktop.engine.host.HostEngine
 import java.nio.file.Path
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * What carries the lines of a desktop session.
@@ -147,7 +150,9 @@ internal class LineRequest(
      * second server its answers come from where it has one, and waited for
      * before the line's program runs.
      */
-    val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> }
+    val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> },
+    /** The system's tunnel this line's core serves itself; null where something else stands in front of [port]. */
+    val tunnel: HandedTunnel? = null
 )
 
 /**
@@ -167,6 +172,30 @@ internal interface LineRunner {
      * and read from it as the output of the process this returns.
      */
     suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process
+}
+
+/**
+ * A tunnel that the engine serves itself, made by somebody who may (the Mac's
+ * helper) and handed to it: the session names [interfaceName] and the [socket]
+ * it asks for the interface's descriptor on. What the engine of the session
+ * then says of it is kept here.
+ */
+internal class HandedTunnel(val interfaceName: String, val socket: String) {
+    private val state = MutableStateFlow(false)
+
+    /** An engine is about to be started: what the one before it said is no longer so. */
+    fun forget() {
+        state.value = false
+    }
+
+    /** The engine said it has the interface, or let it go. */
+    fun heard(taken: Boolean) {
+        state.value = taken
+    }
+
+    /** True once the engine says it has the interface; false when [timeoutMs] pass first. */
+    suspend fun awaitTaken(timeoutMs: Long): Boolean =
+        withTimeoutOrNull(timeoutMs) { state.first { it } } != null
 }
 
 /** The front before a room: it listens on [port], demands [login] and hands on to the room's own port. */
@@ -270,7 +299,9 @@ internal data class RoomRequest(
      * Windows, where it is the adapter's alias read before the tun); null lets
      * the engine ask.
      */
-    val bindInterface: String? = null
+    val bindInterface: String? = null,
+    /** The system's tunnel the front's core serves itself; a room without a front has no core to. */
+    val tunnel: HandedTunnel? = null
 )
 
 /** The front before a room, as the room's own process runs it: it listens on [port], demands [login] and applies [routing]. */
@@ -312,6 +343,9 @@ internal interface RoomLaunch {
 
     /** [line] says this start has failed for good. */
     fun saysFailed(line: String): Boolean
+
+    /** [line] says the engine took the system's tunnel (true) or let it go (false); null of any other line. */
+    fun saysTunnel(line: String): Boolean? = null
 
     /** [line] as the log and a failure say it; what the program printed when it needs no reading. */
     fun said(line: String): String = line

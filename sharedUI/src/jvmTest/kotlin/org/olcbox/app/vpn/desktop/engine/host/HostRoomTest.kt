@@ -27,6 +27,7 @@ import org.olcbox.app.vpn.desktop.engine.RoomRequest
 import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
+import org.olcbox.app.vpn.desktop.engine.HandedTunnel
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -281,5 +282,40 @@ class HostRoomTest {
         )
         file.setExecutable(true, true)
         return file.toPath()
+    }
+
+    @Test
+    fun aFrontInATunnelTheEngineServesHasTheTunInboundAndItsNamesGoToTheCore() {
+        val handed = HandedTunnel("utun231", "/var/run/tunneld")
+        val front = RoomFront(20808, SocksLogin("session-user", "session-pass"), rules(RoutingMode.Global), verboseLogs = false)
+        val text = session(request(front).copy(tunnel = handed))
+        assertEquals("utun231", text.getValue("tunnel").jsonObject.getValue("interface").jsonPrimitive.content)
+        val core = text.getValue("core").jsonObject
+        assertEquals(
+            listOf("in", "tun"),
+            core.getValue("inbounds").jsonArray.map { it.jsonObject.getValue("tag").jsonPrimitive.content }
+        )
+        val names = core.getValue("routing").jsonObject.getValue("rules").jsonArray.map { it.jsonObject }
+            .single { it["port"]?.jsonPrimitive?.content == "53" && "network" in it }
+        assertEquals(listOf("in", "tun"), names.getValue("inboundTag").jsonArray.map { it.jsonPrimitive.content })
+        // A room with no core in front of it has nothing to serve a tunnel with.
+        assertFalse("tunnel" in session(request().copy(tunnel = handed)))
+    }
+
+    @Test
+    fun whatTheEngineSaysOfItsTunnelIsHeardOfThatTunnelOnly() {
+        // The stand-in program is a shell script.
+        if (!posix()) return
+        val launch = HostRoom(binary = { error("not run") })
+            .let { room ->
+                val handed = HandedTunnel("utun231", "/var/run/tunneld")
+                val program = standIn(protocol = 1)
+                val front = RoomFront(20808, SocksLogin("session-user", "session-pass"), rules(RoutingMode.Global), verboseLogs = false)
+                room.launch(program, request(front).copy(tunnel = handed))
+            }
+        assertEquals(true, launch.saysTunnel("""{"event":"tunnel","interface":"utun231","taken":true}"""))
+        assertEquals(false, launch.saysTunnel("""{"event":"tunnel","interface":"utun231","taken":false}"""))
+        assertNull(launch.saysTunnel("""{"event":"tunnel","interface":"utun9","taken":true}"""))
+        assertNull(launch.saysTunnel("""{"event":"ready","inbounds":[]}"""))
     }
 }

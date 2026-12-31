@@ -34,6 +34,7 @@ import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
+import org.olcbox.app.vpn.desktop.engine.HandedTunnel
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -621,6 +622,35 @@ class HostEngineTest {
     private fun posix(): Boolean = "posix" in FileSystems.getDefault().supportedFileAttributeViews()
 
     /** A program that answers `version` with [protocol] and `run` as [run] says, as the engine prints its lines. */
+    @Test
+    fun theLineHearsThatItsEngineTookTheTunnel() = runBlocking {
+        if (!posix()) return@runBlocking
+        val serving = listOf(
+            SERVES[0],
+            """    echo '{"event":"tunnel","interface":"utun231","taken":true}'""",
+            "    cat > /dev/null",
+        )
+        val program = standIn(protocol = 1, run = serving)
+        val engine = HostEngine(host, binary = { program }, serverAddress = noName, sessionParent = sessions)
+        val handed = HandedTunnel("utun231", "/var/run/tunneld")
+        // Said by the engine before this one: not so for the one being started.
+        handed.heard(true)
+        val asked = request(reality, port = 41080, login = SocksLogin("session-user", "session-pass"))
+        engine.line.start(
+            LineRequest(
+                spec = asked.spec, kind = asked.kind, port = asked.port, routing = asked.routing, verboseLogs = false,
+                login = asked.login, serverResolver = null, autoDetectInterface = false, bindInterface = null,
+                anotherPort = asked.anotherPort, tunnel = handed,
+            )
+        )
+        try {
+            assertTrue(handed.awaitTaken(10_000))
+            assertTrue("the engine serves the tunnel utun231" in logText(), logText())
+        } finally {
+            engine.line.stopNow()
+        }
+    }
+
     private fun standIn(protocol: Int, run: List<String>): Path {
         val name = "stand-in-$protocol-" + (if (run === FAILS) "fails" else "serves")
         val script = listOf(

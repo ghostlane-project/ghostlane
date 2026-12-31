@@ -92,6 +92,12 @@ internal sealed interface HostEvent {
     /** `ready`: every listener is bound and a room is joined. Once a run. */
     data class Ready(val inbounds: List<Inbound>) : HostEvent
 
+    /**
+     * `tunnel`: the system's tunnel the session names is served ([taken]), or
+     * is gone and the engine waits for another of the name.
+     */
+    data class Tunnel(val interfaceName: String, val taken: Boolean) : HostEvent
+
     /** `session_opened`: a room session opened, the first and each after a hop or a reconnect. */
     data class SessionOpened(val room: String, val sessionId: String) : HostEvent
 
@@ -118,7 +124,7 @@ internal sealed interface HostEvent {
 internal object HostEvents {
     /** Every kind the parser reads, as `event` names it. */
     val KINDS: List<String> = listOf(
-        "version", "check_config", "bound", "warning", "ready", "session_opened", "log",
+        "version", "check_config", "bound", "warning", "ready", "tunnel", "session_opened", "log",
         "probe", "olc_check", "olc_ping", "error", "ended"
     )
 
@@ -163,6 +169,7 @@ internal object HostEvents {
             "bound" -> HostEvent.Bound(string("interface"))
             "warning" -> HostEvent.Warning(word("source", HostSource.entries), stringOrNull("path"), string("message"))
             "ready" -> HostEvent.Ready(array("inbounds").map { inbound(it) })
+            "tunnel" -> HostEvent.Tunnel(string("interface"), boolean("taken"))
             "session_opened" -> HostEvent.SessionOpened(string("room"), string("session_id"))
             "log" -> HostEvent.Log(word("source", HostSource.entries), word("level", HostLevel.entries), string("line"))
             "probe", "olc_check", "olc_ping" -> HostEvent.Answer(
@@ -237,6 +244,9 @@ internal object HostEvents {
         is HostEvent.Log -> "${event.source.word}: ${event.line}"
         is HostEvent.Warning -> "${event.source.word} warning${event.path?.let { " at $it" }.orEmpty()}: ${event.message}"
         is HostEvent.Bound -> "the sockets leave by ${event.interfaceName}"
+        is HostEvent.Tunnel ->
+            if (event.taken) "the engine serves the tunnel ${event.interfaceName}"
+            else "the engine let the tunnel ${event.interfaceName} go"
         is HostEvent.Ready -> "ready: " + event.inbounds.joinToString(", ") { "${it.tag ?: "(no tag)"} on ${it.address}" }
         is HostEvent.SessionOpened -> "a room session opened"
         is HostEvent.Ended -> "ended (${event.reason.word})" +
