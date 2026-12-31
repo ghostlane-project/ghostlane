@@ -45,7 +45,7 @@ jobs:
       fail-fast: false
       matrix:
         lines: [websocket]
-        machine: [1, 2, 3, 4, 5]
+        machine: [1, 2, 3, 4]
         told: [knobs]
         program: [knoblab.py]
         include:
@@ -55,13 +55,15 @@ jobs:
           - {lines: httpupgrade, machine: 1, told: knobs, program: knoblab.py}
           - {lines: httpupgrade, machine: 2, told: knobs, program: knoblab.py}
           - {lines: trojan, machine: 1, told: knobs, program: knoblab.py}
-          - {lines: grpc, machine: 1, told: knobs, program: knoblab.py}
           - {lines: xhttp, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: grpc, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: vmess, machine: 1, told: knobs, program: knoblab.py}
+          - {lines: plain, machine: 1, told: knobs, program: knoblab.py}
           - {lines: wireguard, machine: 1, told: knobs-wg, program: knoblab.py}
           - {lines: wireguard, machine: 2, told: knobs-wg, program: knoblab.py}
+          - {lines: wireguard, machine: 3, told: knobs-wg, program: knoblab.py}
           - {lines: masque, machine: 1, told: knobs-wg, program: knoblab.py}
           - {lines: masque, machine: 2, told: knobs-wg, program: knoblab.py}
-          - {lines: masque, machine: 3, told: knobs-wg, program: knoblab.py}
           - {lines: amneziawg, machine: 1, told: knobs-wg, program: knoblab.py}
     name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
