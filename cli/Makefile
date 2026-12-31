@@ -1,10 +1,10 @@
 # cli/Makefile
 #
-# The Linux CLI: the Rust program (cli/Cargo.toml), the core's engine and the
-# tun's hev beside it, in deb, rpm, apk and Arch packages, tarballs, sums, a
+# The Linux CLI: the Rust program (cli/Cargo.toml) and the core's engine beside
+# it, in deb, rpm, apk and Arch packages, tarballs, sums, a
 # signature and the image. packaging/build-arch.sh builds and stages one
-# architecture; the engine (ghostlane-engine) and hev (hev-socks5-tunnel) come
-# from the Core build (see its header). A build that fetched the external
+# architecture; the engine (ghostlane-engine) comes from the Core build (see its
+# header). A build that fetched the external
 # module's program (EXT_MODULE_DIR, see build-arch.sh) carries it in every
 # package beside the engine; one that did not is as it was.
 VERSION ?= dev
@@ -54,7 +54,7 @@ package: build-all
 tarballs: build-all
 	@for a in $(ARCHES); do \
 	  stage=dist/stage-$$a; rm -rf $$stage; mkdir -p $$stage; \
-	  command cp -f dist/linux-$$a/ghostlane dist/linux-$$a/ghostlane-engine dist/linux-$$a/ghostlane-hev packaging/ghostlane.service packaging/ghostlane-names.service packaging/README.md LICENSE COPYRIGHT $$stage/; \
+	  command cp -f dist/linux-$$a/ghostlane dist/linux-$$a/ghostlane-engine packaging/ghostlane.service packaging/ghostlane-names.service packaging/README.md LICENSE COPYRIGHT $$stage/; \
 	  if [ -f dist/linux-$$a/ghostlane-ext ]; then command cp -f dist/linux-$$a/ghostlane-ext $$stage/; fi; \
 	  command cp -f packaging/openrc/ghostlane $$stage/ghostlane.openrc; \
 	  mkdir $$stage/shell && command cp -f packaging/shell/* $$stage/shell/; \

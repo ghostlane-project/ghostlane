@@ -1693,7 +1693,6 @@ jobs:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
       OLCBOX_CRYPT_KEY_V1: ${{ secrets.OLCBOX_CRYPT_KEY_V1 }}
       CORE_OUT: ${{ github.workspace }}/out/linux
-      HEV_OUT: ${{ github.workspace }}/out/hev-linux
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The key reaches the step that signs with it and no other; a dry run
@@ -1726,9 +1725,9 @@ jobs:
           bash scripts/ext-module.sh fetch --platform desktop \
             --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl --target armv7-unknown-linux-musleabihf \
             "$RUNNER_TEMP/ext-module"
-      # The engine of the three targets and hev, built here from their sources:
-      # a release takes no program from a cache.
-      - name: Build the engines and hev
+      # The engine of the three targets, built here from its source: a release
+      # takes no program from a cache.
+      - name: Build the engines
         run: |
           set -euo pipefail
           sudo apt-get update -q

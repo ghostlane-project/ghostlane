@@ -13,7 +13,7 @@ Everything below is for building the app yourself; the [downloads](../../../../R
 | macOS: TUN, proxy | root daemon via `SMAppService` running hev behind the engine; OS proxy settings and a PAC otherwise | `ghostlane-engine`, a child of the app, and of the daemon with the kill switch on |
 | Windows: TUN, proxy | hev + Wintun, the line leaving by the interface the machine leaves by; the tunnel answers every name itself and the firewall refuses port 53 beside it; OS proxy settings otherwise | `ghostlane-engine`, a child of the app |
 | Linux: TUN | an interface `ghostlane-engine` serves itself + policy routes; an optional kill switch on a dummy device. A room with no core in front of it and the external module's lines go through `hev-socks5-tunnel` | `ghostlane-engine`, a child of the app |
-| Linux CLI | the same hev and policy routes, or a local proxy | `ghostlane-engine`, a child of the CLI |
+| Linux CLI | an interface `ghostlane-engine` serves itself + policy routes, or a local proxy | `ghostlane-engine`, a child of the CLI |
 
 On Windows the system-wide tunnel asks for UAC elevation when it starts and uses the bundled
 Wintun. On Linux it asks for the password through `pkexec` and needs `iproute2` and

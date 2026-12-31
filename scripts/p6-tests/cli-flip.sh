@@ -4,7 +4,7 @@
 #   - cli/ holds a Go module, a Go file or a built Go program;
 #   - cli/Makefile builds with Go, or does not build the Rust program;
 #   - a package spec or the image does not carry ghostlane-engine and the tun's
-#     ghostlane-hev beside ghostlane;
+#     the engine beside ghostlane;
 #   - the Linux CLI's jobs (PR Checks' `cli`, release.yml's build-cli, rust-cli.yml)
 #     set up or run Go, or the install smoke does not read `core`;
 #   - an allow-list file of a CLI package is still in scripts/no-go-allow.d.
@@ -32,7 +32,6 @@ grep -q 'cargo' "$make" || bad "cli/Makefile does not build with cargo"
 for f in cli/packaging/nfpm.yaml cli/packaging/docker/stage.sh cli/packaging/docker/Dockerfile cli/Makefile; do
   [ -f "$root/$f" ] || { bad "no $f"; continue; }
   grep -q 'ghostlane-engine' "$root/$f" || bad "$f does not carry ghostlane-engine"
-  grep -q 'ghostlane-hev' "$root/$f" || bad "$f does not carry ghostlane-hev"
 done
 
 release="$root/.github/workflows/release.yml"
