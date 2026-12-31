@@ -604,6 +604,10 @@ class XrayConfigIosCoreTest {
         is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
         is OutboundSpec.Vmess -> LocationKind.Vmess
         is OutboundSpec.Socks -> LocationKind.Socks
+        is OutboundSpec.Tuic -> LocationKind.Tuic
+        is OutboundSpec.AnyTls -> LocationKind.AnyTls
+        is OutboundSpec.WireGuard -> LocationKind.WireGuard
+        is OutboundSpec.Masque -> LocationKind.Masque
     }
 
     /** A location of [link], as the list stores one: its kind, the link, a name. */

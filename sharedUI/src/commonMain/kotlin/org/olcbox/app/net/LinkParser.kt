@@ -24,7 +24,10 @@ object LinkParser {
     )
 
     /** The schemes [parse] reads; the importer takes a line only when it starts with one. */
-    val SCHEMES = listOf("vless://", "hysteria2://", "hy2://", "trojan://", "ss://", "vmess://", "socks://", "socks5://")
+    val SCHEMES = listOf(
+        "vless://", "hysteria2://", "hy2://", "trojan://", "ss://", "vmess://", "socks://", "socks5://",
+        "tuic://", "anytls://", "masque://", WgQuick.VPN_SCHEME,
+    ) + ProxyLinks.WIREGUARD_SCHEMES
 
     fun supports(line: String): Boolean = SCHEMES.any { line.trim().startsWith(it) }
 
@@ -39,7 +42,13 @@ object LinkParser {
             t.startsWith("vmess://") -> parseVmess(t)
             t.startsWith("socks5://") -> parseSocks(t, "socks5://")
             t.startsWith("socks://") -> parseSocks(t, "socks://")
-            else -> null
+            t.startsWith("tuic://") -> ProxyLinks.tuic(t)
+            t.startsWith("anytls://") -> ProxyLinks.anyTls(t)
+            t.startsWith("masque://") -> ProxyLinks.masque(t)
+            // One link is one server: the first peer of the file the key holds.
+            t.startsWith(WgQuick.VPN_SCHEME) ->
+                WgQuick.linksOfKey(t)?.first()?.let { ProxyLinks.wireGuard(it, "wireguard://") }
+            else -> ProxyLinks.WIREGUARD_SCHEMES.firstOrNull { t.startsWith(it) }?.let { ProxyLinks.wireGuard(t, it) }
         }
     }
 
@@ -549,7 +558,7 @@ object LinkParser {
      * yields replacement characters rather than throwing, because a mangled name
      * must not cost the user the whole subscription.
      */
-    private fun urlDecode(s: String): String {
+    internal fun urlDecode(s: String): String {
         val out = StringBuilder()
         val pending = mutableListOf<Byte>()
 

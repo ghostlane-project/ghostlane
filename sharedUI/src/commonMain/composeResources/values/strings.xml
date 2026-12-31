@@ -488,7 +488,7 @@
     <string name="show_password">Show password</string>
     <string name="show_system_apps">Show system apps</string>
     <string name="session_moved_to">This server stopped answering. Moved to %1$s</string>
-    <string name="hysteria2_blocked_switched">Hysteria2 does not work on this network. Switched to %1$s.</string>
+    <string name="udp_blocked_switched">%1$s does not work on this network. Switched to %2$s.</string>
     <string name="connect_failed_because">Could not connect: %1$s</string>
     <string name="smart_blocked_checking">%1$s is blocked here, checking %2$s…</string>
     <string name="smart_checking">Checking %1$s…</string>
@@ -625,6 +625,9 @@
     <string name="wire_https">Looks like ordinary HTTPS</string>
     <string name="wire_hysteria2">obfuscated QUIC over UDP</string>
     <string name="wire_relay">QUIC through a relay</string>
+    <string name="wire_quic">QUIC over UDP</string>
+    <string name="wire_wireguard">WireGuard over UDP</string>
+    <string name="wire_amneziawg">obfuscated WireGuard over UDP</string>
     <string name="wire_olcrtc">Looks like a %1$s media session</string>
     <string name="wire_open">a proxy with no encryption</string>
     <string name="wire_reality">Looks like a TLS handshake to a real website</string>

@@ -487,7 +487,7 @@
     <string name="show_password">显示密码</string>
     <string name="show_system_apps">显示系统应用</string>
     <string name="session_moved_to">此服务器不再响应，已切换到 %1$s</string>
-    <string name="hysteria2_blocked_switched">Hysteria2 在此网络中无法使用。已切换到 %1$s。</string>
+    <string name="udp_blocked_switched">%1$s 在此网络中无法使用。已切换到 %2$s。</string>
     <string name="connect_failed_because">连接失败：%1$s</string>
     <string name="smart_blocked_checking">%1$s 在这里被封锁，正在检查 %2$s…</string>
     <string name="smart_checking">正在检查 %1$s…</string>
@@ -624,6 +624,9 @@
     <string name="wire_https">看起来像普通 HTTPS</string>
     <string name="wire_hysteria2">基于 UDP 的混淆 QUIC</string>
     <string name="wire_relay">经中继转发的 QUIC</string>
+    <string name="wire_quic">基于 UDP 的 QUIC</string>
+    <string name="wire_wireguard">基于 UDP 的 WireGuard</string>
+    <string name="wire_amneziawg">基于 UDP 的混淆 WireGuard</string>
     <string name="wire_olcrtc">看起来像 %1$s 媒体会话</string>
     <string name="wire_open">不加密的代理</string>
     <string name="wire_reality">看起来像与真实网站的 TLS 握手</string>

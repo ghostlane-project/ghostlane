@@ -29,7 +29,7 @@ interface VpnManager {
      * Things the tunnel did on its own that the person should be told about,
      * as one-off sentences ready for the screen.
      *
-     * Today there is one: a Hysteria2 session moved to a TCP transport because
+     * Today there is one: a session over UDP moved to a TCP transport because
      * the carrier was killing its UDP (#27). The log records it too, but a
      * change the app makes to the user's own choice has to be visible without
      * opening the log. Empty where a platform has nothing to say.

@@ -39,6 +39,10 @@ class IosStartHostPinTest {
         is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
         is OutboundSpec.Vmess -> LocationKind.Vmess
         is OutboundSpec.Socks -> LocationKind.Socks
+        is OutboundSpec.Tuic -> LocationKind.Tuic
+        is OutboundSpec.AnyTls -> LocationKind.AnyTls
+        is OutboundSpec.WireGuard -> LocationKind.WireGuard
+        is OutboundSpec.Masque -> LocationKind.Masque
     }
 
     /** A location of [link], as the list stores one: its kind, the link, a name. */
@@ -63,6 +67,11 @@ class IosStartHostPinTest {
         "vmess" to VmessFixture.link(
             "ps" to "vm", "add" to "vm.example.com", "scy" to "auto", "net" to "ws", "path" to "/vm", "tls" to "tls",
         ),
+        "tuic" to "tuic://00010203-0405-0607-0809-0a0b0c0d0e0f:secret@tu.example.com:443#tuic",
+        "anytls" to "anytls://secret@at.example.com:443#anytls",
+        "wireguard" to "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@wg.example.com:51820" +
+            "?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D#wg",
+        "masque" to "masque://mq.example.com:443#masque",
     )
 
     private fun JsonObject.obj(key: String) = this[key]!!.jsonObject
@@ -72,6 +81,7 @@ class IosStartHostPinTest {
     /** The outbound's server address, in whichever form its protocol writes it. */
     private fun JsonObject.server(): String {
         val settings = out().obj("settings")
+        settings["peers"]?.let { return it.jsonArray.first().jsonObject.str("endpoint").substringBeforeLast(':') }
         val servers = settings["vnext"] ?: settings["servers"]
         return servers?.jsonArray?.first()?.jsonObject?.str("address") ?: settings.str("address")
     }
@@ -134,6 +144,17 @@ class IosStartHostPinTest {
         val vmess = stream("vmess")
         assertEquals("vm.example.com", vmess.obj("tlsSettings").str("serverName"))
         assertEquals("vm.example.com", vmess.obj("wsSettings").str("host"))
+        assertEquals("tu.example.com", stream("tuic").obj("tlsSettings").str("serverName"))
+        assertEquals("at.example.com", stream("anytls").obj("tlsSettings").str("serverName"))
+        assertEquals("mq.example.com", stream("masque").obj("tlsSettings").str("serverName"))
+    }
+
+    /** WireGuard's server is inside `endpoint`, which the extension pins as well ([IosHostPin]). */
+    @Test fun aWireGuardServerNamedByAHostnameIsHandedOverAtItsEndpoint() {
+        val start = assertIs<IosStart.Core>(IosCore.start(located(named.getValue("wireguard"))))
+        val handed = IosCore.handOver(start, XrayConfig.buildIosCore(start.spec, login))
+        assertTrue("\"endpoint\":\"$placeholder:51820\"" in handed, handed)
+        assertEquals("wg.example.com", start.hostPin?.server)
     }
 
     /** An XHTTP line on [host] whose answers come from [second]. */

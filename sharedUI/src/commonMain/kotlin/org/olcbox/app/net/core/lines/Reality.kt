@@ -21,15 +21,6 @@ internal object Reality : CoreLine {
     const val GRPC = "grpc-reality"
     const val XHTTP = "xhttp"
 
-    /**
-     * The names a link's `fp` is read as ([CoreSupport.helloName]) that
-     * xray-rust has no REALITY hello for: android and 360 offer no X25519
-     * key share, and the core refuses them under `realitySettings`. The line
-     * is carried with the Chrome hello instead ([hello]), and [helloNote]
-     * says so.
-     */
-    private val NO_REALITY_HELLO = setOf("android", "360")
-
     override val shapes: List<String> = listOf(RAW, GRPC, XHTTP)
 
     override fun shape(spec: OutboundSpec): String? {
@@ -43,11 +34,11 @@ internal object Reality : CoreLine {
     }
 
     /**
-     * A link's `fp` as `realitySettings` takes it: [CoreSupport.helloName],
-     * with the names the core has no REALITY hello for (android, 360) given
-     * the Chrome hello. Nothing else is made to look like another client.
+     * A link's `fp` as `realitySettings` takes it ([CoreSupport.realityHello]): a
+     * name the core has no REALITY hello for gets the Chrome hello, and
+     * [helloNote] says so. Nothing else is made to look like another client.
      */
-    fun hello(fp: String?): String = CoreSupport.helloName(fp).let { if (it in NO_REALITY_HELLO) "chrome" else it }
+    fun hello(fp: String?): String = CoreSupport.realityHello(fp)
 
     /**
      * The sentence for the caller's log when [spec]'s hello was swapped for
@@ -59,7 +50,7 @@ internal object Reality : CoreLine {
         if (shape(spec) == null) return null
         spec as OutboundSpec.Vless
         val asked = CoreSupport.helloName(spec.fingerprint)
-        return if (asked in NO_REALITY_HELLO) {
+        return if (asked != CoreSupport.realityHello(spec.fingerprint)) {
             "the link asks for the $asked hello, which the core has no REALITY form of: the Chrome hello is used instead"
         } else {
             null

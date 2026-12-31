@@ -97,6 +97,10 @@ data class LocationConfig(
             is OutboundSpec.Shadowsocks -> said.copy(tag = "")
             is OutboundSpec.Vmess -> said.copy(tag = "")
             is OutboundSpec.Socks -> said.copy(tag = "")
+            is OutboundSpec.Tuic -> said.copy(tag = "")
+            is OutboundSpec.AnyTls -> said.copy(tag = "")
+            is OutboundSpec.WireGuard -> said.copy(tag = "")
+            is OutboundSpec.Masque -> said.copy(tag = "")
             null -> null
         }
         return copy(name = "", caption = "", rawLink = rawLink.takeIf { spec == null }) to spec
@@ -111,7 +115,7 @@ data class LocationConfig(
     fun isComplete(): Boolean = when (kind) {
         LocationKind.Olcrtc -> id.isNotBlank() && key.isNotBlank()
         LocationKind.Vless, LocationKind.Hysteria2, LocationKind.Trojan, LocationKind.Shadowsocks, LocationKind.Vmess,
-        LocationKind.Socks ->
+        LocationKind.Socks, LocationKind.Tuic, LocationKind.AnyTls, LocationKind.WireGuard, LocationKind.Masque ->
             rawLink?.let { LinkParser.parse(it) != null } ?: false
     }
 
@@ -173,6 +177,9 @@ data class LocationConfig(
             listOfNotNull("VMess", spec?.transport?.label(), "TLS".takeIf { spec?.tls != null })
         }
         LocationKind.Socks -> listOf("SOCKS5")
+        // What tells these apart is the protocol itself, or AmneziaWG from WireGuard.
+        LocationKind.Tuic, LocationKind.AnyTls, LocationKind.WireGuard, LocationKind.Masque ->
+            listOf(transportKind().label())
     }
 
     companion object {

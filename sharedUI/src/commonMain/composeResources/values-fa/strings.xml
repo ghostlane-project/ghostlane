@@ -488,7 +488,7 @@
     <string name="show_password">نمایش گذرواژه</string>
     <string name="show_system_apps">نمایش برنامه‌های سیستمی</string>
     <string name="session_moved_to">این سرور دیگر پاسخ نمی‌دهد. به %1$s منتقل شد</string>
-    <string name="hysteria2_blocked_switched">Hysteria2 در این شبکه کار نمی‌کند. به %1$s تغییر کرد.</string>
+    <string name="udp_blocked_switched">%1$s در این شبکه کار نمی‌کند. به %2$s تغییر کرد.</string>
     <string name="connect_failed_because">اتصال برقرار نشد: %1$s</string>
     <string name="smart_blocked_checking">%1$s اینجا مسدود است، در حال بررسی %2$s…</string>
     <string name="smart_checking">در حال بررسی %1$s…</string>
@@ -625,6 +625,9 @@
     <string name="wire_https">شبیه HTTPS معمولی</string>
     <string name="wire_hysteria2">QUIC پوشیده روی UDP</string>
     <string name="wire_relay">QUIC از طریق رله</string>
+    <string name="wire_quic">QUIC روی UDP</string>
+    <string name="wire_wireguard">WireGuard روی UDP</string>
+    <string name="wire_amneziawg">WireGuard پوشیده روی UDP</string>
     <string name="wire_olcrtc">شبیه یک نشست رسانه‌ای %1$s</string>
     <string name="wire_open">یک پراکسی بدون رمزگذاری</string>
     <string name="wire_reality">شبیه دست‌دهی TLS با یک وب‌سایت واقعی</string>

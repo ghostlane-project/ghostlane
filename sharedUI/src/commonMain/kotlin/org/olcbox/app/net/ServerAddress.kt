@@ -72,8 +72,10 @@ object ServerAddress {
         is OutboundSpec.Vless -> spec.plain && spec.encryption == null
         is OutboundSpec.Vmess -> spec.tls == null && spec.security.lowercase() in setOf("none", "zero")
         is OutboundSpec.Socks -> true
-        // Hysteria 2 is QUIC, Trojan here is TLS, and the Shadowsocks methods taken are all AEAD.
-        is OutboundSpec.Hysteria2, is OutboundSpec.Trojan, is OutboundSpec.Shadowsocks -> false
+        // Hysteria 2 and TUIC are QUIC, Trojan and AnyTLS here are TLS, the Shadowsocks methods taken
+        // are all AEAD, and WireGuard and MASQUE encrypt by their nature.
+        is OutboundSpec.Hysteria2, is OutboundSpec.Trojan, is OutboundSpec.Shadowsocks, is OutboundSpec.Tuic,
+        is OutboundSpec.AnyTls, is OutboundSpec.WireGuard, is OutboundSpec.Masque -> false
     }
 
     private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home.arpa", ".internal")

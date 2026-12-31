@@ -40,6 +40,7 @@ enum HostPinTests {
         aNameThatDoesNotResolveIsRefusedWithTheAppsSentence()
         aConfigWithoutAPinIsLeftAlone()
         theDirectResolverAndThePinEachFillTheirOwn()
+        aWireGuardEndpointTakesTheAddressBeforeItsPort()
         anAnswerTheNetworkDoesNotRouteWaitsForABetterOne()
         aStandInIsNoAnswerWhileAnotherKnows()
         queriesAreWrittenAsAResolverReadsThem()
@@ -145,6 +146,24 @@ enum HostPinTests {
         check(HostPin.apply(to: own, lookup: { _ in asked += 1; return [] }, routes: { _ in true }) == .unchanged,
               "an address the app wrote as the line's own")
         check(asked == 0, "no name is asked for either")
+    }
+
+    static func aWireGuardEndpointTakesTheAddressBeforeItsPort() {
+        let wireguard = #"{"meta":{"hostPin":{"server":"edge.example.com","unresolved":"x"}},"# +
+            #""outbounds":[{"tag":"out","protocol":"wireguard","settings":{"peers":[{"endpoint":"198.51.100.54:51820"}]}}]}"#
+        guard case .pinned(let v4, false) = HostPin.apply(to: wireguard, lookup: { _ in ["203.0.113.7"] }, routes: { _ in true }) else {
+            check(false, "an endpoint is pinned")
+            return
+        }
+        check(v4.contains(#""endpoint":"203.0.113.7:51820""#), "the port stays: \(v4)")
+        guard case .pinned(let v6, true) = HostPin.apply(to: wireguard, lookup: { _ in ["2001:db8::7"] }, routes: { _ in true }) else {
+            check(false, "an endpoint is pinned to IPv6")
+            return
+        }
+        check(v6.contains(#""endpoint":"[2001:db8::7]:51820""#), "an IPv6 address takes brackets: \(v6)")
+        let nameless = wireguard.replacingOccurrences(of: #""server":"edge.example.com","#, with: "")
+        check(HostPin.apply(to: nameless, lookup: { _ in [] }, routes: { _ in true }) == .refused(HostPin.unreadable),
+              "an endpoint at the placeholder is never dialled")
     }
 
     static func theDirectResolverAndThePinEachFillTheirOwn() {

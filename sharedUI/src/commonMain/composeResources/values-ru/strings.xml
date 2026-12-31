@@ -490,7 +490,7 @@
     <string name="show_password">Показать пароль</string>
     <string name="show_system_apps">Показывать системные</string>
     <string name="session_moved_to">Сервер перестал отвечать. Переключились на %1$s</string>
-    <string name="hysteria2_blocked_switched">Hysteria2 в этой сети не работает. Переключено на %1$s.</string>
+    <string name="udp_blocked_switched">%1$s в этой сети не работает. Переключено на %2$s.</string>
     <string name="connect_failed_because">Не удалось подключиться: %1$s</string>
     <string name="smart_blocked_checking">%1$s здесь заблокирован, проверяем %2$s…</string>
     <string name="smart_checking">Проверяем %1$s…</string>
@@ -627,6 +627,9 @@
     <string name="wire_https">Выглядит как обычный HTTPS</string>
     <string name="wire_hysteria2">замаскированный QUIC поверх UDP</string>
     <string name="wire_relay">QUIC через ретранслятор</string>
+    <string name="wire_quic">QUIC поверх UDP</string>
+    <string name="wire_wireguard">WireGuard поверх UDP</string>
+    <string name="wire_amneziawg">замаскированный WireGuard поверх UDP</string>
     <string name="wire_olcrtc">Выглядит как медиасессия %1$s</string>
     <string name="wire_open">прокси без шифрования</string>
     <string name="wire_reality">Выглядит как TLS-рукопожатие с настоящим сайтом</string>

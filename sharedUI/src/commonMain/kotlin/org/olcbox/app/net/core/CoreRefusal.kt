@@ -34,6 +34,9 @@ object CoreRefusal {
      */
     const val WAIVED_CHECKS = "the link waives certificate checks (allowInsecure), which the core does not do"
 
+    /** A port no dial takes, for the kinds whose link reads any number. */
+    const val BROKEN_PORT = "the port is not one from 1 to 65535"
+
     /** Why the core would refuse [spec], or null when it takes it. */
     fun of(spec: OutboundSpec, lines: List<CoreLine> = CoreLines.all): String? {
         spec.unsupported?.let { return it }

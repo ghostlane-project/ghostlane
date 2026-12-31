@@ -2,6 +2,8 @@ package org.olcbox.app.ui.components.kit
 
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.SubscriptionSort
+import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.OlcrtcSlots
 import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.transportKind
@@ -41,8 +43,19 @@ fun wireShape(config: LocationConfig?, words: BoardWords = BoardWords()): String
         TransportKind.Shadowsocks -> words.wireStreamNoHandshake
         TransportKind.Socks -> words.wireOpen
         TransportKind.Relay -> words.wireRelay
+        TransportKind.Tuic -> words.wireQuic
+        TransportKind.AnyTls -> if (config.realityLine()) words.wireReality else words.wireHttps
+        TransportKind.WireGuard -> words.wireWireguard
+        TransportKind.AmneziaWG -> words.wireAmneziawg
+        TransportKind.Masque -> if (config.masqueOverTcp()) words.wireHttps else words.wireQuic
     }
 }
+
+private fun LocationConfig.realityLine(): Boolean =
+    (rawLink?.let { LinkParser.parse(it) } as? OutboundSpec.AnyTls)?.reality != null
+
+private fun LocationConfig.masqueOverTcp(): Boolean =
+    (rawLink?.let { LinkParser.parse(it) } as? OutboundSpec.Masque)?.overTcp == true
 
 /**
  * The one word beside a card's name: `VP8`, `Reality`, `Salamander`.
@@ -439,6 +452,9 @@ data class BoardWords(
     val wireOlcrtc: String = "Looks like a %1\$s media session",
     val wireHysteria2: String = "obfuscated QUIC over UDP",
     val wireRelay: String = "QUIC through a relay",
+    val wireQuic: String = "QUIC over UDP",
+    val wireWireguard: String = "WireGuard over UDP",
+    val wireAmneziawg: String = "obfuscated WireGuard over UDP",
     val wireXhttp: String = "Looks like ordinary HTTP requests",
     val wireGrpc: String = "Looks like HTTP/2 gRPC requests",
     val wireReality: String = "Looks like a TLS handshake to a real website",

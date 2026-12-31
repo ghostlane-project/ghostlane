@@ -14,9 +14,22 @@
   "socksPort": 10810,
   "kinds": [
     {
+      "name": "AnyTls",
+      "shapes": [
+        "anytls",
+        "anytls-reality"
+      ]
+    },
+    {
       "name": "Hysteria2",
       "shapes": [
         "hysteria2"
+      ]
+    },
+    {
+      "name": "Masque",
+      "shapes": [
+        "masque"
       ]
     },
     {
@@ -47,6 +60,12 @@
         "trojan-ws",
         "trojan-grpc",
         "trojan-httpupgrade"
+      ]
+    },
+    {
+      "name": "Tuic",
+      "shapes": [
+        "tuic"
       ]
     },
     {
@@ -88,9 +107,62 @@
         "webtunnel-ws",
         "webtunnel-httpupgrade"
       ]
+    },
+    {
+      "name": "WireGuard",
+      "shapes": [
+        "wireguard",
+        "amneziawg"
+      ]
     }
   ],
   "cases": [
+    {
+      "name": "anytls",
+      "kind": "AnyTls",
+      "shape": "anytls",
+      "link": "anytls://anytls-fixture-password@127.0.0.1:443/?sni=anytls.example.com&fp=chrome#anytls",
+      "spec": {
+        "kind": "anytls",
+        "password": "anytls-fixture-password",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "anytls.example.com",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": []
+        },
+        "tag": "anytls"
+      },
+      "reference": "ios-core-anytls",
+      "helloNote": null
+    },
+    {
+      "name": "anytls-reality",
+      "kind": "AnyTls",
+      "shape": "anytls-reality",
+      "link": "anytls://anytls-fixture-password@127.0.0.1:443/?sni=anytls.example.com&fp=chrome&security=reality&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=0123abcd#anytls-reality",
+      "spec": {
+        "kind": "anytls",
+        "password": "anytls-fixture-password",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "anytls.example.com",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": []
+        },
+        "reality": {
+          "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+          "shortId": "0123abcd"
+        },
+        "tag": "anytls-reality"
+      },
+      "reference": "ios-core-anytls-reality",
+      "helloNote": null
+    },
     {
       "name": "hysteria2",
       "kind": "Hysteria2",
@@ -147,6 +219,55 @@
         "gecko": true
       },
       "reference": "core-hysteria2-gecko",
+      "helloNote": null
+    },
+    {
+      "name": "masque",
+      "kind": "Masque",
+      "shape": "masque",
+      "link": "masque://user:masque-fixture-password@127.0.0.1:443?security=tls&sni=masque.example.com&path=%2Fmasque#masque",
+      "spec": {
+        "kind": "masque",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "masque.example.com",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": []
+        },
+        "path": "/masque",
+        "user": "user",
+        "password": "masque-fixture-password",
+        "tag": "masque"
+      },
+      "reference": "ios-core-masque",
+      "helloNote": null
+    },
+    {
+      "name": "masque-h2",
+      "kind": "Masque",
+      "shape": "masque",
+      "link": "masque://127.0.0.1:443?security=tls&sni=masque.example.com&alpn=h2&host=cdn.example.com&headers=%7B%22X-Key%22%3A%22value%22%7D#masque-h2",
+      "spec": {
+        "kind": "masque",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "masque.example.com",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": [
+            "h2"
+          ]
+        },
+        "authority": "cdn.example.com",
+        "headers": {
+          "X-Key": "value"
+        },
+        "tag": "masque-h2"
+      },
+      "reference": "core-masque-h2",
       "helloNote": null
     },
     {
@@ -565,6 +686,31 @@
         "tag": "trojan-insecure"
       },
       "reference": "core-trojan-insecure",
+      "helloNote": null
+    },
+    {
+      "name": "tuic",
+      "kind": "Tuic",
+      "shape": "tuic",
+      "link": "tuic://00010203-0405-0607-0809-0a0b0c0d0e0f:tuic-fixture-password@127.0.0.1:443?congestion_control=bbr&sni=tuic.example.com&alpn=h3#tuic",
+      "spec": {
+        "kind": "tuic",
+        "uuid": "00010203-0405-0607-0809-0a0b0c0d0e0f",
+        "password": "tuic-fixture-password",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "tuic.example.com",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": [
+            "h3"
+          ]
+        },
+        "congestion": "bbr",
+        "tag": "tuic"
+      },
+      "reference": "ios-core-tuic",
       "helloNote": null
     },
     {
@@ -1335,6 +1481,74 @@
         ]
       },
       "reference": "core-webtunnel-httpupgrade-insecure",
+      "helloNote": null
+    },
+    {
+      "name": "wireguard",
+      "kind": "WireGuard",
+      "shape": "wireguard",
+      "link": "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@127.0.0.1:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.0.0.2%2F32%2Cfd00%3A%3A2%2F128&presharedkey=AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM%3D&dns=1.1.1.1&mtu=1380&keepalive=25&reserved=1%2C2%2C3&allowedips=0.0.0.0%2F0%2C%3A%3A%2F0#wireguard",
+      "spec": {
+        "kind": "wireguard",
+        "secretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "host": "127.0.0.1",
+        "port": 51820,
+        "publicKey": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+        "presharedKey": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+        "addresses": [
+          "10.0.0.2/32",
+          "fd00::2/128"
+        ],
+        "allowedIps": [
+          "0.0.0.0/0",
+          "::/0"
+        ],
+        "keepalive": 25,
+        "mtu": 1380,
+        "reserved": [
+          1,
+          2,
+          3
+        ],
+        "dns": [
+          "1.1.1.1"
+        ],
+        "tag": "wireguard"
+      },
+      "reference": "ios-core-wireguard",
+      "helloNote": null
+    },
+    {
+      "name": "amneziawg",
+      "kind": "WireGuard",
+      "shape": "amneziawg",
+      "link": "wireguard://AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE%3D@127.0.0.1:51820?publickey=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI%3D&address=10.0.0.2%2F32&jc=4&jmin=40&jmax=70&s1=15&s2=20&h1=100000-200000&h2=300000&h3=400000&h4=500000&i1=%3Cb%200xc700000001%3E%3Cr%2016%3E#amneziawg",
+      "spec": {
+        "kind": "wireguard",
+        "secretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "host": "127.0.0.1",
+        "port": 51820,
+        "publicKey": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+        "addresses": [
+          "10.0.0.2/32"
+        ],
+        "allowedIps": [],
+        "dns": [],
+        "amnezia": {
+          "jc": 4,
+          "jmin": 40,
+          "jmax": 70,
+          "s1": 15,
+          "s2": 20,
+          "h1": "100000-200000",
+          "h2": "300000",
+          "h3": "400000",
+          "h4": "500000",
+          "i1": "<b 0xc700000001><r 16>"
+        },
+        "tag": "amneziawg"
+      },
+      "reference": "ios-core-amneziawg",
       "helloNote": null
     }
   ],
@@ -4157,6 +4371,84 @@
         "verifyName": "a.example, FromMitM"
       },
       "refusal": "the link asks for fromMitm, which only Xray's MITM inbound gives"
+    },
+    {
+      "name": "tuic-port-zero",
+      "spec": {
+        "kind": "tuic",
+        "uuid": "00010203-0405-0607-0809-0a0b0c0d0e0f",
+        "password": "tuic-fixture-password",
+        "host": "127.0.0.1",
+        "port": 0,
+        "tls": {
+          "sni": "tuic.example.com",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": [
+            "h3"
+          ]
+        },
+        "congestion": "bbr",
+        "tag": "tuic"
+      },
+      "refusal": "the port is not one from 1 to 65535"
+    },
+    {
+      "name": "anytls-no-password",
+      "spec": {
+        "kind": "anytls",
+        "password": "",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "anytls.example.com",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": []
+        },
+        "tag": "anytls"
+      },
+      "refusal": "an AnyTLS password the core does not send (it sends 1 to 4096 bytes)"
+    },
+    {
+      "name": "anytls-reality-waived",
+      "spec": {
+        "kind": "anytls",
+        "password": "anytls-fixture-password",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "anytls.example.com",
+          "insecure": true,
+          "fingerprint": "chrome",
+          "alpn": []
+        },
+        "reality": {
+          "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+          "shortId": "0123abcd"
+        },
+        "tag": "anytls-reality"
+      },
+      "refusal": "the link waives certificate checks (allowInsecure), which the core does not do"
+    },
+    {
+      "name": "masque-colon-in-user",
+      "spec": {
+        "kind": "masque",
+        "host": "127.0.0.1",
+        "port": 443,
+        "tls": {
+          "sni": "masque.example.com",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": []
+        },
+        "path": "/masque",
+        "user": "a:b",
+        "password": "masque-fixture-password",
+        "tag": "masque"
+      },
+      "refusal": "a MASQUE user name cannot hold a ':'"
     }
   ],
   "pins": [
@@ -4772,6 +5064,204 @@
           "mode": "auto"
         },
         "tag": "vm-raw"
+      }
+    },
+    {
+      "name": "tuic-host-pinned",
+      "spec": {
+        "kind": "tuic",
+        "uuid": "00010203-0405-0607-0809-0a0b0c0d0e0f",
+        "password": "tuic-fixture-password",
+        "host": "vpn.example.com",
+        "port": 443,
+        "tls": {
+          "sni": "",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": [
+            "h3"
+          ]
+        },
+        "congestion": "bbr",
+        "tag": "tuic"
+      },
+      "address": "192.0.2.10",
+      "pinned": {
+        "kind": "tuic",
+        "uuid": "00010203-0405-0607-0809-0a0b0c0d0e0f",
+        "password": "tuic-fixture-password",
+        "host": "192.0.2.10",
+        "port": 443,
+        "tls": {
+          "sni": "vpn.example.com",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": [
+            "h3"
+          ]
+        },
+        "congestion": "bbr",
+        "tag": "tuic"
+      }
+    },
+    {
+      "name": "anytls-host-pinned",
+      "spec": {
+        "kind": "anytls",
+        "password": "anytls-fixture-password",
+        "host": "vpn.example.com",
+        "port": 443,
+        "tls": {
+          "sni": "",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": []
+        },
+        "tag": "anytls"
+      },
+      "address": "192.0.2.10",
+      "pinned": {
+        "kind": "anytls",
+        "password": "anytls-fixture-password",
+        "host": "192.0.2.10",
+        "port": 443,
+        "tls": {
+          "sni": "vpn.example.com",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": []
+        },
+        "tag": "anytls"
+      }
+    },
+    {
+      "name": "anytls-reality-host-pinned",
+      "spec": {
+        "kind": "anytls",
+        "password": "anytls-fixture-password",
+        "host": "vpn.example.com",
+        "port": 443,
+        "tls": {
+          "sni": "",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": []
+        },
+        "reality": {
+          "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+          "shortId": "0123abcd"
+        },
+        "tag": "anytls-reality"
+      },
+      "address": "192.0.2.10",
+      "pinned": {
+        "kind": "anytls",
+        "password": "anytls-fixture-password",
+        "host": "192.0.2.10",
+        "port": 443,
+        "tls": {
+          "sni": "vpn.example.com",
+          "insecure": false,
+          "fingerprint": "chrome",
+          "alpn": []
+        },
+        "reality": {
+          "publicKey": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0",
+          "shortId": "0123abcd"
+        },
+        "tag": "anytls-reality"
+      }
+    },
+    {
+      "name": "wireguard-host-pinned",
+      "spec": {
+        "kind": "wireguard",
+        "secretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "host": "vpn.example.com",
+        "port": 51820,
+        "publicKey": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+        "presharedKey": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+        "addresses": [
+          "10.0.0.2/32",
+          "fd00::2/128"
+        ],
+        "allowedIps": [
+          "0.0.0.0/0",
+          "::/0"
+        ],
+        "keepalive": 25,
+        "mtu": 1380,
+        "reserved": [
+          1,
+          2,
+          3
+        ],
+        "dns": [
+          "1.1.1.1"
+        ],
+        "tag": "wireguard"
+      },
+      "address": "192.0.2.10",
+      "pinned": {
+        "kind": "wireguard",
+        "secretKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=",
+        "host": "192.0.2.10",
+        "port": 51820,
+        "publicKey": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+        "presharedKey": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+        "addresses": [
+          "10.0.0.2/32",
+          "fd00::2/128"
+        ],
+        "allowedIps": [
+          "0.0.0.0/0",
+          "::/0"
+        ],
+        "keepalive": 25,
+        "mtu": 1380,
+        "reserved": [
+          1,
+          2,
+          3
+        ],
+        "dns": [
+          "1.1.1.1"
+        ],
+        "tag": "wireguard"
+      }
+    },
+    {
+      "name": "masque-host-pinned",
+      "spec": {
+        "kind": "masque",
+        "host": "vpn.example.com",
+        "port": 443,
+        "tls": {
+          "sni": "",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": []
+        },
+        "path": "/masque",
+        "user": "user",
+        "password": "masque-fixture-password",
+        "tag": "masque"
+      },
+      "address": "192.0.2.10",
+      "pinned": {
+        "kind": "masque",
+        "host": "192.0.2.10",
+        "port": 443,
+        "tls": {
+          "sni": "vpn.example.com",
+          "insecure": false,
+          "fingerprint": null,
+          "alpn": []
+        },
+        "path": "/masque",
+        "user": "user",
+        "password": "masque-fixture-password",
+        "tag": "masque"
       }
     }
   ],

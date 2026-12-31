@@ -18,7 +18,11 @@ import org.olcbox.app.vpn.olc.OlcSession
 object TransportGroup {
 
     /** Suffixes the coordinator appends, longest first so stripping is unambiguous. */
-    private val TRANSPORT_SUFFIXES = listOf(" · Hysteria2", " · WebTunnel", " · olcRTC", " · XHTTP", " · Relay")
+    private val TRANSPORT_SUFFIXES = listOf(
+        " · Hysteria2", " · WebTunnel", " · olcRTC", " · XHTTP", " · Relay",
+        // Not the coordinator's: the names other lists give these lines.
+        " · AmneziaWG", " · WireGuard", " · MASQUE", " · AnyTLS", " · TUIC",
+    )
 
     data class Key(
         val subscriptionUrl: String?,

@@ -1,0 +1,135 @@
+package org.olcbox.app.net
+
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import org.olcbox.app.data.datasource.MAX_LIST_SERVERS
+
+/**
+ * A `wg-quick` or AmneziaWG `.conf`, and the `vpn://` key that is such a file
+ * in base64. Each `[Peer]` with an `Endpoint` comes out as a `wireguard://`
+ * link, which says what is wrong with it when it is read; the values go into it
+ * as the file writes them. The console reads the same (`cli/crates/gl-links`,
+ * `wgconf.rs`).
+ */
+internal object WgQuick {
+    const val VPN_SCHEME = "vpn://"
+
+    /** A list's body is not longer, and neither are the links made of one file together. */
+    private const val MAX_CONF = 4 shl 20
+    private const val MAX_VPN_LINK = 256 * 1024
+
+    private class Section {
+        /** By name in lower case; a name written twice holds each value, as `Address` and `AllowedIPs` may. */
+        val values = mutableMapOf<String, MutableList<String>>()
+        var name: String? = null
+
+        /** Every value of [key], joined. */
+        fun all(key: String): String = values[key].orEmpty().filter { it.isNotEmpty() }.joinToString(",")
+
+        fun last(key: String): String = values[key]?.lastOrNull().orEmpty()
+    }
+
+    private class Conf(val device: Section, val peers: List<Section>)
+
+    /** `Name = …` behind a `#`. */
+    private fun named(comment: String): String? {
+        val rest = comment.trimStart('#').trimStart()
+        if (!rest.startsWith("name", ignoreCase = true)) return null
+        val value = rest.substring(4).trimStart()
+        if (!value.startsWith("=")) return null
+        return value.substring(1).trim().ifEmpty { null }
+    }
+
+    /**
+     * The file [text] is, or null: its first line that says something is a
+     * section's head, and one of the sections is `[Interface]`.
+     */
+    private fun read(text: String): Conf? {
+        if (text.length > MAX_CONF) return null
+        val device = Section()
+        val peers = mutableListOf<Section>()
+        var started = false
+        var hasDevice = false
+        var inPeer = false
+        // A name said above a `[Peer]` is that peer's.
+        var pending: String? = null
+        for (raw in text.removePrefix("\uFEFF").lineSequence()) {
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("#")) {
+                pending = named(trimmed) ?: pending
+                continue
+            }
+            val line = trimmed.substringBefore('#').trim()
+            if (line.isEmpty()) continue
+            val isDevice = line.equals("[Interface]", ignoreCase = true)
+            val peer = line.equals("[Peer]", ignoreCase = true)
+            if (isDevice || peer) {
+                started = true
+                inPeer = peer
+                hasDevice = hasDevice || isDevice
+                if (peer) {
+                    if (peers.size == MAX_LIST_SERVERS) break
+                    peers += Section()
+                }
+            } else if (!started) {
+                return null
+            }
+            val section = if (inPeer) peers.last() else device
+            pending?.let { section.name = it }
+            pending = null
+            val eq = line.indexOf('=')
+            if (eq >= 0) {
+                section.values.getOrPut(line.substring(0, eq).trim().lowercase()) { mutableListOf() }
+                    .add(line.substring(eq + 1).trim())
+            }
+        }
+        if (device.name == null) device.name = pending
+        return if (hasDevice) Conf(device, peers) else null
+    }
+
+    /**
+     * The links of the peers of [text], or null when it is no such file. [name]
+     * is used where the file names a server nowhere.
+     */
+    fun links(text: String, name: String = ""): List<String>? {
+        val conf = read(text) ?: return null
+        val device = conf.device
+        val address = device.all("address")
+        val dns = device.all("dns")
+        // Each link repeats the interface's values, so all of them together are bounded too.
+        var length = 0
+        return conf.peers.asSequence().mapNotNull { peer ->
+            val (host, port) = ProxyLinks.authority(peer.last("endpoint")) ?: return@mapNotNull null
+            if (port == null) return@mapNotNull null
+            val params = listOf(
+                "publickey" to peer.last("publickey"),
+                "presharedkey" to peer.last("presharedkey"),
+                "address" to address,
+                "dns" to dns,
+                "mtu" to device.last("mtu"),
+                "keepalive" to peer.last("persistentkeepalive"),
+                "allowedips" to peer.all("allowedips"),
+            ) + Amnezia.NAMES.map { it to device.last(it) }
+            val said = peer.name ?: device.name ?: name.ifEmpty { host }
+            ProxyLinks.write("wireguard", percentEncode(device.last("privatekey")), host, port, params, said)
+        }.takeWhile { link ->
+            length += link.length
+            length <= MAX_CONF
+        }.toList()
+    }
+
+    /**
+     * The links of the file a `vpn://` link holds, as 3x-ui shares a server;
+     * null for one that holds none. AmneziaVPN's own keys hold compressed JSON,
+     * which is not read.
+     */
+    @OptIn(ExperimentalEncodingApi::class)
+    fun linksOfKey(link: String): List<String>? {
+        if (!link.startsWith(VPN_SCHEME) || link.length > MAX_VPN_LINK) return null
+        val body = link.substring(VPN_SCHEME.length).substringBefore('#').trim().replace('-', '+').replace('_', '/')
+        val text = runCatching {
+            Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(body).decodeToString()
+        }.getOrNull() ?: return null
+        return links(text, LinkParser.urlDecode(link.substringAfter('#', "")).trim())?.ifEmpty { null }
+    }
+}

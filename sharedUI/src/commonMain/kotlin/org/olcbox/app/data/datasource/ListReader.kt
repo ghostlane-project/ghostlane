@@ -20,6 +20,7 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.ServerAddress
 import org.olcbox.app.net.ServerConfigs
+import org.olcbox.app.net.WgQuick
 import org.olcbox.app.net.serverName
 import org.olcbox.app.vpn.rooms.OlcrtcServerKey
 
@@ -247,6 +248,10 @@ internal object ListReader {
             is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
             is OutboundSpec.Vmess -> LocationKind.Vmess
             is OutboundSpec.Socks -> LocationKind.Socks
+            is OutboundSpec.Tuic -> LocationKind.Tuic
+            is OutboundSpec.AnyTls -> LocationKind.AnyTls
+            is OutboundSpec.WireGuard -> LocationKind.WireGuard
+            is OutboundSpec.Masque -> LocationKind.Masque
         }
         // A list made for another client may write a caption behind the name; a
         // link that says the caption and no name is named by its host.
@@ -270,6 +275,9 @@ internal object ListReader {
         val entries = text.lineSequence()
             .map { it.normalizedImportText() }
             .filter { line -> LinkParser.supports(line) }
+            // A `vpn://` key holds a file, which may name several servers. One that holds
+            // none stays a line, to be counted as one that brought no server.
+            .flatMap { line -> WgQuick.linksOfKey(line)?.asSequence() ?: sequenceOf(line) }
             // A panel that turns a device away writes its reason as a socks line
             // at an address no server has (PlaceholderRefusal). Where the answer
             // is no refusal by its headers, the line is no server either.
