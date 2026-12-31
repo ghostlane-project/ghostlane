@@ -285,8 +285,8 @@ sealed interface OutboundSpec {
         val dns: List<String> = emptyList(),
         /** 1280..1420, or null for the core's 1420. */
         val mtu: Int? = null,
-        /** Seconds between keepalives, or null for none. */
-        val keepAlive: Int? = null,
+        /** Seconds between keepalives, picked anew each time where there is a choice; null for none. */
+        val keepAlive: IntRange? = null,
         /** Three bytes some servers ask to see in each packet, or empty. */
         val reserved: List<Int> = emptyList(),
         /** Prefixes the peer takes; empty is everything. */
@@ -433,9 +433,11 @@ data class RealityKeys(
 /**
  * AmneziaWG's parameters, as a `.conf` of its own names them: junk packets
  * (`Jc`, `Jmin`, `Jmax`), padding of the handshake and data packets
- * (`S1`..`S4`), the message types (`H1`..`H4`, a number or a `from-to` range)
- * and the packets sent before a handshake (`I1`..`I5`). The server holds the
- * same values, so what is read is written as it was.
+ * (`S1`..`S4`), the message types (`H1`..`H4`, a number or a `from-to` range),
+ * the packets sent before a handshake (`I1`..`I5`), and what its third version
+ * added: a key that covers the messages' heads, bytes added inside and behind
+ * them, no cookie replies, and WireGuard's own times as ranges to pick from.
+ * The server holds the same values, so what is read is written as it was.
  */
 data class Amnezia(
     val jc: Int? = null,
@@ -454,6 +456,16 @@ data class Amnezia(
     val i3: String? = null,
     val i4: String? = null,
     val i5: String? = null,
+    /** 32 bytes in base64. */
+    val headerProtectionKey: String? = null,
+    val contentPaddingAddition: String? = null,
+    val rekeyAfterTime: String? = null,
+    val rekeyTimeout: String? = null,
+    val rejectAfterTime: String? = null,
+    val keepaliveTimeout: String? = null,
+    val maxHandshakeAttempts: String? = null,
+    val randomTrailers: Boolean = false,
+    val disableCookies: Boolean = false,
 ) {
     /** The numbers, by name, in the order a `.conf` writes them. */
     val numbers: List<Pair<String, Int?>>
@@ -463,15 +475,27 @@ data class Amnezia(
 
     val packets: List<Pair<String, String?>> get() = listOf("i1" to i1, "i2" to i2, "i3" to i3, "i4" to i4, "i5" to i5)
 
+    /** The third version's texts, by the names the core has for them. */
+    val later: List<Pair<String, String?>>
+        get() = listOf(
+            "headerProtectionKey" to headerProtectionKey, "contentPaddingAddition" to contentPaddingAddition,
+            "rekeyAfterTime" to rekeyAfterTime, "rekeyTimeout" to rekeyTimeout, "rejectAfterTime" to rejectAfterTime,
+            "keepaliveTimeout" to keepaliveTimeout, "maxHandshakeAttempts" to maxHandshakeAttempts,
+        )
+
+    val switches: List<Pair<String, Boolean>>
+        get() = listOf("randomTrailers" to randomTrailers, "disableCookies" to disableCookies)
+
     /**
      * Whether a tunnel with these differs from plain WireGuard: junk packets,
-     * padding, a message type other than WireGuard's own, or a packet before
-     * the handshake. `Jmin` and `Jmax` without a `Jc` change nothing.
+     * padding, a message type other than WireGuard's own, a packet before the
+     * handshake, or anything of the third version. `Jmin` and `Jmax` without a
+     * `Jc` change nothing.
      */
     val changesAnything: Boolean
         get() = (jc ?: 0) > 0 || listOf(s1, s2, s3, s4).any { (it ?: 0) > 0 } ||
             types.withIndex().any { (index, type) -> type.second != null && type.second != "${index + 1}" } ||
-            packets.any { !it.second.isNullOrBlank() }
+            packets.any { !it.second.isNullOrBlank() } || later.any { it.second != null } || switches.any { it.second }
 
     /**
      * What [of] found: the parameters, or null where none changes anything, and
@@ -480,19 +504,29 @@ data class Amnezia(
     data class Reading(val amnezia: Amnezia?, val broken: String?)
 
     companion object {
-        /** The names [of] asks for. */
-        val NAMES = listOf("jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5")
+        /** The names [of] asks for: a `.conf`'s in lower case, which are a link's too. */
+        val NAMES = listOf(
+            "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5",
+            "headerprotectionkey", "contentpaddingaddition", "rekeyaftertime", "rekeytimeout", "rejectaftertime",
+            "keepalivetimeout", "maxhandshakeattempts", "randomtrailers", "disablecookies",
+        )
 
         /** Longer than this, one packet's description is not read. */
         private const val MAX_PACKET_TEXT = 16 * 1024
         private val TYPE = Regex("([0-9]{1,10})(?:-([0-9]{1,10}))?")
 
+        /** The head's key is used with the padding before each message, which has to be this long. */
+        private const val PROTECTED_PADDING = 12
+        private val ON = setOf("1", "true", "on", "yes")
+        private val OFF = setOf("0", "false", "off", "no")
+
         /**
          * The parameters [value] answers for, by the names in [NAMES]; an empty
          * answer is none. A number that is no number, a message type that is no
-         * 32-bit number or range of them, and a packet with a control
-         * character or past [MAX_PACKET_TEXT] are said in [Reading.broken]: a
-         * client that left one out would not be understood.
+         * 32-bit number or range of them, a packet with a control character or
+         * past [MAX_PACKET_TEXT], and a key that is none or has no padding to
+         * go with are said in [Reading.broken]: a client that left one out
+         * would not be understood.
          */
         fun of(value: (String) -> String?): Reading {
             var broken: String? = null
@@ -515,12 +549,28 @@ data class Amnezia(
                 written.takeIf { it.length <= MAX_PACKET_TEXT && it.none { c -> c.isISOControl() } }
                     ?: unread("the link's AmneziaWG signature packet is too long or not text")
             }
+            // WireGuard's own is said by nothing at all, by a zero, or in a word.
+            fun range(name: String): String? = text(name)?.takeIf { it != "(off)" }?.let { type(name) }?.takeIf { it != "0" }
+            fun switch(name: String): Boolean {
+                val said = text(name)?.lowercase() ?: return false
+                if (said !in ON && said !in OFF) unread("the link's AmneziaWG value $name is not on or off")
+                return said in ON
+            }
+            fun key(name: String): String? = text(name)?.let { written ->
+                wireGuardKey(written.replace(' ', '+')) ?: unread("the link's AmneziaWG header protection key is not one")
+            }?.takeIf { it != NO_KEY }
             val read = Amnezia(
                 number("jc"), number("jmin"), number("jmax"),
                 number("s1"), number("s2"), number("s3"), number("s4"),
                 type("h1"), type("h2"), type("h3"), type("h4"),
                 packet("i1"), packet("i2"), packet("i3"), packet("i4"), packet("i5"),
+                key("headerprotectionkey"), range("contentpaddingaddition"), range("rekeyaftertime"), range("rekeytimeout"),
+                range("rejectaftertime"), range("keepalivetimeout"), range("maxhandshakeattempts"),
+                switch("randomtrailers"), switch("disablecookies"),
             )
+            if (read.headerProtectionKey != null && listOf(read.s1, read.s2, read.s3, read.s4).any { (it ?: 0) < PROTECTED_PADDING }) {
+                unread("the link's AmneziaWG header protection needs s1, s2, s3 and s4 of 12 or more")
+            }
             return Reading(read.takeIf { it.changesAnything }, broken)
         }
     }

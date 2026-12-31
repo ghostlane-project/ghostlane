@@ -79,7 +79,7 @@ class NativeConfigsTest {
         assertEquals(listOf("10.8.0.2/32", "fd00::2/128"), first.address)
         assertEquals(listOf("1.1.1.1"), first.dns)
         assertEquals(1280, first.mtu)
-        assertEquals(25, first.keepAlive)
+        assertEquals(25..25, first.keepAlive)
         assertEquals(listOf("0.0.0.0/0", "::/0"), first.allowedIps)
         assertEquals("<b 0xc7><r 16>", first.amnezia?.i1)
         assertEquals("100-200", first.amnezia?.h1)
@@ -88,6 +88,19 @@ class NativeConfigsTest {
         // A peer the file names nowhere goes by its host; one with no endpoint is no server.
         assertEquals("vpn.example", second.tag)
         assertEquals(emptyList(), second.allowedIps)
+    }
+
+    @Test fun aCommentBesideAPeerNamesIt() {
+        fun peer(before: String = "", after: String = "", at: Int = 1) =
+            "${before}[Peer]\n${after}PublicKey = $public\nEndpoint = $at.example:1\n\n"
+        val conf = "[Interface]\n# Key for a phone\n# Bouncing = 3\nPrivateKey = $private\n\n" +
+            peer(before = "# DE Berlin #2\n") + peer(after = "# CH#10\n") + peer(before = "# about the next one\n\n", at = 3) +
+            peer(after = "# PresharedKey = none\n", at = 4) + peer(before = "# above\n", after = "# below\n# Name = said\n", at = 5) +
+            peer(before = "#\n", after = "\n# not beside it\n", at = 6)
+        assertEquals(
+            listOf("DE Berlin #2", "CH#10", "3.example", "4.example", "said", "6.example"),
+            servers(conf).map { it.tag },
+        )
     }
 
     @Test fun aConfFileIsKnownByItsFirstSectionAndNeverReadAsLinks() {
@@ -155,8 +168,23 @@ class NativeConfigsTest {
         assertEquals(listOf(1, 2, 3), wireguard.reserved)
         assertEquals(preShared, wireguard.preSharedKey)
         assertEquals(listOf("1.1.1.1"), wireguard.dns)
-        assertEquals(1400 to 15, wireguard.mtu to wireguard.keepAlive)
+        assertEquals(1400 to 15..15, wireguard.mtu to wireguard.keepAlive)
         assertEquals(Triple(3, "5", "<r 4>"), Triple(wireguard.amnezia?.jc, wireguard.amnezia?.h1, wireguard.amnezia?.i1))
+        val third = only<OutboundSpec.WireGuard>(
+            clash(
+                "{name: w, type: wireguard, server: a.example, port: 51820, ip: 10.0.0.2, private-key: $private, public-key: $public, " +
+                    "amnezia-wg-option: {version: 3, s1: 12, s2: 13, s3: 14, s4: 15, header-protection-key: $preShared, " +
+                    "content-padding-addition: 10-100, rekey-timeout: 5, random-trailers: true, disable-cookies: false}}",
+            ),
+        )
+        assertEquals(
+            Amnezia(
+                s1 = 12, s2 = 13, s3 = 14, s4 = 15, headerProtectionKey = preShared, contentPaddingAddition = "10-100",
+                rekeyTimeout = "5", randomTrailers = true,
+            ),
+            third.amnezia,
+        )
+        assertNull(third.unsupported)
 
         val peers = servers(
             clash(
@@ -210,7 +238,7 @@ class NativeConfigsTest {
         val endpoint = only<OutboundSpec.WireGuard>(endpoints)
         assertEquals("b.example" to 2, endpoint.host to endpoint.port)
         assertEquals("ep", endpoint.tag)
-        assertEquals(20, endpoint.keepAlive)
+        assertEquals(20..20, endpoint.keepAlive)
         assertEquals(listOf(4, 5, 6), endpoint.reserved)
         assertNull(ServerConfigs.linksOf("""{"endpoints":[{"type":"tailscale"}]}"""))
     }

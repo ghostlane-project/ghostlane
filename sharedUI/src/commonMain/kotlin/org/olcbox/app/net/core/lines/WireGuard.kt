@@ -48,7 +48,7 @@ internal object WireGuard : CoreLine {
                     put("publicKey", spec.publicKey)
                     spec.preSharedKey?.let { put("preSharedKey", it) }
                     put("endpoint", if (':' in spec.host) "[${spec.host}]:${spec.port}" else "${spec.host}:${spec.port}")
-                    spec.keepAlive?.let { put("keepAlive", it) }
+                    spec.keepAlive?.let { if (it.first == it.last) put("keepAlive", it.first) else put("keepAlive", "${it.first}-${it.last}") }
                     if (spec.allowedIps.isNotEmpty()) putJsonArray("allowedIPs") { spec.allowedIps.forEach { add(it) } }
                 }
             }
@@ -59,7 +59,8 @@ internal object WireGuard : CoreLine {
             if (amnezia != null) {
                 putJsonObject("amnezia") {
                     amnezia.numbers.forEach { (name, number) -> if (number != null) put(name, number) }
-                    (amnezia.types + amnezia.packets).forEach { (name, text) -> if (text != null) put(name, text) }
+                    (amnezia.types + amnezia.packets + amnezia.later).forEach { (name, text) -> if (text != null) put(name, text) }
+                    amnezia.switches.forEach { (name, on) -> if (on) put(name, true) }
                 }
             }
         }

@@ -6,10 +6,10 @@ import org.olcbox.app.data.datasource.MAX_LIST_SERVERS
 
 /**
  * A `wg-quick` or AmneziaWG `.conf`, and the `vpn://` key that is such a file
- * in base64. Each `[Peer]` with an `Endpoint` comes out as a `wireguard://`
- * link, which says what is wrong with it when it is read; the values go into it
- * as the file writes them. The console reads the same (`cli/crates/gl-links`,
- * `wgconf.rs`).
+ * in base64, or AmneziaVPN's own with one in it ([AmneziaKey]). Each `[Peer]`
+ * with an `Endpoint` comes out as a `wireguard://` link, which says what is
+ * wrong with it when it is read; the values go into it as the file writes them.
+ * The console reads the same (`cli/crates/gl-links`, `wgconf.rs`).
  */
 internal object WgQuick {
     const val VPN_SCHEME = "vpn://"
@@ -17,11 +17,14 @@ internal object WgQuick {
     /** A list's body is not longer, and neither are the links made of one file together. */
     private const val MAX_CONF = 4 shl 20
     private const val MAX_VPN_LINK = 256 * 1024
+    private const val MAX_REMARK = 200
 
     private class Section {
         /** By name in lower case; a name written twice holds each value, as `Address` and `AllowedIPs` may. */
         val values = mutableMapOf<String, MutableList<String>>()
         var name: String? = null
+        /** What a comment beside a `[Peer]` says, which is how a panel or a provider names one without `Name =`. */
+        var remark: String? = null
 
         /** Every value of [key], joined. */
         fun all(key: String): String = values[key].orEmpty().filter { it.isNotEmpty() }.joinToString(",")
@@ -40,6 +43,10 @@ internal object WgQuick {
         return value.substring(1).trim().ifEmpty { null }
     }
 
+    /** A comment's words, or null for one that holds none or a setting somebody took out. */
+    private fun remark(comment: String): String? =
+        comment.trimStart('#').trim().takeIf { it.isNotEmpty() && '=' !in it && it.length <= MAX_REMARK }
+
     /**
      * The file [text] is, or null: its first line that says something is a
      * section's head, and one of the sections is `[Interface]`.
@@ -53,12 +60,21 @@ internal object WgQuick {
         var inPeer = false
         // A name said above a `[Peer]` is that peer's.
         var pending: String? = null
+        // The words of a comment right above this line, and whether this line is right below a `[Peer]`.
+        var above: String? = null
+        var below = false
         for (raw in text.removePrefix("\uFEFF").lineSequence()) {
             val trimmed = raw.trim()
             if (trimmed.startsWith("#")) {
                 pending = named(trimmed) ?: pending
+                above = remark(trimmed)
+                if (below) peers.last().run { remark = remark ?: above }
+                below = false
                 continue
             }
+            val beside = above
+            above = null
+            below = false
             val line = trimmed.substringBefore('#').trim()
             if (line.isEmpty()) continue
             val isDevice = line.equals("[Interface]", ignoreCase = true)
@@ -69,7 +85,8 @@ internal object WgQuick {
                 hasDevice = hasDevice || isDevice
                 if (peer) {
                     if (peers.size == MAX_LIST_SERVERS) break
-                    peers += Section()
+                    peers += Section().apply { remark = beside }
+                    below = true
                 }
             } else if (!started) {
                 return null
@@ -110,7 +127,7 @@ internal object WgQuick {
                 "keepalive" to peer.last("persistentkeepalive"),
                 "allowedips" to peer.all("allowedips"),
             ) + Amnezia.NAMES.map { it to device.last(it) }
-            val said = peer.name ?: device.name ?: name.ifEmpty { host }
+            val said = peer.name ?: device.name ?: peer.remark ?: name.ifEmpty { host }
             ProxyLinks.write("wireguard", percentEncode(device.last("privatekey")), host, port, params, said)
         }.takeWhile { link ->
             length += link.length
@@ -119,17 +136,18 @@ internal object WgQuick {
     }
 
     /**
-     * The links of the file a `vpn://` link holds, as 3x-ui shares a server;
-     * null for one that holds none. AmneziaVPN's own keys hold compressed JSON,
-     * which is not read.
+     * The links of what a `vpn://` link holds: a file, as 3x-ui shares a server,
+     * or AmneziaVPN's own key. Null for one that holds neither.
      */
     @OptIn(ExperimentalEncodingApi::class)
     fun linksOfKey(link: String): List<String>? {
         if (!link.startsWith(VPN_SCHEME) || link.length > MAX_VPN_LINK) return null
         val body = link.substring(VPN_SCHEME.length).substringBefore('#').trim().replace('-', '+').replace('_', '/')
-        val text = runCatching {
-            Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(body).decodeToString()
+        val bytes = runCatching {
+            Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(body)
         }.getOrNull() ?: return null
-        return links(text, LinkParser.urlDecode(link.substringAfter('#', "")).trim())?.ifEmpty { null }
+        val text = AmneziaKey.unpacked(bytes, MAX_CONF).decodeToString()
+        val name = LinkParser.urlDecode(link.substringAfter('#', "")).trim()
+        return (links(text, name) ?: AmneziaKey.links(text, name))?.ifEmpty { null }
     }
 }

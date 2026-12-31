@@ -182,7 +182,11 @@ class NativeLinksTest {
             assertEquals(preShared, read<OutboundSpec.WireGuard>(wireGuard("&$name=$preShared")).preSharedKey, name)
         }
         for (name in listOf("keepalive", "persistentkeepalive", "persistent_keepalive")) {
-            assertEquals(15, read<OutboundSpec.WireGuard>(wireGuard("&$name=15")).keepAlive, name)
+            assertEquals(15..15, read<OutboundSpec.WireGuard>(wireGuard("&$name=15")).keepAlive, name)
+            assertEquals(22..30, read<OutboundSpec.WireGuard>(wireGuard("&$name=22-30")).keepAlive, name)
+            for (none in listOf("0", "30-22", "1-2-3", "0-5", "-5", "soon")) {
+                assertNull(read<OutboundSpec.WireGuard>(wireGuard("&$name=$none")).keepAlive, "$name $none")
+            }
         }
         assertEquals(listOf(1, 2, 3), read<OutboundSpec.WireGuard>(wireGuard("&reserved=AQID")).reserved)
     }
@@ -228,6 +232,11 @@ class NativeLinksTest {
             wireGuard("&h2=4294967296") to "the link's AmneziaWG value h2 is not a number",
             wireGuard("&i1=a%00b") to "the link's AmneziaWG signature packet is too long or not text",
             wireGuard("&i2=" + "a".repeat(17000)) to "the link's AmneziaWG signature packet is too long or not text",
+            wireGuard("&rekeytimeout=7-3") to "the link's AmneziaWG value rekeytimeout is not a number",
+            wireGuard("&randomtrailers=perhaps") to "the link's AmneziaWG value randomtrailers is not on or off",
+            wireGuard("&headerprotectionkey=abc") to "the link's AmneziaWG header protection key is not one",
+            wireGuard("$PADDED&s4=11&headerprotectionkey=$HEAD_KEY") to
+                "the link's AmneziaWG header protection needs s1, s2, s3 and s4 of 12 or more",
         )
         for ((link, why) in cases) assertEquals(why, refusal(spec(link)), link)
     }
@@ -248,6 +257,26 @@ class NativeLinksTest {
         assertTrue(read<OutboundSpec.WireGuard>(link).obfuscated)
     }
 
+    @Test fun theThirdVersionsValuesAreCarriedAsTheyAreWritten() {
+        val link = wireGuard(
+            "$PADDED&s4=12&headerprotectionkey=$HEAD_KEY&contentpaddingaddition=10-100&rekeyaftertime=120-120" +
+                "&rekeytimeout=0&rejectaftertime=(off)&randomtrailers=on&disablecookies=false",
+        )
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"s1":12,"s2":12,"s3":12,"s4":12,"headerProtectionKey":"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ=",
+                    "contentPaddingAddition":"10-100","rekeyAfterTime":"120","randomTrailers":true}""",
+            ),
+            outbound(link).getValue("settings").jsonObject.getValue("amnezia"),
+        )
+        for (value in listOf("1", "true", "On", "yes")) {
+            assertTrue(assertNotNull(read<OutboundSpec.WireGuard>(wireGuard("&disablecookies=$value")).amnezia).disableCookies, value)
+        }
+        // A key of zeroes is none, and needs no padding.
+        assertNull(read<OutboundSpec.WireGuard>(wireGuard("&headerprotectionkey=" + "A".repeat(43) + "%3D")).amnezia)
+        assertNull(read<OutboundSpec.WireGuard>(wireGuard("&headerprotectionkey=" + "A".repeat(43) + "%3D")).unsupported)
+    }
+
     @Test fun valuesThatChangeNothingArePlainWireGuard() {
         for (query in listOf("&jc=0&s1=0&s2=0&s3=0&s4=0&h1=1&h2=2&h3=3&h4=4", "&jmin=40&jmax=70", "&i1=", "")) {
             val link = wireGuard(query)
@@ -257,6 +286,11 @@ class NativeLinksTest {
         for (query in listOf("&jc=1", "&s4=1", "&h1=5", "&h1=1-2", "&i5=%3Cr%204%3E")) {
             assertTrue(read<OutboundSpec.WireGuard>(wireGuard(query)).obfuscated, query)
         }
+    }
+
+    private companion object {
+        const val PADDED = "&s1=12&s2=12&s3=12"
+        const val HEAD_KEY = "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ%3D"
     }
 
     private val conf = """
@@ -278,7 +312,7 @@ class NativeLinksTest {
         assertEquals("198.51.100.7", read.host)
         assertEquals("from a panel", read.tag)
         assertTrue(read.obfuscated)
-        // AmneziaVPN's own key holds compressed JSON, which is not read.
+        // AmneziaVPN's own (`AmneziaKeyTest`) with nothing in it that is a server.
         assertNull(LinkParser.parse("vpn://AAAAv3jaq1ZKzs8rLlGyUkpKLFLSUUpUsqpWKkktLlGyMjUw0FFKzFGyMjQwMAAAGBIK4g"))
         assertNull(LinkParser.parse(vpn("no conf in here")))
         assertNull(LinkParser.parse("vpn://%%%"))
