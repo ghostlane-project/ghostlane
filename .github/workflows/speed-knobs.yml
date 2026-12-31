@@ -50,12 +50,9 @@ jobs:
         program: [knoblab.py]
         include:
           - {lines: websocket, machine: 2, told: knobs, program: knoblab.py}
-          - {lines: wireguard, machine: 1, told: knobs-wg, program: knoblab.py}
-          - {lines: amneziawg, machine: 1, told: knobs-wg, program: knoblab.py}
-          - {lines: masque, machine: 1, told: knobs-wg, program: knoblab.py}
-          - {lines: vpn, machine: 1, told: knobs-vpn, program: vpnlab.py}
-          - {lines: vpn, machine: 2, told: knobs-vpn, program: vpnlab.py}
-          - {lines: vpn, machine: 3, told: knobs-vpn, program: vpnlab.py}
+          - {lines: trojan, machine: 2, told: knobs, program: knoblab.py}
+          - {lines: shadowsocks, machine: 2, told: knobs, program: knoblab.py}
+          - {lines: httpupgrade, machine: 2, told: knobs, program: knoblab.py}
     name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
