@@ -11,6 +11,7 @@ import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.vpn.desktop.DesktopNativeAssets
 import org.olcbox.app.vpn.desktop.WindowsAdapterTraffic
 import org.olcbox.app.vpn.desktop.WindowsTunController
 import org.olcbox.app.vpn.desktop.WindowsTunJournal
@@ -184,6 +185,8 @@ class WindowsHostEngineRealTest {
         // for the session (DesktopVpnManager.sessionLogin).
         val sessionLogin = if (outsideApps) SocksLogin("ghostlane-${System.nanoTime().toString(36)}", "pw-${System.nanoTime().toString(36)}") else login
         val tunnel = EngineTunnel(WindowsTunController.ADAPTER)
+        // As the manager does for a tun: the line's engine loads the driver from beside itself.
+        DesktopNativeAssets.ensureWintunRuntime()
         val started = engine.line.start(request(port, routing, way.alias, tunnel, sessionLogin))
         assertTrue(waitForPort(port, started.alive), "the engine's port did not open\n${logTail()}")
         assertTrue(
