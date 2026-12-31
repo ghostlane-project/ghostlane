@@ -89,7 +89,12 @@ def compare(entry, item, seen):
         if s.get("refusal"):
             why = re.sub(r"\S*[\d.@]\S*", "…", s["refusal"]) if entry.get("quiet") else s["refusal"]
             wrong.append(f"{label(entry, s)}: the app does not connect it: {why}")
-    if "servers" in entry and item["id"] == "customer":
+    if "servers" in item:
+        # A list of its own, beside the customer's: the servers it has and nothing else.
+        shown = [tag_of(s["name"], item["servers"]) for s in seen["servers"]]
+        if sorted(map(str, shown)) != sorted(item["servers"]):
+            wrong.append(f"the list has {item['servers']}, and the app shows {[s['name'] for s in seen['servers']]}")
+    elif "servers" in entry and item["id"] == "customer":
         tags = entry["servers"] + entry["leftOut"]
         shown = [tag_of(s["name"], tags) for s in seen["servers"]]
         for tag in entry["servers"]:
@@ -110,9 +115,14 @@ def nowhere(config):
     changed = json.loads(json.dumps(config))
     line = changed["outbounds"][0]
     settings, places = line["settings"], 0
-    for place in [settings, *settings.get("vnext", []), *settings.get("servers", [])]:
-        if "address" in place:
-            place["address"], places = NOBODY, places + 1
+    if line.get("protocol") == "wireguard":
+        # Its `address` is the tunnel's own; the server is each peer's `endpoint`.
+        for peer in settings.get("peers", []):
+            peer["endpoint"], places = f"{NOBODY}:{peer['endpoint'].rpartition(':')[2]}", places + 1
+    else:
+        for place in [settings, *settings.get("vnext", []), *settings.get("servers", [])]:
+            if "address" in place:
+                place["address"], places = NOBODY, places + 1
     if places != 1:
         raise ValueError(f"{places} addresses in the config's first outbound, not one")
     # A second address for the way back is the server's too.
@@ -172,6 +182,7 @@ def panel(entry, seen, args, want):
             print(f"{entry['panel']}, {item['id']}: the app says", json.dumps(
                 {**{k: v for k, v in read.items() if k not in ("panel", "list")}, "servers": [s["name"] for s in read["servers"]]}, ensure_ascii=False))
     servers = [s for s in seen["customer"]["servers"] if s.get("config") and re.search(entry.get("dial", ""), s["name"])]
+    servers += [s for item in entry["lists"] if "servers" in item for s in seen[item["id"]]["servers"] if s.get("config")]
     if not servers:
         wrong.append("no server to fetch a page through")
     answers = dial(args.client, args.seen, servers, lambda c: c, 25)

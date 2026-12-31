@@ -96,6 +96,19 @@ limit, and opens every kind of server the panel has. Then:
    through every server. The same config with its server's address changed to one where nobody
    is must bring nothing.
 
+The kinds the app opens include TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE:
+
+| Panel | Of these, what the run opens | How the app is given it |
+| --- | --- | --- |
+| S-UI | TUIC, AnyTLS | lines of the list, with the pin of its own certificate |
+| 3x-ui | TUIC, WireGuard, AmneziaWG, MASQUE (it has no AnyTLS) | lines of the list; AmneziaWG as a `vpn://` line |
+| RosPanel | plain WireGuard | a `.conf` from the customer's page, added as a list of its own |
+| Remnawave, Marzban | none | their lists have no line for any of these |
+
+- **A 3x-ui TUIC server with a certificate it signed itself** needs a host with "allow insecure": the
+  panel's `tuic://` line carries no pin.
+- **AmneziaWG** is opened twice on 3x-ui: as its page fills a new server in, which is version 3.1,
+  and by its 2.0 preset. RosPanel gives this app no AmneziaWG and no AnyTLS line.
 - **A kind of server the app does not open** is in `NOT_CARRIED` (`lab.py`), and the app has to
   count its lines as left out. When the app learns one, take it off that list: from then on its
   server is dialled like the others.
