@@ -13,7 +13,8 @@ ghostlane \- VPN client for Linux servers and routers
 .nf
 ghostlane: Ghostlane for Linux servers and boxes.
 Connects the lines of your subscription: olcRTC rooms (a tunnel inside a
-video call), VLESS Reality, Hysteria2 and XHTTP, with failover between them.
+video call), VLESS Reality, Hysteria2, XHTTP, TUIC, AnyTLS, WireGuard,
+AmneziaWG and MASQUE, with failover between them.
 Routes the machine through the tunnel: the whole box (tun) or a local
 proxy (proxy).
 
@@ -59,8 +60,10 @@ Adds a subscription and fetches it at once. <source> is one of:
                       with < link.txt, the link is read from the input
   a list URL          https://provider.example/sub/\[u2026]  (as your provider gives it)
   a ghostlane:// link ghostlane://add?url=\[u2026]  or  ghostlane://add/<url>
-  one line            \(aqolcrtc://dion?vp8channel@\[u2026]#<key>$DE \[u00B7] olcRTC\(aq, a vless:// or a
-                      hysteria2:// (hy2://) line, as a provider hands them out
+  one line            \(aqolcrtc://dion?vp8channel@\[u2026]#<key>$DE \[u00B7] olcRTC\(aq, or a vless://,
+                      hysteria2:// (hy2://), tuic://, anytls://, wireguard:// (wg://,
+                      awg://), masque:// or vpn:// line, as a provider hands them out
+  a .conf             a WireGuard or AmneziaWG config file: ghostlane add \- < wg.conf
 
 The list is refreshed by itself on the interval the provider announces (every
 hour when it announces none) and on \(aqghostlane refresh\(aq. The URL is a credential: it is stored
@@ -86,8 +89,9 @@ machine\-readable output
 ghostlane list [\-\-json]
 
 Shows every line of every subscription: its index (for \(aqconnect <index>\(aq),
-country, kind (olcrtc, vless, hysteria2), carrier, label and the provider\(aqs
-description of it; a column with nothing in it is left out. A line this version cannot connect (VLESS over
+country, kind (olcrtc, vless, hysteria2, tuic, anytls, wireguard, amneziawg,
+masque), carrier, label and the provider\(aqs description of it; a column with
+nothing in it is left out. A line this version cannot connect (VLESS over
 grpc/ws, trojan, shadowsocks, vmess, socks5) is listed with a note saying why.
 A list whose provider turned this device away has no lines, and the reason is
 printed under the table.

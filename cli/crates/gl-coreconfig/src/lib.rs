@@ -26,7 +26,10 @@ use std::fmt;
 
 use json::{strings, Json, Object};
 pub use lines::{hello_note, reality_hello};
-pub use spec::{HttpDisguise, Lan, Own, Plan, SocksLogin, Spec, Tls, Transport, Vless};
+pub use spec::{
+    Amnezia, AnyTls, HttpDisguise, Lan, Masque, Own, Plan, RealityKeys, SocksLogin, Spec, Tls,
+    Transport, Tuic, Vless, WireGuard,
+};
 pub use support::hello_name;
 
 /// The line's outbound tag: first, so what no rule claims rides it.

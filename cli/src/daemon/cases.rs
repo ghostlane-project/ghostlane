@@ -18,6 +18,7 @@ pub const LIMIT_SENTENCE: &str =
 pub const VLESS_SOLO: &str = "vless://00000000-0000-4000-8000-000000000000@203.0.113.9:443?type=tcp&security=reality&sni=s&pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA&sid=ab12#solo";
 
 mod failover;
+mod kinds;
 mod refresh;
 mod selection;
 mod states;

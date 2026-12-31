@@ -57,7 +57,8 @@ const RELEASE_KEY: &str = "MCowBQYDK2VwAyEAz252wYKYdbLzn/fyN1ZvGt7oTDNZTNJrWosR8
 
 const USAGE_HEAD: &str = r#"ghostlane: Ghostlane for Linux servers and boxes.
 Connects the lines of your subscription: olcRTC rooms (a tunnel inside a
-video call), VLESS Reality, Hysteria2 and XHTTP, with failover between them.
+video call), VLESS Reality, Hysteria2, XHTTP, TUIC, AnyTLS, WireGuard,
+AmneziaWG and MASQUE, with failover between them.
 Routes the machine through the tunnel: the whole box (tun) or a local
 proxy (proxy).
 
@@ -93,8 +94,10 @@ Adds a subscription and fetches it at once. <source> is one of:
                       with < link.txt, the link is read from the input
   a list URL          https://provider.example/sub/…  (as your provider gives it)
   a ghostlane:// link ghostlane://add?url=…  or  ghostlane://add/<url>
-  one line            'olcrtc://dion?vp8channel@…#<key>$DE · olcRTC', a vless:// or a
-                      hysteria2:// (hy2://) line, as a provider hands them out
+  one line            'olcrtc://dion?vp8channel@…#<key>$DE · olcRTC', or a vless://,
+                      hysteria2:// (hy2://), tuic://, anytls://, wireguard:// (wg://,
+                      awg://), masque:// or vpn:// line, as a provider hands them out
+  a .conf             a WireGuard or AmneziaWG config file: ghostlane add - < wg.conf
 
 The list is refreshed by itself on the interval the provider announces (every
 hour when it announces none) and on 'ghostlane refresh'. The URL is a credential: it is stored
@@ -113,8 +116,9 @@ Examples:
 const HELP_LIST: &str = r#"ghostlane list [--json]
 
 Shows every line of every subscription: its index (for 'connect <index>'),
-country, kind (olcrtc, vless, hysteria2), carrier, label and the provider's
-description of it; a column with nothing in it is left out. A line this version cannot connect (VLESS over
+country, kind (olcrtc, vless, hysteria2, tuic, anytls, wireguard, amneziawg,
+masque), carrier, label and the provider's description of it; a column with
+nothing in it is left out. A line this version cannot connect (VLESS over
 grpc/ws, trojan, shadowsocks, vmess, socks5) is listed with a note saying why.
 A list whose provider turned this device away has no lines, and the reason is
 printed under the table.
