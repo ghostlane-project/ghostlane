@@ -18,10 +18,11 @@ import Foundation
 /// (`ResolverSnapshot`), the arrangement (`TunArrangement.decide`), the
 /// direct resolver (`DirectResolver.substitute`), then `CoreEngine.start` or
 /// `OlcrtcEngine.start`. It then speaks to the engine's SOCKS port as hev
-/// does, with the login the arrangement read back from the config.
+/// does in front of a room, with the login the arrangement read back from the
+/// config.
 ///
-/// What a Mac is not: there is no tun, so hev does not run and its part is
-/// played here; the interface the pin binds every engine socket to
+/// What a Mac is not: there is no tun, so the core serves none and hev does
+/// not run; the interface the pin binds every engine socket to
 /// (`TunPlatform`) is the Mac's; and the library is built for macOS, so its
 /// runtime has a desktop's workers and the core sizes its buffers as on a
 /// desktop. The byte budget is set to a phone's before an engine starts.
@@ -413,20 +414,18 @@ enum EngineHost {
 
     /// The resolvers, the arrangement, the direct resolver, `CoreEngine.start`:
     /// the provider's order up to the engine listening. Returns the SOCKS
-    /// server hev would be pointed at.
+    /// port beside the tun, which is where this program comes in: it has no tun
+    /// to hand the core.
     static func startCore(_ coreConfig: String) throws -> LoopbackSocks {
         // Before anything else, as the provider reads them before the
         // tunnel's settings go on.
         let resolvers = ResolverSnapshot.servers()
         let arrangement = TunArrangement.decide(coreConfig: coreConfig, olcrtcSocks: nil)
-        guard case .engineBehindHev(.core, let socks) = arrangement else {
-            throw HostFailure("the arrangement is \(arrangement.engineLabel), not the Rust core behind hev")
-        }
-        guard arrangement.hevUdp == "tcp", arrangement.engineLabel == "rust+hev" else {
-            throw HostFailure("the Rust core's arrangement says udp \(arrangement.hevUdp), label \(arrangement.engineLabel)")
+        guard case .core(let socks) = arrangement, arrangement.engineLabel == "rust" else {
+            throw HostFailure("the arrangement is \(arrangement.engineLabel), not the Rust core with the tun")
         }
         guard socks.username?.isEmpty == false, socks.password?.isEmpty == false else {
-            throw HostFailure("core.json gives hev no login")
+            throw HostFailure("core.json names no login for the core's port")
         }
         let ready = DirectResolver.substitute(in: coreConfig, resolvers: resolvers)
         guard !ready.contains("\"\(DirectResolver.placeholder)\"") else {
@@ -442,7 +441,7 @@ enum EngineHost {
         return socks
     }
 
-    /// What hev meets at the port: a greeting that offers no login is turned
+    /// What anybody meets at the port: a greeting that offers no login is turned
     /// away, the login from the config is taken, a wrong password is not.
     static func checkSocks(_ socks: LoopbackSocks) throws {
         let user = socks.username ?? ""

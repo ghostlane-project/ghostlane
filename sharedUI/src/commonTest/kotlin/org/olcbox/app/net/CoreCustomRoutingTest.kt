@@ -34,7 +34,7 @@ class CoreCustomRoutingTest {
     private fun JsonObject.dnsRules() = dnsOut()["rules"]!!.jsonArray.map { it.jsonObject }
     private fun json(text: String) = Json.parseToJsonElement(text)
 
-    private val hijack53 = json("""{"type":"field","inboundTag":["in"],"network":"tcp,udp","port":53,"outboundTag":"dns-out"}""")
+    private val hijack53 = json("""{"type":"field","inboundTag":["in","tun"],"network":"tcp,udp","port":53,"outboundTag":"dns-out"}""")
     private val dnsDirect = json("""{"type":"field","inboundTag":["dns-direct"],"outboundTag":"dns-out"}""")
     private val privateNets = json(
         """{"type":"field","ip":[${XrayConfig.PRIVATE_RANGES.joinToString(",") { "\"$it\"" }}],"outboundTag":"direct"}"""

@@ -518,7 +518,7 @@ class IosVpnManager(
         // What the extension runs: hev-socks5-tunnel owns the tun and forwards
         // to the engine on a loopback SOCKS port, ghostlane-core either way:
         // its olcRTC client from olcrtc.json, its xray core from core.json.
-        val engine = if (request.olcrtc != null) "olcrtc+hev" else "rust+hev"
+        val engine = if (request.olcrtc != null) "olcrtc+hev" else "rust"
         addLog("Starting packet tunnel, transport=${location.kind}, engine=$engine")
 
         // What the Control Centre switch will start again, without the app.
@@ -630,11 +630,11 @@ class IosVpnManager(
                 // it has no form of, swapped for Chrome's; a server's name the
                 // tunnel resolves), told in the same log a refusal goes to.
                 start.notes.forEach { addLog("Rust core: $it") }
-                // Demanded by the SOCKS inbound hev forwards to: hev reaches
-                // it on loopback, and so could any other app on the phone (see
-                // SocksLogin). The extension reads the pair back from
-                // core.json, as it reads the port. The settings always hold a
-                // generated pair.
+                // Demanded by the port the extension asks the line by: it
+                // reaches it on loopback, and so could any other app on the
+                // phone (see SocksLogin). The extension reads the pair back
+                // from core.json, as it reads the port. The settings always
+                // hold a generated pair.
                 val socksLogin = _socksProxySettings.value.let { SocksLogin.of(it.username, it.password) }
                 // A server named by a hostname: core.json is written for the
                 // placeholder and names the server at its head, and the
@@ -654,7 +654,7 @@ class IosVpnManager(
                         start,
                         XrayConfig.buildIosCore(
                             start.spec,
-                            login = requireNotNull(socksLogin) { "No login for the tunnel's own SOCKS port" },
+                            login = requireNotNull(socksLogin) { "No login for the core's SOCKS port" },
                             routing = handed.routing,
                             geodata = routing.geodata(),
                             verboseLogs = verboseLogs,

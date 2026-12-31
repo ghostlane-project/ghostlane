@@ -356,6 +356,10 @@ pub struct Plan {
 pub enum Own {
     /// The tun's (hev's): SOCKS5 on 127.0.0.1 demanding the session's login.
     Tunnel { port: i32, login: SocksLogin },
+    /// The system's tunnel, which the core serves itself, and beside it the
+    /// port the program asks the line by: SOCKS5 on 127.0.0.1 demanding the
+    /// session's login.
+    System { port: i32, login: SocksLogin },
     /// Proxy mode's: SOCKS5 on a loopback address, demanding a login when
     /// there is one and open to the machine's programs when there is none.
     Proxy {
@@ -368,7 +372,7 @@ pub enum Own {
 impl Own {
     pub fn port(&self) -> i32 {
         match self {
-            Own::Tunnel { port, .. } | Own::Proxy { port, .. } => *port,
+            Own::Tunnel { port, .. } | Own::System { port, .. } | Own::Proxy { port, .. } => *port,
         }
     }
 }

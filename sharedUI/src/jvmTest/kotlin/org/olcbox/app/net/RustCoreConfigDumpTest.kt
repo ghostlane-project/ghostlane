@@ -81,15 +81,22 @@ class RustCoreConfigDumpTest {
     private suspend fun configs(): List<Pair<String, () -> String>> {
         val login = CoreFixtures.login
         val perCase = CoreFixtures.cases.flatMap { case ->
+            // The iPhone's lines have the core serve the system's tunnel, and
+            // the other cases a program in front of its port.
+            val tunnel = case.reference.startsWith("ios-core-")
             listOf<Pair<String, () -> String>>(
-                case.reference to { CoreConfig.build(case.spec(), login) },
-                case.bypassReference to { CoreConfig.build(case.spec(), login, routing = bypass, geodata = CoreFixtures.lists) },
+                case.reference to { CoreConfig.build(case.spec(), login, servesTunnel = tunnel) },
+                case.bypassReference to {
+                    CoreConfig.build(case.spec(), login, routing = bypass, geodata = CoreFixtures.lists, servesTunnel = tunnel)
+                },
             )
         }
         val bundledLists = XrayGeodata.lists()
         val reality = IosCoreFixtures.spec(IosCoreLine.RealityVision)
         val bundled: Pair<String, () -> String> =
-            CoreRegistry.BUNDLED_LISTS to { CoreConfig.build(reality, login, routing = bypass, geodata = bundledLists) }
+            CoreRegistry.BUNDLED_LISTS to {
+                CoreConfig.build(reality, login, routing = bypass, geodata = bundledLists, servesTunnel = true)
+            }
         return perCase + bundled
     }
 

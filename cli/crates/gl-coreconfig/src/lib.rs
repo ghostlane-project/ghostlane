@@ -182,7 +182,7 @@ pub fn build(
         lan: None,
     };
     let inbounds = inbound::inbounds(&plan).map_err(BuildError::Port)?;
-    Ok(write(line, spec, inbounds, verbose_logs))
+    Ok(write(line, spec, &plan, inbounds, verbose_logs))
 }
 
 /// The config for `spec` listening as `plan` says: what [`build`] writes
@@ -194,7 +194,7 @@ pub fn build_plan(spec: &Spec, plan: &Plan, verbose_logs: bool) -> Result<String
     }
     let line = written_line(spec)?;
     let inbounds = inbound::inbounds(plan).map_err(BuildError::Listen)?;
-    Ok(write(line, spec, inbounds, verbose_logs))
+    Ok(write(line, spec, plan, inbounds, verbose_logs))
 }
 
 fn written_line(spec: &Spec) -> Result<&'static dyn lines::Line, BuildError> {
@@ -204,7 +204,13 @@ fn written_line(spec: &Spec) -> Result<&'static dyn lines::Line, BuildError> {
     Ok(lines::of(spec).expect("a line no kind takes is refused"))
 }
 
-fn write(line: &dyn lines::Line, spec: &Spec, inbounds: Vec<Json>, verbose_logs: bool) -> String {
+fn write(
+    line: &dyn lines::Line,
+    spec: &Spec,
+    plan: &Plan,
+    inbounds: Vec<Json>,
+    verbose_logs: bool,
+) -> String {
     let mut root = Object::new();
 
     // The core reads no `log`: the embedding decides where its lines go.
@@ -234,7 +240,7 @@ fn write(line: &dyn lines::Line, spec: &Spec, inbounds: Vec<Json>, verbose_logs:
 
     let mut dns_rule = Object::new();
     dns_rule.put("type", "field");
-    dns_rule.put("inboundTag", strings(&[inbound::TAG]));
+    dns_rule.put("inboundTag", strings(inbound::asked_by(&plan.own)));
     dns_rule.put("network", "tcp,udp");
     dns_rule.put("port", 53);
     dns_rule.put("outboundTag", "dns-out");

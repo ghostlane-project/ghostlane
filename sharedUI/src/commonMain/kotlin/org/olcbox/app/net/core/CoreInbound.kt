@@ -3,6 +3,7 @@ package org.olcbox.app.net.core
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -19,7 +20,10 @@ import org.olcbox.app.net.XrayGeodata
  * What listens for the traffic a core carries, and who may use it.
  *
  * A core has one inbound of its own, tagged [TAG], from which the routing
- * sends the system's name queries to the core's DNS. It is one of two:
+ * sends the system's name queries to the core's DNS. It is one of three:
+ *  - [System]: the system's tunnel, which the core serves itself ([TUN_TAG]),
+ *    and beside it, on 127.0.0.1 and with a login, the port the app asks the
+ *    line by;
  *  - [Tunnel]: the tun's (hev's), on 127.0.0.1, demanding the login the app
  *    made for the session;
  *  - [Proxy]: proxy mode's, for the other apps of the device, on a loopback
@@ -51,6 +55,9 @@ import org.olcbox.app.net.XrayGeodata
 internal object CoreInbound {
     /** The tag the routing matches the core's own inbound by. */
     const val TAG = "in"
+
+    /** The tag of the system's tunnel, where the core serves it itself ([System]). */
+    const val TUN_TAG = "tun"
 
     /** The LAN inbound's tag, the name the Go cores' LAN listener has. */
     const val LAN_TAG = "lan-in"
@@ -100,6 +107,14 @@ internal object CoreInbound {
     class Tunnel(override val port: Int, val login: SocksLogin) : Own
 
     /**
+     * The system's tunnel, with no program between it and the core: whoever
+     * runs the core hands it over (`xray_core_serve_tunnel` of the library,
+     * `tunnel` in the engine's session). What the app itself asks of the line
+     * comes to 127.0.0.1:[port] with [login], as with [Tunnel].
+     */
+    class System(override val port: Int, val login: SocksLogin) : Own
+
+    /**
      * Proxy mode's: SOCKS5 (and HTTP CONNECT, which the core's SOCKS inbound
      * also answers) on [listen], a loopback address, at [port]; demanding
      * [login] when there is one, open to the device's apps when there is none.
@@ -140,7 +155,10 @@ internal object CoreInbound {
         refilterDat: Boolean = false,
     ): String {
         refusal(plan)?.let { throw IllegalArgumentException("the Rust core cannot listen so: $it") }
-        val written = CoreConfig.build(spec, WRITTEN_OVER, routing, geodata, verboseLogs, socksPort = plan.own.port, refilterDat = refilterDat)
+        val written = CoreConfig.build(
+            spec, WRITTEN_OVER, routing, geodata, verboseLogs, socksPort = plan.own.port, refilterDat = refilterDat,
+            servesTunnel = plan.own is System,
+        )
         val config = Json.parseToJsonElement(written).jsonObject
         val carriesSource = userCarriesSource(routing)
         return JsonObject(config + ("inbounds" to buildJsonArray { addInbounds(plan, carriesSource) })).toString()
@@ -171,6 +189,7 @@ internal object CoreInbound {
 
     private fun ownRefusal(own: Own): String? = when (own) {
         is Tunnel -> portRefusal(own.port) ?: loginRefusal(own.login, LOGIN_REFUSAL)
+        is System -> portRefusal(own.port) ?: loginRefusal(own.login, LOGIN_REFUSAL)
         is Proxy -> portRefusal(own.port)
             ?: PROXY_LISTEN_REFUSAL.takeIf { loopbackAddress(own.listen) == null }
             ?: own.login?.let { loginRefusal(it, HALF_LOGIN_REFUSAL) }
@@ -212,12 +231,25 @@ internal fun JsonArrayBuilder.addInbounds(plan: CoreInbound.Plan, userCarriesSou
     when (val own = plan.own) {
         is CoreInbound.Tunnel ->
             addSocks(CoreInbound.TAG, CoreInbound.LOOPBACK, own.port, own.login, lan = false, userCarriesSource = userCarriesSource)
+        is CoreInbound.System -> {
+            // Its packets say themselves which program sent them.
+            addSocks(CoreInbound.TAG, CoreInbound.LOOPBACK, own.port, own.login, lan = false)
+            addTunnel()
+        }
         is CoreInbound.Proxy -> addSocks(
             CoreInbound.TAG, requireNotNull(CoreInbound.loopbackAddress(own.listen)), own.port, own.login, lan = false,
             userCarriesSource = userCarriesSource
         )
     }
     plan.lan?.let { addSocks(CoreInbound.LAN_TAG, it.address, it.port, it.login, lan = true) }
+}
+
+/** The system's tunnel, served by the core: what comes out of it is sniffed as what comes to a port. */
+internal fun JsonArrayBuilder.addTunnel() {
+    addJsonObject {
+        put("tag", CoreInbound.TUN_TAG); put("protocol", "tun")
+        putSniffing()
+    }
 }
 
 /**
@@ -270,10 +302,14 @@ private fun JsonArrayBuilder.addSocks(
             // without this whether or not it demands a login. This one does.
             if (lan) put("allowUnauthenticatedLan", true)
         }
-        putJsonObject("sniffing") {
-            put("enabled", true)
-            putJsonArray("destOverride") { add("http"); add("tls"); add("quic") }
-            put("routeOnly", true)
-        }
+        putSniffing()
+    }
+}
+
+private fun JsonObjectBuilder.putSniffing() {
+    putJsonObject("sniffing") {
+        put("enabled", true)
+        putJsonArray("destOverride") { add("http"); add("tls"); add("quic") }
+        put("routeOnly", true)
     }
 }

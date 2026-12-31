@@ -3,18 +3,19 @@ import Network
 import NetworkExtension
 import os
 
-/// The tunnel extension: one tun, owned by hev-socks5-tunnel, and behind it
-/// one engine of ghostlane-core on a loopback SOCKS port (`TunArrangement`,
-/// decided once per start from the files the app wrote):
+/// The tunnel extension: one tun, and one engine of ghostlane-core for what
+/// comes out of it (`TunArrangement`, decided once per start from the files
+/// the app wrote):
 ///
-///   * core.json: xray-rust's core (`CoreEngine`) runs every kind of line
-///     the app's builder writes (Reality, WebTunnel, Hysteria2, Trojan,
-///     Shadowsocks, VMess, VLESS over TLS and the rest), answers the tun's
-///     DNS through its own `dns` outbound and applies the Bypass Russia
-///     rules;
-///   * olcrtc.json: the Rust olcRTC client (`OlcrtcEngine`), or, for a
-///     line the app marked as the external module's (a provider the app
-///     does not carry), that module when the build has one (`ExtEngine`).
+///   * core.json: xray-rust's core (`CoreEngine`) serves the tun itself, runs
+///     every kind of line the app's builder writes (Reality, WebTunnel,
+///     Hysteria2, Trojan, Shadowsocks, VMess, VLESS over TLS and the rest),
+///     answers the tun's DNS through its own `dns` outbound and applies the
+///     Bypass Russia rules;
+///   * olcrtc.json: the Rust olcRTC client (`OlcrtcEngine`) on a loopback
+///     SOCKS port, or, for a line the app marked as the external module's (a
+///     provider the app does not carry), that module when the build has one
+///     (`ExtEngine`), with hev-socks5-tunnel in front of either.
 ///
 /// A line whose server is named by a hostname has its name resolved here,
 /// outside the tunnel and before its settings go on, and the address
@@ -176,7 +177,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             completionHandler(refusal)
             return
         }
-        // Applied before the engine starts, so hev has a descriptor to take.
+        // Applied before the engine starts, so there is a descriptor to take.
         let dns = TunPlatform.Tun.resolvers(hevAnswers: arrangement.hevAnswersNames)
         setTunnelNetworkSettings(TunPlatform.tunnelSettings(dns: dns)) { [weak self] error in
             if let error {
@@ -215,6 +216,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 NetworkDiagnostics.record("engine log unavailable errno=\(errno)")
             }
             switch arrangement {
+            case .core(let socks):
+                let tun = try CoreEngine.Tun(fd: tunDescriptor(), mtu: TunPlatform.Tun.mtu)
+                let config = try startCore(coreConfig: coreConfig, resolvers: resolvers, container: container, tun: tun)
+                tunUp(arrangement, fd: tun.fd)
+                keepLine(config: config, written: written ?? config, socks: socks, resolvers: resolvers, container: container)
             case .engineBehindHev(.core, let socks):
                 // The engine first, on its SOCKS port: hev forwards to that
                 // port, and a connection to a port nobody listens on fails
@@ -244,6 +250,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             // descriptor before the engine it forwards to goes away.
             HevTunnel.stop()
             CoreEngine.stop()
+            CoreEngine.letGoOfTun()
             OlcrtcEngine.stop()
             ExtEngine.stop()
             completionHandler(error)
@@ -297,7 +304,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     private static func pinned(
         arrangement: TunArrangement, written: String?, resolvers: [String]
     ) -> Result<String?, NSError> {
-        guard case .engineBehindHev(.core, _) = arrangement, let written else { return .success(written) }
+        guard arrangement.isCore, let written else { return .success(written) }
         let servers = DirectResolver.all(resolvers)
         let pin: @Sendable (Int32) -> Bool = { TunPlatform.pinToPhysicalInterface($0) }
         switch HostPin.apply(
@@ -318,8 +325,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
-    /// Starts the core and returns the config it runs.
-    private func startCore(coreConfig: String?, resolvers: [String], container: URL) throws -> String {
+    /// Starts the core and returns the config it runs. `tun` is the tun it is
+    /// to serve; a core that follows another has that one's.
+    private func startCore(
+        coreConfig: String?, resolvers: [String], container: URL, tun: CoreEngine.Tun? = nil
+    ) throws -> String {
         guard let coreConfig, !coreConfig.isEmpty else { throw Self.failure("no core.json for a Rust core start") }
         mark("core")
         // Under Bypass Russia core.json carries the direct resolver
@@ -328,7 +338,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let config = DirectResolver.substitute(in: coreConfig, resolvers: resolvers)
         try CoreEngine.start(
             configJSON: config,
-            geodata: container.appendingPathComponent(CoreEngine.geodataFolder)
+            geodata: container.appendingPathComponent(CoreEngine.geodataFolder),
+            tun: tun
         )
         return config
     }
@@ -343,14 +354,18 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         LineKeeper.shared.begin(
             config: config, written: written, port: socks.port, resolvers: resolvers, container: container
         ) {
-            let stats = HevTunnel.stats()
-            return SilenceWatch.Counters(txPackets: stats.txPackets, txBytes: stats.txBytes, rxBytes: stats.rxBytes)
+            if HevTunnel.isRunning {
+                let stats = HevTunnel.stats()
+                return SilenceWatch.Counters(txPackets: stats.txPackets, txBytes: stats.txBytes, rxBytes: stats.rxBytes)
+            }
+            let traffic = CoreEngine.traffic()
+            return SilenceWatch.Counters(txPackets: traffic.txPackets, txBytes: traffic.txBytes, rxBytes: traffic.rxBytes)
         }
     }
 
     /// Puts the line the app has just written in the running one's place, with
-    /// the tun and hev left as they are: the phone's traffic stays the
-    /// tunnel's throughout, and waits until the new engine answers.
+    /// the tun left as it is, and hev where it is in front: the phone's traffic
+    /// stays the tunnel's throughout, and waits until the new engine answers.
     ///
     /// "ok"; "restart" when this tunnel cannot take the line and the app has
     /// to stop it and start another; "failed: …" when the new engine would not
@@ -359,9 +374,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         stateLock.lock()
         let was = stopping ? nil : up
         stateLock.unlock()
-        guard var was, HevTunnel.isRunning else { return "restart" }
+        guard var was else { return "restart" }
+        if case .engineBehindHev = was.arrangement, !HevTunnel.isRunning { return "restart" }
         let line = Self.readLine(in: was.container)
-        guard was.arrangement.canBeReplaced(by: line.arrangement), let socks = line.arrangement.hevSocks else {
+        guard was.arrangement.canBeReplaced(by: line.arrangement), let socks = line.arrangement.socks else {
             NetworkDiagnostics.record("another line needs another tunnel: \(line.arrangement.engineLabel)")
             return "restart"
         }
@@ -383,7 +399,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         OlcrtcEngine.stop()
         do {
             var config: String?
-            if case .engineBehindHev(.core, _) = line.arrangement {
+            if line.arrangement.isCore {
                 config = try startCore(coreConfig: coreConfig, resolvers: was.resolvers, container: was.container)
             } else {
                 try startRoom(line.olcrtc, resolvers: was.resolvers)
@@ -421,12 +437,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     /// hev takes the tun and forwards everything to `socks`, where the engine
-    /// is already listening. Last on every path.
+    /// is already listening.
     private func startHev(socks: LoopbackSocks, arrangement: TunArrangement) throws {
         mark("hev")
-        guard let fd = TunDescriptor.find(in: packetFlow) else {
-            throw Self.failure("no descriptor behind packetFlow")
-        }
+        let fd = try tunDescriptor()
         let answers = arrangement.hevAnswersNames
         let resolvers = TunPlatform.Tun.resolvers(hevAnswers: answers)
         try HevTunnel.start(
@@ -436,11 +450,25 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             namesAt: answers ? resolvers.first : nil,
             tunFd: fd
         )
+        tunUp(arrangement, fd: fd)
+    }
+
+    private func tunDescriptor() throws -> Int32 {
+        guard let fd = TunDescriptor.find(in: packetFlow) else {
+            throw Self.failure("no descriptor behind packetFlow")
+        }
+        return fd
+    }
+
+    /// Everything runs. Last on every path.
+    private func tunUp(_ arrangement: TunArrangement, fd: Int32) {
         let engine = arrangement.engineLabel
-        let dns = resolvers.joined(separator: ",") + (answers ? " answered by hev" : "")
-        NetworkDiagnostics.record("tun up: engine=\(engine) socks=127.0.0.1:\(socks.port) udp=\(arrangement.hevUdp) fd=\(fd) dns=\(dns)")
+        let answers = arrangement.hevAnswersNames
+        let dns = TunPlatform.Tun.resolvers(hevAnswers: answers).joined(separator: ",") + (answers ? " answered by hev" : "")
+        let port = arrangement.socks?.port ?? 0
+        NetworkDiagnostics.record("tun up: engine=\(engine) socks=127.0.0.1:\(port) mtu=\(TunPlatform.Tun.mtu) fd=\(fd) dns=\(dns)")
         mark("ready")
-        log.info("hev-socks5-tunnel up, engine=\(engine, privacy: .public)")
+        log.info("tun up, engine=\(engine, privacy: .public)")
     }
 
     private func startWatchingNetworkChanges() {
@@ -464,10 +492,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             lastInterface = current
             guard self != nil else { return }
             if CoreEngine.isRunning {
-                // The core closes what it holds on the old path; hev keeps
-                // its tun, the apps' connections end at hev and redial.
+                // The core closes what it holds on the old path; the tun stays,
+                // the apps' connections end at it and they dial again.
                 let closed = CoreEngine.resetNetwork()
-                NetworkDiagnostics.record("network changed; hev keeps its tun, the core reset \(closed) connection(s)")
+                NetworkDiagnostics.record("network changed; the tun stays, the core reset \(closed) connection(s)")
             } else if HevTunnel.isRunning {
                 // A room behind hev is opened again on the network the phone
                 // is on now, once that one has stayed (RoomHandover).
@@ -494,6 +522,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // engine it forwards to goes away.
         HevTunnel.stop()
         CoreEngine.stop()
+        CoreEngine.letGoOfTun()
         OlcrtcEngine.stop()
         ExtEngine.stop()
         MemoryPressure.stop()
