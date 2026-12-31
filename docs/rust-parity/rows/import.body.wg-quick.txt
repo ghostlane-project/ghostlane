@@ -1,0 +1,6 @@
+android | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeConfigsTest.kt::aWgQuickFileIsAServerForEachPeer | shared Kotlin, no engine on its path
+ios | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeConfigsTest.kt::aWgQuickFileIsAServerForEachPeer | shared Kotlin, no engine on its path
+macos | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeConfigsTest.kt::aWgQuickFileIsAServerForEachPeer | shared Kotlin, no engine on its path
+linux | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeConfigsTest.kt::aWgQuickFileIsAServerForEachPeer | shared Kotlin, no engine on its path
+windows | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeConfigsTest.kt::aWgQuickFileIsAServerForEachPeer | shared Kotlin, no engine on its path
+cli | proven | cli/crates/gl-links/tests/native.rs::a_conf_as_a_list_body_is_its_servers_and_no_line_of_it_is_shown | the same cases as the app
