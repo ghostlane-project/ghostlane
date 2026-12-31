@@ -82,7 +82,7 @@ jobs:
           overwrite: true
 
   lab:
-    name: S-UI, 3x-ui, Remnawave and RosPanel
+    name: S-UI, 3x-ui, Remnawave, RosPanel and Marzban
     needs: core
     runs-on: ubuntu-latest
     timeout-minutes: 45

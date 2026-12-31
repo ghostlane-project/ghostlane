@@ -13,5 +13,9 @@
   },
   "rospanel": {
     "rospanel": "ghcr.io/appsganin/rospanel@sha256:b58bb8634b75497f147b57654028dab8fc0d89495bb139bd0728c0b0fa42b020"
+  },
+  "marzban": {
+    "marzban": "gozargah/marzban@sha256:8e422c21997e5d2e3fa231eeff73c0a19193c20fc02fa4958e9368abb9623b8d",
+    "marzban-core": "ghcr.io/xtls/xray-core@sha256:79bff179bca033e4ffd65b44ff194561330e1514ebf55a9da44aadd6a195afb7"
   }
 }
