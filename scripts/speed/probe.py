@@ -69,12 +69,15 @@ def traced(client, server, seconds):
     return found
 
 
+PERF = shutil.which("perf") or shutil.which("perf", path="tools")
+
+
 def by_function(group, seconds):
     """What share of the group's processor time each function takes."""
     data = "/tmp/probe-perf.data"
-    subprocess.run(["perf", "record", "-q", "-F", "2999", "-e", "cpu-clock", "-p", ",".join(str(pid) for pid in group.pids()), "-o", data,
+    subprocess.run([PERF, "record", "-q", "-F", "2999", "-e", "cpu-clock", "-p", ",".join(str(pid) for pid in group.pids()), "-o", data,
                     "--", "sleep", str(seconds)], check=True, capture_output=True)
-    r = subprocess.run(["perf", "report", "-i", data, "--stdio", "--no-children", "-g", "none", "--sort", "symbol", "--percent-limit", "0.2"],
+    r = subprocess.run([PERF, "report", "-i", data, "--stdio", "--no-children", "-g", "none", "--sort", "symbol", "--percent-limit", "0.2"],
                        capture_output=True, text=True)
     return {" ".join(row.split()[1:]): float(row.split()[0].rstrip("%")) / 100 for row in r.stdout.splitlines() if re.match(r"\s+[\d.]+%", row)}
 
@@ -213,7 +216,7 @@ def one(line, order, command, port, engine_cpu, log, server, trace, quota, profi
                 raise RuntimeError("the page: " + wrong[-300:])
             page = float(said)
         calls = traced(group, server, 2) if trace and shutil.which("bpftrace") else {}
-        if trace and profile and not shutil.which("perf"):
+        if trace and profile and not PERF:
             profile = False
         shares = (by_function(server, 3), by_function(group, 5)) if trace and profile else {}
         if watch:

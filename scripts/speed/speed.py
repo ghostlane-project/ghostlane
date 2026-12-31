@@ -368,11 +368,13 @@ class Group:
     def end(self):
         with open(self.path + "/cgroup.kill", "w") as f:
             f.write("1")
-        for _ in range(100):
-            if not self.pids():
-                break
-            time.sleep(0.05)
-        os.rmdir(self.path)
+        for number in range(100):
+            try:
+                return os.rmdir(self.path)
+            except OSError:
+                if number == 99:  # what was killed is not gone in five seconds
+                    raise
+                time.sleep(0.05)
 
 
 # --------------------------------------------------------------- the payload
