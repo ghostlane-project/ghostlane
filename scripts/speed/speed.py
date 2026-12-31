@@ -445,7 +445,7 @@ class Group:
         With `far` it runs on the other computer, where one that `makes` its interface may, and has a /run of its own. In VPN
         mode it may make its interface, or has one made for it."""
         enter = 'echo $$ > "$0/cgroup.procs" && exec taskset -c "$1" "${@:2}"'
-        make = 'ip tuntap add dev "$0" mode tun user "$1" && ip address add "$2/32" dev "$0" && ip link set "$0" up && exec "${@:3}"'
+        make = 'ip -batch - <<< "tuntap add dev $0 mode tun user $1"$\'\\n\'"address add $2/32 dev $0"$\'\\n\'"link set $0 up" && exec "${@:3}"'
         who = caller()
         if who:
             may = ["--inh-caps=+net_admin", "--ambient-caps=+net_admin"] if (makes if far else Way.tunnel == "its own") else []
