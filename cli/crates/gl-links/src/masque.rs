@@ -12,14 +12,12 @@ use crate::text::percent_decode;
 const WARP: &str =
     "the server is Cloudflare WARP's MASQUE, whose keys the app does not read from a link";
 const NOT_TLS: &str = "MASQUE runs over TLS, and the link asks for another security";
-const COLON_IN_USER: &str = "the link's user name holds a ':', which a MASQUE login cannot carry";
-const BAD_PATH: &str = "the link's path does not begin with a '/'";
-const BAD_HOST: &str = "the link's host is not a name a request can carry";
 const BAD_HEADERS: &str = "the link's headers are not ones the core sends";
 
-/// The core's bounds: how many headers, and how long a value of one is.
-const MAX_HEADERS: usize = 64;
-const MAX_HEADER_VALUE: usize = 8 * 1024;
+/// The longest `headers` that is read, and the most braces in it: an object of
+/// texts is flat, and what is nested is refused before it is parsed.
+const MAX_HEADERS_TEXT: usize = 64 * 1024;
+const MAX_BRACKETS: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,42 +40,24 @@ pub struct MasqueLine {
     pub label: String,
 }
 
-/// An HTTP header's name.
-fn is_token(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 256
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
-}
-
-/// The headers of `written`, a JSON object of texts; none for one that is not,
-/// or that holds a header the core refuses.
-fn headers_of(written: &str, login: bool) -> Option<Vec<(String, String)>> {
-    if written.trim().is_empty() {
+/// The headers of `written`, a JSON object of texts; none for anything else.
+/// What the core would refuse among them is the core line's to say.
+fn headers_of(written: &str) -> Option<Vec<(String, String)>> {
+    if written.is_empty() {
         return Some(Vec::new());
+    }
+    let brackets = written.chars().filter(|c| matches!(c, '{' | '['));
+    if written.len() > MAX_HEADERS_TEXT || brackets.count() > MAX_BRACKETS {
+        return None;
     }
     let Ok(Value::Object(object)) = serde_json::from_str(written) else {
         return None;
     };
-    if object.len() > MAX_HEADERS {
-        return None;
-    }
     object
         .into_iter()
-        .map(|(name, value)| {
-            let Value::String(value) = value else {
-                return None;
-            };
-            let refused = matches!(
-                name.to_ascii_lowercase().as_str(),
-                "host" | "capsule-protocol"
-            ) || login && name.eq_ignore_ascii_case("authorization");
-            let held = is_token(&name)
-                && !refused
-                && value.len() <= MAX_HEADER_VALUE
-                && !value.chars().any(|c| c.is_control() && c != '\t');
-            held.then_some((name, value))
+        .map(|(name, value)| match value {
+            Value::String(value) => Some((name, value)),
+            _ => None,
         })
         .collect()
 }
@@ -101,25 +81,10 @@ pub fn parse_masque(line: &str) -> Result<MasqueLine, Refusal> {
         }
         None => Default::default(),
     };
-    if user.contains(':') {
-        return Err(broken(COLON_IN_USER));
-    }
-    let login = !user.is_empty() || !password.is_empty();
-    let path = q.said("path");
-    if path.as_ref().is_some_and(|path| !path.starts_with('/')) {
-        return Err(broken(BAD_PATH));
-    }
-    let authority = q.said("host");
-    if authority.as_ref().is_some_and(|host| {
-        host.chars()
-            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '?' | '#' | '@'))
-    }) {
-        return Err(broken(BAD_HOST));
-    }
-    let headers = headers_of(q.get("headers"), login).ok_or_else(|| broken(BAD_HEADERS))?;
+    let headers = headers_of(q.get("headers").trim()).ok_or_else(|| broken(BAD_HEADERS))?;
     Ok(MasqueLine {
-        user: Some(user).filter(|_| login),
-        password: Some(password).filter(|_| login),
+        user: Some(user).filter(|user| !user.is_empty()),
+        password: Some(password).filter(|password| !password.is_empty()),
         sni: q.first(&["sni", "peer"]).trim().to_string(),
         insecure: q.flag(&["allowinsecure", "insecure", "skipcertverify"]),
         alpn: comma_list(q.get("alpn"))
@@ -127,8 +92,8 @@ pub fn parse_masque(line: &str) -> Result<MasqueLine, Refusal> {
             .filter(|name| matches!(name.as_str(), "h2" | "h3"))
             .collect(),
         pin: q.said("pcs"),
-        path,
-        authority,
+        path: q.said("path"),
+        authority: q.said("host"),
         headers,
         label: link.label(),
         host: link.host,
@@ -186,32 +151,13 @@ mod tests {
     fn what_cannot_be_dialled_is_refused_in_words() {
         let base = "masque://a.example:443";
         let headers = |json: &str| format!("headers={}", percent_encode(json));
-        let many: Vec<String> = (0..65).map(|at| format!("\"h{at}\":\"v\"")).collect();
+        let many: Vec<String> = (0..65).map(|at| format!("\"h{at}\":{{}}")).collect();
         for (link, why) in [
             (format!("{base}?security=none"), NOT_TLS),
             (format!("{base}?security=warp"), WARP),
-            ("masque://a%3Ab:c@a.example:443".to_string(), COLON_IN_USER),
-            (format!("{base}?path=x"), BAD_PATH),
-            (format!("{base}?host=a%2Fb"), BAD_HOST),
             (format!("{base}?headers=x"), BAD_HEADERS),
             (format!("{base}?{}", headers("[1]")), BAD_HEADERS),
             (format!("{base}?{}", headers(r#"{"a":1}"#)), BAD_HEADERS),
-            (
-                format!("{base}?{}", headers(r#"{"Host":"x"}"#)),
-                BAD_HEADERS,
-            ),
-            (format!("{base}?{}", headers(r#"{"a b":"x"}"#)), BAD_HEADERS),
-            (
-                format!("{base}?{}", headers(r#"{"a":"x\r\ny"}"#)),
-                BAD_HEADERS,
-            ),
-            (
-                format!(
-                    "masque://u:p@a.example:443?{}",
-                    headers(r#"{"Authorization":"x"}"#)
-                ),
-                BAD_HEADERS,
-            ),
             (
                 format!("{base}?{}", headers(&format!("{{{}}}", many.join(",")))),
                 BAD_HEADERS,

@@ -11,7 +11,7 @@ use crate::tuic::{parse_tuic, TuicLine};
 use crate::wireguard::{parse_wireguard, WireGuardLine};
 
 /// The longest link that is read.
-pub(crate) const MAX_LINK: usize = 64 * 1024;
+pub(crate) const MAX_LINK: usize = 128 * 1024;
 
 /// A link of one of these kinds, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,7 +148,7 @@ impl Params {
 
     pub(crate) fn flag(&self, names: &[&str]) -> bool {
         names.iter().any(|name| {
-            let value = self.get(name).trim();
+            let value = self.get(name);
             value == "1" || value.eq_ignore_ascii_case("true")
         })
     }
@@ -173,7 +173,9 @@ pub(crate) fn host_and_port(authority: &str) -> Option<(String, Option<u16>)> {
             None => return None,
         }
     } else {
-        match authority.rsplit_once(':') {
+        // An IPv6 address without its brackets is no authority.
+        match authority.split_once(':') {
+            Some((_, port)) if port.contains(':') => return None,
             Some((host, port)) => (host, Some(port)),
             None => (authority, None),
         }
@@ -187,7 +189,7 @@ pub(crate) fn host_and_port(authority: &str) -> Option<(String, Option<u16>)> {
     }
     let port = match port {
         Some(text) => {
-            let digits = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+            let digits = (1..=5).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
             Some(text.parse().ok().filter(|port| digits && *port != 0)?)
         }
         None => None,
@@ -291,6 +293,8 @@ mod tests {
             "a.example:0",
             "a.example:65536",
             "a.example:+1",
+            "a.example:000443",
+            "2001:db8::1:443",
             "a.example:443/path",
             "a.example/path:443",
             "a b:443",

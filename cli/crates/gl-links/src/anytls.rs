@@ -7,11 +7,7 @@ use crate::share::Refusal;
 use crate::text::percent_decode;
 
 const NO_PASSWORD: &str = "the link has no AnyTLS password";
-const LONG_PASSWORD: &str = "an AnyTLS password longer than the app sends";
 const PLAIN: &str = "AnyTLS runs over TLS or REALITY, and the link asks for neither";
-const NO_KEY: &str = "the link asks for REALITY and names no public key (pbk)";
-
-const MAX_PASSWORD_BYTES: usize = 4096;
 /// The longest path of `spx` that is read.
 const MAX_SPIDER_X: usize = 2048;
 
@@ -43,9 +39,6 @@ pub fn parse_anytls(line: &str) -> Result<AnyTlsLine, Refusal> {
     if password.is_empty() {
         return Err(broken(NO_PASSWORD));
     }
-    if password.len() > MAX_PASSWORD_BYTES {
-        return Err(broken(LONG_PASSWORD));
-    }
     let q = &link.params;
     let key = q.said("pbk");
     let reality = match q.get("security").trim().to_ascii_lowercase().as_str() {
@@ -54,11 +47,8 @@ pub fn parse_anytls(line: &str) -> Result<AnyTlsLine, Refusal> {
         "tls" => false,
         _ => return Err(broken(PLAIN)),
     };
-    let public_key = match (reality, key) {
-        (true, None) => return Err(broken(NO_KEY)),
-        (true, key) => key,
-        (false, _) => None,
-    };
+    // A REALITY line with no key is the core line's to refuse.
+    let public_key = reality.then(|| key.unwrap_or_default());
     let of_reality = |name: &str| q.said(name).filter(|_| reality);
     Ok(AnyTlsLine {
         password,
@@ -153,18 +143,17 @@ mod tests {
 
     #[test]
     fn what_cannot_be_dialled_is_refused_in_words() {
-        let long = "x".repeat(5000);
         for (link, why) in [
             ("anytls://@a.example:443".to_string(), NO_PASSWORD),
             ("anytls://a.example:443".to_string(), NO_PASSWORD),
-            (format!("anytls://{long}@a.example"), LONG_PASSWORD),
             ("anytls://p@a.example/?security=none".to_string(), PLAIN),
-            ("anytls://p@a.example/?security=reality".to_string(), NO_KEY),
         ] {
             assert_eq!(refused(&link), why);
         }
         for link in ["anytls://", "anytls://p@", "anytls://p@a.example:0"] {
             assert!(refused(link).starts_with("anytls line:"), "{link}");
         }
+        let keyless = parse_anytls("anytls://p@a.example/?security=reality").expect("a line");
+        assert_eq!(keyless.public_key.as_deref(), Some(""));
     }
 }

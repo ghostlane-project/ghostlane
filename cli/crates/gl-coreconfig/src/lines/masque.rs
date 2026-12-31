@@ -11,9 +11,21 @@ pub struct Masque;
 
 const SLUG: &str = "masque";
 
-/// The core's bounds on the headers.
+/// The core's bounds on the headers, and the characters a name takes beside
+/// letters and digits.
 const MAX_HEADERS: usize = 64;
 const MAX_HEADER_VALUE: usize = 8 * 1024;
+const TOKEN: &[u8] = b"!#$%&'*+-.^_`|~";
+
+/// What the core fills in a path before it looks for other braces, as Xray does.
+const PATH_VARIABLES: [&str; 6] = [
+    "{target}",
+    "{ipproto}",
+    "{?target,ipproto}",
+    "{?ipproto,target}",
+    "{&target,ipproto}",
+    "{&ipproto,target}",
+];
 
 fn own(spec: &Spec) -> &crate::spec::Masque {
     match spec {
@@ -22,16 +34,56 @@ fn own(spec: &Spec) -> &crate::spec::Masque {
     }
 }
 
-fn takes_headers(s: &crate::spec::Masque) -> bool {
-    let login = s.user.is_some() || s.password.is_some();
-    let refused = |name: &str, value: &str| {
-        let name = name.to_ascii_lowercase();
-        name.is_empty()
-            || matches!(name.as_str(), "host" | "capsule-protocol")
-            || login && name == "authorization"
-            || value.len() > MAX_HEADER_VALUE
+fn reads_path(path: &str) -> bool {
+    let filled = PATH_VARIABLES
+        .iter()
+        .fold(path.to_string(), |path, variable| {
+            path.replace(variable, "*")
+        });
+    filled.starts_with('/') && !filled.contains(['{', '}'])
+}
+
+/// A name, an IPv4 address or a bracketed IPv6 one, each with a port or without.
+fn is_host(text: &str) -> bool {
+    if text
+        .chars()
+        .any(|c| c <= ' ' || c == '\u{7f}' || "/?#@%{}\\^`|".contains(c))
+    {
+        return false;
+    }
+    let digits = |port: &str| port.bytes().all(|b| b.is_ascii_digit());
+    if let Some(inner) = text.strip_prefix('[') {
+        return inner.split_once(']').is_some_and(|(address, rest)| {
+            address.contains(':') && (rest.is_empty() || rest.strip_prefix(':').is_some_and(digits))
+        });
+    }
+    !text.contains('[') && text.split_once(':').is_none_or(|(_, port)| digits(port))
+}
+
+/// Token names and values without control characters; no `Host` or
+/// `Capsule-Protocol`, no `Authorization` beside a user or a password, and over
+/// HTTP/2 no `TE` but `trailers`.
+fn sends_headers(s: &crate::spec::Masque) -> bool {
+    let said = |value: &Option<String>| value.as_deref().is_some_and(|v| !v.is_empty());
+    let login = said(&s.user) || said(&s.password);
+    let h2 = |name: &str| s.tls.alpn.iter().any(|a| a.eq_ignore_ascii_case(name));
+    let over_tcp = h2("h2") && !h2("h3");
+    let sent = |name: &str, value: &str| {
+        let lower = name.to_ascii_lowercase();
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || TOKEN.contains(&b))
+            && value.len() <= MAX_HEADER_VALUE
+            && value
+                .chars()
+                .all(|c| c == '\t' || c >= ' ' && c != '\u{7f}')
+            && lower != "host"
+            && lower != "capsule-protocol"
+            && !(lower == "authorization" && login)
+            && !(lower == "te" && over_tcp && !value.eq_ignore_ascii_case("trailers"))
     };
-    s.headers.len() <= MAX_HEADERS && !s.headers.iter().any(|(name, value)| refused(name, value))
+    s.headers.len() <= MAX_HEADERS && s.headers.iter().all(|(name, value)| sent(name, value))
 }
 
 impl Line for Masque {
@@ -51,13 +103,16 @@ impl Line for Masque {
     /// headers it does not send, `fromMitm`, and a broken pin.
     fn refusal(&self, spec: &Spec) -> Option<String> {
         let s = own(spec);
+        let said = |value: &Option<String>| value.clone().filter(|v| !v.is_empty());
         let why = if !(1..=65535).contains(&s.port) {
             "the port is not one from 1 to 65535"
         } else if s.user.as_deref().is_some_and(|user| user.contains(':')) {
             "a MASQUE user name cannot hold a ':'"
-        } else if s.path.as_deref().is_some_and(|path| !path.starts_with('/')) {
-            "the path does not begin with a '/'"
-        } else if !takes_headers(s) {
+        } else if said(&s.path).is_some_and(|path| !reads_path(&path)) {
+            "the MASQUE path does not start with / or names a variable the core does not fill"
+        } else if said(&s.authority).is_some_and(|host| !is_host(&host)) {
+            "the MASQUE host is not a host name"
+        } else if !sends_headers(s) {
             "the headers are not ones the core sends"
         } else if s.tls.sni.to_lowercase() == FROM_MITM
             || s.tls.alpn.iter().any(|a| a.to_lowercase() == FROM_MITM)
@@ -108,7 +163,7 @@ impl Line for Masque {
             ("user", &s.user),
             ("pass", &s.password),
         ] {
-            if let Some(value) = value {
+            if let Some(value) = value.as_ref().filter(|value| !value.is_empty()) {
                 masque.put(key, value);
             }
         }

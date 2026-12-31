@@ -27,9 +27,10 @@ fn hide_userinfo(text: &str) -> String {
     ];
     replace_matches(text, |bytes, at| {
         let rest = bytes.get(at..)?;
-        let scheme = SCHEMES
-            .iter()
-            .find(|scheme| rest.starts_with(scheme.as_bytes()))?;
+        let scheme = SCHEMES.iter().find(|scheme| {
+            rest.get(..scheme.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(scheme.as_bytes()))
+        })?;
         let body = at + scheme.len();
         let ends = |stop: &[u8]| {
             body + bytes[body..]
@@ -211,14 +212,16 @@ fn hide_sub_paths(text: &str) -> String {
 fn hide_credentials(text: &str) -> String {
     replace_matches(text, |bytes, at| {
         let rest = bytes.get(at..)?;
-        // The last two are a `.conf` file's lines.
-        let names: [&[u8]; 8] = [
+        // `headers=` is a MASQUE link's, an `Authorization` among them; the
+        // last two are a `.conf` file's lines.
+        let names: [&[u8]; 9] = [
             b"token=",
             b"key=",
             b"password=",
             b"pass=",
             b"relay=",
             b"psk=",
+            b"headers=",
             b"privatekey = ",
             b"presharedkey = ",
         ];
@@ -285,6 +288,8 @@ mod tests {
             "amneziawg://zzsecretzz@192.0.2.1:1",
             "masque://user:zzsecretzz@192.0.2.1:443",
             "vpn://zzsecretzz#name",
+            "AnyTLS://zzsecretzz@192.0.2.1:443",
+            "masque://192.0.2.1:443?headers=%7B%22Authorization%22%3A%22zzsecretzz%22%7D",
             r#"{"password":"zzsecretzz"}"#,
             r#"{"pass" : "zzsecretzz"}"#,
             r#"{"secretKey":"zzsecretzz","preSharedKey":"zzsecretzz"}"#,

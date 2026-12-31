@@ -4,7 +4,7 @@
 
 use std::net::IpAddr;
 
-use base64::alphabet::{STANDARD as STANDARD_ALPHABET, URL_SAFE as URL_SAFE_ALPHABET};
+use base64::alphabet::STANDARD as STANDARD_ALPHABET;
 use base64::engine::general_purpose::{GeneralPurpose, GeneralPurposeConfig, STANDARD};
 use base64::engine::DecodePaddingMode;
 use base64::Engine;
@@ -121,9 +121,9 @@ fn key(written: &str) -> Option<String> {
     } else {
         let config =
             GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent);
-        [STANDARD_ALPHABET, URL_SAFE_ALPHABET]
-            .iter()
-            .find_map(|alphabet| GeneralPurpose::new(alphabet, config).decode(&text).ok())?
+        GeneralPurpose::new(&STANDARD_ALPHABET, config)
+            .decode(text.replace('-', "+").replace('_', "/"))
+            .ok()?
     };
     (bytes.len() == 32).then(|| STANDARD.encode(bytes))
 }
@@ -134,7 +134,18 @@ fn is_zero_key(key: &str) -> bool {
         .is_ok_and(|bytes| bytes.iter().all(|b| *b == 0))
 }
 
-/// `ip` or `ip/prefix` of an address that can be a tunnel's, and its family.
+/// An address the core takes for a device, a resolver or a peer: no
+/// unspecified, multicast, broadcast, link-local or mapped one.
+fn usable(ip: IpAddr) -> bool {
+    let special = match ip {
+        IpAddr::V4(ip) => ip.is_broadcast(),
+        IpAddr::V6(ip) => ip.segments()[0] & 0xffc0 == 0xfe80 || ip.to_ipv4_mapped().is_some(),
+    };
+    !special && !ip.is_unspecified() && !ip.is_multicast()
+}
+
+/// `ip` or `ip/prefix` with a prefix that fits the family: the address, and the
+/// prefix where one is written.
 fn range_of_addresses(text: &str) -> Option<(IpAddr, Option<u8>)> {
     let (ip, prefix) = match text.split_once('/') {
         Some((ip, prefix)) => (ip, Some(prefix)),
@@ -144,16 +155,13 @@ fn range_of_addresses(text: &str) -> Option<(IpAddr, Option<u8>)> {
     let prefix = match prefix {
         Some(prefix) => {
             let most = if ip.is_ipv4() { 32 } else { 128 };
-            let digits = !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_digit());
+            let digits =
+                (1..=3).contains(&prefix.len()) && prefix.bytes().all(|b| b.is_ascii_digit());
             Some(prefix.parse().ok().filter(|n| digits && *n <= most)?)
         }
         None => None,
     };
     Some((ip, prefix))
-}
-
-fn usable(ip: IpAddr) -> bool {
-    !ip.is_unspecified() && !ip.is_multicast() && ip != IpAddr::V4(std::net::Ipv4Addr::BROADCAST)
 }
 
 /// The first address of each family.
@@ -170,26 +178,42 @@ fn addresses(written: &str) -> Option<Vec<String>> {
     Some(held)
 }
 
+/// The ranges, each with its prefix: a bare address is the range of itself.
 fn allowed_ips(written: &str) -> Option<Vec<String>> {
     let ranges = comma_list(written);
-    (ranges.len() <= MAX_ALLOWED_IPS
-        && ranges.iter().all(|text| range_of_addresses(text).is_some()))
-    .then_some(ranges)
+    if ranges.len() > MAX_ALLOWED_IPS {
+        return None;
+    }
+    ranges
+        .iter()
+        .map(|text| {
+            let (ip, prefix) = range_of_addresses(text)?;
+            let prefix = prefix.unwrap_or(if ip.is_ipv4() { 32 } else { 128 });
+            let address = text.split('/').next().unwrap_or(text);
+            Some(format!("{address}/{prefix}"))
+        })
+        .collect()
 }
 
-/// The resolvers that are addresses: a `.conf` may name search domains too.
+/// The resolvers that are addresses, once each: a `.conf` may name search
+/// domains too.
 fn resolvers(written: &str) -> Vec<String> {
-    comma_list(written)
-        .into_iter()
-        .filter(|text| text.parse().is_ok_and(usable))
-        .take(MAX_DNS)
-        .collect()
+    let mut held: Vec<String> = Vec::new();
+    for text in comma_list(written) {
+        if held.len() < MAX_DNS && !held.contains(&text) && text.parse().is_ok_and(usable) {
+            held.push(text);
+        }
+    }
+    held
 }
 
 fn reserved(written: &str) -> Result<Option<[u8; 3]>, &'static str> {
     let text = pluses(written);
     if text.is_empty() {
         return Ok(None);
+    }
+    if text.len() > 32 {
+        return Err(BAD_RESERVED);
     }
     let bytes: Option<Vec<u8>> = if text.contains(',') {
         text.trim_matches(['[', ']'])
@@ -209,8 +233,7 @@ fn reserved(written: &str) -> Result<Option<[u8; 3]>, &'static str> {
 fn range(text: &str) -> Option<(u32, u32)> {
     let (from, to) = text.split_once('-').unwrap_or((text, text));
     let number = |text: &str| {
-        let text = text.trim();
-        let digits = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+        let digits = (1..=10).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
         text.parse::<u32>().ok().filter(|_| digits)
     };
     let (from, to) = (number(from)?, number(to)?);
@@ -220,9 +243,11 @@ fn range(text: &str) -> Option<(u32, u32)> {
 fn amnezia(params: &Params) -> Result<Option<Amnezia>, String> {
     let bad = |name: &str| format!("the link's AmneziaWG value {name} is not a number");
     let number = |name: &str| match params.said(name) {
-        Some(said) => range(&said)
-            .filter(|(from, to)| from == to)
-            .map(|(number, _)| Some(number))
+        Some(said) => said
+            .parse::<i32>()
+            .ok()
+            .and_then(|number| u32::try_from(number).ok())
+            .map(Some)
             .ok_or_else(|| bad(name)),
         None => Ok(None),
     };
@@ -287,7 +312,7 @@ pub fn parse_wireguard(line: &str) -> Result<WireGuardLine, Refusal> {
     let mtu = q
         .get("mtu")
         .trim()
-        .parse::<u32>()
+        .parse::<i32>()
         .ok()
         .filter(|mtu| *mtu > 0);
     Ok(WireGuardLine {
@@ -298,7 +323,7 @@ pub fn parse_wireguard(line: &str) -> Result<WireGuardLine, Refusal> {
             .ok_or_else(|| broken(BAD_ADDRESS))?,
         dns: resolvers(q.get("dns")),
         allowed_ips: allowed_ips(q.get("allowedips")).ok_or_else(|| broken(BAD_ALLOWED_IPS))?,
-        mtu: mtu.map(|mtu| i32::try_from(mtu).unwrap_or(MTU.1).clamp(MTU.0, MTU.1)),
+        mtu: mtu.map(|mtu| mtu.clamp(MTU.0, MTU.1)),
         keepalive: number(q.first(&["keepalive", "persistentkeepalive"])).filter(|s| *s > 0),
         reserved: reserved(q.get("reserved")).map_err(broken)?,
         amnezia: amnezia(q).map_err(Refusal::Line)?,
@@ -430,7 +455,7 @@ mod tests {
 
     #[test]
     fn an_mtu_the_core_does_not_take_is_brought_to_one_it_does() {
-        for (said, held) in [("1500", 1420), ("1200", 1280), ("4294967295", 1420)] {
+        for (said, held) in [("1500", 1420), ("1200", 1280), ("2147483647", 1420)] {
             assert_eq!(read(&format!("mtu={said}")).mtu, Some(held), "{said}");
         }
     }
@@ -441,6 +466,16 @@ mod tests {
             let line = read(&format!("reserved={}", percent_encode(said)));
             assert_eq!(line.reserved, Some([1, 2, 3]), "{said}");
         }
+    }
+
+    #[test]
+    fn a_range_is_given_its_prefix_and_a_resolver_is_named_once() {
+        let line = read("allowedips=10.0.0.1,fd00::1,10.0.0.0/08&dns=1.1.1.1,1.1.1.1,fe80::1");
+        assert_eq!(
+            line.allowed_ips,
+            ["10.0.0.1/32", "fd00::1/128", "10.0.0.0/8"]
+        );
+        assert_eq!(line.dns, ["1.1.1.1"]);
     }
 
     #[test]
@@ -543,7 +578,7 @@ mod tests {
             "s1=-1",
             "h1=5-4",
             "h2=4294967296",
-            "jmin=%2B1",
+            "jmin=1x",
         ] {
             let said = refused(&link(&private, &format!("{base}&{bad}")));
             assert!(said.contains("is not a number"), "{bad}: {said}");

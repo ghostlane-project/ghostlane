@@ -10,10 +10,7 @@ use crate::text::percent_decode;
 pub const TUIC_VERSION_4: &str =
     "the link is TUIC version 4 (a token), and the app speaks version 5 only";
 const BAD_UUID: &str = "the link's TUIC user is not a UUID";
-const LONG_PASSWORD: &str = "a TUIC password longer than the app sends";
 const NOT_TLS: &str = "TUIC runs over TLS, and the link asks for another security";
-
-const MAX_PASSWORD_BYTES: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,9 +78,6 @@ pub fn parse_tuic(line: &str) -> Result<TuicLine, Refusal> {
         return Err(broken(TUIC_VERSION_4));
     }
     let id = id_read.ok_or_else(|| broken(BAD_UUID))?;
-    if password.len() > MAX_PASSWORD_BYTES {
-        return Err(broken(LONG_PASSWORD));
-    }
     if !matches!(
         q.get("security").trim().to_ascii_lowercase().as_str(),
         "" | "tls"
@@ -112,7 +106,7 @@ pub fn parse_tuic(line: &str) -> Result<TuicLine, Refusal> {
         insecure: q.flag(&["allowinsecure", "insecure", "skipcertverify"]),
         congestion,
         udp_relay_mode,
-        zero_rtt: q.flag(&["zerortthandshake", "reducertt"]),
+        zero_rtt: q.flag(&["zerortthandshake", "reducertt", "zerortt"]),
         pin: q.said("pcs"),
         verify_name: q.said("vcn"),
         label: link.label(),
@@ -232,10 +226,8 @@ mod tests {
 
     #[test]
     fn what_cannot_be_dialled_is_refused_without_its_secrets() {
-        let long = "x".repeat(5000);
         for (link, why) in [
             ("tuic://name:secret@example.com:443".to_string(), BAD_UUID),
-            (format!("tuic://{ID}:{long}@a.example:443"), LONG_PASSWORD),
             (
                 format!("tuic://{ID}:p@a.example:443?security=reality"),
                 NOT_TLS,

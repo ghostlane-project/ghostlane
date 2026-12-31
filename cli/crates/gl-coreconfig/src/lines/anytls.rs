@@ -45,22 +45,26 @@ impl Line for AnyTls {
             "an AnyTLS password the core does not send (it sends 1 to 4096 bytes)"
         } else if !(1..=65535).contains(&s.port) {
             "the port is not one from 1 to 65535"
+        } else if s.tls.sni.to_lowercase() == FROM_MITM {
+            NEEDS_MITM
         } else if let Some(keys) = &s.reality {
             if s.tls.insecure {
                 crate::WAIVED_CHECKS
-            } else if let Some(why) = mldsa_refusal(keys.mldsa65_verify.as_deref()) {
-                return Some(why);
+            } else if is_blank(&keys.public_key) {
+                "a Reality line with no public key"
             } else if is_blank(&s.tls.sni) {
                 "a Reality line with no server name"
             } else {
-                return None;
+                return mldsa_refusal(keys.mldsa65_verify.as_deref());
             }
-        } else if s.tls.sni.to_lowercase() == FROM_MITM
-            || s.tls.alpn.iter().any(|a| a.to_lowercase() == FROM_MITM)
+        } else if let Some(why) =
+            certificate_refusal(s.tls.pin.as_deref(), s.tls.verify_name.as_deref())
         {
+            return Some(why);
+        } else if s.tls.alpn.iter().any(|a| a.to_lowercase() == FROM_MITM) {
             NEEDS_MITM
         } else {
-            return certificate_refusal(s.tls.pin.as_deref(), s.tls.verify_name.as_deref());
+            return None;
         };
         Some(why.to_string())
     }

@@ -5,7 +5,9 @@
 
 use serde_json::Value;
 
-use super::{filled, flag, lower, masks_of, name_of, obj, objects, port, text, texts, Object};
+use super::{
+    filled, flag, lower, masks_of, name_of, obj, objects, port, text, texts, too_deep, Object,
+};
 use crate::native::{host_and_port, write};
 use crate::text::percent_encode;
 use crate::wireguard::AMNEZIA_NAMES;
@@ -224,8 +226,10 @@ fn xray_masque(settings: &Object, stream: &Object) -> Option<Native> {
     server.say("path", text(masque, "path"));
     server.say("host", text(masque, "host"));
     let headers = obj(masque, "headers");
-    if !headers.is_empty() {
-        server.say("headers", Value::Object(headers.clone()).to_string());
+    // Headers are texts: an object among them is nothing a link says.
+    let written = Value::Object(headers.clone());
+    if !headers.is_empty() && !too_deep(&written, 2) {
+        server.say("headers", written.to_string());
     }
     server.say("pcs", joined(tls, "pinnedPeerCertSha256"));
     server.say("allowInsecure", one(flag(tls, "allowInsecure")));

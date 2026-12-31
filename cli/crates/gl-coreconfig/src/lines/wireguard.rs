@@ -53,6 +53,23 @@ fn is_endpoint_host(host: &str) -> bool {
                 .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
 }
 
+/// Whether a tunnel with these differs from plain WireGuard: junk packets,
+/// padding, a message type other than WireGuard's own, or a packet before the
+/// handshake. `jmin` and `jmax` without a `jc` change nothing.
+fn obfuscated(values: &Amnezia) -> bool {
+    let positive = |number: &Option<u32>| number.is_some_and(|n| n > 0);
+    [&values.jc, &values.s1, &values.s2, &values.s3, &values.s4]
+        .into_iter()
+        .any(positive)
+        || [&values.h1, &values.h2, &values.h3, &values.h4]
+            .into_iter()
+            .zip(["1", "2", "3", "4"])
+            .any(|(said, own)| said.as_deref().is_some_and(|said| said != own))
+        || [&values.i1, &values.i2, &values.i3, &values.i4, &values.i5]
+            .into_iter()
+            .any(|packet| packet.as_ref().is_some_and(|p| !p.trim().is_empty()))
+}
+
 fn put_amnezia(values: &Amnezia) -> Object {
     let mut out = Object::new();
     for (name, value) in [
@@ -99,7 +116,11 @@ impl Line for WireGuard {
         let Spec::WireGuard(s) = spec else {
             return None;
         };
-        Some(if s.amnezia.is_some() { AMNEZIA } else { PLAIN })
+        Some(if s.amnezia.as_ref().is_some_and(obfuscated) {
+            AMNEZIA
+        } else {
+            PLAIN
+        })
     }
 
     /// Refused: keys that are not 32 bytes, a port or a name the core cannot
@@ -178,7 +199,7 @@ impl Line for WireGuard {
         if !s.dns.is_empty() {
             settings.put("remoteDNS", strings(&s.dns));
         }
-        if let Some(values) = &s.amnezia {
+        if let Some(values) = s.amnezia.as_ref().filter(|values| obfuscated(values)) {
             settings.put("amnezia", put_amnezia(values));
         }
         out.put("settings", settings);

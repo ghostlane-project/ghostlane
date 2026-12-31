@@ -51,12 +51,12 @@ impl Line for Tuic {
         let not_of = |said: &Option<String>, names: &[&str]| {
             said.as_deref().is_some_and(|said| !names.contains(&said))
         };
-        let why = if !is_uuid(&s.uuid) {
-            "the link's TUIC user is not a UUID"
-        } else if s.password.len() > MAX_PASSWORD_BYTES {
+        let why = if s.password.len() > MAX_PASSWORD_BYTES {
             "a TUIC password longer than the app sends"
         } else if !(1..=65535).contains(&s.port) {
             "the port is not one from 1 to 65535"
+        } else if !is_uuid(&s.uuid) {
+            "the link's TUIC user is not a UUID"
         } else if not_of(&s.congestion, &["bbr", "cubic", "newreno"]) {
             "a congestion control the core does not have"
         } else if not_of(&s.udp_relay_mode, &["native", "quic"]) {

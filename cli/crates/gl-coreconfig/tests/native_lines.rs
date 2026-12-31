@@ -253,11 +253,25 @@ fn each_kind_is_found_by_its_shape() {
         shape(Spec::WireGuard(wireguard())),
         ("WireGuard", "wireguard")
     );
-    let amnezia = WireGuard {
-        amnezia: Some(Amnezia::default()),
-        ..wireguard()
+    let amnezia = |values| {
+        Spec::WireGuard(WireGuard {
+            amnezia: Some(values),
+            ..wireguard()
+        })
     };
-    assert_eq!(shape(Spec::WireGuard(amnezia)), ("WireGuard", "amneziawg"));
+    let junk = Amnezia {
+        jc: Some(4),
+        ..Amnezia::default()
+    };
+    assert_eq!(shape(amnezia(junk)), ("WireGuard", "amneziawg"));
+    // WireGuard's own message types and sizes without a count change nothing
+    let own = Amnezia {
+        jmin: Some(40),
+        h1: Some("1".to_string()),
+        ..Amnezia::default()
+    };
+    assert_eq!(shape(amnezia(own.clone())), ("WireGuard", "wireguard"));
+    assert!(!outbound(&amnezia(own)).contains("amnezia"));
     assert_eq!(shape(Spec::Masque(masque())), ("Masque", "masque"));
 }
 
@@ -371,6 +385,18 @@ fn what_the_core_would_refuse_is_refused_in_words_without_secrets() {
         ),
         (Spec::AnyTls(reality(false, " ")), "no server name"),
         (
+            Spec::AnyTls(AnyTls {
+                reality: Some(RealityKeys {
+                    public_key: String::new(),
+                    short_id: String::new(),
+                    spider_x: None,
+                    mldsa65_verify: None,
+                }),
+                ..anytls()
+            }),
+            "no public key",
+        ),
+        (
             Spec::WireGuard(WireGuard {
                 secret_key: "k".into(),
                 ..wireguard()
@@ -459,7 +485,43 @@ fn what_the_core_would_refuse_is_refused_in_words_without_secrets() {
                 path: Some("x".into()),
                 ..masque()
             }),
-            "'/'",
+            "path",
+        ),
+        (
+            Spec::Masque(Masque {
+                path: Some("/{user}".into()),
+                ..masque()
+            }),
+            "path",
+        ),
+        (
+            Spec::Masque(Masque {
+                authority: Some("a/b".into()),
+                ..masque()
+            }),
+            "host",
+        ),
+        (
+            Spec::Masque(Masque {
+                headers: BTreeMap::from([("a b".into(), "x".into())]),
+                ..masque()
+            }),
+            "headers",
+        ),
+        (
+            Spec::Masque(Masque {
+                headers: BTreeMap::from([("a".into(), "x\r\ny".into())]),
+                ..masque()
+            }),
+            "headers",
+        ),
+        (
+            Spec::Masque(Masque {
+                user: Some("u".into()),
+                headers: BTreeMap::from([("Authorization".into(), "x".into())]),
+                ..masque()
+            }),
+            "headers",
         ),
         (
             Spec::Masque(Masque {
