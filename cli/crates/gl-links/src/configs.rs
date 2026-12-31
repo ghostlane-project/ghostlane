@@ -15,7 +15,7 @@ use crate::masks::{
     fragment_link_value, fragment_of_freedom, fragment_of_mask, mask_list, noise_of_mask, UdpNoise,
 };
 use crate::share::Relay;
-use crate::text::percent_encode;
+use crate::text::{percent_encode, MAX_MADE_LINKS};
 use crate::{wgconf, yaml};
 
 mod native;
@@ -81,6 +81,12 @@ fn into_object(value: Value) -> Option<Object> {
 /// these"); its servers are listed one by one, without those the list also
 /// names on their own.
 fn links(configs: &[Config]) -> Vec<String> {
+    // A name said once for a group stands in the link of each.
+    let mut length = 0;
+    let mut fits = |link: &String| {
+        length += link.len();
+        length <= MAX_MADE_LINKS
+    };
     let mut taken: HashSet<String> = configs
         .iter()
         .filter_map(|config| match config.servers.as_slice() {
@@ -96,7 +102,11 @@ fn links(configs: &[Config]) -> Vec<String> {
             } else {
                 &config.remarks
             };
-            out.push(only.link(&config.described(name, "")));
+            let link = only.link(&config.described(name, ""));
+            if !fits(&link) {
+                return out;
+            }
+            out.push(link);
             continue;
         }
         let mut numbered = 0;
@@ -104,17 +114,22 @@ fn links(configs: &[Config]) -> Vec<String> {
             if !taken.insert(server.link("")) {
                 continue;
             }
-            if !server.name().is_empty() {
-                out.push(server.link(&config.described(server.name(), "")));
-                continue;
-            }
-            numbered += 1;
-            let number = if config.remarks.is_empty() || numbered == 1 {
-                String::new()
+            let named = if !server.name().is_empty() {
+                config.described(server.name(), "")
             } else {
-                format!(" {numbered}")
+                numbered += 1;
+                let number = if config.remarks.is_empty() || numbered == 1 {
+                    String::new()
+                } else {
+                    format!(" {numbered}")
+                };
+                config.described(&config.remarks, &number)
             };
-            out.push(server.link(&config.described(&config.remarks, &number)));
+            let link = server.link(&named);
+            if !fits(&link) {
+                return out;
+            }
+            out.push(link);
         }
     }
     out

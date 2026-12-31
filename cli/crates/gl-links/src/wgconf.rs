@@ -13,11 +13,13 @@ use base64::Engine;
 
 use crate::amnezia_key;
 use crate::native::{host_and_port, write};
-use crate::text::{percent_encode, url_decode, MAX_LIST_SERVERS};
+use crate::text::{percent_encode, url_decode, MAX_LIST_SERVERS, MAX_MADE_LINKS};
 use crate::wireguard::{parse_wireguard, ServerId, AMNEZIA_NAMES, SCHEMES};
 
 /// A list's body is not longer.
 const MAX_CONF: usize = 4 << 20;
+/// What the `vpn://` links of one list may be unpacked to, all of them.
+const MAX_UNPACKED: usize = 32 << 20;
 /// The longest `vpn://` link that is read.
 const MAX_VPN_LINK: usize = 256 * 1024;
 /// The longest comment that is a name.
@@ -210,6 +212,11 @@ fn from_base64(text: &str) -> Option<Vec<u8>> {
 /// The links of what a `vpn://` link holds, a conf or AmneziaVPN's own key, or
 /// why it holds none that is read.
 pub fn links_of_vpn(link: &str) -> Result<Vec<String>, &'static str> {
+    links_within(link, &mut { MAX_CONF })
+}
+
+/// As `links_of_vpn`; what is unpacked for it is taken off `left`.
+fn links_within(link: &str, left: &mut usize) -> Result<Vec<String>, &'static str> {
     let link = link.trim();
     let body = link.strip_prefix("vpn://").ok_or(VPN_NO_CONFIG)?;
     if body.len() > MAX_VPN_LINK {
@@ -217,7 +224,10 @@ pub fn links_of_vpn(link: &str) -> Result<Vec<String>, &'static str> {
     }
     let (body, name) = body.split_once('#').unwrap_or((body, ""));
     let bytes = from_base64(body).ok_or(VPN_NO_CONFIG)?;
-    let text = String::from_utf8(amnezia_key::unpacked(bytes, MAX_CONF));
+    let most = MAX_CONF.min(*left);
+    let mut own = most;
+    let text = String::from_utf8(amnezia_key::unpacked(bytes, &mut own));
+    *left -= most - own;
     let text = text.map_err(|_| VPN_NO_CONFIG)?;
     let name = url_decode(name);
     links_of_conf(&text, name.trim())
@@ -262,11 +272,14 @@ fn server_of(line: &str) -> Option<ServerId> {
 
 /// `lines` as a list shows them: each one that holds a config replaced by its
 /// links, and a WireGuard server written twice shown once, the first time. A
-/// line that holds none stays, to be shown with why it is not read.
+/// line that holds none stays, to be shown with why it is not read. A few
+/// kilobytes may hold megabytes, so all of the list's together are bounded, and
+/// a config past that is left out.
 pub fn expand_vpn(lines: Vec<String>) -> Vec<String> {
     let mut out = Vec::with_capacity(lines.len());
     let mut seen = HashSet::new();
     let mut expanded = false;
+    let (mut unpacked, mut made) = (MAX_UNPACKED, MAX_MADE_LINKS);
     let mut first = |line: &str| server_of(line).is_none_or(|server| seen.insert(server));
     for line in lines {
         // A list shows no more servers than this, whatever they came in.
@@ -274,13 +287,18 @@ pub fn expand_vpn(lines: Vec<String>) -> Vec<String> {
             break;
         }
         let held = match line.starts_with("vpn://") {
-            true => links_of_vpn(&line).ok(),
+            true if unpacked == 0 || made == 0 => continue,
+            true => links_within(&line, &mut unpacked).ok(),
             false => links_of_file_link(&line),
         };
         match held {
             Some(links) => {
                 expanded = true;
-                out.extend(links.into_iter().filter(|link| first(link)));
+                let fit = links.into_iter().take_while(|link| {
+                    made = made.saturating_sub(link.len());
+                    made > 0
+                });
+                out.extend(fit.filter(|link| first(link)));
             }
             None if first(&line) => out.push(line),
             None => {}
@@ -492,5 +510,51 @@ mod tests {
         let links = links_of_conf(&heavy, "").expect("a conf");
         assert!(links.iter().map(String::len).sum::<usize>() <= MAX_CONF);
         assert!(!links.is_empty());
+    }
+    #[test]
+    fn what_the_files_of_a_list_say_together_is_bounded() {
+        let file = format!(
+            "[Interface]\nI1={}\n{}",
+            "a".repeat(100_000),
+            "[Peer]\nEndpoint=a.example:1\n".repeat(40)
+        );
+        let file = URL_SAFE_NO_PAD.encode(file);
+        for scheme in ["vpn", "awg"] {
+            let mut lines = vec![format!("{scheme}://{file}"); 10];
+            lines.push("trojan://p@a.example:1#last".to_string());
+            let out = expand_vpn(lines);
+            let length = out.iter().map(String::len).sum::<usize>();
+            assert!(length < 9 << 20, "{scheme}: {length} bytes");
+            assert!(out.len() > 41, "{scheme}: more than the first is shown");
+            assert_eq!(
+                out.last().map(String::as_str),
+                Some("trojan://p@a.example:1#last")
+            );
+        }
+    }
+
+    /// A key packed from more than a key may hold: one letter, and then the
+    /// longest repeat there is of it, over and over, in the format's own codes.
+    fn bomb() -> String {
+        let mut bits = "110".to_string() + "10010001";
+        bits.push_str(&("11000101".to_string() + "00000").repeat(MAX_CONF / 258 + 1));
+        let mut bytes = vec![0, 0, 0, 0, 0x78, 0x9c];
+        bytes.extend(bits.as_bytes().chunks(8).map(|byte| {
+            let set = |(at, bit): (usize, &u8)| u8::from(*bit == b'1') << at;
+            byte.iter().enumerate().map(set).sum::<u8>()
+        }));
+        format!("vpn://{}", URL_SAFE_NO_PAD.encode(bytes))
+    }
+
+    #[test]
+    fn what_the_keys_of_a_list_are_unpacked_to_is_bounded() {
+        let mut lines = vec![bomb(); 100];
+        lines.push("trojan://p@a.example:1#last".to_string());
+        let out = expand_vpn(lines);
+        assert!(out.len() < 12, "{} keys were unpacked", out.len());
+        assert_eq!(
+            out.last().map(String::as_str),
+            Some("trojan://p@a.example:1#last")
+        );
     }
 }

@@ -70,3 +70,21 @@ fn a_list_is_two_thousand_servers_at_most() {
         MAX_LIST_SERVERS
     );
 }
+
+#[test]
+fn a_name_said_once_for_many_servers_is_not_repeated_without_end() {
+    let servers: Vec<_> = (1..=300)
+        .map(|port| {
+            serde_json::json!({
+                "protocol": "trojan",
+                "settings": {"address": "a.example", "port": port, "password": "p"},
+                "streamSettings": {"security": "tls"},
+            })
+        })
+        .collect();
+    let config = serde_json::json!({"remarks": "n".repeat(100_000), "outbounds": servers});
+    let links = gl_links::configs::links_of(&config.to_string()).expect("a config");
+    let length = links.iter().map(String::len).sum::<usize>();
+    assert!(length <= 8 << 20, "{length} bytes");
+    assert!(links.len() > 50);
+}

@@ -20,6 +20,21 @@ internal object WgQuick {
     private const val MAX_VPN_LINK = 256 * 1024
     private const val MAX_REMARK = 200
 
+    /** What the `vpn://` links of one list may be unpacked to, all of them. */
+    private const val MAX_UNPACKED = 32 shl 20
+
+    /**
+     * The links made of a list's configs, files and keys are not longer than
+     * this together: what one of them says once stands in the link of each server.
+     */
+    const val MAX_MADE_LINKS = 8 shl 20
+
+    /** What the lines of one list may still be unpacked to, and the links made of them. */
+    class Left {
+        var unpacked = MAX_UNPACKED
+        var links = MAX_MADE_LINKS
+    }
+
     private class Section {
         /** By name in lower case; a name written twice holds each value, as `Address` and `AllowedIPs` may. */
         val values = mutableMapOf<String, MutableList<String>>()
@@ -139,14 +154,26 @@ internal object WgQuick {
     /**
      * The links of what a `vpn://` link holds: a file, as 3x-ui shares a server,
      * or AmneziaVPN's own key; or of a WireGuard link that is a file in base64.
-     * Null for a link that holds neither.
+     * Null for a link that holds neither. A few kilobytes may hold megabytes, so
+     * the links of one list share what is [left], and one past that gives none.
      */
-    fun linksOfKey(link: String): List<String>? {
+    fun linksOfKey(link: String, left: Left = Left()): List<String>? {
         if (link.length > MAX_VPN_LINK) return null
-        if (!link.startsWith(VPN_SCHEME)) return linksOfFileLink(link)
+        val held = when {
+            !link.startsWith(VPN_SCHEME) -> linksOfFileLink(link)
+            left.unpacked == 0 || left.links == 0 -> emptyList()
+            else -> linksOfVpn(link, left)
+        }
+        return held?.takeWhile {
+            left.links = maxOf(0, left.links - it.length)
+            left.links > 0
+        }
+    }
+
+    private fun linksOfVpn(link: String, left: Left): List<String>? {
         val body = link.substring(VPN_SCHEME.length).substringBefore('#')
         val bytes = fromBase64(body) ?: return null
-        val text = AmneziaKey.unpacked(bytes, MAX_CONF).decodeToString()
+        val text = AmneziaKey.unpacked(bytes, minOf(MAX_CONF, left.unpacked)) { left.unpacked -= it }.decodeToString()
         val name = nameOf(link)
         return (links(text, name) ?: AmneziaKey.links(text, name))?.ifEmpty { null }
     }

@@ -25,6 +25,7 @@ fn hide_userinfo(text: &str) -> String {
         "masque://",
         "vpn://",
     ];
+    const WIREGUARD: [&str; 4] = ["wireguard://", "amneziawg://", "awg://", "wg://"];
     replace_matches(text, |bytes, at| {
         let rest = bytes.get(at..)?;
         let scheme = SCHEMES.iter().find(|scheme| {
@@ -44,8 +45,13 @@ fn hide_userinfo(text: &str) -> String {
         }
         // A private key in base64 may hold a `/`.
         let end = ends(b"?#\"'<>");
-        let sign = bytes[body..end].iter().rposition(|b| *b == b'@')?;
-        Some((body + sign, format!("{scheme}\u{2026}")))
+        let hidden = match bytes[body..end].iter().rposition(|b| *b == b'@') {
+            Some(sign) => body + sign,
+            // With no `@` a WireGuard link is a whole file in base64.
+            None if end > body && WIREGUARD.contains(scheme) => end,
+            None => return None,
+        };
+        Some((hidden, format!("{scheme}\u{2026}")))
     })
 }
 
@@ -288,6 +294,8 @@ mod tests {
             "amneziawg://zzsecretzz@192.0.2.1:1",
             "masque://user:zzsecretzz@192.0.2.1:443",
             "vpn://zzsecretzz#name",
+            "awg://zzsecretzz#name",
+            "WireGuard://zz/secretzz==?x=1",
             "AnyTLS://zzsecretzz@192.0.2.1:443",
             "masque://192.0.2.1:443?headers=%7B%22Authorization%22%3A%22zzsecretzz%22%7D",
             r#"{"password":"zzsecretzz"}"#,
