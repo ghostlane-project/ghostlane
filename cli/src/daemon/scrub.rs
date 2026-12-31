@@ -3,17 +3,56 @@
 
 /// Hide keys, VLESS UUIDs, list URLs and credentials in one line.
 pub fn scrub(text: &str) -> String {
-    let text = hide_hex(text);
+    let text = hide_userinfo(text);
+    let text = hide_hex(&text);
     let text = hide_uuid(&text);
     let text = hide_urls(&text);
     let text = hide_sub_paths(&text);
-    let text = hide_relay_masks(&text);
+    let text = hide_secret_texts(&text);
     hide_credentials(&text)
 }
 
+/// What stands before the `@` of a TUIC, AnyTLS, WireGuard or MASQUE link is
+/// its password or its private key, and a `vpn://` link is a whole config.
+fn hide_userinfo(text: &str) -> String {
+    const SCHEMES: [&str; 8] = [
+        "tuic://",
+        "anytls://",
+        "wireguard://",
+        "amneziawg://",
+        "awg://",
+        "wg://",
+        "masque://",
+        "vpn://",
+    ];
+    replace_matches(text, |bytes, at| {
+        let rest = bytes.get(at..)?;
+        let scheme = SCHEMES
+            .iter()
+            .find(|scheme| rest.starts_with(scheme.as_bytes()))?;
+        let body = at + scheme.len();
+        let ends = |stop: &[u8]| {
+            body + bytes[body..]
+                .iter()
+                .take_while(|b| !b.is_ascii_whitespace() && !stop.contains(b))
+                .count()
+        };
+        if *scheme == "vpn://" {
+            let end = ends(b"#\"'<>");
+            return (end > body).then(|| (end, format!("{scheme}\u{2026}")));
+        }
+        // A private key in base64 may hold a `/`.
+        let end = ends(b"?#\"'<>");
+        let sign = bytes[body..end].iter().rposition(|b| *b == b'@')?;
+        Some((body + sign, format!("{scheme}\u{2026}")))
+    })
+}
+
 /// A relay line's room is as secret as a password. In a core config it is a
-/// `"room"` text, and in a link's `fm=` it is percent-encoded JSON.
-fn hide_relay_masks(text: &str) -> String {
+/// `"room"` text, and in a link's `fm=` it is percent-encoded JSON. So are the
+/// passwords and keys a core config holds as texts.
+fn hide_secret_texts(text: &str) -> String {
+    const NAMES: [&str; 5] = ["room", "password", "pass", "secretKey", "preSharedKey"];
     replace_matches(text, |bytes, at| {
         let rest = bytes.get(at..)?;
         if rest.len() >= 3 && rest[..3].eq_ignore_ascii_case(b"fm=") {
@@ -24,7 +63,12 @@ fn hide_relay_masks(text: &str) -> String {
             let value = String::from_utf8_lossy(&bytes[at + 3..end]).to_ascii_lowercase();
             return value.contains("relay").then(|| (end, "fm=…".to_string()));
         }
-        let after = at + rest.starts_with(b"\"room\"").then_some(6)?;
+        let name = NAMES.iter().find(|name| {
+            rest.strip_prefix(b"\"")
+                .and_then(|rest| rest.strip_prefix(name.as_bytes()))
+                .is_some_and(|rest| rest.starts_with(b"\""))
+        })?;
+        let after = at + name.len() + 2;
         let skip = |from: usize| {
             from + bytes[from..]
                 .iter()
@@ -40,7 +84,7 @@ fn hide_relay_masks(text: &str) -> String {
         while end < bytes.len() && bytes[end] != b'"' {
             end += if bytes[end] == b'\\' { 2 } else { 1 };
         }
-        (end < bytes.len()).then(|| (end + 1, "\"room\":\"…\"".to_string()))
+        (end < bytes.len()).then(|| (end + 1, format!("\"{name}\":\"…\"")))
     })
 }
 
@@ -167,7 +211,17 @@ fn hide_sub_paths(text: &str) -> String {
 fn hide_credentials(text: &str) -> String {
     replace_matches(text, |bytes, at| {
         let rest = bytes.get(at..)?;
-        let names: [&[u8]; 5] = [b"token=", b"key=", b"password=", b"pass=", b"relay="];
+        // The last two are a `.conf` file's lines.
+        let names: [&[u8]; 8] = [
+            b"token=",
+            b"key=",
+            b"password=",
+            b"pass=",
+            b"relay=",
+            b"psk=",
+            b"privatekey = ",
+            b"presharedkey = ",
+        ];
         let name = names.iter().find(|name| {
             rest.len() >= name.len() && rest[..name.len()].eq_ignore_ascii_case(name)
         })?;
@@ -217,6 +271,34 @@ mod tests {
             let out = scrub(line);
             assert!(!out.contains("secretzz"), "{out}");
         }
+    }
+
+    #[test]
+    fn the_keys_and_passwords_of_the_other_kinds_are_hidden() {
+        for line in [
+            "tuic://name:zzsecretzz@192.0.2.1:443?sni=s#DE",
+            "tuic://zzsecretzz%3Apw@192.0.2.1:443",
+            "anytls://zzsecretzz@192.0.2.1:443/?sni=s",
+            "wireguard://zz/secretzz=@192.0.2.1:51820?publickey=k",
+            "wg://zzsecretzz@192.0.2.1:1",
+            "awg://zzsecretzz@192.0.2.1:1",
+            "amneziawg://zzsecretzz@192.0.2.1:1",
+            "masque://user:zzsecretzz@192.0.2.1:443",
+            "vpn://zzsecretzz#name",
+            r#"{"password":"zzsecretzz"}"#,
+            r#"{"pass" : "zzsecretzz"}"#,
+            r#"{"secretKey":"zzsecretzz","preSharedKey":"zzsecretzz"}"#,
+            "wireguard://a.example:1?presharedkey=zzsecretzz&psk=zzsecretzz",
+            "PrivateKey = zzsecretzz",
+            "PresharedKey = zzsecretzz",
+        ] {
+            let out = scrub(line);
+            assert!(!out.contains("secretzz"), "{line}: {out}");
+        }
+        assert_eq!(
+            scrub("cannot dial anytls://pw@192.0.2.1:443 now"),
+            "cannot dial anytls://\u{2026}@192.0.2.1:443 now"
+        );
     }
 
     #[test]

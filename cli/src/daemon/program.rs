@@ -26,9 +26,10 @@ use std::time::{Duration, Instant};
 
 use coreconfig::spec::{HttpDisguise, Hysteria2, Noise, PortHop, Relay, Vless};
 use coreconfig::{
-    build_plan, download_name, pin_download, pin_host, text::is_ip_literal, Own, Plan, SocksLogin,
-    Spec, Transport,
+    build_plan, download_name, pin_download, pin_host, text::is_ip_literal, Amnezia, AnyTls,
+    Masque, Own, Plan, RealityKeys, SocksLogin, Spec, Tls, Transport, Tuic, WireGuard,
 };
+use gl_links::NativeLine;
 use gl_routes::hev::HevParams;
 use gocompat::time::Timestamp;
 use serde_json::{json, Value};
@@ -158,7 +159,107 @@ pub fn spec_from_link(raw: &str) -> Result<Spec, String> {
             verify_name: line.verify_name,
         }));
     }
-    Err("this line cannot be connected by this version".to_string())
+    match gl_links::parse_native(raw) {
+        Some(line) => Ok(native_spec(line.map_err(|e| e.to_string())?)),
+        None => Err("this line cannot be connected by this version".to_string()),
+    }
+}
+
+/// A TUIC, AnyTLS, WireGuard or MASQUE line, as the builder takes it.
+fn native_spec(line: NativeLine) -> Spec {
+    let tls = |sni, insecure, fingerprint, alpn, pin, verify_name| Tls {
+        sni,
+        insecure,
+        fingerprint,
+        alpn,
+        pin,
+        verify_name,
+    };
+    match line {
+        NativeLine::Tuic(line) => Spec::Tuic(Tuic {
+            uuid: line.uuid,
+            password: line.password,
+            host: line.host,
+            port: line.port.into(),
+            tls: tls(
+                line.sni,
+                line.insecure,
+                None,
+                line.alpn,
+                line.pin,
+                line.verify_name,
+            ),
+            congestion: line.congestion,
+            udp_relay_mode: line.udp_relay_mode,
+            zero_rtt: line.zero_rtt,
+            tag: line.label,
+        }),
+        NativeLine::AnyTls(line) => Spec::AnyTls(AnyTls {
+            password: line.password,
+            host: line.host,
+            port: line.port.into(),
+            tls: tls(
+                line.sni,
+                line.insecure,
+                line.fingerprint,
+                line.alpn,
+                line.pin,
+                None,
+            ),
+            reality: line.public_key.map(|public_key| RealityKeys {
+                public_key,
+                short_id: line.short_id,
+                spider_x: line.spider_x,
+                mldsa65_verify: line.mldsa65_verify,
+            }),
+            tag: line.label,
+        }),
+        NativeLine::WireGuard(line) => Spec::WireGuard(WireGuard {
+            secret_key: line.private_key,
+            host: line.host,
+            port: line.port.into(),
+            public_key: line.public_key,
+            preshared_key: line.preshared_key,
+            addresses: line.addresses,
+            allowed_ips: line.allowed_ips,
+            keepalive: line.keepalive,
+            mtu: line.mtu,
+            reserved: line
+                .reserved
+                .map(|bytes| bytes.into_iter().map(i32::from).collect()),
+            dns: line.dns,
+            amnezia: line.amnezia.map(|values| Amnezia {
+                jc: values.jc,
+                jmin: values.jmin,
+                jmax: values.jmax,
+                s1: values.s1,
+                s2: values.s2,
+                s3: values.s3,
+                s4: values.s4,
+                h1: values.h1,
+                h2: values.h2,
+                h3: values.h3,
+                h4: values.h4,
+                i1: values.i1,
+                i2: values.i2,
+                i3: values.i3,
+                i4: values.i4,
+                i5: values.i5,
+            }),
+            tag: line.label,
+        }),
+        NativeLine::Masque(line) => Spec::Masque(Masque {
+            host: line.host,
+            port: line.port.into(),
+            tls: tls(line.sni, line.insecure, None, line.alpn, line.pin, None),
+            path: line.path,
+            authority: line.authority,
+            user: line.user,
+            password: line.password,
+            headers: line.headers.into_iter().collect(),
+            tag: line.label,
+        }),
+    }
 }
 
 /// A server named by a hostname is resolved here, on the network the machine
