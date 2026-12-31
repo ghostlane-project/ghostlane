@@ -10,7 +10,9 @@ What runs where when you press Connect, and which repository each part comes fro
      |
      v
  hev-socks5-tunnel  ------------------  turns packets into SOCKS connections
-     |
+     |                                   (on a Mac only for a room with no core
+     |                                   in front of it: the core serves the
+     |                                   tunnel itself there)
      v
  the Rust core (ghostlane-core)  ------  routing rules, every protocol,
      |                                   and the olcRTC client
