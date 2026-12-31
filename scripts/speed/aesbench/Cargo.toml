@@ -1,0 +1,14 @@
+[package]
+name = "aesbench"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+ring = "=0.17.14"
+aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["aws-lc-sys"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+
+[workspace]

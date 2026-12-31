@@ -1,0 +1,23 @@
+name: Speed of the ciphers
+
+on:
+  push:
+    branches: [lab/ciphers]
+
+permissions:
+  contents: read
+
+jobs:
+  # Machines differ from one job to the next, so there are a few.
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: cd scripts/speed/aesbench && cargo run --release
