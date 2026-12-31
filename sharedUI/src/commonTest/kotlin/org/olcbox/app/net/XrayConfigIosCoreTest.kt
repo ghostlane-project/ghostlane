@@ -667,12 +667,13 @@ class XrayConfigIosCoreTest {
     }
 
     @Test fun aRetiredCarriersRoomIsRefusedBeforeTheExtensionIsAsked() {
-        for (provider in listOf(LocationConfig.PROVIDER_WB_STREAM, LocationConfig.PROVIDER_TELEMOST)) {
-            val room = room(provider)
-            val reason = assertNotNull(RustCarriers.refusal(room), provider)
-            assertEquals(IosStart.Refused("Cannot start NL room: $reason"), IosCore.start(room), provider)
-        }
-        for (provider in listOf(LocationConfig.PROVIDER_SALUTEJAZZ, LocationConfig.PROVIDER_VKCALLS, LocationConfig.PROVIDER_MTSLINK)) {
+        val retired = room(LocationConfig.PROVIDER_WB_STREAM)
+        val reason = assertNotNull(RustCarriers.refusal(retired))
+        assertEquals(IosStart.Refused("Cannot start NL room: $reason"), IosCore.start(retired))
+        for (provider in listOf(
+            LocationConfig.PROVIDER_SALUTEJAZZ, LocationConfig.PROVIDER_VKCALLS, LocationConfig.PROVIDER_MTSLINK,
+            LocationConfig.PROVIDER_TELEMOST,
+        )) {
             assertEquals(IosStart.Room, IosCore.start(room(provider)), provider)
         }
     }

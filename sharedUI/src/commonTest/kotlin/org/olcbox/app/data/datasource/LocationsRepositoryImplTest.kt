@@ -697,10 +697,7 @@ class LocationsRepositoryImplTest {
     @Test
     fun exposesAllWorkingProviderTransportPairs() {
         assertEquals(
-            listOf(
-                LocationConfig.TRANSPORT_VP8CHANNEL,
-                LocationConfig.TRANSPORT_SEICHANNEL
-            ),
+            listOf(LocationConfig.TRANSPORT_VP8CHANNEL),
             LocationConfig.supportedTransportsForProvider(LocationConfig.PROVIDER_TELEMOST)
         )
         assertEquals(
