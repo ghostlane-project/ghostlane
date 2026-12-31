@@ -60,7 +60,7 @@ Opened in a browser, a customer's subscription address in Marzban is a page, and
 
 The panel sends the name, the traffic, the end date, the refresh interval, a support link, and the customer's page as your site. Three things are yours to set in the panel's `.env`. `XRAY_SUBSCRIPTION_URL_PREFIX` is the address your lists are served from, such as `https://sub.example.com`: without it the buttons on the page have no full address to give an app. `SUB_PROFILE_TITLE` is the list's name. `SUB_SUPPORT_URL` is where the support button leads, which goes nowhere useful until you set it. Read in the sources of the panel and of the template on 2026-12-30.
 
-If your servers use XHTTP, update the panel's core with `marzban core-update`. The one in the panel's image is Xray 24.12.31, and over XHTTP it refuses every app that speaks it as Xray does since 25.1.30, Ghostlane among them. The other kinds of server work with either core.
+If your servers use XHTTP, update the panel's core with `marzban core-update`. The one in the panel's image is Xray 24.12.31, and over XHTTP it refuses every app that speaks it as Xray does since 25.1.30, Ghostlane among them. The other kinds of server work with either core. If you use REALITY, first put `publicKey` beside `privateKey` in the `realitySettings` of every such inbound: Marzban 0.8.4 works the public key out with its core, cannot read what a core from 25.8.29 on prints, and does not start without the key.
 
 ## ProofKit
 
