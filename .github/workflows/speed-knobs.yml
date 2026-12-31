@@ -44,15 +44,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lines: [reality, plain, httpupgrade, websocket, xhttp, grpc, trojan, vmess, shadowsocks, anytls]
+        lines: [httpupgrade, websocket, xhttp, grpc, trojan, vmess, shadowsocks, anytls]
         machine: [1]
         told: [knobs]
         program: [knoblab.py]
         include:
+          - {lines: plain, machine: 1, told: knobs, program: knoblab.py}
           - {lines: websocket, machine: 2, told: knobs, program: knoblab.py}
-          - {lines: trojan, machine: 2, told: knobs, program: knoblab.py}
+          - {lines: websocket, machine: 3, told: knobs, program: knoblab.py}
           - {lines: shadowsocks, machine: 2, told: knobs, program: knoblab.py}
           - {lines: httpupgrade, machine: 2, told: knobs, program: knoblab.py}
+          - {lines: wireguard, machine: 1, told: knobs-wg, program: knoblab.py}
+          - {lines: wireguard, machine: 2, told: knobs-wg, program: knoblab.py}
+          - {lines: masque, machine: 1, told: knobs-wg, program: knoblab.py}
+          - {lines: masque, machine: 2, told: knobs-wg, program: knoblab.py}
+          - {lines: amneziawg, machine: 1, told: knobs-wg, program: knoblab.py}
+          - {lines: relay, machine: 1, told: knobs-relay, program: knoblab.py}
+          - {lines: hysteria2, machine: 1, told: knobs-relay, program: knoblab.py}
     name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -73,6 +81,13 @@ jobs:
           set -euo pipefail
           CGO_ENABLED=0 GOBIN="$RUNNER_TEMP/bin" go install -trimpath github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261221
           sudo install "$RUNNER_TEMP/bin/amneziawg-go" /usr/local/bin/
+      - name: The relay between
+        if: matrix.lines == 'relay'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends coturn
+          sudo systemctl disable --now coturn
       - name: The programs
         env:
           GH_TOKEN: ${{ github.token }}
