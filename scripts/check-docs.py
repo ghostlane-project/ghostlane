@@ -75,8 +75,11 @@ SITE = re.compile(r"https://ghostlane-project\.github\.io/([^\s<>()\"'`]*)")
 SITE_MADE = {"guide/privacy": "docs/privacy.md"}
 # The page behind a provider's button in a messenger. What stands after its `#` is the list's address, not a heading.
 SITE_ADD = ("add", "site/src/pages/add.js")
-# Served at the same host and not by the documentation: the package repositories, the site map.
-SITE_BESIDE = re.compile(r"ghostlane(/|$)|sitemap\.xml$")
+# Pages that are a program, with the parts of them a document may point at.
+SITE_PROGRAMS = {"benchmarks": ("site/src/pages/benchmarks.js", ("repeat", "others", "charts"))}
+# Served at the same host and not by the documentation: the package repositories, the site map, the pictures of the
+# newest release's measurements, which site/scripts/speed.mjs draws.
+SITE_BESIDE = re.compile(r"ghostlane(/|$)|sitemap\.xml$|benchmarks-card/latest/card-(en|ru)-(dark|light)\.svg$")
 
 WORKING_PAPERS = re.compile(r"docs/(superpowers|spikes)\b")
 MAY_NAME_THEM = ("docs/dev/", ".github/", "scripts/check-docs.py", "scripts/test_check_docs.py")
@@ -199,6 +202,11 @@ def check_site_addresses(root):
             if SITE_BESIDE.match(page):
                 continue
             if re.sub(r"^(ru|fa)/", "", page).strip("/") == SITE_ADD[0] and os.path.exists(os.path.join(root, SITE_ADD[1])):
+                continue
+            program, parts = SITE_PROGRAMS.get(re.sub(r"^(ru|fa)/", "", page).strip("/"), (None, ()))
+            if program and os.path.exists(os.path.join(root, program)):
+                if anchor and anchor not in parts:
+                    problems.append("%s: %s has no part #%s" % (rel, page, anchor))
                 continue
             text = site_text(root, page)
             if text is None:
