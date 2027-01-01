@@ -6,7 +6,7 @@ import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import site from '../data/site.json';
-import { TITLES, number } from '../speed-shared.mjs';
+import { TITLES, number, times } from '../speed-shared.mjs';
 
 const RELEASES = 'https://github.com/ghostlane-project/ghostlane/releases';
 const FILE = `${RELEASES}/latest/download/`;
@@ -49,7 +49,8 @@ const WORDS = {
       head: 'Measured',
       lists: (m) => `MB of memory with a list of ${m.sites} million sites`,
       open: (m) => `MB of memory with ${m.connections} connections open`,
-      many: () => 'Gbit/s in eight downloads at once',
+      lead: 'faster in one download than the best of three other engines',
+      middle: (n) => `the middle of ${n} protocols`,
       best: (engine, value) => `the best of the other engines: ${value}, ${engine}`,
       where: (v) => `Ghostlane ${v}, its engine on Linux.`,
       more: 'All the benchmarks',
@@ -103,7 +104,8 @@ const WORDS = {
       head: 'Замеры',
       lists: (m) => `МБ памяти со списком из ${number(m.sites, 'ru')} миллиона сайтов`,
       open: (m) => `МБ памяти при ${m.connections} открытых соединениях`,
-      many: () => 'Гбит/с в восьми загрузках сразу',
+      lead: 'быстрее одна загрузка, чем у лучшего из трёх других движков',
+      middle: (n) => `середина по ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'протоколу' : 'протоколам'}`,
       best: (engine, value) => `лучший из других движков: ${value}, ${engine}`,
       where: (v) => `Ghostlane ${v}, его движок на Linux.`,
       more: 'Все замеры',
@@ -157,7 +159,8 @@ const WORDS = {
       head: 'اندازه‌گیری‌ها',
       lists: (m) => `مگابایت حافظه با فهرست ${m.sites} میلیون سایت`,
       open: (m) => `مگابایت حافظه با ${m.connections} اتصال باز`,
-      many: () => 'Gbit/s در هشت دانلود هم‌زمان',
+      lead: 'سریع‌تر در یک دانلود، نسبت به بهترینِ سه موتور دیگر',
+      middle: (n) => `میانهٔ ${n} پروتکل`,
       best: (engine, value) => `بهترین موتور دیگر: ${value}، ‏${engine}`,
       where: (v) => `Ghostlane ${v}، موتور آن روی Linux.`,
       more: 'همهٔ بنچمارک‌ها',
@@ -271,6 +274,13 @@ export default function Home() {
                   <p>{words.speed.best(TITLES[figure.engine], number(figure.best, currentLocale))}</p>
                 </li>
               ))}
+              {site.speed.lead && (
+                <li>
+                  <strong dir="ltr">{times(site.speed.lead.down, currentLocale)}</strong>
+                  <p>{words.speed.lead}</p>
+                  <p>{words.speed.middle(site.speed.lead.protocols)}</p>
+                </li>
+              )}
             </ul>
             <p>{words.speed.where(site.speed.version)} <Link to={site.links.benchmarks}>{words.speed.more}</Link></p>
           </section>

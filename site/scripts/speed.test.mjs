@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  METHOD, commandsOf, count, download, readSeries, readTable, releases, share, summary, tableMap, versionsOf, write,
+  commandsOf, count, download, homeOf, METHOD, readSeries, readTable, releases, share, summary, tableMap, versionsOf, write,
 } from './speed.mjs';
 import { THEMES, card } from './speed-cards.mjs';
 import { number, state, times } from '../src/speed-shared.mjs';
@@ -169,7 +169,12 @@ test('what is written: the summary, a file for each protocol, the pictures and t
   assert.equal(about.links.benchmarks, '/benchmarks/');
   assert.equal(about.links.guide, '/guide/');
   assert.equal(about.speed.version, '1.0.900');
-  assert.deepEqual(about.speed.figures.many, { ours: 20, best: 10, engine: 'xray' });
+  assert.deepEqual(Object.keys(about.speed.figures), ['lists', 'open']);
+  assert.equal(about.speed.figures.lists.engine, 'xray');
+  // the lead in one download is of the newest measurement; one that is level is not told
+  assert.deepEqual(about.speed.lead, { down: 2, protocols: 1, version: '1.0.901' });
+  const level = summary(await releases(['1.0.901'], folder));
+  assert.equal(homeOf({ ...level, leads: { ...level.leads, down: 1.02 } }), null, 'without a table nothing else is left to say');
   for (const name of ['1.0.900/card-en-dark', '1.0.900/card-ru-light', 'latest/card-en-light', 'latest/card-ru-dark']) {
     const svg = fs.readFileSync(path.join(to, `static/benchmarks-card/${name}.svg`), 'utf8');
     assert.match(svg, /^<svg [^>]*width="1200" height="420"/);

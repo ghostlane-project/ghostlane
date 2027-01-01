@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENGINES, FOUR, NUMBERS, PROTOCOLS, highest, state } from '../src/speed-shared.mjs';
+import { ENGINES, FOUR, LEVEL, NUMBERS, PROTOCOLS, highest, state } from '../src/speed-shared.mjs';
 import { THEMES, card } from './speed-cards.mjs';
 
 export const MAX_VERSIONS = 12;
@@ -269,6 +269,9 @@ export function leads(rows) {
   return out;
 }
 
+/** In how many protocols a number was measured beside others. */
+export const measuredIn = (rows, name) => rows.filter((row) => row.cells[name]).length;
+
 /** One release of the history: ours, the best other of the same run, and how many times ours is better. */
 export function historyOf(version, table) {
   const values = middles(table);
@@ -369,7 +372,10 @@ export async function releases(versions, folder, options) {
   return out;
 }
 
-/** The three figures of the home page: ours and the best other of the newest table, memory first. */
+/**
+ * The three figures of the home page: memory with the large list and with connections open, ours and the best other of
+ * the newest table, and how many times faster one download is in the middle over the protocols.
+ */
 export function homeOf(data) {
   const values = data.table?.values;
   const figure = (line, name) => {
@@ -379,8 +385,10 @@ export function homeOf(data) {
     const engine = others.reduce((a, b) => ((by[b] > by[a]) === NUMBERS[name] > 0 ? b : a));
     return { ours: by.ghostlane, best: by[engine], engine };
   };
-  const figures = { lists: figure('lists', 'mem'), open: figure('reality', 'open'), many: figure('reality', 'many') };
-  return Object.values(figures).some(Boolean) ? { version: data.table.version, method: data.method, figures } : null;
+  const figures = { lists: figure('lists', 'mem'), open: figure('reality', 'open') };
+  const lead = data.leads.down > LEVEL ? { down: data.leads.down, protocols: measuredIn(data.map, 'down'), version: data.version } : null;
+  return lead || Object.values(figures).some(Boolean)
+    ? { version: data.table?.version ?? data.version, method: data.method, figures, lead } : null;
 }
 
 /** Writes what the site is built from, below `site`. */

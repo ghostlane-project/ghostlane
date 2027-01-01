@@ -38,8 +38,11 @@ export const NUMBERS = {
   down: 1, up: 1, many: 1, page: -1, start: -1, down_cpu: -1, up_cpu: -1, many_cpu: -1, mem: -1, open: -1, many_wait: -1,
 };
 
+/** A ratio up to this is called level. */
+export const LEVEL = 1.03;
+
 export function state(ratio, share) {
-  if (ratio > 1.03 && share > 0.75) return 'ahead';
+  if (ratio > LEVEL && share > 0.75) return 'ahead';
   if (ratio < 0.97 && share < 0.25) return 'behind';
   return 'level';
 }

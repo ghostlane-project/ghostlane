@@ -7,7 +7,7 @@ import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import speed from '../data/speed.json';
-import { FOUR, PROTOCOLS, TITLES, number, times, upTo } from '../speed-shared.mjs';
+import { FOUR, LEVEL, PROTOCOLS, TITLES, number, times, upTo } from '../speed-shared.mjs';
 import { HistoryChart, Legend, LoadChart, ProtocolCharts } from '../components/SpeedCharts';
 
 const REPO = 'https://github.com/ghostlane-project/ghostlane';
@@ -79,6 +79,8 @@ const WORDS = {
     lead: 'An engine is the part of an app that carries the traffic. These are open measurements, and each of them can be repeated.',
     repeatLink: 'How to repeat them',
     measured: (v, e) => `Ghostlane ${v} beside ${e}.`,
+    middle: (n) => `The middle of ${n} protocols, beside the best of the three others.`,
+    leads: { mem: 'less memory under load', open: (n) => `less memory with ${n} connections open`, down: 'faster in one download', page: 'sooner a page is there beside eight downloads' },
     before: (v) => `Ghostlane ${v}`,
     memory: 'Memory: large lists of sites',
     memoryLead: (sites) => `A VPN app can be given lists of sites that go past the tunnel. A list of ${sites} million sites is the largest in the public routing lists many people load.`,
@@ -171,6 +173,8 @@ const WORDS = {
     lead: 'Движок это часть приложения, которая несёт трафик. Замеры открыты, каждый можно повторить.',
     repeatLink: 'Как повторить',
     measured: (v, e) => `Ghostlane ${v} рядом с ${e}.`,
+    middle: (n) => `Середина по ${n} ${plural(n, 'протоколу', 'протоколам')}, рядом с лучшим из трёх других.`,
+    leads: { mem: 'меньше памяти под нагрузкой', open: (n) => `меньше памяти при ${n} соединениях`, down: 'быстрее одна загрузка', page: 'раньше открывается страница рядом с восемью загрузками' },
     before: (v) => `Ghostlane ${v}`,
     memory: 'Память: большие списки сайтов',
     memoryLead: (sites) => `VPN-приложению можно дать списки сайтов, которые идут мимо туннеля. Список из ${sites} миллиона сайтов самый большой в открытых списках маршрутизации, которые грузят многие.`,
@@ -263,6 +267,8 @@ const WORDS = {
     lead: 'موتور بخشی از برنامه است که ترافیک را جابه‌جا می‌کند. این اندازه‌گیری‌ها باز هستند و می‌توانید هر کدام را خودتان تکرار کنید.',
     repeatLink: 'روش تکرار',
     measured: (v, e) => `Ghostlane ${v} در کنار ${e}.`,
+    middle: (n) => `میانهٔ ${n} پروتکل، در کنار بهترینِ سه موتور دیگر.`,
+    leads: { mem: 'حافظهٔ کمتر زیر بار', open: (n) => `حافظهٔ کمتر با ${n} اتصال باز`, down: 'سریع‌تر در یک دانلود', page: 'باز شدن زودترِ صفحه در کنار هشت دانلود' },
     before: (v) => `Ghostlane ${v}`,
     memory: 'حافظه: فهرست‌های بزرگ سایت',
     memoryLead: (sites) => `می‌شود به برنامهٔ VPN فهرست سایت‌هایی داد که از تونل رد نشوند. فهرست ${sites} میلیون سایت بزرگ‌ترین فهرست در مجموعه‌های مسیریابی عمومی است که بسیاری بارگذاری می‌کنند.`,
@@ -539,6 +545,8 @@ export default function Benchmarks() {
   const reality = table?.values.reality ?? {};
   const lists = table?.values.lists ?? {};
   const tries = table?.tries;
+  // the typical lead, memory first; a number that is level has no place among them
+  const leads = ['mem', 'open', 'down', 'page'].filter((name) => speed.leads[name] > LEVEL);
   // what the release's table says otherwise than the long measurement, said right under the headline
   const tableBehind = speed.source === 'series' ? speed.behind.filter((b) => b.from === 'table') : [];
   return (
@@ -551,6 +559,19 @@ export default function Benchmarks() {
             <p className="bm-second">{words.tableToo(tableBehind[0].version, tableBehind.length)} <a href="#others">{words.seeThem}</a></p>
           )}
           <p className="gl-lead">{words.lead} <a href="#repeat">{words.repeatLink}</a></p>
+          {leads.length > 0 && (
+            <>
+              <ul className="bm-leads">
+                {leads.map((name) => (
+                  <li key={name}>
+                    <strong dir="ltr">{times(speed.leads[name], lang)}</strong>
+                    <p>{typeof words.leads[name] === 'function' ? words.leads[name](method.connections) : words.leads[name]}</p>
+                  </li>
+                ))}
+              </ul>
+              <p className="bm-dim">{words.middle(speed.map.length)}</p>
+            </>
+          )}
           <p className="bm-dim">{words.measured(speed.version, engineList)}</p>
         </section>
 
