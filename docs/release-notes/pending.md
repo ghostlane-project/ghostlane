@@ -18,6 +18,7 @@
 - When a list is near its end the app says so under it, and with your permission reminds you in the last three days, if the provider asks for that.
 - In a meeting room the room's server finds the addresses of sites itself, and the first page opens sooner.
 - After a break in the network a meeting room comes back in about a second.
+- When a list is measured, a working server at its top no longer reads as silent.
 
 ### Windows, macOS and Linux
 

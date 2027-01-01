@@ -51,6 +51,7 @@ import org.olcbox.app.ios.IosLogWriter
 import org.olcbox.app.ios.IosPacketTunnelBridge
 import org.olcbox.app.ios.IosPacketTunnelStartRequest
 import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.EchoAsk
 import org.olcbox.app.net.pingEndpoint
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportCheck
@@ -322,6 +323,10 @@ class IosVpnManager(
         return serverHost(config) != null
     }
 
+    private val echoes = EchoAsk { host, timeoutMs ->
+        withContext(Dispatchers.Default) { packetTunnelBridge.icmpLatencyMs(host, timeoutMs) }
+    }
+
     /**
      * The address a location's traffic is actually sent to, when it has one.
      *
@@ -350,9 +355,7 @@ class IosVpnManager(
             addLog("ping $label: no server address in the link")
             return null
         }
-        val result = withContext(Dispatchers.Default) {
-            packetTunnelBridge.icmpLatencyMs(host, ICMP_TIMEOUT_MS)
-        }
+        val result = echoes.measure(host)
         // Said out loud, because this has now been guessed at twice. Whatever
         // comes back, the log names the host and what happened to it.
         addLog(
@@ -362,7 +365,7 @@ class IosVpnManager(
                 result == ICMP_SOCKET_REFUSED ->
                     "ping $label: this device would not open an ICMP socket"
                 result == ICMP_SEND_FAILED -> "ping $label: could not send an echo to $host"
-                else -> "ping $label: $host did not answer within ${ICMP_TIMEOUT_MS}ms"
+                else -> "ping $label: $host did not answer within ${EchoAsk.LIMIT_MS}ms"
             }
         )
         return result.takeIf { it >= 0 }
@@ -1287,11 +1290,8 @@ class IosVpnManager(
         // and every olcRTC row it touched was drawn Offline.
         const val CHECK_TIMEOUT_MS = 20_000L
         const val PROBE_GRACE_MS = 1_000L
-        /** One request through a tunnel that is already up; nothing to negotiate. */
-        /** One echo and back. Anything slower than this is not a usable exit. */
-        const val ICMP_TIMEOUT_MS = 3_000L
 
-        // Mirrors IcmpProbe.Failure on the Swift side.
+        // Mirrors IcmpProbe.Failure on the Swift side, as EchoAsk.SILENT does.
         const val ICMP_UNRESOLVED = -2L
         const val ICMP_SOCKET_REFUSED = -3L
         const val ICMP_SEND_FAILED = -4L
