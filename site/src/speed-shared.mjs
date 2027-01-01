@@ -39,6 +39,15 @@ export const NUMBERS = {
   call: -1, far_page: -1, far: 1, far_cpu: -1, open_cpu: -1,
 };
 
+/** The numbers a release is held to the one before it in. */
+export const STEP = ['many', 'down', 'up', 'page', 'down_cpu', 'up_cpu', 'many_cpu', 'mem', 'open'];
+/**
+ * And those that came after 1.0.567, with the engines taking turns at who starts first. The start is among them: an
+ * engine that starts where a large program has just ended has two milliseconds more, and until then that was always
+ * the new release.
+ */
+export const STEP_LATER = ['start', 'call', 'far_page', 'far', 'far_cpu', 'open_cpu'];
+
 /** A ratio up to this is called level. */
 export const LEVEL = 1.03;
 

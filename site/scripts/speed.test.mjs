@@ -173,6 +173,19 @@ test('steps are multiplied from the first release on, and a better one does not 
   assert.equal(progress([measured('1.0.900', TABLE)]), null);
 });
 
+test('a number that came later begins at its own first step', () => {
+  const own = (call_ms, start_ms) => ({ ...engine(20, 5, 1), tries: engine(20, 5, 1).tries.map((t) => ({ ...t, call_ms, start_ms })) });
+  const later = (version, now, was) => measured(version, { ...TABLE, before: '1.0.901', parts: [{ lines: { reality: { ghostlane: own(now, 10), previous: own(was, 30) } } }] });
+  const early = measured('1.0.901', { ...TABLE, parts: [{ lines: { reality: { ghostlane: own(5, 10), previous: own(5, 30) } } }] });
+  const found = progress([later('1.0.902', 4, 8), early]);
+  assert.ok(!found.steps[0].lines.reality.start, 'who started first told on the start until then');
+  assert.deepEqual(found.steps[1].lines.reality.start, [10, 30, 3, 'better']);
+  assert.deepEqual(found.since.reality.call, [null, 2]);
+  assert.deepEqual(found.all.call, [null, 2]);
+  assert.deepEqual(found.all.many, [1, 1]);
+  assert.ok(!('far' in found.all));
+});
+
 test('what only the table measures stands in the map of the long measurement, and is counted once', () => {
   const more = structuredClone(TABLE);
   more.version = '1.0.901';

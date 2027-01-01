@@ -7,7 +7,7 @@ import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import speed from '../data/speed.json';
-import { FOUR, LEVEL, NUMBERS, PROTOCOLS, TITLES, number, times, upTo } from '../speed-shared.mjs';
+import { FOUR, LEVEL, NUMBERS, PROTOCOLS, STEP, STEP_LATER, TITLES, number, times, upTo } from '../speed-shared.mjs';
 import { HistoryChart, Legend, LoadChart, ProtocolCharts, RatioChart } from '../components/SpeedCharts';
 
 const REPO = 'https://github.com/ghostlane-project/ghostlane';
@@ -577,12 +577,13 @@ function ByRelease({ history, apart, words, lang }) {
   );
 }
 
-const STEP = ['many', 'down', 'up', 'page', 'down_cpu', 'up_cpu', 'many_cpu', 'mem', 'open'];
+const STEPS = [...STEP, ...STEP_LATER];
 const LISTS_STEP = ['start', 'starting', 'mem'];
 
 /** What one release changed: how many times better each number became, `=` where nothing did for certain. */
 function StepMap({ step, words, lang }) {
   const rows = Object.keys(PROTOCOLS).filter((id) => id !== 'lists' && step.lines[id]);
+  const numbers = STEPS.filter((name) => rows.some((id) => step.lines[id][name]));
   const lists = LISTS_STEP.filter((name) => step.lines.lists?.[name]);
   const told = ([now, was]) => `${number(was, lang)} → ${number(now, lang)}`;
   return (
@@ -593,14 +594,14 @@ function StepMap({ step, words, lang }) {
           <thead>
             <tr>
               <th scope="col">{words.protocol}</th>
-              {STEP.map((name) => <th key={name} scope="col">{words.numbers[name]}</th>)}
+              {numbers.map((name) => <th key={name} scope="col">{words.numbers[name]}</th>)}
             </tr>
           </thead>
           <tbody>
             {rows.map((id) => (
               <tr key={id}>
                 <th scope="row">{nameOf(id, words)}</th>
-                {STEP.map((name) => {
+                {numbers.map((name) => {
                   const cell = step.lines[id][name];
                   if (!cell) return <td key={name}><span>–</span></td>;
                   const [, , ratio, change] = cell;
@@ -682,7 +683,7 @@ function Progress({ progress, connections, words, lang }) {
         </select>
       </p>
       <div className="bm-grid bm-sparks">
-        {STEP.filter((name) => (chosen === 'all' ? all : since[chosen])[name]).map((name) => (chosen === 'all'
+        {STEPS.filter((name) => (chosen === 'all' ? all : since[chosen])[name]).map((name) => (chosen === 'all'
           ? chart(null, name, all[name], words.numbers[name])
           : chart(chosen, name, since[chosen][name], words.numbers[name])))}
         {chosen === 'all' && LISTS_STEP.filter((name) => since.lists?.[name]).map((name) => chart('lists', name, since.lists[name], words.listsStep[name]))}
