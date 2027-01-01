@@ -9,6 +9,9 @@ import kotlin.test.Test
  * what a panel fills, so the servers it would add are put in here.
  */
 class ClashGroupsTemplatesTest {
+    /** What HiddifyPanel's template variables stand for. */
+    private val VARIABLES = mapOf("OnProxyIssue" to "REJECT", "OnIranSites" to "DIRECT", "OnNotFilteredSites" to "PROXY")
+
     private val servers = listOf("🇩🇪 Germany", "🇳🇱 Netherlands", "🇺🇸 US", "🇫🇮 Finland")
 
     @Test fun everyTemplateIsRead() {
@@ -37,12 +40,19 @@ class ClashGroupsTemplatesTest {
         val proxies = servers.joinToString("") { "  - {name: \"$it\", type: trojan, server: a.example.com, port: 443, password: made-up}\n" }
         var placed = false
         var item: String? = null
-        for (line in template.lines()) {
+        val lines = template.lines()
+        for ((at, line) in lines.withIndex()) {
             val indent = line.takeWhile { it == ' ' }
             val names = servers.joinToString("\n") { "$indent- \"$it\"" }
             val trimmed = line.trim()
             when {
                 trimmed.startsWith("{%") -> Unit
+                // Remnawave adds a list to a group that asks for one and has none.
+                trimmed.startsWith("remnawave:") && lines.getOrNull(at + 1)?.trim() == "include-proxies: true" -> {
+                    out.appendLine("$indent" + "proxies:")
+                    out.appendLine(servers.joinToString("\n") { "$indent  - \"$it\"" })
+                    out.appendLine(line)
+                }
                 // Top level: the panel's own servers.
                 line.startsWith("proxies:") -> {
                     out.append("proxies:\n").append(proxies)
@@ -65,7 +75,8 @@ class ClashGroupsTemplatesTest {
                 // HiddifyPanel's variables stand for its groups; the rest is a country's code.
                 else -> {
                     if (trimmed.startsWith("- ")) item = indent else if (trimmed.endsWith(":")) item = null
-                    out.appendLine(line.replace(Regex("\\{\\{(On\\w+)}}"), "$1").replace(Regex("\\{\\{[^}]*}}"), "x"))
+                    val named = VARIABLES.entries.fold(line) { text, (name, value) -> text.replace("{{$name}}", value) }
+                    out.appendLine(named.replace(Regex("\\{\\{[^}]*}}"), "x"))
                 }
             }
         }

@@ -379,7 +379,8 @@ class ClashGroupsTest {
         assertNull(read.group("Broken"))
         assertNull(read.group("Far"))
         assertNull(read.group("Gone"))
-        assertEquals(1, read.leftOut["proxy-providers"])
+        // Each group that would have taken a provider's servers: the seven `include-all` ones run here, and `Far`.
+        assertEquals(8, read.leftOut["proxy-providers"])
         assertEquals(2, read.leftOut["filter"])
         assertEquals(1, read.leftOut["DOMAIN"])
     }
