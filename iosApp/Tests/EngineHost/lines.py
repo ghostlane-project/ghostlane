@@ -53,9 +53,9 @@ the shapes no server of K5's speaks are named (NOT_SERVED, as in K5's driver).
       each refusal of a line or of a server that does not fit it, in copies
       under <work-dir>.
   lines.py socks <core.json> <out.json> <socks-port>
-      a copy of a core.json whose SOCKS inbound listens on another port, as
-      scripts/check-rust-core-configs.sh starts them: a run of starts never
-      waits for the last one's port.
+      a copy of a core.json as a phone has it, whose SOCKS inbound listens on
+      another port, as scripts/check-rust-core-configs.sh starts them: a run
+      of starts never waits for the last one's port.
   lines.py refuse <core.json> <out.json> <socks-port> <field>
       the same copy with a field no core.json has, on the line's outbound:
       the core refuses a whole config over one field it does not know.
@@ -68,7 +68,9 @@ the shapes no server of K5's speaks are named (NOT_SERVED, as in K5's driver).
 
 The client is the app's line: nothing of it but its server's address and
 port, its SOCKS port, the REALITY or WireGuard public key of its server and
-the certificate pin is changed. A line whose TLS waives the certificate checks (allowInsecure) is
+the certificate pin is changed. A case no shape is named after is written for
+a program in front of its port; here it has the system's tunnel too, as the
+app writes every line for a phone. A line whose TLS waives the certificate checks (allowInsecure) is
 given no pin; every other TLS line trusts the local server's self-signed
 certificate by its pin, as K5's `trust: pin` does. The server is K5's with
 the run's ports, keys and certificate, listening on <server-host>, and told
@@ -425,6 +427,17 @@ def move_socks(config, port):
     inbounds[0]["port"] = port
 
 
+def for_a_phone(config):
+    """The line as the app writes it for a phone, whose core serves the system's tunnel (servesTunnel of CoreConfig.build)."""
+    own = config["inbounds"][0]
+    if len(config["inbounds"]) == 1:
+        config["inbounds"].append({"tag": "tun", "protocol": "tun", "sniffing": copy.deepcopy(own["sniffing"])})
+        for rule in config["routing"]["rules"]:
+            if rule.get("inboundTag") == [own["tag"]]:
+                rule["inboundTag"].append("tun")
+    return config
+
+
 def point(out, host, port):
     """The client's server address and port: the one object of its settings that holds both."""
     found = [d for d in leaves(out.get("settings") or {}, "address") if "port" in d]
@@ -502,7 +515,7 @@ def make(line, ref_dir, lines_dir, host, socks, port, target_port, page_port, ce
     if line not in refs:
         raise Problem(f"no reference for the line {line} in {ref_dir}")
     specs = servers(lines_dir)
-    client = load(os.path.join(ref_dir, refs[line]))
+    client = for_a_phone(load(os.path.join(ref_dir, refs[line])))
     server_line = server_of(line, client, specs)
     spec = specs[server_line]
     where = f"lines/{server_line}{SUFFIX}"
@@ -761,7 +774,7 @@ def selftest(args):
         out = outbound(client)
         stream = out.get("streamSettings") or {}
         server_stream = inbound.get("streamSettings") or {}
-        original = load(os.path.join(ref_dir, reference))
+        original = for_a_phone(load(os.path.join(ref_dir, reference)))
         pointer = spec["mutant"]["pointer"]
         credential_name = parts(pointer)[-1]
         got = []
@@ -774,6 +787,7 @@ def selftest(args):
             allowed = {"/inbounds/0/port", "/outbounds/0/settings/peers/0/endpoint", "/outbounds/0/settings/peers/0/publicKey"}
         got.append(("the line is the reference but for its server, its SOCKS port, the key and the pin", set(moved) <= allowed))
         got.append(("its SOCKS port is the run's", client["inbounds"][0]["port"] == socks))
+        got.append(("the core serves the tunnel", [i["protocol"] for i in client["inbounds"]] == ["socks", "tun"]))
         dials = [(d["address"], d["port"]) for d in leaves(out["settings"], "address") if "port" in d]
         if wireguard:
             dials = [tuple(p["endpoint"].split(":")) for p in out["settings"]["peers"]]
@@ -867,6 +881,22 @@ def selftest(args):
         got.append(("the certificate is asked to name it", f"DNS:{name}" in subject_names(ref_dir, lines_dir)))
         bad = [w for w, ok in got if not ok]
         check(f"{line_name} named by a hostname ({name}): {len(got)} checks" + (", failed: " + "; ".join(bad) if bad else ""), not bad)
+    # What makes a phone's line of any other is what the builder does: a
+    # phone's own, its tunnel taken out, comes back as it was.
+    wrong = []
+    phones = [n for n in sorted(os.listdir(ref_dir)) if "ios-core-" in n and n.endswith(".json")]
+    for name in phones:
+        whole = load(os.path.join(ref_dir, name))
+        without = copy.deepcopy(whole)
+        del without["inbounds"][1]
+        for rule in without["routing"]["rules"]:
+            if "tun" in rule.get("inboundTag", []):
+                rule["inboundTag"].remove("tun")
+        if without == whole or for_a_phone(without) != whole:
+            wrong.append(name)
+    check(f"a line is made a phone's as the builder does it ({len(phones)} references)" + (", but for " + ", ".join(wrong) if wrong else ""),
+          phones and not wrong)
+
     # The keys of K5's own WireGuard line, which are pairs, prove the one that is made here.
     spec = specs["wireguard"]
     link = urllib.parse.urlsplit(spec["link"].replace("{port}", "1"))
@@ -959,7 +989,7 @@ def selftest(args):
 def socks(args):
     if len(args) != 3:
         raise SystemExit(__doc__)
-    config = load(args[0])
+    config = for_a_phone(load(args[0]))
     move_socks(config, int(args[2]))
     save(args[1], config)
     return 0
