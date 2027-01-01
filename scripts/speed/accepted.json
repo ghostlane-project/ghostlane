@@ -1,1 +1,6 @@
-{}
+{
+  "1.0.567": {
+    "plain peak_mib": "0.2 MB more with eight downloads: each keeps the 64 KiB it opens its records in while the program reads, for half of the processor time",
+    "masque page_ms": "a program is told that it is connected once the site has answered, and not before"
+  }
+}
