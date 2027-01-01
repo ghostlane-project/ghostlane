@@ -434,7 +434,7 @@ ifconfig lo0 alias "$CLIENT_ADDR" netmask 255.255.255.255
 expect "both addresses are on lo0" "$(ifconfig lo0 | grep -c "inet 192\.168\.77\.[12] ")" '^2$'
 
 say "a tunnel under hev behind the block"
-expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=7 '
+expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=8 '
 expect "hev runs in the group the block lets out" "$(ps -o gid= -p "$(tunnel_pid)" 2>/dev/null | tr -d ' ')" "^$GROUP\$"
 expect "a TEST-NET address is routed into the tun" "$(route -n get "$TARGET" 2>/dev/null | awk '/interface:/{print $2}')" '^utun239$'
 
@@ -442,7 +442,7 @@ say "the line, with LAN sharing on"
 LOG="$work/lan.log"
 : > "$LOG"; chown "$ASKER" "$LOG"; chmod 600 "$LOG"
 PROGRAM="$work/line/lan-stand-in.py"
-expect "the helper starts it" "$(ask "$(request_line "$PROGRAM" "$LOG" "$LAN_ADDR" "$LAN_PORT" "$LAN_USER" "$LAN_PASS")")" '^ok=True state=running hold=True protocol=7 line=[1-9][0-9]* '
+expect "the helper starts it" "$(ask "$(request_line "$PROGRAM" "$LOG" "$LAN_ADDR" "$LAN_PORT" "$LAN_USER" "$LAN_PASS")")" '^ok=True state=running hold=True protocol=8 line=[1-9][0-9]* '
 LPID=$(line_pid)
 wait_until 10 log_has "$LOG" '"event"[[:space:]]*:[[:space:]]*"ready"'
 expect "it says it is ready on the LAN address" "$(ready_address "$LOG" lan)" "^$LAN_ADDR:$LAN_PORT\$"
@@ -458,7 +458,7 @@ expect "only the one with the login reached the tun" "$(grep -c "^connect $TARGE
 expect "the block still stands" "$(pfctl -a "$ANCHOR" -s rules 2>/dev/null | grep -c '^block')" '^[1-9][0-9]*$'
 
 say "a stop closes the LAN port"
-expect "the helper ends the program" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=7 line=0 '
+expect "the helper ends the program" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=8 line=0 '
 expect "it is gone" "$(wait_until 5 gone "$LPID" && echo gone || echo there)" '^gone$'
 expect "the port is closed" "$(as_user python3 -I -c '
 import socket,sys
@@ -467,7 +467,7 @@ try: s.connect((sys.argv[1],int(sys.argv[3]))); print("open")
 except Exception: print("closed")' "$LAN_ADDR" "$CLIENT_ADDR" "$LAN_PORT")" '^closed$'
 
 say "nothing left behind"
-expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=7 line=0 '
+expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=8 line=0 '
 expect "no rule stands" "$(pfctl -a "$ANCHOR" -s rules 2>/dev/null | grep -c .)" '^0$'
 
 kill -9 "$ECHO" 2>/dev/null
