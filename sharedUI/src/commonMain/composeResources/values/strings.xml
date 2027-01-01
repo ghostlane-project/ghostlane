@@ -803,4 +803,5 @@
     <string name="flows_search_hint">Site</string>
     <string name="rules_list_changed">The list has changed since you connected. Connections open anew.</string>
     <string name="rules_own_lost">A site lost its server</string>
+    <string name="rules_sets_coming">Some of the list's rule sets are still on their way. Sites they name go through a server until then.</string>
 </resources>

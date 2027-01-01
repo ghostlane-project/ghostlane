@@ -5,7 +5,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.data.model.SubscriptionSort
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
 import org.olcbox.app.ui.features.home.rules.RulesPending
@@ -185,6 +187,18 @@ class RulesModelTest {
         val view = RulesView(list, mapOf(fixture.youtube to fixture.states), without)
         assertEquals(WayEnd.Server(fixture.germany), view.rows().first().end)
         assertFalse(view.sheet(fixture.youtube)!!.members.first { it.name == fixture.states }.inUse)
+    }
+
+    /** The first member left the list: the group stands on the next that leads to a server, not on DIRECT. */
+    @Test fun aGroupWhoseFirstIsGoneIsNotShownOnDirect() {
+        val model = model(RulesTunnel(up = false))
+        val list = model.rules.lists.value!!.values.single()
+        val games = ServerGroup(
+            "Mixed", GroupKind.SELECT,
+            listOf(GroupTarget.Server("Gone"), GroupTarget.Direct(), GroupTarget.Server(fixture.germany)), first = "Gone"
+        )
+        val view = RulesView(list.copy(groups = list.groups.copy(groups = listOf(games))), emptyMap(), null)
+        assertEquals(WayEnd.Server(fixture.germany), view.rows().single().end)
     }
 
     @Test fun aRefreshThatTakesTheGroupsAwayStartsTheSessionAgain() {

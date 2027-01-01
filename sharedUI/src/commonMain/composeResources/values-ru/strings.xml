@@ -827,4 +827,5 @@
     <string name="flows_search_hint">Сайт</string>
     <string name="rules_list_changed">Список изменился после подключения. Соединения откроются заново.</string>
     <string name="rules_own_lost">Сайт остался без сервера</string>
+    <string name="rules_sets_coming">Часть наборов правил этого списка ещё загружается. Пока их нет, сайты из них идут через сервер.</string>
 </resources>

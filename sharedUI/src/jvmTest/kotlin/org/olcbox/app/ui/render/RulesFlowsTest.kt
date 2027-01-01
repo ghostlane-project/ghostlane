@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -281,9 +283,36 @@ class RulesFlowsTest {
         session.tunnel.groupsControl.value = null
         measuredOn(phone, { App(session) }) {
             waitForIdle()
-            assertEquals(0, onAllNodesWithText("What goes where", useUnmergedTree = true).fetchSemanticsNodes().size)
+            onNodeWithText("What goes where").assertIsNotEnabled()
             onNodeWithText("Your sites", useUnmergedTree = true).fetchSemanticsNode()
             assertEquals(0, laidTexts().count { "connections" in it.text })
+            assertEquals(0, onAllNodesWithText("APPLY", useUnmergedTree = true).fetchSemanticsNodes().size)
+            // The session answers at last: the row is where it was in the card, and can be pressed. Measured
+            // from the card's title: the panel above grows by a line's height with the servers at work.
+            fun below(text: String) = onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y -
+                onNodeWithText("By the list's rules", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.y
+            val before = below("Your sites")
+            session.tunnel.groupsControl.value = session.fixture.control
+            waitForIdle()
+            onNodeWithText("What goes where").assertIsEnabled()
+            assertEquals(before, below("Your sites"), 2f)
+        }
+    }
+
+    @Test fun theCardSaysThatSetsAreOnTheirWayOnlyWhileTheyAre() {
+        val session = session()
+        val said = "Some of the list's rule sets are still on their way. Sites they name go through a server until then."
+        measuredOn(phone, { App(session) }) {
+            waitForIdle()
+            assertEquals(0, onAllNodesWithText(said).fetchSemanticsNodes().size)
+            session.tunnel.groupsControl.value = FakeControl(session.fixture.running()).also {
+                it.missing = setOf("blocked")
+            }
+            waitForIdle()
+            onNodeWithText(said, useUnmergedTree = true).fetchSemanticsNode()
+            session.tunnel.groupsControl.value = session.fixture.control
+            waitForIdle()
+            assertEquals(0, onAllNodesWithText(said).fetchSemanticsNodes().size)
         }
     }
 
@@ -364,6 +393,12 @@ class RulesFlowsTest {
                     it.flows.value = session.fixture.flowing()
                 }
             }
+            val coming = session(language).also { session ->
+                session.tunnel.groupsControl.value = FakeControl(session.fixture.running()).also {
+                    it.missing = setOf("blocked")
+                }
+            }
+            val silent = session(language).also { it.tunnel.groupsControl.value = null }
             val lost = session(language).also {
                 it.models.home.setOwnSite(it.fixture.address, "example.org", GroupTarget.Server("Oslo"))
             }
@@ -375,6 +410,8 @@ class RulesFlowsTest {
                 save("pending-list-home-$tone", phone.copy(heightDp = 1100)) { App(changed) }
                 save("pending-list-flows-$tone", phone) { Flows(changed, pending = Pending.LIST) }
                 save("home-lost-$tone", phone) { App(lost) }
+                save("home-sets-coming-$tone", phone.copy(heightDp = 1100)) { App(coming) }
+                save("home-no-answer-yet-$tone", phone) { App(silent) }
                 save("own-empty-$tone", phone) { App(down, AppScreen.OwnSites(down.fixture.address)) }
                 save("site-$tone", phone) {
                     Flows(up)

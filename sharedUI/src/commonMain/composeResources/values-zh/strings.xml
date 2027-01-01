@@ -791,4 +791,5 @@
     <string name="flows_search_hint">网站</string>
     <string name="rules_list_changed">连接之后列表有变化。各连接会重新建立。</string>
     <string name="rules_own_lost">有网站失去了服务器</string>
+    <string name="rules_sets_coming">列表的部分规则集还在下载中。在此之前，其中列出的网站经由服务器。</string>
 </resources>

@@ -5,6 +5,7 @@ import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.ServerGroup
+import org.olcbox.app.data.model.start
 import org.olcbox.app.net.core.GroupState
 import org.olcbox.app.net.core.MemberState
 
@@ -107,6 +108,14 @@ class RulesView(
         }
     }
 
+    /** A server, or a group from which a server can be reached. */
+    private fun leads(target: GroupTarget, seen: MutableSet<String> = HashSet()): Boolean = when (target) {
+        is GroupTarget.Server -> target.name in list.lines
+        is GroupTarget.Direct, is GroupTarget.Block -> false
+        is GroupTarget.Group -> seen.add(target.name) &&
+            groups[target.name]?.members?.any { leads(it, seen) } == true
+    }
+
     private fun members(group: ServerGroup): List<GroupTarget> = group.members.filter { usable(it) }
 
     private fun chosenByPerson(group: ServerGroup): GroupTarget? =
@@ -125,7 +134,8 @@ class RulesView(
         val state = live?.get(group.name)
         if (state != null) return members.firstOrNull { it.name == state.member }
         if (group.kind == GroupKind.BY_SITE || group.kind == GroupKind.IN_TURN) return null
-        return members.firstOrNull { it.name == group.first } ?: members.firstOrNull()
+        // By the one rule of what a group starts on: not DIRECT for want of the member before it.
+        return group.start(members, choices[group.name]) { leads(it) }
     }
 
     /** The end of the chain that starts at [target], and the group that holds that end. */

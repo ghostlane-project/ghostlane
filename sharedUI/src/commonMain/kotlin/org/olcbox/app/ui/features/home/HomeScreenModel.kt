@@ -1555,7 +1555,9 @@ class HomeScreenViewModel(
         val keeper = listSets ?: return
         val bundle = locationsRepository.getBundle()
         val urls = bundle.settings.listsByRules
-        val withGroups = bundle.locations.mapNotNull { it.subscriptionUrl?.trim()?.takeIf(String::isNotEmpty) }
+        // A list its host refused is still here, and is served again with its groups.
+        val all = bundle.locations.mapNotNull { it.subscriptionUrl } + bundle.refusedLists.map { it.subscriptionUrl }
+        val withGroups = all.map(String::trim).filter(String::isNotEmpty)
             .distinct()
             .filter { locationsRepository.getListGroups(it) != null }
         keeper.retain(urls + withGroups)

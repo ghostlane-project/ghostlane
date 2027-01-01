@@ -739,6 +739,7 @@ fun HomeScreen(
                     pending = rulesPending.shown.takeIf { chosen },
                     lost = chosen && subscriptionSettings.ownSitesOf(address).any { !view.has(it.to) },
                     where = !state.isVpnConnected || rulesControl != null,
+                    waiting = chosen && state.isVpnConnected && rulesControl?.missing?.isNotEmpty() == true,
                     connections = rulesConnections?.count { !it.ended }?.takeIf { chosen && state.isVpnConnected }
                 )
             },

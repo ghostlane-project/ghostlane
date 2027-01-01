@@ -47,6 +47,7 @@ import multiplatform_app.sharedui.generated.resources.rules_directly
 import multiplatform_app.sharedui.generated.resources.rules_more
 import multiplatform_app.sharedui.generated.resources.rules_on
 import multiplatform_app.sharedui.generated.resources.rules_several
+import multiplatform_app.sharedui.generated.resources.rules_sets_coming
 import multiplatform_app.sharedui.generated.resources.rules_subtitle
 import multiplatform_app.sharedui.generated.resources.rules_title
 import multiplatform_app.sharedui.generated.resources.rules_what_goes_where
@@ -76,6 +77,8 @@ data class RulesCardState(
     val sites: Int = 0,
     /** The running session was started before those were changed. */
     val pending: Pending? = null,
+    /** The running session was written without some of the list's sets. */
+    val waiting: Boolean = false,
     /** A site of the person's own has lost its server or group. */
     val lost: Boolean = false,
     /** "What goes where" can be opened: not while a session runs that cannot be asked. */
@@ -185,9 +188,12 @@ fun RulesCard(
                 onClick = { all = true }
             )
         }
-        if (onWhere != null && state.where) {
+        if (onWhere != null) {
             Hairline(line)
+            // Kept in its place while the session cannot be asked, so that nothing moves under a finger
+            // when it can: the iPhone's app, opened again, waits some seconds for the extension.
             CardLink(
+                enabled = state.where,
                 text = stringResource(Res.string.rules_what_goes_where),
                 note = state.connections?.let { pluralStringResource(Res.plurals.rules_connections, it, it) },
                 chevron = true,
@@ -202,6 +208,15 @@ fun RulesCard(
                 warning = if (state.lost) stringResource(Res.string.rules_own_lost) else null,
                 chevron = true,
                 onClick = onOwn
+            )
+        }
+        if (state.waiting) {
+            Hairline(line)
+            Text(
+                text = stringResource(Res.string.rules_sets_coming),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textDim,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
             )
         }
         if (state.pending != null) {
@@ -294,13 +309,16 @@ private fun CardLink(
     onClick: () -> Unit,
     note: String? = null,
     chevron: Boolean = false,
-    warning: String? = null
+    warning: String? = null,
+    /** Not to be pressed: dim, and with no chevron, in the room it has when it is. */
+    enabled: Boolean = true
 ) {
     val palette = LocalPkPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
+                enabled = enabled,
                 interactionSource = null,
                 indication = pkHighlight(RoundedCornerShape(8.dp)),
                 role = Role.Button,
@@ -319,7 +337,7 @@ private fun CardLink(
                     Text(
                         text = text,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = palette.link
+                        color = if (enabled) palette.link else palette.textDim
                     )
                     if (warning != null) {
                         Text(text = warning, style = MaterialTheme.typography.bodySmall, color = palette.accent2)
@@ -335,7 +353,7 @@ private fun CardLink(
             Icon(
                 imageVector = PkIcons.ChevronRight,
                 contentDescription = null,
-                tint = palette.link,
+                tint = if (enabled) palette.link else Color.Transparent,
                 modifier = Modifier.size(16.dp)
             )
         }
