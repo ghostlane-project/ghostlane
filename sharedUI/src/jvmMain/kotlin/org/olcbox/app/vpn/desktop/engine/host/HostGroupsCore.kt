@@ -6,9 +6,9 @@ import org.olcbox.app.net.core.GroupsCore
 
 /** The engine's commands on stdin as [GroupsCore]: the documents are the replies' `result`. */
 internal class HostGroupsCore(private val run: HostProcess) : GroupsCore {
-    override suspend fun selection(): String? = run.command("groups")?.get("result")?.toString()
+    override suspend fun selection(): String? = run.command("groups")?.result?.toString()
 
-    override suspend fun connections(): String? = run.command("connections")?.get("result")?.toString()
+    override suspend fun connections(): String? = run.command("connections")?.result?.toString()
 
     override suspend fun select(group: String, member: String?) {
         run.command("select", { put("group", group); member?.let { put("member", it) } })

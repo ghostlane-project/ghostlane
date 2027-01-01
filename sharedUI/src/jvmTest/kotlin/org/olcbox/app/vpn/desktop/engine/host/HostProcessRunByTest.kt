@@ -21,7 +21,7 @@ class HostProcessRunByTest {
             "#!/bin/sh\n" +
                 "while read -r line; do\n" +
                 "  id=$(printf '%s' \"\$line\" | sed 's/.*\"id\":\\([0-9]*\\).*/\\1/')\n" +
-                "  echo \"{\\\"event\\\":\\\"reply\\\",\\\"id\\\":\$id,\\\"ok\\\":true,\\\"result\\\":{}}\"\n" +
+                "  echo \"{\\\"event\\\":\\\"reply\\\",\\\"id\\\":\$id,\\\"ok\\\":true,\\\"error\\\":null,\\\"result\\\":{}}\"\n" +
                 "done\n",
         )
         file.toFile().setExecutable(true)

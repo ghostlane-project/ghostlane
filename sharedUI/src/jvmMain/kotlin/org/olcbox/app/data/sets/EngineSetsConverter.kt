@@ -3,6 +3,8 @@ package org.olcbox.app.data.sets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.olcbox.app.vpn.desktop.engine.host.HostAssets
+import org.olcbox.app.vpn.desktop.engine.host.HostEvent
+import org.olcbox.app.vpn.desktop.engine.host.HostEvents
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -23,7 +25,7 @@ internal class EngineSetsConverter(private val program: () -> Path = HostAssets:
                 process.destroyForcibly()
                 return@withContext false
             }
-            "\"ok\":true" in Files.readString(output)
+            Files.readAllLines(output).any { (HostEvents.parse(it) as? HostEvent.SetsConverted)?.ok == true }
         } catch (_: Exception) {
             false
         } finally {

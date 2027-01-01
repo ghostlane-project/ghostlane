@@ -6,14 +6,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.olcbox.app.vpn.desktop.engine.LineRunner
 import java.io.IOException
@@ -71,7 +65,7 @@ internal class HostProcess private constructor(
     private val start = CompletableFuture<Start>()
 
     /** The commands written and not yet answered, by their ids. */
-    private val asked = ConcurrentHashMap<Long, CompletableDeferred<JsonObject?>>()
+    private val asked = ConcurrentHashMap<Long, CompletableDeferred<HostEvent.Reply?>>()
     private val lastId = AtomicLong()
 
     /** Held while one line is written, so that two commands never mix. */
@@ -110,10 +104,10 @@ internal class HostProcess private constructor(
         name: String,
         fields: JsonObjectBuilder.() -> Unit = {},
         timeoutMs: Long = COMMAND_WAIT_MS,
-    ): JsonObject? {
+    ): HostEvent.Reply? {
         if (!takesCommands || stopping || !process.isAlive) return null
         val id = lastId.incrementAndGet()
-        val reply = CompletableDeferred<JsonObject?>()
+        val reply = CompletableDeferred<HostEvent.Reply?>()
         asked[id] = reply
         return try {
             val line = buildJsonObject {
@@ -140,11 +134,8 @@ internal class HostProcess private constructor(
         true
     }
 
-    private fun answer(line: String) {
-        val reply = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return
-        val id = (reply["id"] as? JsonPrimitive)?.longOrNull ?: return
-        val ok = (reply["ok"] as? JsonPrimitive)?.booleanOrNull == true
-        asked[id]?.complete(reply.takeIf { ok })
+    private fun answer(reply: HostEvent.Reply) {
+        asked[reply.id ?: return]?.complete(reply.takeIf { it.ok })
     }
 
     /**
@@ -193,8 +184,8 @@ internal class HostProcess private constructor(
                         return@forEach
                     }
                     // Answers to commands are whoever asked's, not news of the run.
-                    if (event is HostEvent.Unknown && event.kind == "reply") {
-                        answer(line)
+                    if (event is HostEvent.Reply) {
+                        answer(event)
                         return@forEach
                     }
                     when (event) {

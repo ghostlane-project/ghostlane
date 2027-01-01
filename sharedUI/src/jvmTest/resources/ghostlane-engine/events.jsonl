@@ -3,6 +3,8 @@
 {"event":"check_config","ok":true,"diagnostics":[]}
 {"event":"check_config","ok":true,"diagnostics":[{"severity":"warning","source":"core","path":"$.log.loglevel","message":"unknown loglevel `loud` reads as warning, as in Xray-core"}]}
 {"event":"check_config","ok":false,"diagnostics":[{"severity":"error","source":"core","path":"$.outbounds[0].streamSettings.network","message":"stream network `http` was removed from Xray; use `xhttp` instead"},{"severity":"error","source":"room","path":null,"message":"this build carries no rooms"}]}
+{"event":"convert_sets","ok":true,"error":null}
+{"event":"convert_sets","ok":false,"error":"cannot write: No such file or directory (os error 2)"}
 {"event":"bound","interface":"eth0"}
 {"event":"tunnel","interface":"tun0","taken":true}
 {"event":"tunnel","interface":"tun0","taken":false}
@@ -19,6 +21,10 @@
 {"event":"log","source":"core","level":"access","line":"access from <redacted-source> accepted <redacted-ip>:443 outbound=proxy"}
 {"event":"log","source":"room","level":"info","line":"2026/11/21 20:00:00 link up"}
 {"event":"log","source":"engine","level":"info","line":"the file limit is 1048576"}
+{"event":"reply","id":1,"ok":true,"error":null,"result":{"closed":2}}
+{"event":"reply","id":2,"ok":true,"error":null,"result":null}
+{"event":"reply","id":3,"ok":false,"error":"no balancer with `members` has this tag","result":null}
+{"event":"reply","id":null,"ok":false,"error":"a command has an `id`, a whole number","result":null}
 {"event":"probe","ok":true,"millis":184,"error":null}
 {"event":"probe","ok":false,"millis":null,"error":"timeout"}
 {"event":"olc_check","ok":true,"millis":2310,"error":null}
