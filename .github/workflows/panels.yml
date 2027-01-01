@@ -153,7 +153,7 @@ jobs:
           set -euo pipefail
           chmod +x "$RUNNER_TEMP/core/xray-rust"
           python3 scripts/panels/judge.py --lab "$RUNNER_TEMP/lab/lab.json" --seen "$SEEN" \
-            --client "$RUNNER_TEMP/core/xray-rust" --summary "$GITHUB_STEP_SUMMARY" --report report/lab.json \
+            --client "$RUNNER_TEMP/core/xray-rust" --summary "$GITHUB_STEP_SUMMARY" --report report/lab.json --keep "$RUNNER_TEMP/kept" \
             ${{ github.event_name == 'schedule' && '--newest' || '' }}
 
       # A row a panel for the gate's report: names, releases and counts.
@@ -164,6 +164,17 @@ jobs:
           path: report/lab.json
           if-no-files-found: warn
           retention-days: 7
+          overwrite: true
+
+      # To look into a server that gave no page. The keys are the lab's own and die with the run; never do this
+      # in the ProofKit job.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: panels-lab-no-page
+          path: ${{ runner.temp }}/kept
+          if-no-files-found: ignore
+          retention-days: 3
           overwrite: true
 
       - name: What the panels said

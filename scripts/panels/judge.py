@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What the app made of the panels' lists, held against what the panels were told.
 
-  judge.py --lab <lab.json> --seen <dir> --client <xray-rust> [--summary <file>] [--report <file>] [--newest]
+  judge.py --lab <lab.json> --seen <dir> --client <xray-rust> [--summary <file>] [--report <file>] [--keep <dir>] [--newest]
 
 <dir> is where LivePanelsTest wrote seen.json and the configs. For each panel:
 
@@ -21,6 +21,9 @@ An entry marked `quiet` is a working subscription. Its words are not printed,
 and of its servers only the kind; each kind has to come through one of them, not
 all: a node of a live network may be resting.
 
+With --keep, what gave no page is left there to look into: its config and the
+core's log of one more try, told to say more. Never of a `quiet` entry.
+
 A panel whose newest image did not come up was judged on the one before. That is
 a warning, and with --newest a failure: the daily run asks, a release does not.
 """
@@ -30,6 +33,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -143,8 +147,10 @@ def compare_groups(item, seen):
     elif item.get("whole"):
         # Without the engine's converter a set cannot be made, and its rule is counted as missing.
         may = {} if session.get("converter") or not item.get("sets") else {"RULE-SET": item["sets"]}
-        if seen.get("groupsLeftOut"):
-            wrong.append(f"left out of the list: {seen['groupsLeftOut']}")
+        # A group that names every server names those the app does not carry too, and says it left them out.
+        unknown = len(item.get("others", [])) * sum("*" in g["members"] for g in want)
+        if seen.get("groupsLeftOut", {}) != ({"member": unknown} if unknown else {}):
+            wrong.append(f"left out of the list: {seen.get('groupsLeftOut')}, and it names {unknown} members the app does not carry")
         if session.get("leftOut") != may:
             wrong.append(f"left out of the session: {session.get('leftOut')}, and may be {may}")
     return wrong
@@ -227,7 +233,21 @@ def dial(client, folder, servers, change, seconds, mark=""):
         return {port: job.result() for port, job in jobs.items()}
 
 
-def through_session(args, session, want):
+def keep(args, entry, name, config, beside=None):
+    """What gave no page, for a look: the config and the core's log of one more try. [beside] is a folder it reads from.
+    A working subscription's is never kept."""
+    if not getattr(args, "keep", None) or entry.get("quiet"):
+        return
+    folder = os.path.join(args.keep, f"{entry['panel']}-{name}")
+    if beside:
+        shutil.copytree(beside, folder, dirs_exist_ok=True)
+    os.makedirs(folder, exist_ok=True)
+    answer, why = fetch(args.client, folder, name, {**config, "log": {**config.get("log", {}), "loglevel": "debug"}}, 25)
+    with open(os.path.join(folder, "again.txt"), "w") as f:
+        f.write("a page came on this try\n" if answer else f"{why}\n")
+
+
+def through_session(args, entry, session, want):
     """The page through a session that goes by its list's rules, and its control."""
     if not session or "config" not in session:
         return []
@@ -239,6 +259,7 @@ def through_session(args, session, want):
     answer, why = fetch(args.client, folder, name, config, 30)
     if answer != want:
         wrong.append(f"no page through the session: {why or 'another page came'}")
+        keep(args, entry, name, config, folder)
     if fetch(args.client, folder, f"{name}-nobody", nowhere_all(config), 5)[0]:
         wrong.append("the page came with every server's address changed: the session goes round its servers")
     return wrong
@@ -259,12 +280,15 @@ def panel(entry, seen, args, want):
     servers += [s for item in entry["lists"] if "servers" in item for s in seen[item["id"]]["servers"]
                 if s.get("config") and re.search(entry.get("dial", ""), s["name"])]
     for item in entry["lists"]:
-        wrong += [f"{item['id']}: {w}" for w in through_session(args, seen[item["id"]].get("session"), want)]
+        wrong += [f"{item['id']}: {w}" for w in through_session(args, entry, seen[item["id"]].get("session"), want)]
     if not servers:
         wrong.append("no server to fetch a page through")
     answers = dial(args.client, args.seen, servers, lambda c: c, 25)
     control = dial(args.client, args.seen, servers, nowhere, 5, "-nobody")
     came = {port: answer == want for port, (answer, _) in answers.items()}
+    for s in servers:
+        if not came[s["port"]]:
+            keep(args, entry, str(s["port"]), json.load(open(os.path.join(args.seen, s["config"]))))
     kinds = {}
     for s in servers:
         kinds.setdefault(kind_of(s) if entry.get("quiet") else s["port"], []).append(s)
@@ -284,6 +308,7 @@ def main():
     p.add_argument("--client", required=True)
     p.add_argument("--summary", help="a markdown file to append the table to")
     p.add_argument("--report", help="where the rows go for the release gate's own report")
+    p.add_argument("--keep", help="where the configs and logs of what gave no page are left; for the lab's own keys only")
     p.add_argument("--newest", action="store_true")
     args = p.parse_args()
     lab = json.load(open(args.lab))
