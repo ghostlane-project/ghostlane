@@ -8,6 +8,9 @@ import glob
 import importlib.util
 import json
 import pathlib
+import os
+import tempfile
+import types
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -147,6 +150,20 @@ class Groups(unittest.TestCase):
         self.assertEqual(1, len(self.wrong(lambda s: s.update(groupsLeftOut={"rule": 1}))))
         self.assertEqual(1, len(self.wrong(lambda s: s["session"].update(leftOut={"server": 1}))))
 
+    def test_the_members_of_kinds_the_app_does_not_carry_may_be_left_out_and_no_more(self):
+        item = {**self.ITEM, "others": ["hysteria"],
+                "groups": [{"name": "Lab", "kind": "SELECT", "members": ["Fast", "*"]}, self.ITEM["groups"][1]]}
+
+        def left(out):
+            def change(seen):
+                seen["groups"][0]["members"] = [seen["groups"][0]["members"][0], *seen["groups"][1]["members"]]
+                seen["groupsLeftOut"] = out
+            return change
+
+        self.assertEqual([], self.wrong(left({"member": 2}), item=item))
+        for out in ({"member": 3}, {"member": 1}, {"member": 2, "rule": 1}, {}):
+            self.assertEqual(1, len(self.wrong(left(out), item=item)), out)
+
     def test_without_a_converter_the_sets_rule_is_the_one_thing_missing(self):
         def without(left):
             return lambda s: s["session"].update(converter=False, leftOut=left)
@@ -166,6 +183,14 @@ class Groups(unittest.TestCase):
         item = {"id": "clash", "servers": ["ss"], "groups": "any"}
         self.assertEqual([], self.wrong(lambda s: s["session"].update(leftOut={"rule": 3}), item=item))
         self.assertEqual(1, len(self.wrong(lambda s: s.update(groups=[]), item=item)))
+
+
+class Kept(unittest.TestCase):
+    def test_nothing_of_a_working_subscription_is_kept(self):
+        with tempfile.TemporaryDirectory() as folder:
+            args = types.SimpleNamespace(keep=folder, client="false")
+            judge.keep(args, {"panel": "proofkit", "quiet": True}, "1", {})
+            self.assertEqual([], os.listdir(folder))
 
 
 class Sizes(unittest.TestCase):

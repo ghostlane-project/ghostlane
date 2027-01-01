@@ -77,8 +77,8 @@ def group(name, kind, *members):
 def clash(address, device, expect, servers, groups=None, **more):
     """The panel's Clash list. With [groups] the app has to go by its rules, and they are its groups
     ("any": the template is not ours to name); with None it has nothing to add to the list of servers."""
-    return {"id": "clash", "add": address, "device": device, "expect": expect,
-            "servers": [t for t in servers if t not in NOT_CARRIED], "groups": groups, **more}
+    return {"id": "clash", "add": address, "device": device, "expect": expect, "servers": [t for t in servers if t not in NOT_CARRIED],
+            "others": [t for t in servers if t in NOT_CARRIED], "groups": groups, **more}
 
 
 # What the front serves beside the panels: the set of the lab's own Mihomo template.
@@ -317,7 +317,8 @@ def s_ui(lab):
         {"id": "customer", "add": f"{address}/lab", "device": lab.phone, "expect": lab.expect("S-UI")},
         {"id": "ended", "add": f"{address}/lab-ended", "device": lab.phone, "expect": {"failure": "Rejected 400"}},
         # Its own template: a `select` of "Auto" and every server, an `url-test`, GEOIP,Private and MATCH.
-        clash(f"{address}/lab?format=clash", lab.phone, lab.expect("S-UI"), [k[0] for k in kinds], [
+        # Of the kinds the app does not carry it writes Hysteria there and no naive (clashService.go).
+        clash(f"{address}/lab?format=clash", lab.phone, lab.expect("S-UI"), [k[0] for k in kinds if k[0] != "naive"], [
             group("Proxy", "SELECT", "Auto", "*"), group("Auto", "FASTEST", "*")], whole=True),
     ]}
 
@@ -902,9 +903,12 @@ def up(args):
     subprocess.Popen([sys.executable, os.path.abspath(__file__), "--front", "--work", work], stdout=log, stderr=log, start_new_session=True)
     until("the front listens", 15, lambda: socket.create_connection(("127.0.0.1", FRONT_PORT), 2).close() or True)
     for entry in entries:
+        # Folded in the job's log: the table is what is read first.
+        print(f"::group::{entry['panel']} {entry['version']}: its lists as they come")
         for item in entry["lists"]:
             with contextlib.suppress(OSError, http.client.HTTPException):
                 peek(entry, item, lab.path("ca.pem"))
+        print("::endgroup::", flush=True)
     with open(os.path.join(work, "lab.json"), "w") as f:
         json.dump({"panels": entries}, f, indent=1, ensure_ascii=False)
     for e in entries:
