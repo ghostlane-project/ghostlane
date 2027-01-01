@@ -43,20 +43,24 @@ internal class RulesFixture(
     /** More groups than the six of the picture. */
     private val moreGroups: Int = 0,
     /** The list also names a set, which nothing has downloaded yet. */
-    private val withSet: Boolean = false
+    private val withSet: Boolean = false,
+    /** Other words for the names and sites below, by the ones written here. */
+    private val reworded: Map<String, String> = emptyMap()
 ) {
+    private fun said(word: String) = reworded[word] ?: word
+
     private val ru = language == "ru"
-    val germany = if (ru) "🇩🇪 Германия" else "🇩🇪 Germany"
-    val finland = if (ru) "🇫🇮 Финляндия" else "🇫🇮 Finland"
-    val netherlands = if (ru) "🇳🇱 Нидерланды" else "🇳🇱 Netherlands"
-    val states = if (ru) "🇺🇸 США" else "🇺🇸 United States"
-    val fastest = if (ru) "⚡ Самый быстрый" else "⚡ Fastest"
-    val youtube = "YouTube"
-    val telegram = "Telegram"
-    val games = if (ru) "Игры" else "Games"
-    val local = if (ru) "Российские сайты" else "Russian sites"
-    val ads = if (ru) "Реклама" else "Ads"
-    val rest = if (ru) "Всё остальное" else "Everything else"
+    val germany = said(if (ru) "🇩🇪 Германия" else "🇩🇪 Germany")
+    val finland = said(if (ru) "🇫🇮 Финляндия" else "🇫🇮 Finland")
+    val netherlands = said(if (ru) "🇳🇱 Нидерланды" else "🇳🇱 Netherlands")
+    val states = said(if (ru) "🇺🇸 США" else "🇺🇸 United States")
+    val fastest = said(if (ru) "⚡ Самый быстрый" else "⚡ Fastest")
+    val youtube = said("YouTube")
+    val telegram = said("Telegram")
+    val games = said(if (ru) "Игры" else "Games")
+    val local = said(if (ru) "Российские сайты" else "Russian sites")
+    val ads = said(if (ru) "Реклама" else "Ads")
+    val rest = said(if (ru) "Всё остальное" else "Everything else")
 
     private val servers = listOf(finland, germany, netherlands, states) + List(moreServers) { "Server ${it + 1}" }
 
@@ -80,10 +84,10 @@ internal class RulesFixture(
         val providers = if (!withSet) "" else "\nrule-providers:\n  blocked: {type: http, behavior: domain, " +
             "format: text, url: \"https://sets.example.org/blocked.txt\", interval: 86400}"
         return "proxies:\n" + proxies.joinToString("\n") + "\nproxy-groups:\n" + groups.joinToString("\n") + providers +
-            "\nrules:\n  - DOMAIN,direct.example.com,DIRECT\n" +
+            "\nrules:\n  - DOMAIN,${said("direct.example.com")},DIRECT\n" +
             (if (withSet) "  - RULE-SET,blocked,${youtube}\n" else "") +
-            "  - DOMAIN-SUFFIX,youtube.com,${youtube}\n  - DOMAIN-SUFFIX,googlevideo.com,${youtube}\n" +
-            "  - DOMAIN-SUFFIX,telegram.org,$telegram\n  - DOMAIN-KEYWORD,banner,${ads}\n  - MATCH,${rest}\n"
+            "  - DOMAIN-SUFFIX,${said("youtube.com")},${youtube}\n  - DOMAIN-SUFFIX,${said("googlevideo.com")},${youtube}\n" +
+            "  - DOMAIN-SUFFIX,${said("telegram.org")},$telegram\n  - DOMAIN-KEYWORD,banner,${ads}\n  - MATCH,${rest}\n"
     }
 
     var answer = yaml()
@@ -221,10 +225,13 @@ internal class RulesTunnel(
     override val connectedSince = MutableStateFlow(if (up) nowMillis() - (6 * 3600 + 51 * 60 + 24) * 1_000L else null)
     override val groupsControl = MutableStateFlow(control)
     override val countsTraffic: Boolean get() = true
-    override suspend fun readTraffic() = TrafficCounters(2_600_000_000L, 516_000_000L)
+    override suspend fun readTraffic() = traffic()
     override fun needsPermission(): Boolean = false
     /** What a start does to the session, where a test says. */
     var onStart: () -> Unit = {}
+
+    /** What the session has carried so far. */
+    var traffic: () -> TrafficCounters = { TrafficCounters(2_600_000_000L, 516_000_000L) }
 
     override fun startVpn() {
         starts++

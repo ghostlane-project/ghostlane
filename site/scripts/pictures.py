@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LOOKS = ("dark", "light")
 LANGS = ("en", "ru", "fa")
-PAGE_SCREENS = ("main", "add", "settings", "routing", "question")
+PAGE_SCREENS = ("main", "add", "settings", "routing", "question", "rules", "flows")
 FONTS = ROOT / "sharedUI/src/commonMain/composeResources/font"
 IMG = ROOT / "site/static/img"
 OG_LINES = {

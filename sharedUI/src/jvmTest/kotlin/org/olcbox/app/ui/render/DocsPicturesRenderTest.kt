@@ -1,5 +1,13 @@
 package org.olcbox.app.ui.render
 
+import kotlinx.coroutines.delay
+import org.olcbox.app.vpn.TrafficCounters
+import org.olcbox.app.net.core.FlowState
+import org.olcbox.app.net.core.FlowKind
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,13 +51,15 @@ import org.olcbox.app.util.nowMillis
 /**
  * The pictures of the documentation site, drawn from the app's own screens: a
  * phone connected, the same in a computer's window, adding servers, settings,
- * routing, and the question before a list is added. Each in both looks, in
+ * routing, the question before a list is added, a list's rules on the first screen
+ * and what goes where by them. Each in both looks, in
  * English, Russian and Persian. Written as `docs-<picture>-<look>-<language>.png`
  * when `OLCBOX_RENDER_DIR` names a directory; `site/scripts/pictures.py` then
  * cuts and compresses them (see `site/README.md`).
  *
  * Every server is made up: a country and a flag, a protocol, an address set
- * aside for examples. No meeting service, no provider.
+ * aside for examples. No meeting service, no provider; the groups and sites of
+ * the list with rules are as plain.
  */
 class DocsPicturesRenderTest {
     private val app = AppFixture()
@@ -205,8 +215,86 @@ class DocsPicturesRenderTest {
         }
     }
 
+    /** The words of the list with rules, by those [RulesFixture] has of its own. */
+    private fun ruleWords(language: String): Map<String, String> {
+        val sites = mapOf(
+            "direct.example.com" to "bank.example.com",
+            "youtube.com" to "video.example.com",
+            "googlevideo.com" to "media.example.net",
+            "telegram.org" to "chat.example.org"
+        )
+        val names = when (language) {
+            "ru" -> mapOf(
+                "YouTube" to "Видео", "Telegram" to "Мессенджер", "Российские сайты" to "Местные сайты"
+            )
+            "fa" -> mapOf(
+                "🇩🇪 Germany" to "🇩🇪 آلمان", "🇫🇮 Finland" to "🇫🇮 فنلاند", "🇳🇱 Netherlands" to "🇳🇱 هلند",
+                "🇺🇸 United States" to "🇺🇸 آمریکا", "⚡ Fastest" to "⚡ سریع‌ترین", "YouTube" to "ویدیو",
+                "Telegram" to "پیام‌رسان", "Games" to "بازی‌ها", "Russian sites" to "سایت‌های داخلی",
+                "Ads" to "تبلیغات", "Everything else" to "بقیه"
+            )
+            else -> mapOf("YouTube" to "Video", "Telegram" to "Messenger", "Russian sites" to "Local sites")
+        }
+        return names + sites
+    }
+
+    private class Ruled(val fixture: RulesFixture, val models: AppFixture.Models)
+
+    /** A session that goes by the rules of its list, some minutes old. */
+    private fun ruled(language: String): Ruled {
+        val fixture = RulesFixture(language, reworded = ruleWords(language))
+        fun flow(id: Long, site: String, group: String?, server: String, received: Long, rule: Int?, kind: FlowKind) =
+            FlowState(id, site, 443, "tcp", rule, group, server, null, 1_000, received, false, kind)
+        // The rules by their place in the list: the bank's, video's (both names), the messenger's, the ads' word.
+        fixture.control.flows.value = listOf(
+            flow(1, "banner.example.net", fixture.ads, "REJECT", 0, 3, FlowKind.BLOCKED),
+            flow(2, "bank.example.com", null, "DIRECT", 84_000, 0, FlowKind.DIRECT),
+            flow(3, "shop.example.net", fixture.rest, fixture.finland, 310_000, null, FlowKind.SERVER),
+            flow(4, "chat.example.org", fixture.telegram, fixture.netherlands, 640_000, 2, FlowKind.SERVER),
+            flow(5, "media.example.net", fixture.youtube, fixture.germany, 48_500_000, 1, FlowKind.SERVER),
+            flow(6, "video.example.com", fixture.youtube, fixture.germany, 3_100_000, 1, FlowKind.SERVER)
+        )
+        val tunnel = RulesTunnel(up = true, control = fixture.control)
+        val since = nowMillis()
+        tunnel.traffic = {
+            val gone = nowMillis() - since
+            TrafficCounters(2_600_000_000L + gone * 1_800, 516_000_000L + gone * 140)
+        }
+        val models = app.models(fixture.source, tunnel, repository = fixture.repository)
+        runBlocking {
+            models.home.subscriptionSettingsLoaded.first { it }
+            models.home.rules.lists.first { !it.isNullOrEmpty() }
+            // Some seconds of the session on record, so that the panel shows its speeds.
+            models.home.trafficSessionIs(tunnel.connectedSince.value)
+            repeat(6) {
+                models.home.sampleTraffic()
+                delay(1_000)
+            }
+        }
+        return Ruled(fixture, models)
+    }
+
+    @Composable
+    private fun App(ruled: Ruled, screen: AppScreen) {
+        CompositionLocalProvider(LocalLifecycleOwner provides Seen()) {
+            OlcboxAppContent(
+                homeViewModel = ruled.models.home,
+                locationViewModel = ruled.models.locations,
+                currentScreen = screen,
+                onNavigate = {},
+                onToggleClick = {},
+                onImportFileRequested = {},
+                onImportFromClipboardRequested = { _, _ -> },
+                onSaveLogsRequested = { _, _ -> },
+                showAppSettingsButton = true,
+                onAppSettingsClick = {}
+            )
+        }
+    }
+
     @Test fun thePicturesOfTheSite() {
         val dir = renderDir() ?: return
+        val ruled = words.keys.associateWith { ruled(it) }
         for (look in listOf(Look.Dark, Look.Light)) inLook(look) {
             for (language in words.keys) {
                 fun write(name: String, shape: Phone, content: @Composable () -> Unit) =
@@ -238,6 +326,9 @@ class DocsPicturesRenderTest {
                     }
                 }
                 write("question", phone, question(language))
+                val session = ruled.getValue(language)
+                write("rules", phone) { App(session, AppScreen.Home) }
+                write("flows", phone) { App(session, AppScreen.Sites(session.fixture.address)) }
             }
         }
     }
