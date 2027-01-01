@@ -36,6 +36,10 @@ import multiplatform_app.sharedui.generated.resources.smart_whitelist_through
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.olcbox.app.net.core.groupsLaunch
+import org.olcbox.app.net.ListAddress
+import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.ui.features.home.rules.HomeRules
 import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.datasource.MAX_LIST_SERVERS
@@ -143,6 +147,14 @@ class HomeScreenViewModel(
     private var pendingImportCallbacks: Pair<() -> Unit, (String) -> Unit>? = null
     private var previewJob: Job? = null
     val logs get() = vpnManager.logs
+
+    /** The lists that have groups of their own, and the running session's view of them. */
+    val rules = HomeRules(viewModelScope, vpnManager, locationsRepository)
+
+    /** What the session with groups that is up was started from; see [restartVpnAfterRefresh]. */
+    private var sessionRules: RulesContent? = null
+
+    private data class RulesContent(val url: String, val groups: ListGroups, val servers: Map<String, OutboundSpec>)
 
     /**
      * Passed straight through rather than copied into [HomeScreenState]: it is
@@ -418,6 +430,8 @@ class HomeScreenViewModel(
 
     /** An exit with several transports is asked every time, and its memory is the check's alone. */
     private suspend fun rememberWhetherTheLineCarries(carries: Boolean) {
+        // By a list's rules the active entry only says which list: its line carried nothing of this.
+        if (rulesContent() != null) return
         val active = locationsRepository.getActiveLocation() ?: return
         if (active.location.kind == LocationKind.Olcrtc || active.location.kind == LocationKind.Socks) return
         if (TransportGroup.siblings(active, locationsRepository.getAllLocations()).size != 1) return
@@ -549,8 +563,12 @@ class HomeScreenViewModel(
     fun updateSubscriptionSettings(settings: SubscriptionSettings, onComplete: () -> Unit = {}) {
         val normalized = settings.normalized()
         viewModelScope.launch {
-            locationsRepository.saveSubscriptionSettings(normalized)
-            _subscriptionSettings.value = normalized
+            // Which way a list goes and what was chosen in its groups are written from elsewhere
+            // too (a running session keeps a choice): a screen's older copy must not take them back.
+            val stored = locationsRepository.getSubscriptionSettings()
+            val kept = normalized.copy(listsByRules = stored.listsByRules, groupChoices = stored.groupChoices)
+            locationsRepository.saveSubscriptionSettings(kept)
+            _subscriptionSettings.value = kept
             onComplete()
         }
     }
@@ -575,6 +593,64 @@ class HomeScreenViewModel(
         if (!_subscriptionSettingsLoaded.value) return
         _subscriptionSettings.update { change(it).normalized() }
         viewModelScope.launch { locationsRepository.changeSubscriptionSettings(change) }
+    }
+
+    /**
+     * Takes from the store what is changed there without this model: a pick of a server or of a
+     * list's rules, and with it whether "Lowest latency" is on, and the choices in the groups.
+     */
+    private suspend fun syncListSettings() {
+        if (!_subscriptionSettingsLoaded.value) return
+        val stored = locationsRepository.getSubscriptionSettings()
+        _subscriptionSettings.update {
+            it.copy(
+                autoSelectLowest = stored.autoSelectLowest,
+                lowestSubscriptionUrls = stored.lowestSubscriptionUrls,
+                listsByRules = stored.listsByRules,
+                groupChoices = stored.groupChoices
+            )
+        }
+    }
+
+    /**
+     * The person's pick of the rules of the list at [url]: a running tunnel starts again by them,
+     * as it does for a pick of another server. [onChosen] is told once the store has it.
+     */
+    fun chooseRules(url: String, onChosen: () -> Unit = {}) {
+        cancelAutomaticSelection()
+        viewModelScope.launch {
+            locationsRepository.chooseRules(url)
+            syncListSettings()
+            loadCurrentConfigNow()
+            onChosen()
+            restartVpnIfRunning()
+        }
+    }
+
+    /**
+     * The person's choice in [group] of the list at [address]; with no [member], as the list
+     * decides. A running session of that list is told at once, and needs no new start.
+     */
+    fun chooseMember(address: String, group: String, member: String?) {
+        if (!_subscriptionSettingsLoaded.value) return
+        // On the screen before the core has answered.
+        _subscriptionSettings.update { it.withGroupChoice(address, group, member) }
+        viewModelScope.launch {
+            val running = rulesContent()?.takeIf { ListAddress.of(it.url).address == address }
+            val control = vpnManager.groupsControl.value.takeIf { running != null }
+            control?.choose(group, member)
+            // Kept here too: a session keeps nothing of a member it does not have.
+            locationsRepository.changeSubscriptionSettings { it.withGroupChoice(address, group, member) }
+            // A session that cannot be steered takes the choice by starting again.
+            if (running != null && control == null) restartVpnIfRunning()
+        }
+    }
+
+    /** What a session by a list's rules would be started from now; null when by a server. */
+    private suspend fun rulesContent(): RulesContent? {
+        if (!vpnManager.takesGroups) return null
+        return locationsRepository.groupsLaunch(locationsRepository.getBundle())
+            ?.let { RulesContent(it.url, it.groups, it.servers) }
     }
 
     private val _routingSettings = MutableStateFlow(RoutingSettings())
@@ -643,6 +719,17 @@ class HomeScreenViewModel(
             _subscriptionSettings.value = locationsRepository.getSubscriptionSettings()
             _subscriptionSettingsLoaded.value = true
         }
+        viewModelScope.launch { rules.load() }
+        viewModelScope.launch {
+            vpnManager.status.collect { status ->
+                when (status) {
+                    VpnStatus.Connecting, VpnStatus.Reconnecting -> sessionRules = rulesContent()
+                    // Up before this model was: what is stored is what it was started from.
+                    VpnStatus.Connected -> if (sessionRules == null) sessionRules = rulesContent()
+                    else -> sessionRules = null
+                }
+            }
+        }
         viewModelScope.launch {
             _routingSettings.value = locationsRepository.getRoutingSettings()
         }
@@ -663,7 +750,9 @@ class HomeScreenViewModel(
             locationsRepository.changes
                 .drop(1)
                 .collect {
+                    syncListSettings()
                     loadCurrentConfigNow()
+                    rules.load()
                     // A refresh ends a search only by taking the pressed line away.
                     val tapped = searchingFor
                     if (tapped != null && locationsRepository.getAllLocations().none { it.storageId == tapped }) {
@@ -782,8 +871,10 @@ class HomeScreenViewModel(
         )
 
         val blocked = if (normalized.isComplete()) null else getString(Res.string.blocked_incomplete)
+        val byRules = rulesContent() != null
         _state.update {
             it.copy(
+                byRules = byRules,
                 configData = normalized,
                 selectedLocation = locationItem,
                 // A connection that failed before this screen knew what was selected.
@@ -879,7 +970,8 @@ class HomeScreenViewModel(
                     }
                     // By its list's rules: the groups pick among the servers and watch them, so
                     // nothing here picks one, and one server's transport says nothing.
-                    if (vpnManager.takesGroups && locationsRepository.groupsLaunch(locationsRepository.getBundle()) != null) {
+                    if (rulesContent() != null) {
+                        sessionRules = rulesContent()
                         vpnManager.startVpn()
                         return@launch
                     }
@@ -979,6 +1071,15 @@ class HomeScreenViewModel(
         val hasSelection = _state.value.selectedLocation != null
         if (report.restartsRunningTunnel(hasSelection = hasSelection, selectionMoved = selectionMoved)) {
             restartVpnIfRunning()
+            return
+        }
+        // By a list's rules the session holds all of the list's servers and its groups, so a change
+        // of any of them is a change of the tunnel, whatever became of the active entry. Only of
+        // the same list: a pick made while the refresh ran has started its own.
+        val before = sessionRules ?: return
+        viewModelScope.launch {
+            val now = rulesContent() ?: return@launch
+            if (now.url == before.url && now != before) restartVpnIfRunning()
         }
     }
 
@@ -1011,6 +1112,7 @@ class HomeScreenViewModel(
                 if (locationsRepository.peekActiveLocationId() == null) return@launch
                 if (!vpnManager.status.value.isRunning()) return@launch
                 _state.update { it.copy(isVpnLoading = true, failure = null) }
+                sessionRules = rulesContent()
                 vpnManager.startVpn()
             }
 
@@ -1515,7 +1617,12 @@ data class HomeScreenState(
     /** The system is about to ask for the administrator's password, on a connect. */
     val asksPassword: Boolean = false,
     /** The server that [failure] tells of ([failed]). */
-    val failedLocation: LocationItem? = null
+    val failedLocation: LocationItem? = null,
+    /**
+     * A session goes by its list's rules, and not by [selectedLocation], which then only says
+     * which list. What names "the server in use" asks this first.
+     */
+    val byRules: Boolean = false
 ) {
     /**
      * The state after a connection failed with [why]. The failure is the server's that is

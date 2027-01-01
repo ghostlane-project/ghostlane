@@ -1,0 +1,182 @@
+package org.olcbox.app.ui.render
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
+import org.olcbox.app.data.identity.DeviceIdentityProvider
+import org.olcbox.app.data.datasource.ListGroupsKeepingTest
+import org.olcbox.app.data.datasource.LocationsRepositoryImpl
+import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.sets.ListGroupsKeeper
+import org.olcbox.app.net.core.FlowState
+import org.olcbox.app.net.core.GroupState
+import org.olcbox.app.net.core.GroupsControl
+import org.olcbox.app.net.core.MemberState
+import org.olcbox.app.vpn.TrafficCounters
+import org.olcbox.app.vpn.VpnManager
+import org.olcbox.app.vpn.VpnStatus
+import org.olcbox.app.util.nowMillis
+
+/**
+ * A Clash list with groups, read and kept by the app's own repository: the groups of the picture
+ * the screens were drawn from, in English or Russian.
+ */
+internal class RulesFixture(
+    val language: String = "en",
+    /** More servers than the four of the picture, all of them members of the first group. */
+    private val moreServers: Int = 0,
+    /** More groups than the six of the picture. */
+    private val moreGroups: Int = 0
+) {
+    private val ru = language == "ru"
+    val germany = if (ru) "🇩🇪 Германия" else "🇩🇪 Germany"
+    val finland = if (ru) "🇫🇮 Финляндия" else "🇫🇮 Finland"
+    val netherlands = if (ru) "🇳🇱 Нидерланды" else "🇳🇱 Netherlands"
+    val states = if (ru) "🇺🇸 США" else "🇺🇸 United States"
+    val fastest = if (ru) "⚡ Самый быстрый" else "⚡ Fastest"
+    val youtube = "YouTube"
+    val telegram = "Telegram"
+    val games = if (ru) "Игры" else "Games"
+    val local = if (ru) "Российские сайты" else "Russian sites"
+    val ads = if (ru) "Реклама" else "Ads"
+    val rest = if (ru) "Всё остальное" else "Everything else"
+
+    private val servers = listOf(finland, germany, netherlands, states) + List(moreServers) { "Server ${it + 1}" }
+
+    private fun yaml(renamed: Map<String, String> = emptyMap()): String {
+        fun q(name: String) = "\"${renamed[name] ?: name}\""
+        val proxies = servers.mapIndexed { index, name ->
+            "  - {name: ${q(name)}, type: trojan, server: s$index.example.com, port: 443, password: made-up}"
+        }
+        fun group(name: String, type: String, members: List<String>, extra: String = "") =
+            "  - {name: ${q(name)}, type: $type, proxies: [${members.joinToString { if (it == "DIRECT" || it == "REJECT") it else q(it) }}]$extra}"
+        val all = servers
+        val groups = listOf(
+            group(youtube, "select", listOf(germany, fastest) + (all - germany) + "DIRECT"),
+            group(telegram, "select", listOf(netherlands, germany, finland)),
+            group(games, "url-test", listOf(finland, germany)),
+            group(local, "select", listOf("DIRECT", germany)),
+            group(ads, "select", listOf("REJECT", "DIRECT")),
+            group(rest, "fallback", listOf(finland, germany, netherlands)),
+            group(fastest, "url-test", listOf(finland, germany, netherlands, states), ", hidden: true")
+        ) + List(moreGroups) { group("Group ${it + 1}", "select", listOf(germany, finland)) }
+        return "proxies:\n" + proxies.joinToString("\n") + "\nproxy-groups:\n" + groups.joinToString("\n") +
+            "\nrules:\n  - DOMAIN,direct.example.com,DIRECT\n  - MATCH,${rest}\n"
+    }
+
+    var answer = yaml()
+        private set
+
+    /** The list as its host serves it next: the server [from] under another name. */
+    fun rename(from: String, to: String) {
+        answer = yaml(mapOf(from to to))
+    }
+
+    val source = Memory(
+        LocationBundleV4(
+            settings = SubscriptionSettings(autoUpdate = false),
+            onboardingSeenAt = 1L,
+            vpnDisclosureAcceptedAt = 1L
+        )
+    )
+    val address = "https://lists.example.org/rules"
+    private val disk = ListGroupsKeepingTest.Disk()
+
+    private class Identity : DeviceIdentityProvider {
+        override suspend fun hwid(): String = "0123456789abcdef"
+    }
+
+    val repository = LocationsRepositoryImpl(
+        dataSource = source,
+        httpClient = HttpClient(MockEngine { respond(answer) }),
+        deviceIdentityProvider = Identity(),
+        listGroups = ListGroupsKeeper(disk, Dispatchers.Unconfined)
+    )
+
+    init {
+        runBlocking { check(repository.importText(address)) { "the fixture's list was not read" } }
+    }
+
+    val control = FakeControl(running())
+
+    /** The groups as a running session tells them. */
+    fun running(): List<GroupState> {
+        val delays = mapOf(finland to 38, germany to 43, netherlands to 51, states to 142)
+        fun of(name: String, kind: GroupKind, current: String, server: String, vararg members: String, hidden: Boolean = false) =
+            GroupState(name, kind, hidden, null, current, server, members.map { MemberState(it, delays[it], false) })
+        return listOf(
+            of(youtube, GroupKind.SELECT, germany, germany, germany, fastest, finland, netherlands, states, "DIRECT"),
+            of(telegram, GroupKind.SELECT, netherlands, netherlands, netherlands, germany, finland),
+            of(games, GroupKind.FASTEST, finland, finland, finland, germany),
+            of(local, GroupKind.SELECT, "DIRECT", "DIRECT", "DIRECT", germany),
+            of(ads, GroupKind.SELECT, "REJECT", "REJECT", "REJECT", "DIRECT"),
+            of(rest, GroupKind.FIRST_ALIVE, finland, finland, finland, germany, netherlands),
+            of(fastest, GroupKind.FASTEST, finland, finland, finland, germany, netherlands, states, hidden = true)
+        )
+    }
+}
+
+/** A session's groups as a test sets them. */
+internal class FakeControl(initial: List<GroupState>) : GroupsControl {
+    val state = MutableStateFlow(initial)
+    val chosen = mutableListOf<Pair<String, String?>>()
+    val tested = mutableListOf<String>()
+
+    /** What a measure waits for; completed already, unless a test holds it. */
+    var measured = CompletableDeferred(Unit)
+
+    override fun groups(): Flow<List<GroupState>> = state.filterNotNull()
+    override fun connections(): Flow<List<FlowState>> = MutableStateFlow(emptyList())
+    override suspend fun choose(group: String, member: String?) {
+        chosen += group to member
+        if (member != null) state.update { all -> all.map { if (it.name == group) it.copy(member = member) else it } }
+    }
+    override suspend fun test(group: String) {
+        tested += group
+        measured.await()
+    }
+    override suspend fun close(connection: Long) = Unit
+
+    /** [server] stops answering, in every group that asks it. */
+    fun silence(server: String) = state.update { all ->
+        all.map { group ->
+            group.copy(members = group.members.map { if (it.name == server) MemberState(server, null, true) else it })
+        }
+    }
+}
+
+/** A tunnel that takes groups: up or down as a test says, with the control it is given. */
+internal class RulesTunnel(
+    up: Boolean,
+    control: GroupsControl? = null,
+    override val takesGroups: Boolean = true
+) : VpnManager {
+    var starts = 0
+        private set
+
+    override val logs: StateFlow<List<String>> = MutableStateFlow(emptyList())
+    override val status = MutableStateFlow(if (up) VpnStatus.Connected else VpnStatus.Disconnected)
+    override val isConnected: StateFlow<Boolean> = MutableStateFlow(up)
+    override val connectedSince = MutableStateFlow(if (up) nowMillis() - (6 * 3600 + 51 * 60 + 24) * 1_000L else null)
+    override val groupsControl = MutableStateFlow(control)
+    override val countsTraffic: Boolean get() = true
+    override suspend fun readTraffic() = TrafficCounters(2_600_000_000L, 516_000_000L)
+    override fun needsPermission(): Boolean = false
+    override fun startVpn() {
+        starts++
+    }
+    override fun stopVpn() {}
+    override suspend fun ping(locationConfig: LocationConfig): Long? = null
+    override suspend fun checkConnection(locationConfig: LocationConfig): Long? = null
+}

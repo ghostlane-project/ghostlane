@@ -1,0 +1,173 @@
+package org.olcbox.app.ui.render
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import org.olcbox.app.data.model.SubscriptionSort
+import org.olcbox.app.data.repository.SubscriptionRefreshReport
+import org.olcbox.app.ui.features.home.rules.RulesView
+import org.olcbox.app.ui.features.home.rules.WayEnd
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The home screen's model over a list with groups and a session a test plays. */
+class RulesModelTest {
+    private val app = AppFixture()
+    private val fixture = RulesFixture()
+
+    @BeforeTest fun begin() = app.begin()
+    @AfterTest fun end() = app.end()
+
+    private fun model(tunnel: RulesTunnel) =
+        app.models(fixture.source, tunnel, repository = fixture.repository).home.also { model ->
+            runBlocking {
+                model.subscriptionSettingsLoaded.first { it }
+                if (tunnel.takesGroups) model.rules.lists.first { it.isNotEmpty() }
+            }
+        }
+
+    private fun settings() = runBlocking { fixture.repository.getSubscriptionSettings() }
+
+    private fun until(what: String, true_: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (!true_()) {
+            check(System.currentTimeMillis() < end) { "never: $what" }
+            Thread.sleep(10)
+        }
+    }
+
+    @Test fun aListWithGroupsIsOfferedItsRulesOnlyWhereASessionCanGoByThem() {
+        assertEquals(setOf(fixture.address), model(RulesTunnel(up = false)).rules.lists.value.keys)
+        val phone = model(RulesTunnel(up = false, takesGroups = false))
+        assertTrue(phone.rules.lists.value.isEmpty())
+    }
+
+    @Test fun choosingAServerAndThenTheRulesStartsARunningTunnelAgainEachTime() {
+        val tunnel = RulesTunnel(up = true)
+        val model = model(tunnel)
+        // A new list with groups goes by its rules from the start.
+        assertTrue(fixture.address in model.subscriptionSettings.value.listsByRules)
+        until("by the rules") { model.state.value.byRules }
+
+        runBlocking { fixture.repository.chooseServer(fixture.repository.getAllLocations().first().storageId) }
+        until("the model learns of the pick") { model.subscriptionSettings.value.listsByRules.isEmpty() }
+        until("by a server") { !model.state.value.byRules }
+
+        model.chooseRules(fixture.address)
+        until("started again") { tunnel.starts == 1 }
+        assertTrue(fixture.address in settings().listsByRules)
+        assertTrue(fixture.address in model.subscriptionSettings.value.listsByRules)
+    }
+
+    @Test fun aChoiceGoesToTheRunningSessionWithNoNewStartAndIsNotTakenBack() {
+        val tunnel = RulesTunnel(up = true, control = fixture.control)
+        val model = model(tunnel)
+
+        model.chooseMember(fixture.address, fixture.youtube, fixture.finland)
+        until("told") { fixture.control.chosen.isNotEmpty() }
+        until("kept") { settings().groupChoicesOf(fixture.address)[fixture.youtube] == fixture.finland }
+        assertEquals(listOf<Pair<String, String?>>(fixture.youtube to fixture.finland), fixture.control.chosen)
+
+        // A screen saves the settings it was drawn from, which are older than the choice.
+        model.updateSubscriptionSettings(
+            model.subscriptionSettings.value.copy(sort = SubscriptionSort.Alphabetical, groupChoices = emptyList())
+        )
+        until("saved") { settings().sort == SubscriptionSort.Alphabetical }
+        assertEquals(fixture.finland, settings().groupChoicesOf(fixture.address)[fixture.youtube])
+        assertEquals(0, tunnel.starts)
+    }
+
+    @Test fun withNoSessionAChoiceIsKeptForTheNextStart() {
+        val tunnel = RulesTunnel(up = false)
+        val model = model(tunnel)
+        model.chooseMember(fixture.address, fixture.youtube, fixture.states)
+        until("kept") { settings().groupChoicesOf(fixture.address)[fixture.youtube] == fixture.states }
+        assertEquals(0, tunnel.starts)
+        val view = RulesView(model.rules.lists.value.values.single(), settings().groupChoicesOf(fixture.address), null)
+        val row = view.rows().first()
+        assertEquals(WayEnd.Server(fixture.states), row.end)
+        assertNull(row.delayMs)
+    }
+
+    @Test fun theSessionsGroupsAreFollowedWhileWatchedAndForgottenWithIt() = runTest {
+        val tunnel = RulesTunnel(up = true, control = fixture.control)
+        val model = model(tunnel)
+        val list = model.rules.lists.value.values.single()
+        fun view() = RulesView(list, emptyMap(), model.rules.live.value)
+        val watching = launch { model.rules.watch() }
+
+        model.rules.live.first { it != null }
+        assertEquals(listOf(43, 51, 38, null, null, 38), view().rows().map { it.delayMs })
+        // Germany, the Netherlands and Finland.
+        assertEquals(3, view().serversAtWork())
+
+        fixture.control.silence(fixture.germany)
+        model.rules.live.first { live -> live!!.first().members.first().silent }
+        assertTrue(view().rows().first().silent)
+        assertEquals(2, view().serversAtWork())
+
+        tunnel.groupsControl.value = null
+        model.rules.live.first { it == null }
+        // What the next start would begin with, and no numbers.
+        assertEquals(WayEnd.Server(fixture.germany), view().rows().first().end)
+        assertTrue(view().rows().all { it.delayMs == null && !it.silent })
+        assertEquals(0, view().serversAtWork())
+        watching.cancel()
+    }
+
+    @Test fun aMeasureIsBusyUntilItIsAnsweredAndIsNotAskedTwice() {
+        fixture.control.measured = CompletableDeferred()
+        val model = model(RulesTunnel(up = true, control = fixture.control))
+        model.rules.test(fixture.games)
+        model.rules.test(fixture.games)
+        until("asked") { fixture.control.tested.isNotEmpty() }
+        assertEquals(setOf(fixture.games), model.rules.testing.value)
+        assertEquals(listOf(fixture.games), fixture.control.tested)
+        fixture.control.measured.complete(Unit)
+        until("done") { model.rules.testing.value.isEmpty() }
+    }
+
+    @Test fun aRefreshThatChangesTheListStartsASessionByItsRulesAgain() {
+        val tunnel = RulesTunnel(up = true, control = fixture.control)
+        val model = model(tunnel)
+        until("by the rules") { model.state.value.byRules }
+        // As the home screen asks: the selected entry did not move.
+        fun refreshed() {
+            val report = runBlocking { fixture.repository.refreshSubscription(fixture.address) }
+            model.restartVpnAfterRefresh(report, selectionMoved = false)
+        }
+
+        refreshed()
+        Thread.sleep(200)
+        assertEquals(0, tunnel.starts, "a list that did not change restarted the tunnel")
+
+        fixture.rename(fixture.states, "🇨🇦 Canada")
+        refreshed()
+        until("started again") { tunnel.starts == 1 }
+    }
+
+    @Test fun aGroupWithNoServerLeftIsNotShownAndAMemberGoneIsNotChosen() {
+        val model = model(RulesTunnel(up = false))
+        val list = model.rules.lists.value.values.single()
+        val without = list.copy(lines = list.lines - fixture.netherlands)
+        val view = RulesView(without, mapOf(fixture.telegram to fixture.netherlands), null)
+        val telegram = view.rows().first { it.name == fixture.telegram }
+        assertEquals(WayEnd.Server(fixture.germany), telegram.end)
+        val sheet = assertNotNull(view.sheet(fixture.telegram))
+        assertEquals(listOf(fixture.germany, fixture.finland), sheet.members.map { it.name })
+        assertFalse(sheet.offersList)
+        assertTrue(assertNotNull(view.sheet(fixture.games)).offersList)
+        // A group that stands in a group says what it stands on.
+        val inner = assertNotNull(view.sheet(fixture.youtube)).members.first { it.name == fixture.fastest }
+        assertTrue(inner.auto)
+        assertEquals(WayEnd.Server(fixture.finland), inner.standsOn)
+    }
+}

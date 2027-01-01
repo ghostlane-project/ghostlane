@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.olcbox.app.data.datasource.LocationsDataSource
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
+import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.exporter.LogExporter
 import org.olcbox.app.data.importer.ConfigImporter
 import org.olcbox.app.data.model.LocationBundleV4
@@ -78,9 +79,10 @@ internal class AppFixture {
     fun models(
         source: LocationsDataSource,
         tunnel: VpnManager = Tunnel(),
-        clock: () -> Long = ::nowMillis
+        clock: () -> Long = ::nowMillis,
+        /** What reads [source]; a test of a list with groups gives one that keeps them. */
+        repository: LocationsRepository = LocationsRepositoryImpl(source)
     ): Models {
-        val repository = LocationsRepositoryImpl(source)
         val home = HomeScreenViewModel(
             vpnManager = tunnel,
             locationsRepository = repository,

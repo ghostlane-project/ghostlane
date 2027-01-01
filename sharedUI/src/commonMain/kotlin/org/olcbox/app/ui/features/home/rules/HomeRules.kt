@@ -1,0 +1,89 @@
+package org.olcbox.app.ui.features.home.rules
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.repository.LocationsRepository
+import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.ListAddress
+import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.core.GroupState
+import org.olcbox.app.net.transportKind
+import org.olcbox.app.vpn.VpnManager
+
+/** What the home screen's model holds of the lists that have groups of their own. */
+class HomeRules(
+    private val scope: CoroutineScope,
+    private val vpnManager: VpnManager,
+    private val repository: LocationsRepository
+) {
+    private val _lists = MutableStateFlow<Map<String, RulesList>>(emptyMap())
+    /** By the list's address. Empty where no session can go by rules, so that nothing offers it there. */
+    val lists: StateFlow<Map<String, RulesList>> = _lists.asStateFlow()
+
+    private val _live = MutableStateFlow<List<GroupState>?>(null)
+    /** The running session's groups; null while there is none to ask. */
+    val live: StateFlow<List<GroupState>?> = _live.asStateFlow()
+
+    private val _testing = MutableStateFlow<Set<String>>(emptySet())
+    /** The groups whose members are being asked, by name. */
+    val testing: StateFlow<Set<String>> = _testing.asStateFlow()
+
+    /** Reads again which lists have groups: whenever the stored lists change. */
+    suspend fun load() {
+        if (!vpnManager.takesGroups) return
+        val bundle = repository.getBundle()
+        val found = LinkedHashMap<String, RulesList>()
+        for (url in bundle.locations.mapNotNull { it.subscriptionUrl?.trim()?.takeIf(String::isNotEmpty) }.distinct()) {
+            val address = ListAddress.of(url).address
+            if (address in found) continue
+            val groups = repository.getListGroups(url)?.takeIf { it.groups.isNotEmpty() } ?: continue
+            found[address] = RulesList(address, groups, lines(bundle, address))
+        }
+        _lists.value = found
+    }
+
+    /** The servers of the list that can be members, as `groupsLaunch` takes them. */
+    private fun lines(bundle: LocationBundleV4, address: String): Map<String, String> {
+        val lines = LinkedHashMap<String, String>()
+        for (entry in bundle.locations) {
+            val url = entry.subscriptionUrl?.trim() ?: continue
+            if (ListAddress.of(url).address != address) continue
+            val name = entry.listName ?: continue
+            if (entry.kind == LocationKind.Olcrtc || entry.rawLink?.let(LinkParser::parse) == null) continue
+            lines[name] = entry.location.transportKind().label()
+        }
+        return lines
+    }
+
+    /**
+     * Follows the running session for as long as it is collected: the core is
+     * asked once a second meanwhile and never else, so the screen collects this
+     * only while somebody looks at it.
+     */
+    suspend fun watch() {
+        vpnManager.groupsControl.collectLatest { control ->
+            _live.value = null
+            control?.groups()?.collect { _live.value = it }
+        }
+    }
+
+    /** Asks every member of [group] whether it answers; the answers arrive through [watch]. */
+    fun test(group: String) {
+        val control = vpnManager.groupsControl.value ?: return
+        if (group in _testing.value) return
+        _testing.update { it + group }
+        scope.launch {
+            try {
+                control.test(group)
+            } finally {
+                _testing.update { it - group }
+            }
+        }
+    }
+}
