@@ -1,0 +1,278 @@
+package org.olcbox.app.net.core
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.olcbox.app.data.model.GroupCheck
+import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.GroupRule
+import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.RuleSet
+import org.olcbox.app.data.model.ServerGroup
+import org.olcbox.app.data.model.SetBehavior
+import org.olcbox.app.data.model.SetFormat
+import org.olcbox.app.net.CustomRules
+import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.XrayConfig
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** The part of `core.json` a list's groups write ([CoreGroups]). */
+class CoreGroupsTest {
+    private fun spec(link: String): OutboundSpec = requireNotNull(LinkParser.parse(link)) { link }
+
+    private val servers = mapOf(
+        "Berlin" to spec("trojan://made-up@203.0.113.1:443?sni=b.example.com#b"),
+        "Amsterdam" to spec("trojan://made-up@ams.example.com:443#a"),
+        "Twin" to spec("trojan://made-up@203.0.113.1:443?sni=b.example.com#other"),
+        "Unused" to spec("trojan://made-up@203.0.113.9:443?sni=u.example.com#u"),
+    )
+
+    private val login = SocksLogin("tunnel", "made-up")
+    private val lineLogin = SocksLogin("line", "made-up")
+
+    private fun server(name: String) = GroupTarget.Server(name)
+    private fun group(name: String) = GroupTarget.Group(name)
+
+    private fun choose(name: String, vararg members: GroupTarget, kind: GroupKind = GroupKind.SELECT, check: GroupCheck = GroupCheck()) =
+        ServerGroup(name, kind, members.toList(), members.first().name, check)
+
+    private val main = choose("Main 🌍", group("Fast"), server("Berlin"), GroupTarget.Direct("No VPN"))
+    private val fast = choose(
+        "Fast", server("Berlin"), server("Amsterdam"), server("Twin"), kind = GroupKind.FASTEST,
+        check = GroupCheck(url = "https://check.example.com/g", interval = 60, timeout = 2000, tolerance = 50, status = "200/204/700")
+    )
+
+    private fun list(
+        rules: List<GroupRule> = emptyList(),
+        groups: List<ServerGroup> = listOf(main, fast),
+        rest: GroupTarget = group("Main 🌍"),
+        sets: List<RuleSet> = emptyList()
+    ) = ListGroups(groups, rules, sets, rest)
+
+    private fun input(
+        groups: ListGroups,
+        programs: ProgramSupport = ProgramSupport.BY_PATH,
+        limit: Int = 100,
+        choices: Map<String, String> = emptyMap(),
+        custom: CustomRules = CustomRules.NONE,
+        sets: Map<String, String> = emptyMap(),
+        geo: Map<String, String> = emptyMap(),
+        of: Map<String, OutboundSpec> = servers
+    ) = GroupsInput(groups, of, listOf("192.0.2.53", "9.9.9.9"), programs, limit, choices, custom, emptyList(), sets, geo)
+
+    private fun build(input: GroupsInput) = CoreConfig.groups(input, login, lineLogin = lineLogin, servesTunnel = true)
+
+    private fun GroupsSession.json(): JsonObject = Json.parseToJsonElement(config).jsonObject
+    private fun JsonObject.list(vararg path: String): List<JsonObject> {
+        var at: JsonElement = this
+        for (key in path) at = at.jsonObject.getValue(key)
+        return at.jsonArray.map { it.jsonObject }
+    }
+    private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.content
+    private fun JsonElement?.texts(): List<String> = (this as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
+
+    /** The list's rules and the rest: what stands after the session's own. */
+    private fun GroupsSession.listRules(): List<JsonObject> {
+        val rules = json().list("routing", "rules")
+        return rules.drop(rules.indexOfFirst { it["ip"].texts() == XrayConfig.PRIVATE_RANGES } + 1)
+    }
+
+    private fun GroupsSession.balancer(name: String): JsonObject =
+        json().list("routing", "balancers").single { tags[it["tag"].text()] == name }
+
+    private fun GroupsSession.target(rule: JsonObject): String? = tags[rule["outboundTag"].text() ?: rule["balancerTag"].text()]
+
+    @Test fun serversThatCanBeReachedAndNoOthers() {
+        val session = build(input(list()))
+        val outbounds = session.json().list("outbounds")
+        assertEquals(listOf("s0", "s1", "direct", "block", "dns-out"), outbounds.map { it["tag"].text() })
+        assertEquals(2, session.servers)
+        // Two members with one link are one outbound.
+        assertEquals(listOf("s0", "s1"), session.balancer("Fast")["members"].texts())
+        assertEquals(mapOf("s0" to "Berlin", "s1" to "Amsterdam", "g0" to "Main 🌍", "g1" to "Fast", "direct" to "No VPN"), session.tags)
+        assertTrue("Berlin" !in session.json().list("routing", "balancers").toString())
+        // A hostname stays a hostname, and is the name asked of the certificate.
+        val named = outbounds[1].toString()
+        assertTrue("\"ams.example.com\"" in named, named)
+        assertTrue("192.0.2.2" !in session.config, session.config)
+    }
+
+    @Test fun groupsAreBalancersWithTheirWays() {
+        val session = build(input(list()))
+        assertEquals(
+            """{"type":"select","settings":{"first":"g1"}}""",
+            session.balancer("Main 🌍")["strategy"].toString()
+        )
+        assertEquals(listOf("g1", "s0", "direct"), session.balancer("Main 🌍")["members"].texts())
+        assertEquals(
+            """{"type":"fastest","settings":{"url":"https://check.example.com/g","interval":"60s","timeout":"2000ms","status":"200,204","lazy":true,"tolerance":"50ms"}}""",
+            session.balancer("Fast")["strategy"].toString()
+        )
+        val others = listOf(GroupKind.FIRST_ALIVE to "firstAlive", GroupKind.BY_SITE to "bySite", GroupKind.IN_TURN to "inTurn")
+        for ((kind, word) in others) {
+            val one = build(input(list(groups = listOf(choose("G", server("Berlin"), kind = kind)), rest = group("G"))))
+            val strategy = one.balancer("G").getValue("strategy").jsonObject
+            assertEquals(word, strategy["type"].text())
+            assertNull(strategy.getValue("settings").jsonObject["tolerance"])
+        }
+    }
+
+    @Test fun theChoiceIsTheFirstWhileItIsAMember() {
+        fun first(choice: String) = build(input(list(), choices = mapOf("Main 🌍" to choice))).let { session ->
+            session.tags[session.balancer("Main 🌍").getValue("strategy").jsonObject.getValue("settings").jsonObject["first"].text()]
+        }
+        assertEquals("Berlin", first("Berlin"))
+        assertEquals("No VPN", first("No VPN"))
+        assertEquals("Fast", first("gone"))
+    }
+
+    @Test fun theOrderOfRules() {
+        val rules = listOf(
+            GroupRule(group("Fast"), names = listOf("domain:video.example.com")),
+            GroupRule(GroupTarget.Block(), addresses = listOf("198.51.100.0/24"), resolve = false),
+            GroupRule(server("Amsterdam"), network = "udp", ports = listOf("443", "1000-2000"), allOf = true),
+        )
+        val session = build(
+            input(list(rules), custom = CustomRules.of(listOf("mine.example.com"), listOf("via.example.com", "203.0.113.128/25")))
+        )
+        val written = session.json().list("routing", "rules")
+        fun brief(rule: JsonObject) = JsonObject(rule.filterKeys { it != "type" }).toString()
+        assertEquals("""{"user":["line"],"balancerTag":"g0"}""", brief(written[0]))
+        assertEquals("""{"inboundTag":["in","tun"],"network":"tcp,udp","port":53,"outboundTag":"dns-out"}""", brief(written[1]))
+        assertEquals("""{"inboundTag":["dns-rules"],"balancerTag":"g0"}""", brief(written[2]))
+        assertEquals("direct", written[3]["outboundTag"].text())
+        assertEquals("false", written[3]["resolve"].text())
+        assertEquals(
+            listOf(
+                """{"domain":["domain:mine.example.com"],"outboundTag":"direct"}""",
+                """{"domain":["domain:via.example.com"],"balancerTag":"g0"}""",
+                """{"ip":["203.0.113.128/25"],"resolve":false,"balancerTag":"g0"}""",
+                """{"domain":["domain:video.example.com"],"balancerTag":"g1"}""",
+                """{"ip":["198.51.100.0/24"],"resolve":false,"outboundTag":"block"}""",
+                """{"port":"443,1000-2000","network":"udp","outboundTag":"s1"}""",
+                """{"network":"tcp,udp","balancerTag":"g0"}""",
+            ),
+            session.listRules().map(::brief)
+        )
+        assertEquals("IPOnDemand", session.json().getValue("routing").jsonObject["domainStrategy"].text())
+    }
+
+    @Test fun everyNameIsAnAddressOfTheCoresOwnAndIsLookedUpByWhoDialsIt() {
+        val session = build(input(list()))
+        val dns = session.json().getValue("dns").toString()
+        assertEquals(
+            """{"queryStrategy":"UseIPv4","fakeIp":{"enabled":true,"ipv4Pool":"198.18.0.0/15"},"servers":[{"tag":"dns-rules","address":"1.1.1.1","port":53}],"dialTag":"dns-out"}""",
+            dns
+        )
+        val out = session.json().list("outbounds").last().getValue("settings").jsonObject
+        assertEquals("192.0.2.53", out["rewriteAddress"].text())
+        assertEquals(listOf("9.9.9.9"), out["rewriteFallbacks"].texts())
+        assertEquals("g0", out.list("rules").last()["balancerTag"].text())
+        val blocked = build(input(list(listOf(GroupRule(group("Fast"), names = listOf("full:a.example.com"))), rest = GroupTarget.Block())))
+        assertEquals("return", blocked.json().list("outbounds").last().getValue("settings").jsonObject.list("rules").last()["action"].text())
+    }
+
+    @Test fun whatAPlatformCannotTellIsLeftOut() {
+        val rules = listOf(
+            GroupRule(group("Fast"), programs = listOf("name:app", "path-regexp:^/opt/x$")),
+            GroupRule(group("Fast"), programs = listOf("path-regexp:^/opt/y$"), network = "udp", allOf = true),
+        )
+        fun programs(support: ProgramSupport) = build(input(list(rules), programs = support))
+        val phone = programs(ProgramSupport.NONE)
+        assertEquals(1, phone.listRules().size)
+        assertEquals(mapOf("PROCESS" to 3), phone.leftOut)
+        assertTrue(!phone.namesPrograms)
+        val android = programs(ProgramSupport.BY_NAME)
+        assertEquals(listOf(listOf("name:app"), emptyList()), android.listRules().map { it["process"].texts() })
+        assertEquals(mapOf("PROCESS" to 2), android.leftOut)
+        val computer = programs(ProgramSupport.BY_PATH)
+        assertEquals(3, computer.listRules().size)
+        assertTrue(computer.namesPrograms)
+        // A port the tunnel comes in by reads the program's side from the login.
+        val port = CoreConfig.groups(input(list(rules)), login)
+        assertTrue("userCarriesSource" in port.config)
+        assertTrue("userCarriesSource" !in CoreConfig.groups(input(list()), login).config)
+    }
+
+    @Test fun setsAndCountryListsAreNamedWhereTheyAreThere() {
+        val sets = listOf(
+            RuleSet("names", SetBehavior.DOMAIN, SetFormat.MRS, "https://sets.example.com/n"),
+            RuleSet("nets", SetBehavior.IPCIDR, SetFormat.MRS, "https://sets.example.com/a"),
+            RuleSet("rules", SetBehavior.CLASSICAL, SetFormat.YAML, "https://sets.example.com/c"),
+        )
+        val rules = listOf(
+            GroupRule(group("Fast"), sets = listOf("nets", "names", "rules")),
+            GroupRule(group("Fast"), sets = listOf("names", "nets"), network = "udp", allOf = true),
+            GroupRule(group("Fast"), sets = listOf("rules"), network = "udp", allOf = true),
+            GroupRule(group("Fast"), names = listOf("geosite:video", "geosite:gone", "full:a.example.com")),
+            GroupRule(group("Fast"), addresses = listOf("geoip:private", "geoip:zz"), resolve = false),
+        )
+        val session = build(
+            input(list(rules, sets = sets), sets = mapOf("names" to "c0", "nets" to "c1", "rules" to "c2"), geo = mapOf("geosite:video" to "c3"))
+        )
+        val written = session.listRules().dropLast(1)
+        assertEquals(
+            listOf(
+                listOf("ext:listed.dat:c0") to emptyList(),
+                emptyList<String>() to listOf("ext:listed.dat:c1"),
+                listOf("ext:listed.dat:c0") to listOf("ext:listed.dat:c1"),
+                listOf("ext:listed.dat:c3", "full:a.example.com") to emptyList(),
+                emptyList<String>() to XrayConfig.PRIVATE_RANGES,
+            ),
+            written.map { it["domain"].texts() to it["ip"].texts() }
+        )
+        assertEquals(mapOf("RULE-SET" to 2, "GEOSITE" to 1, "GEOIP" to 1), session.leftOut)
+    }
+
+    @Test fun aServerTheCoreRefusesIsTakenOutOfItsGroups() {
+        val refused = spec("ss://${"aes-192-gcm:made-up"}@203.0.113.7:8388#r")
+        val groups = list(
+            listOf(GroupRule(group("Only"), names = listOf("full:a.example.com")), GroupRule(server("Refused"), names = listOf("full:b.example.com"))),
+            groups = listOf(choose("Only", server("Refused")), choose("Main 🌍", group("Only"), server("Refused"), server("Berlin"))),
+        )
+        val session = build(input(groups, of = servers + ("Refused" to refused)))
+        assertEquals(listOf("s0"), session.balancer("Main 🌍")["members"].texts())
+        assertEquals(1, session.listRules().size)
+        assertEquals(mapOf("server" to 1, "group" to 1, "rule" to 2), session.leftOut)
+        // A rest that is gone goes through the first group that is left.
+        val moved = build(input(groups.copy(rest = group("Only")), of = servers + ("Refused" to refused)))
+        assertEquals("Main 🌍", moved.target(moved.listRules().single()))
+    }
+
+    @Test fun overTheLimitTheChosenServerStays() {
+        val session = build(input(list(), limit = 1, choices = mapOf("Main 🌍" to "Berlin")))
+        assertEquals(1, session.servers)
+        assertEquals("Berlin", session.tags["s0"])
+        assertEquals(1, session.leftOut["limit"])
+        val many = List(CoreGroups.MAX_LIST_RULES + 10) { GroupRule(group("Fast"), names = listOf("full:r$it.example.com")) }
+        val long = build(input(list(many)))
+        assertEquals(CoreGroups.MAX_LIST_RULES + 1, long.listRules().size)
+        assertEquals(10, long.leftOut["limit"])
+    }
+
+    @Test fun nothingToChooseIsSaidInWords() {
+        val nobody = list(groups = listOf(choose("Main 🌍", server("gone"), GroupTarget.Direct())))
+        val failure = assertFailsWith<IllegalArgumentException> { build(input(nobody)) }
+        assertEquals(CoreGroups.NOTHING_TO_CHOOSE, failure.message)
+        assertFailsWith<IllegalArgumentException> { build(input(list(), of = emptyMap())) }
+    }
+
+    @Test fun theComputersInboundsAreTheirPlans() {
+        val session = CoreInbound.groups(input(list()), CoreInbound.Plan(CoreInbound.Proxy(2080)))
+        val inbounds = session.json().list("inbounds")
+        assertEquals("noauth", inbounds.single().getValue("settings").jsonObject["auth"].text())
+        assertEquals(build(input(list())).tags, session.tags)
+    }
+}

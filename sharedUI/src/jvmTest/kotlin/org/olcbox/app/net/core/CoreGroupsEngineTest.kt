@@ -1,0 +1,409 @@
+package org.olcbox.app.net.core
+
+import org.junit.Assume
+import org.olcbox.app.data.datasource.readClashGroups
+import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.GroupRule
+import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.RuleSet
+import org.olcbox.app.data.model.ServerGroup
+import org.olcbox.app.data.model.SetBehavior
+import org.olcbox.app.data.model.SetFormat
+import org.olcbox.app.data.sets.GeoFixtures
+import org.olcbox.app.net.CustomRules
+import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.ListedSets
+import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.SocksLogin
+import java.io.DataInputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * The configs [CoreGroups] writes, given to the real engine: the program
+ * `GHOSTLANE_GROUPS_ENGINE` names (skipped without it). The servers are three
+ * SOCKS5 servers of the test that note what they are asked and answer by
+ * themselves, and the resolver of direct names is the test's too, so nothing
+ * leaves this machine.
+ */
+class CoreGroupsEngineTest {
+    private lateinit var program: File
+    private lateinit var folder: File
+    private val closing = mutableListOf<AutoCloseable>()
+
+    @BeforeTest
+    fun onlyWithAnEngine() {
+        val path = System.getenv("GHOSTLANE_GROUPS_ENGINE")
+        Assume.assumeTrue("set GHOSTLANE_GROUPS_ENGINE", !path.isNullOrBlank() && File(path).canExecute())
+        program = File(path!!)
+        folder = Files.createTempDirectory("groups-engine").toFile()
+    }
+
+    @AfterTest
+    fun clean() {
+        closing.asReversed().forEach { runCatching { it.close() } }
+        if (::folder.isInitialized) folder.deleteRecursively()
+    }
+
+    private val login = SocksLogin("tunnel", "made-up")
+    private val lineLogin = SocksLogin("line", "made-up")
+
+    // Every form the app writes, asked about at once.
+
+    private fun session(core: String, geodata: File?): File {
+        val file = Files.createTempFile(
+            folder.toPath(), "session", ".json", PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
+        ).toFile()
+        val dir = geodata?.let { ""","geodata_dir":"${it.absolutePath}"""" }.orEmpty()
+        file.writeText("""{"version":1,"core":$core$dir}""")
+        return file
+    }
+
+    private fun accepted(core: String, geodata: File? = null) {
+        val process = ProcessBuilder(program.absolutePath, "check-config", "--session", session(core, geodata).absolutePath)
+            .redirectErrorStream(true).start()
+        val said = process.inputStream.bufferedReader().readText()
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS), "check-config did not end")
+        assertEquals(0, process.exitValue(), "$said\n$core")
+    }
+
+    private fun geodata(): File {
+        val bytes = GeoFixtures.sites("C0", GeoFixtures.Name(2, "example.com")) + GeoFixtures.addresses("C1", "203.0.113.0" to 24L)
+        return folder.resolve("geo").apply { mkdirs(); resolve(ListedSets.FILE).writeBytes(bytes) }
+    }
+
+    @Test
+    fun everyKindOfRuleAndGroupIsAccepted() {
+        val proxy = "{name: A, type: trojan, server: a.example.com, port: 443, password: made-up}"
+        val patterns = listOf(
+            "^a\\.b$", "\\d{1,3}", "^(\\d{1,3}\\.){3}\\d{1,3}$", "[a-z0-9_-]+\\.x", "(?i)a(?:b|c)*?", "(?<n>a)", "a\\/b", "[^.]+$",
+            "\\bx\\B", "\\Aa\\z", "[\\w.-]", "[\\w-]+", "\\w{90}", "[^a-z]{1,40}", "a{2,}", "(?s).", "(?-i)A", "[:alpha]", "x}", "\\ \\#\\~",
+            "\\W\\S\\D\\s\\n\\r\\t\\f", "^.*\\.(xn--p1ai|ru)$", "a|", "()", "[$.|?*+(){}]", "(?i)^ads?[0-9]*\\."
+        )
+        val rules = listOf(
+            "DOMAIN,a.example.com,F", "DOMAIN-SUFFIX,пример.example,G", "DOMAIN-KEYWORD,tube,H", "DOMAIN-WILDCARD,a?.*.example.com,I",
+            "IP-CIDR,203.0.113.0/24,DIRECT,no-resolve", "IP-CIDR6,2001:db8::/32,REJECT", "GEOIP,LAN,DIRECT", "GEOIP,zz,DIRECT",
+            "GEOSITE,video,F", "DST-PORT,80/443/1000-2000,G", "SRC-PORT,5000,H", "NETWORK,udp,I",
+            "PROCESS-NAME,app.exe,F", "PROCESS-PATH,C:\\a (x86)\\b.exe,F", "PROCESS-NAME-REGEX,(?i).*chat.*,F",
+            "PROCESS-PATH-REGEX,^/opt/[a-z]{1,3}/,F", "PROCESS-NAME-WILDCARD,*gram?,F", "PROCESS-PATH-WILDCARD,/usr/*/x,F",
+            "AND,((NETWORK,udp),(DST-PORT,443)),REJECT-DROP", "OR,((DOMAIN,o.example.com),(DST-PORT,5223)),G",
+            "RULE-SET,names,F", "RULE-SET,nets,G,no-resolve", "AND,((RULE-SET,nets),(NETWORK,udp)),H", "RULE-SET,inline,I"
+        ) + patterns.map { "DOMAIN-REGEX,$it,F" } + "MATCH,F"
+        val yaml = "proxies:\n  - $proxy\nproxy-groups:\n" +
+            "  - {name: F, type: url-test, proxies: [A, DIRECT], expected-status: '200/204/300-399', tolerance: 20}\n" +
+            "  - {name: G, type: fallback, proxies: [F, REJECT], url: 'http://c.example.com:8080/x?y=1', interval: 1, timeout: 999999}\n" +
+            "  - {name: H, type: load-balance, proxies: [A, G]}\n  - {name: I, type: load-balance, strategy: round-robin, proxies: [H]}\n" +
+            "rule-providers:\n  names: {type: http, behavior: domain, url: 'https://s.example.com/n'}\n" +
+            "  nets: {type: http, behavior: ipcidr, url: 'https://s.example.com/a'}\n" +
+            "  inline: {type: inline, behavior: domain, payload: ['+.x.example.com', '.y.example.com', '*.z.example.com', '+.a.*.b', 'w']}\n" +
+            "rules:\n" + rules.joinToString("\n") { "  - '${it.replace("'", "''")}'" }
+        val groups = requireNotNull(readClashGroups(yaml, setOf("A")))
+        assertEquals(emptyMap(), groups.leftOut)
+        val geo = geodata()
+        for (programs in ProgramSupport.entries) {
+            val input = GroupsInput(
+                groups, mapOf("A" to spec("trojan://made-up@a.example.com:443#a")), CoreDns.directResolvers(
+                    org.olcbox.app.net.DirectDns.Placeholder
+                ), programs, 100,
+                custom = CustomRules.of(listOf("d.example.com", "10.1.0.0/16"), listOf("t.example.com", "2001:db8:1::/48")),
+                outsideApps = listOf("C:\\a\\b.exe"), sets = mapOf("names" to "c0", "nets" to "c1"),
+                geo = mapOf("geosite:video" to "c0", "geoip:zz" to "c1")
+            )
+            accepted(CoreConfig.groups(input, login, lineLogin = lineLogin, servesTunnel = true).config, geo)
+            accepted(CoreConfig.groups(input, login).config, geo)
+        }
+    }
+
+    @Test
+    fun everyKindOfServerByNameIsAccepted() {
+        val literal = CoreFixtures.cases.associate { it.name to it.spec() }
+        // The same lines with a hostname for a server, which only a groups session writes.
+        val named = CoreFixtures.cases.withIndex().associate { (at, case) ->
+            case.name to requireNotNull(CoreLines.of(case.spec())).pinHost(case.spec(), "s$at.groups.test")
+        }
+        for (all in listOf(literal, named)) {
+            val group = ServerGroup("All", GroupKind.SELECT, all.keys.map { GroupTarget.Server(it) }, all.keys.first())
+            val rules = listOf(GroupRule(GroupTarget.Group("All"), names = listOf("full:a.example.com")))
+            val input = GroupsInput(
+                ListGroups(listOf(group), rules, rest = GroupTarget.Group("All")), all, listOf("192.0.2.53"), ProgramSupport.NONE, 500
+            )
+            val written = CoreConfig.groups(input, login)
+            assertEquals(emptyMap(), written.leftOut.filterKeys { it != "server" })
+            accepted(written.config)
+        }
+    }
+
+    private fun spec(link: String): OutboundSpec = requireNotNull(LinkParser.parse(link)) { link }
+
+    @Test
+    fun aRestThatIsBlockedOrDirectIsAccepted() {
+        val group = ServerGroup("G", GroupKind.SELECT, listOf(GroupTarget.Server("A")), "A")
+        val rules = listOf(GroupRule(GroupTarget.Group("G"), names = listOf("full:a.example.com")))
+        val servers = mapOf("A" to spec("trojan://made-up@203.0.113.1:443?sni=a.example.com#a"))
+        for (rest in listOf(GroupTarget.Block(), GroupTarget.Direct(), GroupTarget.Server("A"))) {
+            val input = GroupsInput(ListGroups(listOf(group), rules, rest = rest), servers, listOf("192.0.2.53"), ProgramSupport.NONE, 10)
+            accepted(CoreConfig.groups(input, login, lineLogin = lineLogin, servesTunnel = true).config)
+        }
+    }
+
+    // What a running session does.
+
+    /** Names asked, of the direct resolver and through each server. */
+    private val asked = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+    private val connected = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
+
+    private fun askedBy(who: String) = synchronized(asked) { asked.filter { it.first == who }.map { it.second }.toSet() }
+    private fun askedAtAll(name: String) = synchronized(asked) { asked.any { it.second == name } }
+
+    @Test
+    fun aRunningSessionDoesWhatTheListSays() {
+        val ports = listOf("a", "b", "c").associateWith(::socksServer)
+        val page = httpServer("direct")
+        val dns = dnsServer()
+        val hosts = mapOf("a" to "a.groups.test", "b" to "127.0.0.1", "c" to "127.0.0.1")
+        val servers = ports.mapValues { (name, port) -> spec("socks://${hosts.getValue(name)}:$port#$name") }
+        fun select(name: String, vararg members: GroupTarget) = ServerGroup(name, GroupKind.SELECT, members.toList(), members.first().name)
+        val a = GroupTarget.Server("a")
+        val b = GroupTarget.Server("b")
+        val c = GroupTarget.Server("c")
+        val groups = listOf(
+            select("Main", a, c), select("Video", b, a), select("Outer", GroupTarget.Group("Inner"), a), select("Inner", c)
+        )
+        val rules = listOf(
+            GroupRule(GroupTarget.Group("Video"), names = listOf("full:video.example.com")),
+            GroupRule(GroupTarget.Group("Outer"), names = listOf("full:nest.example.com")),
+            GroupRule(GroupTarget.Block(), names = listOf("full:blocked.example.com")),
+            GroupRule(GroupTarget.Direct(), names = listOf("full:direct.example.com")),
+            GroupRule(GroupTarget.Block(), addresses = listOf("203.0.113.0/24"), resolve = false),
+        )
+        fun input(list: List<GroupRule>, choices: Map<String, String> = emptyMap()) = GroupsInput(
+            ListGroups(groups, list, rest = GroupTarget.Group("Main")), servers, listOf("127.0.0.1"), ProgramSupport.NONE, 10,
+            choices = choices, resolverPort = dns, rulesResolver = "tcp://10.53.53.53"
+        )
+
+        running(input(rules)) { port ->
+            assertEquals("b", get(port, "video.example.com"), "a rule by name goes to its group's member")
+            assertEquals("a", get(port, "other.example.com"), "the rest goes to the rest")
+            assertEquals("c", get(port, "nest.example.com"), "a group in a group")
+            assertTrue("a.groups.test" in askedBy("direct"), "a server's name is asked straight out: $asked")
+
+            assertTrue(!askedAtAll("noask.example.com"))
+            assertEquals("a", get(port, "noask.example.com"))
+            assertTrue(!askedAtAll("noask.example.com"), "no name is asked for a rule that does not resolve: $asked")
+
+            assertEquals("direct", get(port, "direct.example.com", page))
+            assertTrue("direct.example.com" in askedBy("direct"), "$asked")
+            assertTrue(synchronized(asked) { asked.none { it.second == "direct.example.com" && it.first != "direct" } }, "$asked")
+            assertTrue(synchronized(connected) { connected.none { it.second.startsWith("direct.example.com") } }, "$connected")
+
+            assertTrue(runCatching { get(port, "blocked.example.com") }.isFailure, "a blocked name is refused")
+            assertTrue(synchronized(connected) { connected.none { it.second.startsWith("blocked.example.com") } }, "$connected")
+
+            assertEquals("a", get(port, "video.example.com", login = lineLogin), "the line login goes by the rest")
+
+            val address = dnsOverTunnel(port, "video.example.com")
+            assertTrue(address.startsWith("198.18.") || address.startsWith("198.19."), "an address of the core's own range: $address")
+        }
+
+        running(input(rules, choices = mapOf("Main" to "c", "Video" to "a"))) { port ->
+            assertEquals("c", get(port, "other.example.com"), "a choice changes the member")
+            assertEquals("a", get(port, "video.example.com"))
+        }
+
+        running(input(listOf(GroupRule(GroupTarget.Group("Video"), addresses = listOf("198.51.100.0/24"))))) { port ->
+            assertEquals("b", get(port, "byaddr.example.com"), "a rule by address has the name looked up")
+            assertTrue("byaddr.example.com" in askedBy("a"), "through the rest's member: $asked")
+            assertTrue("byaddr.example.com" !in askedBy("direct"), "$asked")
+        }
+    }
+
+    private fun running(input: GroupsInput, body: (port: Int) -> Unit) {
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val written = CoreConfig.groups(input, login, socksPort = port, lineLogin = lineLogin)
+        val process = ProcessBuilder(program.absolutePath, "run", "--session", session(written.config, null).absolutePath)
+            .redirectErrorStream(true).start()
+        val said = Collections.synchronizedList(mutableListOf<String>())
+        val ready = CountDownLatch(1)
+        val reader = thread(isDaemon = true) {
+            process.inputStream.bufferedReader().forEachLine { line ->
+                said += line
+                if ("\"event\":\"ready\"" in line) ready.countDown()
+            }
+        }
+        try {
+            if (!ready.await(20, TimeUnit.SECONDS)) fail("the engine was not ready:\n${said.joinToString("\n")}\n${written.config}")
+            try {
+                body(port)
+            } catch (e: Throwable) {
+                throw AssertionError("${e.message}\nasked $asked\nconnected $connected\n${synchronized(said) { said.takeLast(30).joinToString("\n") }}", e)
+            }
+        } finally {
+            process.outputStream.close()
+            if (!process.waitFor(10, TimeUnit.SECONDS)) process.destroyForcibly()
+            reader.join(2_000)
+        }
+    }
+
+    // The client.
+
+    private fun connect(port: Int, target: String, targetPort: Int, login: SocksLogin): Socket {
+        val socket = Socket()
+        socket.connect(InetSocketAddress("127.0.0.1", port), 5_000)
+        socket.soTimeout = 10_000
+        val out = socket.getOutputStream()
+        val input = DataInputStream(socket.getInputStream())
+        out.write(byteArrayOf(5, 1, 2))
+        input.readFully(ByteArray(2))
+        out.write(byteArrayOf(1, login.username.length.toByte()) + login.username.toByteArray())
+        out.write(byteArrayOf(login.password.length.toByte()) + login.password.toByteArray())
+        input.readFully(ByteArray(2))
+        out.write(
+            byteArrayOf(5, 1, 0, 3, target.length.toByte()) + target.toByteArray() +
+                byteArrayOf((targetPort shr 8).toByte(), targetPort.toByte())
+        )
+        val reply = ByteArray(4)
+        input.readFully(reply)
+        if (reply[1].toInt() != 0) throw IOException("CONNECT answered ${reply[1]}")
+        when (reply[3].toInt()) {
+            1 -> input.readFully(ByteArray(6))
+            4 -> input.readFully(ByteArray(18))
+            else -> input.readFully(ByteArray(input.readUnsignedByte() + 2))
+        }
+        return socket
+    }
+
+    /** The body a GET through the engine's port is answered with. */
+    private fun get(port: Int, target: String, targetPort: Int = 80, login: SocksLogin = this.login): String =
+        connect(port, target, targetPort, login).use { socket ->
+            socket.getOutputStream().write("GET / HTTP/1.1\r\nHost: $target\r\nConnection: close\r\n\r\n".toByteArray())
+            val text = String(socket.getInputStream().readBytes())
+            if (!text.startsWith("HTTP/1.")) throw IOException("no HTTP answer: ${text.take(40)}")
+            text.substringAfter("\r\n\r\n")
+        }
+
+    /** The address a question at port 53 of the tunnel is answered with. */
+    private fun dnsOverTunnel(port: Int, name: String): String = connect(port, "10.0.0.1", 53, login).use { socket ->
+        val query = query(name)
+        socket.getOutputStream().write(byteArrayOf((query.size shr 8).toByte(), query.size.toByte()) + query)
+        val input = DataInputStream(socket.getInputStream())
+        val answer = ByteArray(input.readUnsignedShort()).also(input::readFully)
+        InetAddress.getByAddress(answer.copyOfRange(answer.size - 4, answer.size)).hostAddress
+    }
+
+    private fun query(name: String): ByteArray {
+        val labels = name.split('.').fold(ByteArray(0)) { all, label -> all + label.length.toByte() + label.toByteArray() }
+        return byteArrayOf(0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0) + labels + byteArrayOf(0, 0, 1, 0, 1)
+    }
+
+    // The test's own servers.
+
+    /** An A answer for [query]; no record for any other type. */
+    private fun answer(query: ByteArray, who: String): ByteArray {
+        var at = 12
+        val labels = mutableListOf<String>()
+        while (query[at].toInt() != 0) {
+            labels += String(query, at + 1, query[at].toInt())
+            at += query[at] + 1
+        }
+        val name = labels.joinToString(".")
+        val type = query[at + 2].toInt()
+        asked += who to name
+        val question = query.copyOfRange(12, at + 5)
+        // The test's names are this machine; what the rules look up is an address no rule but theirs holds.
+        val address = if (name.endsWith(".test") || name.startsWith("direct")) byteArrayOf(127, 0, 0, 1) else byteArrayOf(198.toByte(), 51, 100, 7)
+        val found = if (type == 1) 1 else 0
+        val header = byteArrayOf(query[0], query[1], 0x81.toByte(), 0x80.toByte(), 0, 1, 0, found.toByte(), 0, 0, 0, 0)
+        val record = byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4) + address
+        return header + question + if (found == 1) record else ByteArray(0)
+    }
+
+    private fun dnsServer(): Int {
+        val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        closing += AutoCloseable { socket.close() }
+        thread(isDaemon = true) {
+            val buffer = ByteArray(1500)
+            while (!socket.isClosed) {
+                runCatching {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    socket.receive(packet)
+                    val reply = answer(packet.data.copyOf(packet.length), "direct")
+                    socket.send(DatagramPacket(reply, reply.size, packet.socketAddress))
+                }
+            }
+        }
+        return socket.localPort
+    }
+
+    private fun serve(body: (Socket) -> Unit): Int {
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        closing += server
+        thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val socket = runCatching { server.accept() }.getOrNull() ?: continue
+                thread(isDaemon = true) { runCatching { socket.use(body) } }
+            }
+        }
+        return server.localPort
+    }
+
+    private fun page(socket: Socket, input: InputStream, body: String) {
+        // The request's head; there is no body to it.
+        var last = 0
+        while (true) {
+            val byte = input.read()
+            if (byte < 0) return
+            last = (last shl 8) or byte
+            if (last == 0x0d0a0d0a) break
+        }
+        socket.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body".toByteArray())
+    }
+
+    private fun httpServer(body: String): Int = serve { page(it, it.getInputStream(), body) }
+
+    /** A SOCKS5 server that answers what is asked of it itself: names at port 53, a page naming it at any other. */
+    private fun socksServer(name: String): Int = serve { socket ->
+        val input = DataInputStream(socket.getInputStream())
+        val out = socket.getOutputStream()
+        input.readUnsignedByte()
+        input.readFully(ByteArray(input.readUnsignedByte()))
+        out.write(byteArrayOf(5, 0))
+        val head = ByteArray(4).also(input::readFully)
+        val host = when (head[3].toInt()) {
+            1 -> InetAddress.getByAddress(ByteArray(4).also(input::readFully)).hostAddress
+            4 -> InetAddress.getByAddress(ByteArray(16).also(input::readFully)).hostAddress
+            else -> String(ByteArray(input.readUnsignedByte()).also(input::readFully))
+        }
+        val port = input.readUnsignedShort()
+        connected += name to "$host:$port"
+        out.write(byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1, 0, 0))
+        if (port == 53) {
+            while (true) {
+                val query = ByteArray(input.readUnsignedShort()).also(input::readFully)
+                val reply = answer(query, name)
+                out.write(byteArrayOf((reply.size shr 8).toByte(), reply.size.toByte()) + reply)
+            }
+        } else {
+            page(socket, input, name)
+        }
+    }
+}

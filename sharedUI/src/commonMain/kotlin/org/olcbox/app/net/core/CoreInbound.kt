@@ -164,6 +164,17 @@ internal object CoreInbound {
         return JsonObject(config + ("inbounds" to buildJsonArray { addInbounds(plan, carriesSource) })).toString()
     }
 
+    /** [build] for a session with groups: [CoreConfig.groups]'s config with [plan]'s inbounds. */
+    fun groups(input: GroupsInput, plan: Plan, verboseLogs: Boolean = false): GroupsSession {
+        refusal(plan)?.let { throw IllegalArgumentException("the Rust core cannot listen so: $it") }
+        val written = CoreConfig.groups(
+            input, WRITTEN_OVER, verboseLogs, socksPort = plan.own.port, servesTunnel = plan.own is System,
+        )
+        val config = Json.parseToJsonElement(written.config).jsonObject
+        val inbounds = buildJsonArray { addInbounds(plan, written.namesPrograms) }
+        return written.copy(config = JsonObject(config + ("inbounds" to inbounds)).toString())
+    }
+
     /**
      * Whether the core's own inbound reads the program's source out of the login ([addInbounds]):
      * when [routing] keeps programs outside the line, which the engine finds by the source the

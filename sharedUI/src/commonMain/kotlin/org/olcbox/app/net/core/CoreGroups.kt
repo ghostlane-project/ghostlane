@@ -1,0 +1,554 @@
+package org.olcbox.app.net.core
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonArrayBuilder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.data.model.GroupCheck
+import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.GroupRule
+import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.ServerGroup
+import org.olcbox.app.data.model.SetBehavior
+import org.olcbox.app.net.CustomRules
+import org.olcbox.app.net.ListedSets
+import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.XrayConfig
+import org.olcbox.app.net.cidrs
+import org.olcbox.app.net.domains
+
+/** What a platform can tell of the program a connection comes from. */
+enum class ProgramSupport {
+    /** The iPhone: no rule by program exists there. */
+    NONE,
+    /** Android: by the package's name. */
+    BY_NAME,
+    /** Computers: by name or by path. */
+    BY_PATH
+}
+
+/** Everything a session with groups is written from, as plain values. */
+data class GroupsInput(
+    val groups: ListGroups,
+    /** The list's servers, by the name each has in the list. */
+    val servers: Map<String, OutboundSpec>,
+    /** The names of direct names' resolvers, the first asked first ([CoreDns.directResolvers]). */
+    val resolvers: List<String>,
+    val programs: ProgramSupport,
+    /** The most servers one configuration holds. */
+    val memberLimit: Int,
+    /** The person's choices for this list: group name to member name. */
+    val choices: Map<String, String> = emptyMap(),
+    val custom: CustomRules = CustomRules.NONE,
+    /** Programs the person keeps outside the line. */
+    val outsideApps: List<String> = emptyList(),
+    /** The list's sets that are in [ListedSets.FILE], by name, each with its entry there. */
+    val sets: Map<String, String> = emptyMap(),
+    /** The same for `geosite:` and `geoip:` entries, by the entry as a rule writes it. */
+    val geo: Map<String, String> = emptyMap(),
+    /** The port [resolvers] are asked at. */
+    val resolverPort: Int = 53,
+    /** Who answers for the rules by address, asked through the rest. */
+    val rulesResolver: String = XrayConfig.REMOTE_DNS_SERVER,
+)
+
+/** A `core.json` with groups, and what whoever shows and runs it has to know. */
+data class GroupsSession(
+    val config: String,
+    /** The list's name for each outbound and balancer tag; no tag holds a name. */
+    val tags: Map<String, String>,
+    /** What of the list this session does without, counted by kind. */
+    val leftOut: Map<String, Int>,
+    /** How many servers have an outbound. */
+    val servers: Int,
+    /** Whether a rule names programs: a SOCKS inbound then reads the program's side from the login. */
+    val namesPrograms: Boolean = false
+)
+
+/**
+ * The part of `core.json` that groups change: the servers a rule can reach as
+ * outbounds `s0`, `s1`…, the groups as balancers `g0`, `g1`…, the rules in
+ * the list's order, and DNS in which every name gets an address of the core's
+ * own and is looked up by whoever dials it.
+ */
+object CoreGroups {
+    /** Why no session is written: nothing is left for a rule or the rest to choose among. */
+    const val NOTHING_TO_CHOOSE =
+        "none of this list's groups has a server the app can dial here: choose a server instead of the list's rules"
+
+    internal const val DNS_RULES = "dns-rules"
+    internal const val DNS_OUT = "dns-out"
+    internal const val DIRECT = "direct"
+
+    /** The core takes 4,096 rules; the session's own rules stand beside the list's. */
+    internal const val MAX_LIST_RULES = 4_000
+
+    /** The core takes 16,384 members in all. */
+    internal const val MAX_ALL_MEMBERS = 16_000
+}
+
+/**
+ * Where a hostname stands while its outbound is written, so that every place
+ * the name is also the wire's (SNI, Host) is filled with the name. TEST-NET-1:
+ * nothing else writes it.
+ */
+private const val SERVER_PLACEHOLDER = "192.0.2.201"
+private const val DOWNLOAD_PLACEHOLDER = "192.0.2.202"
+
+/** Where a rule or the rest sends: an outbound's tag, or a balancer's. */
+internal data class Way(val tag: String, val balancer: Boolean) {
+    fun put(into: JsonObjectBuilder) = into.put(if (balancer) "balancerTag" else "outboundTag", tag)
+}
+
+/**
+ * A server's outbound under a tag, a hostname left as a hostname: the core looks
+ * it up ([CoreGroups]). [key] is what is written but for the tag, so two links
+ * that differ only in their name are one server.
+ */
+private class Dialled(val outbound: (tag: String) -> JsonObject) {
+    val key: String = outbound("").toString()
+}
+
+/** [spec] as a groups session dials it, or null where the core would refuse the line. */
+private fun dialled(spec: OutboundSpec, resolvers: List<String>): Dialled? {
+    if (spec.unsupported != null) return null
+    var pinned = CoreLines.relayResolvers(spec, resolvers)
+    val names = LinkedHashMap<String, String>()
+    if (!XrayConfig.isIpLiteral(spec.host)) {
+        pinned = CoreLines.pinHost(pinned, SERVER_PLACEHOLDER)
+        names[SERVER_PLACEHOLDER] = spec.host
+    }
+    CoreLines.downloadName(pinned)?.let {
+        pinned = CoreLines.pinDownload(pinned, DOWNLOAD_PLACEHOLDER)
+        names[DOWNLOAD_PLACEHOLDER] = it
+    }
+    if (CoreRefusal.of(pinned) != null) return null
+    val written = pinned
+    return Dialled { tag -> CoreConfig.outbound(written, tag).renamed(names) as JsonObject }
+}
+
+/** Every string that is a placeholder, or a placeholder with a port, given its name back. */
+private fun JsonElement.renamed(names: Map<String, String>): JsonElement {
+    if (names.isEmpty()) return this
+    return when (this) {
+        is JsonObject -> JsonObject(mapValues { it.value.renamed(names) })
+        is JsonArray -> JsonArray(map { it.renamed(names) })
+        is JsonPrimitive -> if (!isString) this else {
+            val host = content.substringBeforeLast(':')
+            names[content]?.let(::JsonPrimitive)
+                ?: names[host]?.let { JsonPrimitive(it + content.removePrefix(host)) }
+                ?: this
+        }
+    }
+}
+
+/** A group that has something to choose: the targets that are left, by the name the list gave. */
+private class Usable(val group: ServerGroup, val members: List<GroupTarget>)
+
+/**
+ * One rule of the core: every field has to fit. [domain] and [ip] are empty
+ * where the rule sets no such condition.
+ */
+private class CoreRule(
+    val to: GroupTarget,
+    val domain: List<String> = emptyList(),
+    val ip: List<String> = emptyList(),
+    val port: List<String> = emptyList(),
+    val sourcePort: List<String> = emptyList(),
+    val network: String? = null,
+    val process: List<String> = emptyList(),
+    val resolve: Boolean = true
+)
+
+/** What of a list a session can use, decided before anything is written. */
+private class Plan(private val input: GroupsInput) {
+    val leftOut = LinkedHashMap<String, Int>()
+
+    fun leave(kind: String, times: Int = 1) {
+        if (times > 0) leftOut[kind] = (leftOut[kind] ?: 0) + times
+    }
+
+    private val dialled: Map<String, Dialled> = LinkedHashMap<String, Dialled>().also { all ->
+        for ((name, spec) in input.servers) {
+            val made = dialled(spec, input.resolvers)
+            if (made != null) all[name] = made
+        }
+        leave("server", input.servers.size - all.size)
+    }
+
+    private val sets = input.groups.sets.associateBy { it.name }
+
+    /** The list's rules as the core's, with what this platform and these sets cannot do left out. */
+    val rules: List<CoreRule> = input.groups.rules.flatMap(::translated)
+
+    private fun translated(rule: GroupRule): List<CoreRule> {
+        val programs = rule.programs.filter(::told)
+        if (programs.size < rule.programs.size) {
+            leave("PROCESS", rule.programs.size - programs.size)
+            if (programs.isEmpty()) return emptyList()
+        }
+        val names = rule.names.mapNotNull { entry -> if (entry.startsWith("geosite:")) geo(entry, "GEOSITE") else entry }
+        val addresses = rule.addresses.flatMap { entry ->
+            when {
+                // The one list the app has in the config itself.
+                entry == "geoip:private" -> XrayConfig.PRIVATE_RANGES
+                entry.startsWith("geoip:") -> listOfNotNull(geo(entry, "GEOIP"))
+                else -> listOf(entry)
+            }
+        }
+        // A set is a condition on names or on addresses: which, its behaviour says.
+        val setNames = mutableListOf<String>()
+        val setAddresses = mutableListOf<String>()
+        var missing = 0
+        for (name in rule.sets) {
+            val code = input.sets[name]
+            val behavior = sets[name]?.behavior
+            when {
+                code == null || behavior == null || behavior == SetBehavior.CLASSICAL -> missing++
+                behavior == SetBehavior.DOMAIN -> setNames += "ext:${ListedSets.FILE}:$code"
+                else -> setAddresses += "ext:${ListedSets.FILE}:$code"
+            }
+        }
+        leave("RULE-SET", missing)
+        val domain = names + setNames
+        val ip = addresses + setAddresses
+        if (rule.allOf) {
+            // A condition that is gone takes the whole rule: without it the rule would take more.
+            val emptied = rule.names.isNotEmpty() && names.isEmpty() || rule.addresses.isNotEmpty() && addresses.isEmpty() || missing > 0
+            if (emptied) return emptyList()
+            return listOf(
+                CoreRule(rule.to, domain, ip, rule.ports, rule.sourcePorts, rule.network, programs, rule.resolve)
+            )
+        }
+        // Alternatives: names and addresses are rules of their own, as the core wants all of one rule to fit.
+        return listOfNotNull(
+            domain.takeIf { it.isNotEmpty() }?.let { CoreRule(rule.to, domain = it) },
+            ip.takeIf { it.isNotEmpty() }?.let { CoreRule(rule.to, ip = it, resolve = rule.resolve) },
+            CoreRule(rule.to, port = rule.ports, sourcePort = rule.sourcePorts, network = rule.network, process = programs)
+                .takeIf { it.port.isNotEmpty() || it.sourcePort.isNotEmpty() || it.network != null || it.process.isNotEmpty() }
+        )
+    }
+
+    private fun geo(entry: String, kind: String): String? {
+        val code = input.geo[entry]
+        if (code == null) leave(kind)
+        return code?.let { "ext:${ListedSets.FILE}:$it" }
+    }
+
+    private fun told(program: String): Boolean = when (input.programs) {
+        ProgramSupport.NONE -> false
+        ProgramSupport.BY_NAME -> !program.startsWith("path-regexp:")
+        ProgramSupport.BY_PATH -> true
+    }
+
+    /** The groups that still have a member, with the servers in [allowed]. */
+    private fun usable(allowed: Set<String>): Map<String, Usable> {
+        val found = HashMap<String, Usable?>()
+        val reading = mutableSetOf<String>()
+        fun read(name: String): Usable? {
+            if (name in found) return found[name]
+            val group = input.groups.group(name) ?: return null
+            if (!reading.add(name)) return null
+            val members = group.members.filter { member ->
+                when (member) {
+                    is GroupTarget.Server -> member.name in allowed
+                    is GroupTarget.Group -> read(member.name) != null
+                    is GroupTarget.Direct, is GroupTarget.Block -> true
+                }
+            }
+            reading -= name
+            return members.takeIf { it.isNotEmpty() }?.let { Usable(group, it) }.also { found[name] = it }
+        }
+        return input.groups.groups.mapNotNull { read(it.name) }.associateBy { it.group.name }
+    }
+
+    class Reached(
+        /** In the list's order. */
+        val groups: List<Usable>,
+        /** In the order they get their tags. */
+        val servers: List<Dialled>,
+        val rules: List<CoreRule>,
+        val rest: GroupTarget,
+        val names: Map<Dialled, String>
+    )
+
+    fun reached(): Reached {
+        val first = walk(dialled.keys)
+        val kept = if (first.servers.size <= input.memberLimit) first else {
+            val allowed = first.servers.take(input.memberLimit).map { it.key }.toSet()
+            leave("limit", first.servers.size - allowed.size)
+            walk(dialled.filterValues { it.key in allowed }.keys)
+        }
+        leave("group", input.groups.groups.size - kept.usableGroups)
+        leave("rule", rules.size - kept.reached.rules.size)
+        return kept.reached
+    }
+
+    private class Walked(val reached: Reached, val usableGroups: Int) {
+        val servers get() = reached.servers
+    }
+
+    private fun walk(allowed: Set<String>): Walked {
+        val usable = usable(allowed)
+        fun there(target: GroupTarget): Boolean = when (target) {
+            is GroupTarget.Server -> target.name in allowed
+            is GroupTarget.Group -> target.name in usable
+            is GroupTarget.Direct, is GroupTarget.Block -> true
+        }
+        val kept = rules.filter { there(it.to) }
+        // A rest that cannot be followed goes where a `MATCH` that cannot does: the first group.
+        val rest = input.groups.rest.takeIf(::there)
+            ?: input.groups.groups.firstOrNull { it.name in usable }?.let { GroupTarget.Group(it.name) }
+            ?: GroupTarget.Direct()
+        val reachedGroups = LinkedHashSet<String>()
+        val wanted = mutableListOf<GroupTarget.Server>()
+        fun visit(target: GroupTarget) {
+            when (target) {
+                is GroupTarget.Server -> wanted += target
+                is GroupTarget.Group -> if (reachedGroups.add(target.name)) usable.getValue(target.name).members.forEach(::visit)
+                is GroupTarget.Direct, is GroupTarget.Block -> Unit
+            }
+        }
+        visit(rest)
+        kept.forEach { visit(it.to) }
+        val groups = input.groups.groups.mapNotNull { usable[it.name] }.filter { it.group.name in reachedGroups }.distinctBy { it.group.name }
+        // What is in use first, so that a limit does not cut it.
+        val chosen = groups.mapNotNull { it.group.chosen(input.choices[it.group.name]) as? GroupTarget.Server }
+        val names = LinkedHashMap<Dialled, String>()
+        val byKey = HashMap<String, Dialled>()
+        for (server in chosen.filter { it.name in allowed } + wanted) {
+            val made = dialled.getValue(server.name)
+            names.getOrPut(byKey.getOrPut(made.key) { made }) { server.name }
+        }
+        return Walked(Reached(groups, names.keys.toList(), kept, rest, names), usable.size)
+    }
+
+    fun key(name: String): String = dialled.getValue(name).key
+}
+
+/** The session [input] asks for: the parts of the config groups change, and what [CoreConfig.groups] puts around them. */
+internal class GroupsWriting(private val input: GroupsInput) {
+    private val plan = Plan(input)
+    private val reached = plan.reached()
+    private val serverTags: Map<String, String> =
+        reached.servers.withIndex().associate { (at, server) -> server.key to "s$at" }
+    private val groupTags: Map<String, String> =
+        reached.groups.withIndex().associate { (at, usable) -> usable.group.name to "g$at" }
+    private val tags = LinkedHashMap<String, String>()
+    private var membersLeft = CoreGroups.MAX_ALL_MEMBERS
+
+    init {
+        require(reached.servers.isNotEmpty()) { CoreGroups.NOTHING_TO_CHOOSE }
+        require(input.resolvers.isNotEmpty()) { "a session with groups needs a resolver for direct names" }
+        for (server in reached.servers) tags[serverTags.getValue(server.key)] = reached.names.getValue(server)
+        for (usable in reached.groups) tags[groupTags.getValue(usable.group.name)] = usable.group.name
+    }
+
+    /** The list's rules that the core has room for. */
+    private val rules = reached.rules.take(CoreGroups.MAX_LIST_RULES).also { plan.leave("limit", reached.rules.size - it.size) }
+
+    val namesPrograms: Boolean = input.outsideApps.isNotEmpty() || rules.any { it.process.isNotEmpty() }
+
+    private val rest = way(reached.rest)
+
+    private fun way(target: GroupTarget): Way = when (target) {
+        is GroupTarget.Server -> Way(serverTags.getValue(plan.key(target.name)), balancer = false)
+        is GroupTarget.Group -> Way(groupTags.getValue(target.name), balancer = true)
+        is GroupTarget.Direct -> Way(CoreGroups.DIRECT, balancer = false).also { tags.getOrPut(it.tag) { target.name } }
+        is GroupTarget.Block -> Way(CoreRouting.BLOCK, balancer = false).also { tags.getOrPut(it.tag) { target.name } }
+    }
+
+    fun session(config: String) = GroupsSession(config, tags, plan.leftOut, reached.servers.size, namesPrograms)
+
+    fun JsonObjectBuilder.putNames() {
+        putJsonObject("dns") {
+            put("queryStrategy", "UseIPv4")
+            putJsonObject("fakeIp") {
+                put("enabled", true)
+                put("ipv4Pool", CoreDns.FAKE_IP_POOL)
+            }
+            putJsonArray("servers") {
+                addJsonObject {
+                    put("tag", CoreGroups.DNS_RULES)
+                    put("address", input.rulesResolver); put("port", 53)
+                }
+            }
+            // The servers, and what goes directly, are asked of the network's own resolvers.
+            put("dialTag", CoreGroups.DNS_OUT)
+        }
+    }
+
+    fun outbounds() = buildJsonArray {
+        for (server in reached.servers) add(server.outbound(serverTags.getValue(server.key)))
+        addJsonObject { put("tag", CoreGroups.DIRECT); put("protocol", "freedom") }
+        addJsonObject { put("tag", CoreRouting.BLOCK); put("protocol", "blackhole") }
+        addDnsOut()
+    }
+
+    private fun JsonArrayBuilder.addDnsOut() {
+        addJsonObject {
+            put("tag", CoreGroups.DNS_OUT); put("protocol", "dns")
+            putJsonObject("settings") {
+                put("rewriteAddress", input.resolvers.first()); put("rewritePort", input.resolverPort)
+                putJsonArray("rewriteFallbacks") { input.resolvers.drop(1).forEach { add(it) } }
+                // An address of the core's own for every name (what no rule here takes); HTTPS
+                // refused; every other type asked through the rest.
+                putJsonArray("rules") {
+                    addJsonObject {
+                        put("action", "return")
+                        put("qType", CoreDns.QTYPE_HTTPS)
+                        put("rCode", CoreDns.RCODE_REFUSED)
+                    }
+                    addJsonObject {
+                        if (rest.tag == CoreRouting.BLOCK) {
+                            put("action", "return")
+                            put("qType", CoreDns.QTYPES_FORWARDED)
+                            put("rCode", CoreDns.RCODE_REFUSED)
+                        } else {
+                            put("action", "forward")
+                            put("qType", CoreDns.QTYPES_FORWARDED)
+                            put("address", XrayConfig.REMOTE_DNS_SERVER); put("port", 53)
+                            rest.put(this)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun JsonObjectBuilder.putRouting(lineLogin: SocksLogin?, servesTunnel: Boolean) {
+        putJsonObject("routing") {
+            put("domainStrategy", "IPOnDemand")
+            putJsonArray("balancers") { reached.groups.forEach { addBalancer(it) } }
+            putJsonArray("rules") {
+                if (lineLogin != null) rule(rest) { putJsonArray("user") { add(lineLogin.username) } }
+                rule(Way(CoreGroups.DNS_OUT, balancer = false)) {
+                    putJsonArray("inboundTag") {
+                        add(CoreInbound.TAG)
+                        if (servesTunnel) add(CoreInbound.TUN_TAG)
+                    }
+                    put("network", "tcp,udp"); put("port", 53)
+                }
+                // A blocked rest would leave the rules by address with nobody to ask.
+                val asked = if (rest.tag == CoreRouting.BLOCK) Way(CoreGroups.DIRECT, balancer = false) else rest
+                rule(asked) { putJsonArray("inboundTag") { add(CoreGroups.DNS_RULES) } }
+                val direct = Way(CoreGroups.DIRECT, balancer = false)
+                if (input.outsideApps.isNotEmpty()) {
+                    rule(direct) { putJsonArray("process") { input.outsideApps.forEach { add(it) } } }
+                }
+                // Only an address the connection has: no name is looked up to learn it is local.
+                list(CoreRule(GroupTarget.Direct(), ip = XrayConfig.PRIVATE_RANGES, resolve = false), direct)
+                val custom = input.custom
+                list(CoreRule(GroupTarget.Direct(), domain = custom.direct.domains.map { "domain:$it" }), direct)
+                list(CoreRule(GroupTarget.Direct(), ip = custom.direct.cidrs, resolve = false), direct)
+                list(CoreRule(GroupTarget.Direct(), domain = custom.tunnel.domains.map { "domain:$it" }), rest)
+                list(CoreRule(GroupTarget.Direct(), ip = custom.tunnel.cidrs, resolve = false), rest)
+                for (listed in rules) list(listed, way(listed.to))
+                rule(rest) { put("network", "tcp,udp") }
+            }
+        }
+    }
+
+    private fun JsonArrayBuilder.rule(to: Way, conditions: JsonObjectBuilder.() -> Unit) {
+        addJsonObject {
+            put("type", "field")
+            conditions()
+            to.put(this)
+        }
+    }
+
+    /** [listed] to [to]; nothing where it has no condition, which the core refuses. */
+    private fun JsonArrayBuilder.list(listed: CoreRule, to: Way) {
+        with(listed) {
+            if (domain.isEmpty() && ip.isEmpty() && port.isEmpty() && sourcePort.isEmpty() && network == null && process.isEmpty()) return
+            rule(to) {
+                if (domain.isNotEmpty()) putJsonArray("domain") { domain.forEach { add(it) } }
+                if (ip.isNotEmpty()) putJsonArray("ip") { ip.forEach { add(it) } }
+                if (port.isNotEmpty()) put("port", port.joinToString(","))
+                if (sourcePort.isNotEmpty()) put("sourcePort", sourcePort.joinToString(","))
+                if (network != null) put("network", network)
+                if (process.isNotEmpty()) putJsonArray("process") { process.forEach { add(it) } }
+                if (!resolve && ip.isNotEmpty()) put("resolve", false)
+            }
+        }
+    }
+
+    private fun JsonArrayBuilder.addBalancer(usable: Usable) {
+        val group = usable.group
+        // Two members with one link are one outbound; the engine counts a tag once.
+        var members = usable.members.map { way(it).tag }.distinct()
+        if (members.size > membersLeft) {
+            plan.leave("limit", members.size - maxOf(membersLeft, 1))
+            members = members.take(maxOf(membersLeft, 1))
+        }
+        membersLeft -= members.size
+        addJsonObject {
+            put("tag", groupTags.getValue(group.name))
+            putJsonArray("members") { members.forEach { add(it) } }
+            putJsonObject("strategy") {
+                put(
+                    "type",
+                    when (group.kind) {
+                        GroupKind.SELECT -> "select"
+                        GroupKind.FASTEST -> "fastest"
+                        GroupKind.FIRST_ALIVE -> "firstAlive"
+                        GroupKind.BY_SITE -> "bySite"
+                        GroupKind.IN_TURN -> "inTurn"
+                    }
+                )
+                putJsonObject("settings") {
+                    if (group.kind == GroupKind.SELECT) {
+                        // The person's choice where it is still here, else the author's start.
+                        val wanted = listOf(input.choices[group.name], group.first)
+                            .firstNotNullOfOrNull { name -> usable.members.firstOrNull { it.name == name } }
+                        wanted?.let { way(it).tag }?.takeIf { it in members }?.let { put("first", it) }
+                    } else {
+                        val check = group.check
+                        put("url", check.url.takeIf(::isCheckAddress) ?: GroupCheck.DEFAULT_URL)
+                        put("interval", "${check.interval}s")
+                        put("timeout", "${check.timeout}ms")
+                        statuses(check.status)?.let { put("status", it) }
+                        put("lazy", check.lazy)
+                        if (group.kind == GroupKind.FASTEST) put("tolerance", "${check.tolerance}ms")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** What the core takes as the address a group asks: a host, no login, no fragment. */
+private fun isCheckAddress(url: String): Boolean {
+    val rest = when {
+        url.startsWith("https://") -> url.removePrefix("https://")
+        url.startsWith("http://") -> url.removePrefix("http://")
+        else -> return false
+    }
+    val authority = rest.substringBefore('/').substringBefore('?')
+    return authority.isNotEmpty() && !authority.startsWith(':') && '@' !in authority && '#' !in url &&
+        url.none { it.isWhitespace() || it.isISOControl() }
+}
+
+/** Clash's `200/204/401-429` as the core's list, or null for any status: what is no HTTP status is not written. */
+private fun statuses(written: String): String? {
+    val ranges = written.split('/').filter { it.isNotEmpty() }.mapNotNull { part ->
+        val ends = part.split('-').map { it.toIntOrNull()?.takeIf { code -> code in 100..599 } ?: return@mapNotNull null }
+        when {
+            ends.size == 1 -> "${ends[0]}"
+            ends.size == 2 && ends[0] <= ends[1] -> "${ends[0]}-${ends[1]}"
+            else -> null
+        }
+    }
+    return ranges.take(28).joinToString(",").ifEmpty { null }
+}

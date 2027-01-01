@@ -1,6 +1,7 @@
 package org.olcbox.app.net.core
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -93,13 +94,7 @@ object CoreConfig {
         val directResolvers = rules?.let { CoreDns.directResolvers(it.directDns) }.orEmpty()
 
         return buildJsonObject {
-            // xray-rust reads no `log`: the embedding decides where its lines
-            // go. Written for whoever reads the file, as Xray reads it: no
-            // access log, which would name every connection the user makes.
-            putJsonObject("log") {
-                put("loglevel", if (verboseLogs) "debug" else "warning")
-                put("access", "none")
-            }
+            putLog(verboseLogs)
             putDns(directResolvers.firstOrNull())
             putJsonArray("inbounds") {
                 val sourceInLogin = !servesTunnel && plan?.outsideApps?.isNotEmpty() == true
@@ -120,12 +115,52 @@ object CoreConfig {
     }
 
     /**
+     * The config of a session with groups ([CoreGroups]): the inbound, the
+     * login, the line login and the log are [build]'s; servers, groups, rules
+     * and names are the list's. Throws IllegalArgumentException with
+     * [CoreGroups.NOTHING_TO_CHOOSE] when no server is left, and for a login
+     * [build] refuses.
+     */
+    fun groups(
+        input: GroupsInput,
+        login: SocksLogin,
+        verboseLogs: Boolean = false,
+        socksPort: Int = XrayConfig.XRAY_SOCKS_PORT,
+        lineLogin: SocksLogin? = null,
+        servesTunnel: Boolean = false,
+    ): GroupsSession {
+        CoreInbound.requireLogin(login)
+        val writing = GroupsWriting(input)
+        val config = buildJsonObject {
+            putLog(verboseLogs)
+            with(writing) { putNames() }
+            putJsonArray("inbounds") {
+                addSocksInbound(socksPort, login, !servesTunnel && writing.namesPrograms, lineLogin)
+                if (servesTunnel) addTunnel()
+            }
+            put("outbounds", writing.outbounds())
+            with(writing) { putRouting(lineLogin, servesTunnel) }
+        }
+        return writing.session(config.toString())
+    }
+
+    // xray-rust reads no `log`: the embedding decides where its lines go.
+    // Written for whoever reads the file, as Xray reads it: no access log,
+    // which would name every connection the user makes.
+    private fun JsonObjectBuilder.putLog(verboseLogs: Boolean) {
+        putJsonObject("log") {
+            put("loglevel", if (verboseLogs) "debug" else "warning")
+            put("access", "none")
+        }
+    }
+
+    /**
      * The outbound [spec]'s line goes by, the one part of a document that is
      * the line's: everything else [build] writes is the same for every line.
      * A core that refuses the line ([CoreRefusal]) is not asked here.
      */
-    internal fun outbound(spec: OutboundSpec): JsonObject = buildJsonObject {
-        put("tag", LINE)
+    internal fun outbound(spec: OutboundSpec, tag: String = LINE): JsonObject = buildJsonObject {
+        put("tag", tag)
         with(requireNotNull(CoreLines.of(spec))) { putOutbound(spec) }
     }
 }
