@@ -34,15 +34,13 @@ internal fun clashRouting(text: String): SellerRouting {
     val rules = mutableListOf<ClashRule>()
     var rest: RouteStep? = null
     for (line in (config["rules"] as? JsonArray).orEmpty()) {
-        val parts = scalar(line).split(',').map { it.trim() }.dropLastWhile { it.lowercase() in PARAMETERS }
-        if (parts.size < 2) continue
-        val type = parts.first().uppercase()
-        val step = stepOf(parts.last(), groups)
-        if (type == "MATCH" || type == "FINAL") {
+        val read = clashLine(scalar(line)) ?: continue
+        val step = stepOf(read.target, groups)
+        if (read.type == "MATCH" || read.type == "FINAL") {
             rest = step
             break
         }
-        rules += ClashRule(step, itemOf(type, parts.subList(1, parts.size - 1).joinToString(",")))
+        rules += ClashRule(step, itemOf(read.type, read.value))
     }
     if (rules.isEmpty()) return SellerRouting.TakenDown
     // Everything else blocked is no routing the app has: a rule left out, and the user's own mode.
@@ -72,7 +70,6 @@ private class ClashRule(val step: RouteStep, val item: String) {
 private const val UNREAD = "clash:"
 private const val LOCAL_NETWORK = "geoip:private"
 private const val GROUPS_DEEP = 16
-private val PARAMETERS = setOf("no-resolve", "src")
 private val WORDS = mapOf(RouteStep.Block to "block", RouteStep.Tunnel to "proxy", RouteStep.Direct to "direct")
 
 private fun List<ClashRule>.itemsOf(step: RouteStep): JsonArray =
@@ -159,6 +156,28 @@ private val ORDERS: List<List<RouteStep>> = RouteStep.entries
     .flatMap { a -> RouteStep.entries.filter { it != a }.map { b -> listOf(a, b) + (RouteStep.entries - a - b) } }
     .sortedByDescending { it == RouteStep.DEFAULT_ORDER }
 
-private fun scalar(value: JsonElement?): String = (value as? JsonPrimitive)?.content?.trim().orEmpty()
+/**
+ * A rule as Clash writes it, `TYPE,value,target` with parameters behind: the
+ * type, what stands between (commas and all, as `AND` and a pattern have them),
+ * and the target. Shared with the reading of groups ([clashGroups]).
+ */
+internal class ClashLine(val type: String, val value: String, val target: String, val params: Set<String>)
 
-private fun JsonObject.word(key: String): String = scalar(this[key])
+/** [line] read apart, or null when it is no rule. A line of a set names no target ([targeted] false). */
+internal fun clashLine(line: String, targeted: Boolean = true): ClashLine? {
+    var parts = line.split(',').map { it.trim() }
+    val params = mutableSetOf<String>()
+    while (parts.isNotEmpty() && parts.last().lowercase() in PARAMETERS) {
+        params += parts.last().lowercase()
+        parts = parts.subList(0, parts.size - 1)
+    }
+    if (parts.size < 2) return null
+    val end = if (targeted) parts.size - 1 else parts.size
+    return ClashLine(parts.first().uppercase(), parts.subList(1, end).joinToString(","), if (targeted) parts.last() else "", params)
+}
+
+private val PARAMETERS = setOf("no-resolve", "src")
+
+internal fun scalar(value: JsonElement?): String = (value as? JsonPrimitive)?.content?.trim().orEmpty()
+
+internal fun JsonObject.word(key: String): String = scalar(this[key])

@@ -47,13 +47,15 @@ object ServerConfigs {
     private fun isConfig(config: JsonObject): Boolean =
         config["outbounds"] is JsonArray || config.objects("endpoints").any { it.text("type").lowercase() == "wireguard" }
 
-    /** The parts of a Clash config that say where traffic goes, or null when [text] is no such config. */
-    internal fun clashConfig(text: String): JsonObject? {
+    private val ROUTING_KEYS = listOf("proxies", "mode", "rules", "proxy-groups", "geox-url")
+
+    /** The parts [keys] of a Clash config that say where traffic goes, or null when [text] is no such config. */
+    internal fun clashConfig(text: String, keys: List<String> = ROUTING_KEYS): JsonObject? {
         val body = text.trim()
         val config = if (body.startsWith("{")) {
             runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return null
         } else {
-            YamlTree.entries(body, "proxies", listOf("proxies", "mode", "rules", "proxy-groups", "geox-url")) ?: return null
+            YamlTree.entries(body, "proxies", keys) ?: return null
         }
         return config.takeIf { it["proxies"] is JsonArray && it["outbounds"] == null }
     }
