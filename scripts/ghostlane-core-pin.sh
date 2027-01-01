@@ -5,7 +5,20 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 201d5584 (#46 merged into the fork's ghostlane): ee940f58 +
+# Now: ghostlane-project/xray-rust 20fd7169 (#49 and #50 merged into the fork's ghostlane): 201d5584 +
+# groups of servers (a balancer with `members`: chosen, fastest, first that answers, by site, in turn),
+# rules by program on Linux, macOS and Android, the rule sets of a Clash list made into one geodata
+# file (ghostlane-sets), and what the app steers and shows a session with (ABI 1.23:
+# xray_core_check_balancer, xray_core_close_balancer_connections, xray_core_set_program_callback,
+# xray_sets_convert; the engine's commands on stdin). A room signs in over one or two connections;
+# TUIC's windows grow with the distance; a running download over QUIC is acknowledged every tenth
+# packet; a download with a socket of its own gives way after 64 KiB. The app calls the new functions:
+# with an earlier core the iPhone's app does not link, and no list goes by its rules. The rooms'
+# engine is the same, olcrtc 24c96ad3 (v0.23.0).
+# iOS closure: changed (new: ghostlane-sets; nearly every crate of ours), the library is
+# @GROWTH@ bytes larger (@BYTES@; Core build 53171054159): over the 131072 of one move, raised
+# for this one by name (IOS_SIZE_MAX_GROWTH=5242880).
+# Before it: ghostlane-project/xray-rust 201d5584 (#46 merged into the fork's ghostlane): ee940f58 +
 # the clients of TUIC, AnyTLS, WireGuard, AmneziaWG (to 3.1) and MASQUE; Yandex Telemost's
 # rooms (olc-telemost); VPN mode's tunnel served by the core itself (ghostlane-tunnel, ABI 1.22:
 # xray_core_serve_tunnel, xray_core_tunnel_traffic), where hev stays for a phone's rooms and for
@@ -282,5 +295,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=201d55847e56a414d7be9ab319720f7377849555
+GHOSTLANE_CORE_COMMIT=20fd71691e94d7a98a0aa9fe978fd5dc1407eda8
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"
