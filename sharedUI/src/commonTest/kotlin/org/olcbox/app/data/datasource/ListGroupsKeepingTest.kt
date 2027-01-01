@@ -28,7 +28,7 @@ import kotlin.test.assertTrue
 
 /** What is kept of a list's groups, when it is replaced and when it goes. */
 class ListGroupsKeepingTest {
-    private class Disk : ProviderSetsStore {
+    internal class Disk : ProviderSetsStore {
         val files = mutableMapOf<String, ByteArray>()
         override fun names(): List<String> = files.keys.toList()
         override fun size(name: String): Long? = files[name]?.size?.toLong()

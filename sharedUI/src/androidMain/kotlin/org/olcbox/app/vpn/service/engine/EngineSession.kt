@@ -10,6 +10,7 @@ import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportProbe
+import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.vpn.service.NotificationText
 import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.FlowQuestion
@@ -145,5 +146,7 @@ internal interface EngineHost {
     suspend fun stopTransportAndWait()
     suspend fun deviceHwid(): String?
     suspend fun storedBundle(): LocationBundleV4
+    /** What the session is started from when it goes by its list's rules; null when by a server. */
+    suspend fun groupsLaunch(): GroupsLaunch?
     fun requestTransportRecovery(reason: String, fullRestart: Boolean)
 }

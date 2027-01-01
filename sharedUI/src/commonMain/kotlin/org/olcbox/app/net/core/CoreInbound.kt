@@ -169,6 +169,9 @@ internal object CoreInbound {
         refusal(plan)?.let { throw IllegalArgumentException("the Rust core cannot listen so: $it") }
         val written = CoreConfig.groups(
             input, WRITTEN_OVER, verboseLogs, socksPort = plan.own.port, servesTunnel = plan.own is System,
+            // Beside a tunnel the core serves, the port is the app's alone: what it asks there
+            // (is the line up, a list's refresh) goes by the line whatever the rules say.
+            lineLogin = (plan.own as? System)?.login,
         )
         val config = Json.parseToJsonElement(written.config).jsonObject
         val inbounds = buildJsonArray { addInbounds(plan, written.namesPrograms) }

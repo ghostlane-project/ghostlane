@@ -47,6 +47,8 @@ import org.olcbox.app.net.DesktopChannelProbe
 import org.olcbox.app.net.TransportProbe
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SessionFailover
@@ -479,7 +481,9 @@ class DesktopVpnManager private constructor(
          * stands. An engine reached directly takes its login from
          * [socksSettings].
          */
-        val login: SocksLogin? = null
+        val login: SocksLogin? = null,
+        /** Set when the line goes by its list's rules. */
+        val groups: GroupsLaunch? = null
     )
 
     /**
@@ -597,6 +601,8 @@ class DesktopVpnManager private constructor(
     // core goes out as any program of the user's does, the block refuses it,
     // and smart connect would take every transport for blocked and move the
     // line to its last resort.
+    override val takesGroups: Boolean get() = true
+
     override val canProbeTransports: Boolean get() = !holdsTraffic
 
     /** A kill switch's block stands with no tunnel in front of it: this machine's traffic goes nowhere. */
@@ -944,6 +950,9 @@ class DesktopVpnManager private constructor(
             // stays the user's own.
             val saved = locationsRepository.getBundle()
             val routingSettings = saved.tunnelRouting(active, ready = providerSets::ready)
+            // By its list's rules the session is the list's servers, groups and rules, not [location].
+            val groups = locationsRepository.groupsLaunch(saved)
+            groups?.let { addLog("Going by the rules of the list: ${it.label}") }
             val verboseLogs = routingSettings.verboseDebugLogs
             val isOlcrtc = location.kind == org.olcbox.app.net.LocationKind.Olcrtc
             // A room listens on the port of the settings. Held by another program, that port would
@@ -1102,6 +1111,7 @@ class DesktopVpnManager private constructor(
                         login = sessionLogin,
                         resolvers = ownResolvers,
                         byHelper = lineByHelper,
+                        groups = groups,
                         tunnel = engineTunnel
                     )
                 }
@@ -1160,6 +1170,7 @@ class DesktopVpnManager private constructor(
                     isOlcrtc = isOlcrtc,
                     socksSettings = socksSettings,
                     location = location,
+                    manyServers = groups != null,
                     tunnel = engineTunnel
                 )
                 DesktopMode.SystemProxy ->
@@ -1238,6 +1249,7 @@ class DesktopVpnManager private constructor(
             // program that takes its connections over comes with this check: the
             // server gets its way past the tunnel now, and the check is made again.
             if (exit == null && desktopMode == DesktopMode.WindowsTun && takeoverKnown && !spareAtStart) {
+                if (groups != null) error(MANY_SERVERS_TAKEN_OVER)
                 if (requestGeneration != generation) throw CancellationException("Desktop start superseded")
                 spareServersPastTun(windowsSpared(location))
                 exit = verify()
@@ -1284,6 +1296,7 @@ class DesktopVpnManager private constructor(
             // again behind it with what is written down now, and another
             // location is started behind it as a line that fits it.
             val line = SessionLine(
+                groups = groups,
                 session = HeldSession(
                     built = SessionBuild(
                         mode = desktopMode,
@@ -1622,7 +1635,8 @@ class DesktopVpnManager private constructor(
         socksSettings: DesktopSocksProxySettings,
         location: LocationConfig,
         /** The tunnel the line's engine was told of; null where hev stands in front of its port. */
-        tunnel: EngineTunnel?
+        tunnel: EngineTunnel?,
+        manyServers: Boolean = false
     ): Boolean {
         // The Mac's tunnel is served by ghostlane-engine, or by hev in front of
         // it, asked of the helper in fields. The helper takes no config and no rule-set file, and has
@@ -1631,7 +1645,7 @@ class DesktopVpnManager private constructor(
         // A PAC URL of ours that an older build left enabled in the system
         // (#139): switched off before the tunnel, bounded, never a reason to fail.
         clearOwnProxyLeftovers()
-        val server = serverEndpoint(location)?.first
+        val server = serverEndpoint(location)?.first?.takeUnless { manyServers }
         val letsEveryLineOut = macOsTunController.start(
             corePort = corePort,
             // The tun's hev signs in to the engine's port with the login the
@@ -1643,6 +1657,7 @@ class DesktopVpnManager private constructor(
             downloadAddress = lineDownload,
             killSwitch = _socksProxySettings.value.killSwitch,
             tunnel = tunnel,
+            manyServers = manyServers,
         )
         macTunActive = true
         // Up when the helper says so and the engine has the interface: until then what
@@ -1767,7 +1782,8 @@ class DesktopVpnManager private constructor(
         login: SocksLogin? = null,
         resolvers: List<String>? = null,
         byHelper: Boolean = false,
-        tunnel: EngineTunnel? = null
+        tunnel: EngineTunnel? = null,
+        groups: GroupsLaunch? = null
     ): () -> Boolean {
         val raw = location.rawLink ?: error("core location has no link")
         val spec = org.olcbox.app.net.LinkParser.parse(raw) ?: error("unparseable core link")
@@ -1782,6 +1798,11 @@ class DesktopVpnManager private constructor(
             besideTun -> DirectDns.Servers(DesktopDnsResolver.linuxDirectDnsServers())
             resolvers != null -> DirectDns.Servers(resolvers)
             else -> null
+        } ?: groups?.let { DirectDns.Servers(DesktopDnsResolver.ownServers()) }
+        // A program that takes this app's connections over is let past the tunnel by the server's
+        // address, and a session with many has no one address.
+        if (groups != null && takeoverKnown && DesktopMode.current() == DesktopMode.WindowsTun) {
+            error(MANY_SERVERS_TAKEN_OVER)
         }
         markLineStart()
         val started = engine.line.start(
@@ -1800,7 +1821,8 @@ class DesktopVpnManager private constructor(
                 anotherPort = ::allocateVerifyPort,
                 runner = macOsTunController.takeIf { byHelper },
                 beforeLaunch = { server, second -> spareServersPastTun(heldServers(location.rawLink, server, second)) },
-                tunnel = tunnel
+                tunnel = tunnel,
+                groups = groups
             )
         )
         lineStartDone()
@@ -2916,7 +2938,8 @@ class DesktopVpnManager private constructor(
                 change.whyFullRestart()?.let(::addLog)
                 return false
             }
-            val next = lineBehindTun(current, active, location, routingSettings)
+            val groups = locationsRepository.groupsLaunch(locationsRepository.getBundle())
+            val next = lineBehindTun(current, active, location, routingSettings, groups)
             if (requestGeneration != generation) return false
 
             lineGeneration = requestGeneration
@@ -3119,7 +3142,8 @@ class DesktopVpnManager private constructor(
         current: SessionLine,
         entry: LocationEntry,
         location: LocationConfig,
-        routingSettings: RoutingSettings
+        routingSettings: RoutingSettings,
+        groups: GroupsLaunch? = null
     ): SessionLine {
         val session = current.session
         val endpoint = session.endpoint
@@ -3162,6 +3186,7 @@ class DesktopVpnManager private constructor(
             }
         }
         return SessionLine(
+            groups = groups,
             session = session,
             entry = entry,
             location = location,
@@ -3371,7 +3396,8 @@ class DesktopVpnManager private constructor(
                             login = line.login,
                             resolvers = line.session.resolvers,
                             byHelper = line.runByHelper(),
-                            tunnel = line.session.built.tunnel
+                            tunnel = line.session.built.tunnel,
+                            groups = line.groups
                         )
                     } else if (line.frontPort != null && frontRouting is Routing.Rules) {
                         startOlcRtcFront(
@@ -3496,6 +3522,8 @@ class DesktopVpnManager private constructor(
         // The switch is in the store, and the store is asked last, only once
         // everything else says it is time, which after most attempts it does
         // not: reading it can mean waiting for it ([storedBundle]).
+        // By its list's rules there is no other line to go to: the groups choose among the servers.
+        if (line.groups != null) return false
         if (!SessionFailover.due(counted, now, networkPresent = present, enabled = true)) return false
         val stored = storedBundle() ?: return false
         if (!stored.settings.normalized().smartConnect) return false
@@ -4466,3 +4494,7 @@ internal fun preferredVerifyPort(corePort: Int): Int {
  */
 internal fun macOsModeFor(daemon: MacOsTunnelDaemon.Registration): DesktopMode =
     if (daemon == MacOsTunnelDaemon.Registration.Enabled) DesktopMode.MacTun else DesktopMode.SystemProxy
+
+/** Why a Windows tunnel does not take a list's rules beside a program that takes connections over. */
+internal const val MANY_SERVERS_TAKEN_OVER =
+    "another program takes over this app's connections, and past it the tunnel cannot take a list's rules: choose a server instead"

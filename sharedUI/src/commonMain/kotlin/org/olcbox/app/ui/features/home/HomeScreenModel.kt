@@ -35,6 +35,7 @@ import multiplatform_app.sharedui.generated.resources.smart_unchecked
 import multiplatform_app.sharedui.generated.resources.smart_whitelist_through
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.data.datasource.createProxyHttpClient
 import org.olcbox.app.data.datasource.MAX_LIST_SERVERS
@@ -871,6 +872,12 @@ class HomeScreenViewModel(
                                 startBlockedReason = reason
                             )
                         }
+                        return@launch
+                    }
+                    // By its list's rules: the groups pick among the servers and watch them, so
+                    // nothing here picks one, and one server's transport says nothing.
+                    if (vpnManager.takesGroups && locationsRepository.groupsLaunch(locationsRepository.getBundle()) != null) {
+                        vpnManager.startVpn()
                         return@launch
                     }
                     // Said before a twenty-second wait for a peer that would

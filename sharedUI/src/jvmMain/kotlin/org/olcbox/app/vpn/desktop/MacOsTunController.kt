@@ -184,11 +184,16 @@ internal class MacOsTunController(
         killSwitch: Boolean = false,
         /** The tunnel the line's engine was told of ([engineTunnel]). */
         tunnel: EngineTunnel? = null,
+        /** The session goes by its list's rules: there is no one server to keep out of the tunnel. */
+        manyServers: Boolean = false,
     ): Boolean {
         // What the daemon speaks decides what it is handed. One that does not
         // answer is told so by the start below, in its own words.
         val helper = (client.status() as? DaemonReply.Ok)?.protocol
 
+        // Without an interface to bind to, the engine's own packets are kept out of the tunnel by
+        // the server's address, which many servers do not have: refused rather than looped.
+        if (manyServers && wayOut() == null) error(MANY_SERVERS_NO_WAY_OUT)
         val keptOut = serverHost?.takeIf { wayOut() == null }
         val addresses = keptOut?.let { host -> serverAddress?.let(::listOf) ?: resolve(host) }.orEmpty()
         if (keptOut != null && addresses.isEmpty()) {
@@ -597,3 +602,7 @@ internal class MacTunDaemonClient(
         private const val REPLY_LIMIT = 64 * 1024
     }
 }
+
+/** Why a Mac's tunnel does not take a session with many servers when it cannot tell the way out. */
+internal const val MANY_SERVERS_NO_WAY_OUT =
+    "the Mac's way to the internet cannot be told, so the tunnel cannot take a list's rules: choose a server instead"

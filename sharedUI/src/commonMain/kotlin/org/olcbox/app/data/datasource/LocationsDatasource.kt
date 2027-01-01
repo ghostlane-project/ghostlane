@@ -950,10 +950,14 @@ class LocationsRepositoryImpl(
             }
             val active = entries.firstOrNull { it.storageId == bundle.activeLocationId }
                 ?: entries.firstOrNull() ?: return@withLock
+            val url = active.subscriptionUrl.orEmpty()
+            val known = bundle.locations.mapNotNullTo(mutableSetOf()) { it.subscriptionUrl }
             saveBundleUnlocked(
                 bundle.copy(
                     activeLocationId = active.storageId,
-                    settings = bundle.settings.withListByRules(address, true)
+                    // "Lowest latency" is a way of picking a server, which the rules are not.
+                    settings = bundle.settings.withLowestEnabled(url, enabled = false, known)
+                        .withListByRules(address, true)
                 )
             )
         }

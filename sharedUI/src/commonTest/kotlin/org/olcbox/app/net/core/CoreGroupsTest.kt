@@ -300,4 +300,16 @@ class CoreGroupsTest {
         assertEquals("noauth", inbounds.single().getValue("settings").jsonObject["auth"].text())
         assertEquals(build(input(list())).tags, session.tags)
     }
+
+    @Test
+    fun besideATunnelTheAppsOwnPortGoesByTheLine() {
+        val groups = input(list())
+        val system = CoreInbound.groups(groups, CoreInbound.Plan(CoreInbound.System(10808, login)))
+        val first = system.json().list("routing", "rules").first()
+        assertEquals(listOf(login.username), first["user"].texts())
+        assertEquals(system.json().list("routing", "balancers").first()["tag"].text(), first["balancerTag"].text())
+        // A proxy's port is the other programs' too: they go by the rules.
+        val proxy = CoreInbound.groups(groups, CoreInbound.Plan(CoreInbound.Proxy(10808, login)))
+        assertTrue(proxy.json().list("routing", "rules").none { it["user"] != null })
+    }
 }

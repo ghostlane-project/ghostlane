@@ -323,6 +323,8 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
         return measured.takeIf { status.value is VpnStatus.Connected && OlcboxVpnState.channelProbe === session }
     }
 
+    override val takesGroups: Boolean get() = true
+
     override val canProbeTransports: Boolean get() = true
 
     /**

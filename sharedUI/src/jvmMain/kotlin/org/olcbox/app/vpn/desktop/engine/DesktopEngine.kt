@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withTimeoutOrNull
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.OutboundSpec
@@ -204,7 +206,9 @@ internal class LineRequest(
      */
     val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> },
     /** The system's tunnel the line's core serves beside [port], which then demands [login]; null where another program does. */
-    val tunnel: EngineTunnel? = null
+    val tunnel: EngineTunnel? = null,
+    /** Set when the session goes by its list's rules: the line is then the list's servers, and [spec] is not read. */
+    val groups: GroupsLaunch? = null
 )
 
 /**
@@ -249,6 +253,8 @@ internal class LineStarted(
     val server: String? = null,
     /** The address of the second server the line's answers come from; null for a line with one server. */
     val download: String? = null,
+    /** What was written for a session with groups; null for a line of one server. */
+    val groups: GroupsSession? = null,
 )
 
 internal interface LineEngine {

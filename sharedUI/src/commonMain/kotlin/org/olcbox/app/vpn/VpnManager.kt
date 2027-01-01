@@ -113,6 +113,9 @@ interface VpnManager {
      */
     suspend fun probeTransport(locationConfig: LocationConfig): Boolean? = null
 
+    /** Whether a session here can go by a list's rules: its servers, groups and rules in one core. */
+    val takesGroups: Boolean get() = false
+
     /** Whether [probeTransport] can answer here; smart connect runs only where it can. */
     val canProbeTransports: Boolean get() = false
 

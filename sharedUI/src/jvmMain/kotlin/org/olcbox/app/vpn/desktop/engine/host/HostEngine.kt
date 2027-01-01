@@ -23,6 +23,9 @@ import org.olcbox.app.net.core.CoreInbound
 import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreRefusal
 import org.olcbox.app.net.core.CoreRouting
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.GroupsSession
+import org.olcbox.app.net.core.ProgramSupport
 import org.olcbox.app.vpn.DesktopLanProxy
 import org.olcbox.app.vpn.DesktopSocksProxySettings
 import org.olcbox.app.vpn.LanCores
@@ -126,6 +129,7 @@ internal object HostSession {
         val lan: CoreInbound.Lan?,
         val geodataDir: String? = null,
         val setsLeftOut: Boolean = false,
+        val groups: GroupsSession? = null,
     )
 
     /** The words a refused line is reported in, before what the builder says of it. */
@@ -150,9 +154,10 @@ internal object HostSession {
         setsDir: suspend (key: String) -> String? = { null },
         defaultInterface: () -> String?,
     ): Line {
+        val bind = request.bindInterface ?: if (request.autoDetectInterface) defaultInterface() else null
+        request.groups?.let { return groups(request, it, lanSettings, bind) }
         val asked = request.spec
         CoreLines.of(asked) ?: refuse(CoreRefusal.noLine(asked))
-        val bind = request.bindInterface ?: if (request.autoDetectInterface) defaultInterface() else null
         val named = !XrayConfig.isIpLiteral(asked.host)
         val pinned = if (named) CoreLines.pinHost(asked, serverAddress(asked.host, request.serverResolver, bind)) else asked
         val whole = CoreLines.downloadName(pinned)
@@ -166,12 +171,7 @@ internal object HostSession {
         val blockedOnly = rules?.policy == Routing.Policy.BlockedOnly
         val geodataPath = if (blockedOnly) (geodataDir ?: refuse(CoreConfig.BLOCKED_ONLY_REFUSAL))() else handed.geodataDir
         val geodata = (rules?.policy as? Routing.Policy.Bypass)?.let { XrayGeodata.lists(it.region) }
-        val lan = if (lanSettings.shareOnLan) {
-            CoreInbound.Lan(
-                lanSettings.lanAddress, lanSettings.lanPort,
-                SocksLogin(lanSettings.lanUsername, lanSettings.lanPassword),
-            )
-        } else null
+        val lan = lanInbound(lanSettings)
         val plan = CoreInbound.Plan(own(request.port, request.login, request.tunnel), lan)
         CoreInbound.refusal(plan)?.let { refuse(it) }
         val core = try {
@@ -181,6 +181,37 @@ internal object HostSession {
         }
         return Line(spec, core, bind, named, lan, geodataPath, handed.setsLeftOut)
     }
+
+    /**
+     * A session that goes by its list's rules. No server is looked up or pinned: the core does that
+     * as it dials, asking the resolvers named here, on the interface the session is bound to.
+     */
+    private fun groups(
+        request: LineRequest,
+        launch: GroupsLaunch,
+        lanSettings: DesktopSocksProxySettings,
+        bind: String?,
+    ): Line {
+        val input = launch.input(
+            routing = request.routing,
+            resolvers = request.serverResolver as? DirectDns.Servers ?: DirectDns.Servers(emptyList()),
+            programs = ProgramSupport.BY_PATH,
+        )
+        val lan = lanInbound(lanSettings)
+        val plan = CoreInbound.Plan(own(request.port, request.login, request.tunnel), lan)
+        CoreInbound.refusal(plan)?.let { refuse(it) }
+        val session = try {
+            CoreInbound.groups(input, plan, request.verboseLogs)
+        } catch (e: IllegalArgumentException) {
+            refuse(e.message ?: "the core refuses this config")
+        }
+        return Line(request.spec, session.config, bind, pinned = false, lan, groups = session)
+    }
+
+    private fun lanInbound(settings: DesktopSocksProxySettings): CoreInbound.Lan? =
+        if (!settings.shareOnLan) null else CoreInbound.Lan(
+            settings.lanAddress, settings.lanPort, SocksLogin(settings.lanUsername, settings.lanPassword),
+        )
 
     /**
      * Who a relay's line asks for the names on the way to the relay: inside a
@@ -301,8 +332,12 @@ private class HostLine(
         if (request.autoDetectInterface && line.bind == null) {
             log("$NAME: no default interface was found, so the line's sockets are not bound to one")
         }
-        val download = CoreLines.downloadServer(line.spec)
-        request.beforeLaunch(line.spec.host, download)
+        // A session with groups has many servers and no one address to be told of.
+        val download = if (line.groups == null) CoreLines.downloadServer(line.spec) else null
+        if (line.groups == null) request.beforeLaunch(line.spec.host, download)
+        line.groups?.leftOut?.takeIf { it.isNotEmpty() }?.let { out ->
+            log("$NAME: rules left out here: " + out.entries.joinToString { "${it.key} ${it.value}" })
+        }
         val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir, tunnel = request.tunnel)
         val tunnel = request.tunnel?.newRun()
         val onEvent = { event: HostEvent ->
@@ -339,6 +374,7 @@ private class HostLine(
             exitCode = { run.exitCode() },
             server = line.spec.host.takeIf { line.pinned },
             download = download,
+            groups = line.groups,
         )
     }
 
