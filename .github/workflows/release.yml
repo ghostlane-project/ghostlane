@@ -3407,8 +3407,8 @@ jobs:
   # published (speed-series.yml). Nobody waits for it: the release is what it is
   # without it, and its file comes to the release's page an hour or two later.
   speed-series:
-    needs: [release_version, publish-nightly]
-    if: ${{ !cancelled() && needs.publish-nightly.result == 'success' }}
+    needs: [plan, release_version, publish-nightly]
+    if: ${{ !cancelled() && needs.plan.outputs.signed == 'true' && needs.publish-nightly.result == 'success' }}
     permissions:
       contents: write
     uses: ./.github/workflows/speed-series.yml
