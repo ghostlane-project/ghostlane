@@ -67,6 +67,14 @@ class GroupsLaunchTest {
         assertEquals(emptyMap(), launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", null)).choices)
     }
 
+    @Test fun aLineStartedAgainGoesByTheSitesOfNow() {
+        val launch = assertNotNull(groupsLaunch(bundle, groups))
+        val later = launch.withChoicesOf(bundle.settings.withOwnSite(list, "bank.example", GroupTarget.Server("NL")))
+        assertEquals(listOf("bank.example"), later.sites.map { it.site })
+        assertNotEquals(launch.built.sites, later.built.sites)
+        assertEquals(launch.built.list, later.built.list)
+    }
+
     @Test fun whatASessionIsBuiltFromNamesTheListAndTheSitesButNoChoice() {
         val launch = assertNotNull(groupsLaunch(bundle, groups))
         assertEquals(launch.built, launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", "DE")).built)

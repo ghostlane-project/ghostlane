@@ -73,11 +73,11 @@ class GroupsLaunch(
     fun with(sets: ListSetsReady) = GroupsLaunch(url, label, groups, servers, choices, sets, sites)
 
     /**
-     * This launch with the choices [settings] keep now. A line that is started again is started
-     * from what the session began with, and the person may have chosen since.
+     * This launch with the choices and the own sites [settings] keep now. A line that is started
+     * again is started from what the session began with, and the person may have changed both since.
      */
     fun withChoicesOf(settings: SubscriptionSettings) =
-        GroupsLaunch(url, label, groups, servers, settings.groupChoicesOf(url), sets, sites)
+        GroupsLaunch(url, label, groups, servers, settings.groupChoicesOf(url), sets, settings.ownSitesOf(url))
 
     /**
      * What the builder is given. Of [routing] only what the person wrote themselves is kept, their
