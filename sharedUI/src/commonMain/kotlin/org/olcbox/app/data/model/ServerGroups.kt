@@ -167,6 +167,24 @@ data class RuleSet(
     val interval: Int = 0
 )
 
+/**
+ * A site of the person's own in one list: a name, which covers everything under it, or an address
+ * range, in the spelling of [org.olcbox.app.net.RoutingRule]; and where they want it to go. Kept by
+ * the list's address beside their choices in its groups.
+ */
+@Serializable
+data class OwnSite(
+    @SerialName("subscription_url")
+    val subscriptionUrl: String,
+    val site: String,
+    val to: GroupTarget
+) {
+    companion object {
+        /** The most a list holds: each is a rule of the core, beside the list's own. */
+        const val PER_LIST = 500
+    }
+}
+
 /** What is taken of one list. A list is a stranger's text: what is over is left out and counted, never a failure. */
 object ListGroupsLimits {
     /** Far above the largest public template (29); every group is a balancer of the core and a row of the screen. */

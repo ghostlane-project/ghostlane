@@ -102,6 +102,6 @@ class GroupsControlTest {
              "rule":3,"groups":[],"site":null,"program":null,"uplinkBytes":1,"downlinkBytes":2}]}"""
         val (open, ended) = control.connections().first()
         assertEquals(FlowState(1, "example.com", 443, "tcp", 4, "Main", "Oslo", "org.example", 5, 9, false), open)
-        assertEquals(FlowState(4, "192.0.2.1", 5000, "udp", null, null, "No VPN", null, 1, 2, true), ended)
+        assertEquals(FlowState(4, "192.0.2.1", 5000, "udp", null, null, "No VPN", null, 1, 2, true, FlowKind.DIRECT), ended)
     }
 }

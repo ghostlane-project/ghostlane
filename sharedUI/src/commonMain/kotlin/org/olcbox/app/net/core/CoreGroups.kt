@@ -18,9 +18,11 @@ import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupRule
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.OwnSite
 import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.net.CustomRules
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.RoutingRule
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.cidrs
@@ -59,6 +61,8 @@ data class GroupsInput(
     val resolverPort: Int = 53,
     /** Who answers for the rules by address, asked through the rest. */
     val rulesResolver: String = XrayConfig.REMOTE_DNS_SERVER,
+    /** The person's own sites of this list: before every rule of the list, after the local network. */
+    val sites: List<OwnSite> = emptyList(),
 )
 
 /** A `core.json` with groups, and what whoever shows and runs it has to know. */
@@ -235,6 +239,26 @@ private class Plan(private val input: GroupsInput) {
         (translated(rule) + ofSets(rule)).map { it.from(at) }
     }
 
+    /**
+     * The person's own sites as rules, the narrower first: what they said of `mail.example.com`
+     * is not to be taken by what they said of `example.com`.
+     */
+    val own: List<CoreRule> = input.sites
+        .mapNotNull { own -> RoutingRule.parse(own.site)?.let { own.to to it } }
+        .sortedByDescending { (_, site) ->
+            when (site) {
+                is RoutingRule.Domain -> site.name.count { it == '.' }
+                is RoutingRule.Cidr -> site.prefixLength
+            }
+        }
+        .map { (to, site) ->
+            when (site) {
+                is RoutingRule.Domain -> CoreRule(to, domain = listOf("domain:${site.name}"))
+                // Only an address the connection has: a name is not looked up to meet it.
+                is RoutingRule.Cidr -> CoreRule(to, ip = listOf(site.prefix), resolve = false)
+            }
+        }
+
     /** What the classical sets of [rule] say beyond their entries, in the rule's place and with its target. */
     private fun ofSets(rule: GroupRule): List<CoreRule> = rule.sets.flatMap { name ->
         input.sets[name]?.rest.orEmpty().flatMap { line ->
@@ -378,6 +402,7 @@ private class Plan(private val input: GroupsInput) {
         /** In the order they get their tags. */
         val servers: List<Dialled>,
         val rules: List<CoreRule>,
+        val own: List<CoreRule>,
         val rest: GroupTarget,
         /**
          * Where what has to go through a server goes: the line login, the
@@ -397,6 +422,7 @@ private class Plan(private val input: GroupsInput) {
         }
         leave("group", input.groups.groups.size - kept.usableGroups)
         leave("rule", rules.size - kept.reached.rules.size)
+        leave("site", input.sites.size - kept.reached.own.size)
         return kept.reached
     }
 
@@ -412,6 +438,8 @@ private class Plan(private val input: GroupsInput) {
             is GroupTarget.Direct, is GroupTarget.Block -> true
         }
         val kept = rules.filter { there(it.to) }
+        // One whose server or group left the list is left out; the screen of the sites says so.
+        val keptOwn = own.filter { there(it.to) }
         // A rest that cannot be followed goes where a `MATCH` that cannot does: the first group.
         val rest = input.groups.rest.takeIf(::there)
             ?: input.groups.groups.firstOrNull { it.name in usable }?.let { GroupTarget.Group(it.name) }
@@ -441,6 +469,8 @@ private class Plan(private val input: GroupsInput) {
         }
         visit(rest)
         visit(line)
+        // Before the list's, so that a limit on servers cuts none the person named.
+        keptOwn.forEach { visit(it.to) }
         kept.forEach { visit(it.to) }
         val groups = input.groups.groups.mapNotNull { usable[it.name] }.filter { it.group.name in reachedGroups }.distinctBy { it.group.name }
         // What is in use first, so that a limit does not cut it.
@@ -451,7 +481,7 @@ private class Plan(private val input: GroupsInput) {
             val made = dialled.getValue(server.name)
             names.getOrPut(byKey.getOrPut(made.key) { made }) { server.name }
         }
-        return Walked(Reached(groups, names.keys.toList(), kept, rest, line, names), usable.size)
+        return Walked(Reached(groups, names.keys.toList(), kept, keptOwn, rest, line, names), usable.size)
     }
 
     fun key(name: String): String = dialled.getValue(name).key
@@ -576,6 +606,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
                 }
                 // Only an address the connection has: no name is looked up to learn it is local.
                 list(CoreRule(GroupTarget.Direct(), ip = XrayConfig.PRIVATE_RANGES, resolve = false), direct)
+                // Said of this list and of one site: before "Your rules" of the settings too.
+                for (site in reached.own) list(site, way(site.to))
                 val custom = input.custom
                 list(CoreRule(GroupTarget.Direct(), domain = custom.direct.domains.map { "domain:$it" }), direct)
                 list(CoreRule(GroupTarget.Direct(), ip = custom.direct.cidrs, resolve = false), direct)

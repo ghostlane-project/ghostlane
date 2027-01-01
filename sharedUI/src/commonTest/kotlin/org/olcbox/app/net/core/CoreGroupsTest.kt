@@ -13,6 +13,7 @@ import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupRule
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.OwnSite
 import org.olcbox.app.data.model.RuleSet
 import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.data.model.SetBehavior
@@ -322,6 +323,39 @@ class CoreGroupsTest {
         val long = build(input(list(many)))
         assertEquals(CoreGroups.MAX_LIST_RULES + 1, long.listRules().size)
         assertEquals(10, long.leftOut["limit"])
+    }
+
+    @Test fun theirOwnSitesStandAfterTheLocalNetworkAndBeforeEveryOtherRule() {
+        val rules = listOf(GroupRule(group("Fast"), names = listOf("domain:listed.example.com")))
+        val custom = CustomRules.of(listOf("mine.example.com"), emptyList())
+        val session = build(
+            input(list(rules, groups = listOf(main, fast)), custom = custom).copy(
+                sites = listOf(
+                    OwnSite("x", "example.com", GroupTarget.Direct()),
+                    OwnSite("x", "a.example.com", server("Unused")),
+                    OwnSite("x", "198.51.100.0/24", GroupTarget.Block()),
+                    OwnSite("x", "gone.example.com", server("Left the list")),
+                    OwnSite("x", "lost.example.com", group("Left the list too")),
+                )
+            )
+        )
+        val written = session.json().list("routing", "rules")
+        val names = written.map { (it["domain"].texts() + it["ip"].texts()).firstOrNull() }
+        val own = listOf("198.51.100.0/24", "domain:a.example.com", "domain:example.com")
+        // The narrower first: a range by its length, a name by its labels.
+        assertEquals(own, names.filter { it in own })
+        assertTrue(names.indexOf(XrayConfig.PRIVATE_RANGES.first()) < names.indexOf(own.first()), "$names")
+        assertTrue(names.indexOf(own.last()) < names.indexOf("domain:mine.example.com"), "$names")
+        assertTrue(names.indexOf(own.last()) < names.indexOf("domain:listed.example.com"), "$names")
+        // A server only their own site names gets an outbound.
+        assertTrue("Unused" in session.tags.values)
+        assertEquals("Unused", session.target(written[names.indexOf("domain:a.example.com")]))
+        // Nothing of one whose target left the list, and it is counted.
+        assertTrue(names.none { it.orEmpty().startsWith("domain:gone") || it.orEmpty().startsWith("domain:lost") })
+        assertEquals(2, session.leftOut["site"])
+        // None of them is a rule of the list's.
+        assertEquals(session.rules.size, written.size)
+        assertNull(session.rules[names.indexOf("domain:a.example.com")])
     }
 
     @Test fun nothingToChooseIsSaidInWords() {

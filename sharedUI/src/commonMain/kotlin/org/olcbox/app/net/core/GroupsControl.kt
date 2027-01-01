@@ -46,8 +46,12 @@ data class FlowState(
     val program: String?,
     val sent: Long,
     val received: Long,
-    val ended: Boolean
+    val ended: Boolean,
+    /** Through a server, past the VPN, or stopped: [server] of the latter two is the list's own word. */
+    val kind: FlowKind = FlowKind.SERVER
 )
+
+enum class FlowKind { SERVER, DIRECT, BLOCKED }
 
 /**
  * A running session with groups, as the screens see and steer it. Everything is named as the list
@@ -181,7 +185,12 @@ class SessionGroupsControl(
             program = connection.text("program"),
             sent = connection.number("uplinkBytes") ?: 0,
             received = connection.number("downlinkBytes") ?: 0,
-            ended = ended
+            ended = ended,
+            kind = when (outbound) {
+                CoreGroups.DIRECT -> FlowKind.DIRECT
+                CoreRouting.BLOCK -> FlowKind.BLOCKED
+                else -> FlowKind.SERVER
+            }
         )
     }
 

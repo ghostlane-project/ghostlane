@@ -191,7 +191,11 @@ data class SubscriptionSettings(
      * it, for everything that names, refreshes or shares by that. Ask [goesByRules], not this.
      */
     @SerialName("lists_by_rules")
-    val listsByRules: Set<String> = emptySet()
+    val listsByRules: Set<String> = emptySet(),
+
+    /** The person's own sites of their lists, the newest last: they stand before every rule of the list. */
+    @SerialName("own_sites")
+    val ownSites: List<OwnSite> = emptyList()
 ) {
     fun normalized(): SubscriptionSettings = copy(
         updateIntervalHours = updateIntervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS),
@@ -200,6 +204,15 @@ data class SubscriptionSettings(
         providerRoutingOffUrls = providerRoutingOffUrls.addresses(),
         listsByRules = listsByRules.addresses(),
         transportFilter = transportFilter?.trim()?.takeIf(String::isNotEmpty),
+        ownSites = ownSites
+            .map { it.copy(subscriptionUrl = ListAddress.of(it.subscriptionUrl.trim()).address) }
+            .filter { it.subscriptionUrl.isNotEmpty() && it.site.isNotEmpty() }
+            // One way to a site of a list, the last one written, and no more of a list than it holds.
+            .associateBy { it.subscriptionUrl to it.site }
+            .values
+            .groupBy { it.subscriptionUrl }
+            .values
+            .flatMap { it.takeLast(OwnSite.PER_LIST) },
         groupChoices = groupChoices
             .map { it.copy(subscriptionUrl = ListAddress.of(it.subscriptionUrl.trim()).address) }
             .filter { it.subscriptionUrl.isNotEmpty() && it.group.isNotEmpty() && it.member.isNotEmpty() }
@@ -292,6 +305,7 @@ data class SubscriptionSettings(
             providerRoutingOffUrls = providerRoutingOffUrls - url,
             groupChoices = groupChoices.filterNot { it.subscriptionUrl.trim() == url },
             listsByRules = listsByRules - url,
+            ownSites = ownSites.filterNot { it.subscriptionUrl.trim() == url },
             pinnedLocations = pinnedLocations.filterNot { it.subscriptionUrl.trim() == url }
         ).normalized()
     }
@@ -310,6 +324,30 @@ data class SubscriptionSettings(
         return copy(groupChoices = chosen).normalized()
     }
 
+    /** The person's own sites of the list at [subscriptionUrl], the newest last. */
+    fun ownSitesOf(subscriptionUrl: String): List<OwnSite> {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        return ownSites.filter { it.subscriptionUrl == url }
+    }
+
+    /**
+     * With [site] of the list at [subscriptionUrl] going [to], or, with none, as the list has it.
+     * A list that is full takes no new site and keeps the ones it has.
+     */
+    fun withOwnSite(subscriptionUrl: String, site: String, to: GroupTarget?): SubscriptionSettings {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        val of = ownSitesOf(url)
+        val known = of.indexOfFirst { it.site == site }
+        if (to != null && known < 0 && of.size >= OwnSite.PER_LIST) return this
+        val changed = when {
+            to == null -> of.filterNot { it.site == site }
+            // A changed one stays where it stood in the screen that lists them.
+            known >= 0 -> of.toMutableList().also { it[known] = OwnSite(url, site, to) }
+            else -> of + OwnSite(url, site, to)
+        }
+        return copy(ownSites = ownSites.filterNot { it.subscriptionUrl == url } + changed).normalized()
+    }
+
     /** With the list at [subscriptionUrl] going by its rules, or by a server of it. */
     fun withListByRules(subscriptionUrl: String, byRules: Boolean): SubscriptionSettings {
         val url = ListAddress.of(subscriptionUrl.trim()).address
@@ -322,8 +360,11 @@ data class SubscriptionSettings(
         val old = ListAddress.of(from.trim()).address
         val new = ListAddress.of(to.trim()).address
         if (old == new) return this
-        if (old !in listsByRules && groupChoices.none { it.subscriptionUrl == old }) return this
+        if (old !in listsByRules && groupChoices.none { it.subscriptionUrl == old } &&
+            ownSites.none { it.subscriptionUrl == old }
+        ) return this
         return copy(
+            ownSites = ownSites.map { if (it.subscriptionUrl == old) it.copy(subscriptionUrl = new) else it },
             listsByRules = if (old in listsByRules) listsByRules - old + new else listsByRules,
             groupChoices = groupChoices.map { if (it.subscriptionUrl == old) it.copy(subscriptionUrl = new) else it }
         ).normalized()

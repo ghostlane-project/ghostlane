@@ -10,6 +10,7 @@ import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupRule
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.OwnSite
 import org.olcbox.app.data.model.RuleSet
 import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.data.model.SetBehavior
@@ -262,6 +263,49 @@ class CoreGroupsEngineTest {
             assertEquals("b", get(port, "byaddr.example.com"), "a rule by address has the name looked up")
             assertTrue("byaddr.example.com" in askedBy("a"), "through the rest's member: $asked")
             assertTrue("byaddr.example.com" !in askedBy("direct"), "$asked")
+        }
+    }
+
+    @Test
+    fun aSiteOfTheirOwnGoesWhereThePersonSaidAndBackOnceRemoved() {
+        val ports = listOf("a", "b", "c").associateWith(::socksServer)
+        val page = httpServer("direct")
+        val dns = dnsServer()
+        val servers = ports.mapValues { (name, port) -> spec("socks://127.0.0.1:$port#$name") }
+        fun select(name: String, member: String) =
+            ServerGroup(name, GroupKind.SELECT, listOf(GroupTarget.Server(member)), member)
+        val list = ListGroups(
+            listOf(select("Main", "a"), select("Video", "b")),
+            listOf(GroupRule(GroupTarget.Group("Video"), names = listOf("domain:video.example.com"))),
+            rest = GroupTarget.Group("Main")
+        )
+        // "c" is a member of no group: a server that only a site of the person's own names.
+        fun own(vararg sites: Pair<String, GroupTarget>) = GroupsInput(
+            list, servers, listOf("127.0.0.1"), ProgramSupport.NONE, 10, resolverPort = dns,
+            rulesResolver = "tcp://10.53.53.53", sites = sites.map { OwnSite("x", it.first, it.second) }
+        )
+        val c = GroupTarget.Server("c")
+
+        running(
+            own(
+                "video.example.com" to c,
+                "example.org" to c,
+                "direct.example.org" to GroupTarget.Direct(),
+                "not.example.org" to GroupTarget.Block(),
+                "198.51.100.0/24" to GroupTarget.Group("Video"),
+            )
+        ) { port ->
+            assertEquals("c", get(port, "video.example.com"), "before the list's rule")
+            assertEquals("c", get(port, "one.video.example.com"), "and everything under it")
+            assertEquals("c", get(port, "example.org"))
+            assertEquals("direct", get(port, "direct.example.org", page), "the narrower of their own wins")
+            assertTrue(runCatching { get(port, "not.example.org") }.isFailure, "not let through")
+            assertEquals("b", get(port, "198.51.100.7"), "a range of addresses, to a group")
+            assertEquals("a", get(port, "other.example.com"), "the rest is as it was")
+        }
+
+        running(own()) { port ->
+            assertEquals("b", get(port, "video.example.com"), "removed, it goes back")
         }
     }
 

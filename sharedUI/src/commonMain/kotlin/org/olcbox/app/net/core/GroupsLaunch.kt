@@ -3,6 +3,7 @@ package org.olcbox.app.net.core
 import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.ListGroupsLimits
 import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.model.OwnSite
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.model.activeListUrl
 import org.olcbox.app.data.model.goesByRules
@@ -29,15 +30,17 @@ class GroupsLaunch(
     val choices: Map<String, String>,
     /** What of the list's sets and country lists is on the device. */
     val sets: ListSetsReady = ListSetsReady(),
+    /** The person's own sites of this list. */
+    val sites: List<OwnSite> = emptyList(),
 ) {
-    fun with(sets: ListSetsReady) = GroupsLaunch(url, label, groups, servers, choices, sets)
+    fun with(sets: ListSetsReady) = GroupsLaunch(url, label, groups, servers, choices, sets, sites)
 
     /**
      * This launch with the choices [settings] keep now. A line that is started again is started
      * from what the session began with, and the person may have chosen since.
      */
     fun withChoicesOf(settings: SubscriptionSettings) =
-        GroupsLaunch(url, label, groups, servers, settings.groupChoicesOf(url), sets)
+        GroupsLaunch(url, label, groups, servers, settings.groupChoicesOf(url), sets, sites)
 
     /**
      * What the builder is given. Of [routing] only what the person wrote themselves is kept, their
@@ -59,6 +62,7 @@ class GroupsLaunch(
             sets = sets.sets,
             geo = sets.geo,
             choices = choices,
+            sites = sites,
             custom = own?.custom ?: org.olcbox.app.net.CustomRules.NONE,
             outsideApps = own?.outsideApps.orEmpty(),
         )
@@ -87,6 +91,7 @@ fun groupsLaunch(bundle: LocationBundleV4, groups: ListGroups?): GroupsLaunch? {
         groups = groups,
         servers = servers,
         choices = bundle.settings.groupChoicesOf(url),
+        sites = bundle.settings.ownSitesOf(url),
     )
 }
 
