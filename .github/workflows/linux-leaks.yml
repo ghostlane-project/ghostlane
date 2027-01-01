@@ -12,17 +12,18 @@ jobs:
   facts:
     name: facts ${{ matrix.n }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 6
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 5
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - name: The machine, and a browser's start without an answer to names
         run: |
           set +e
           say() { echo "LAB $(cat /sys/class/dmi/id/sys_vendor) | $*"; }
+          grep -qi microsoft /sys/class/dmi/id/sys_vendor && { say "known already"; exit 0; }
           name="$(hostname)"
           say "hostname $name, fqdn $(timeout 20 hostname -f 2>&1)"
           say "hosts file: $(grep -v '^#' /etc/hosts | tr -s ' \t\n' ' ;')"
@@ -32,19 +33,20 @@ jobs:
           say "the name alone: $(getent ahosts "$name" | head -2 | tr '\n' ';')"
           sudo apt-get install -y -qq strace > /dev/null 2>&1
           took() { local from; from=$(date +%s.%N); "$@" > /dev/null 2>&1; local code=$?; python3 -c "import sys,time; print('%.1f s, exit %s' % (time.time()-float(sys.argv[1]), sys.argv[2]))" "$from" "$code"; }
-          start() { p="$(mktemp -d /tmp/ff.XXXXXX)"; timeout -k 2 40 firefox --no-remote --profile "$p" --headless --screenshot /tmp/s.png about:blank; }
+          start() { p="$(mktemp -d /tmp/ff.XXXXXX)"; timeout -k 2 30 firefox --no-remote --profile "$p" --headless --screenshot /tmp/s.png about:blank; }
           export -f start
           say "firefox first start: $(took bash -c start)"
           say "firefox, names answered: $(took bash -c start)"
-          for p in udp tcp; do sudo iptables -I OUTPUT -p $p --dport 53 ! -d 127.0.0.0/8 -j DROP; done
-          sudo ip6tables -I OUTPUT -p udp --dport 53 -j DROP
-          sudo resolvectl flush-caches
-          say "no answers: the name alone took $(took getent hosts "$name")"
-          say "no answers: a foreign name took $(took getent hosts nobody.example.org)"
+          # only while it is asked: the machine's own agent needs its names
+          block() { for p in udp tcp; do sudo iptables "$1" OUTPUT -p $p --dport 53 ! -d 127.0.0.0/8 -j DROP; done; sudo resolvectl flush-caches; }
+          trap 'block -D' EXIT
+          block -I
+          say "no answers: the name alone took $(took timeout 30 getent hosts "$name")"
           say "no answers: firefox took $(took bash -c start)"
           p="$(mktemp -d /tmp/ff.XXXXXX)"
-          timeout -k 2 40 strace -f -tt -s 120 -e trace=network,poll,ppoll -o /tmp/st firefox --no-remote --profile "$p" --headless --screenshot /tmp/s.png about:blank > /dev/null 2>&1
+          timeout -k 2 30 strace -f -tt -s 120 -e trace=network,poll,ppoll -o /tmp/st firefox --no-remote --profile "$p" --headless --screenshot /tmp/s.png about:blank > /dev/null 2>&1
           say "what the start asked: $(grep -aoE 'sendto\([0-9]+, "[^"]{12,90}|sendmmsg\([0-9]+, .{0,160}|connect\([0-9]+, \{sa_family=AF_(INET|UNIX)[^}]{0,80}' /tmp/st | sort | uniq -c | sort -rn | head -14 | tr '\n' '@')"
           echo "127.0.1.1 $name" | sudo tee -a /etc/hosts > /dev/null
           say "no answers, the name in the hosts file: firefox took $(took bash -c start)"
-          exit 0
+          block -D; trap - EXIT
+          say "done"
