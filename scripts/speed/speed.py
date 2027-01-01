@@ -22,8 +22,8 @@ The parts, as the release uses them:
 Measuring needs root: it makes cgroups and a second network and changes the three system settings in SYSTEM; all of it
 it takes back. The programs it starts run as whoever called sudo. The second network stands for another computer: the
 servers are in it, and what the engines are to reach, and a cable between the two is the only way there. For every
-line of lines.py it starts one official server over there and then, try after try, each engine in turn, the order
-moving on by one each time. An engine has one processor thread to itself, and the work on its packets is on it too;
+line of lines.py it starts one official server over there and then, try after try, each engine in turn (`in_turn`). An
+engine has one processor thread to itself, and the work on its packets is on it too;
 what loads it runs on the thread beside it, the servers on another core. A try is the engine started twice. First: its
 start, the first answer through it, a rest, and 500 connections held open. Then, fresh again: one download, one
 upload, and eight downloads at once with a small page fetched again and again beside them, each for the same few
@@ -1363,6 +1363,14 @@ def ceiling(ports, seconds):
     return found
 
 
+def in_turn(names, number):
+    """Who goes in try `number`: each is the first in its turn, and every other time the rest goes the other way round. An
+    engine that starts where a large program has just ended needs two milliseconds more, and no one always gets that."""
+    first = number % len(names)
+    order = names[first:] + names[:first]
+    return order if number % 2 == 0 else order[:1] + order[:0:-1]
+
+
 def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, server_cpus, folder):
     results = {"machine": machine(), "tries": args.tries, "seconds": args.seconds, "ceiling": ceiling(ports, args.seconds), "lines": {}}
     lists = os.path.join(os.path.abspath(args.engines), speed_lines.LISTS)
@@ -1383,8 +1391,7 @@ def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, 
             continue
         try:
             for number in range(args.tries):
-                first = number % len(clients)
-                for name in clients[first:] + clients[:first]:
+                for name in in_turn(clients, number):
                     entry = table[name]
                     if entry["error"]:
                         continue

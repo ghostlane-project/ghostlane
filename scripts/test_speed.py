@@ -385,6 +385,22 @@ class Releases(unittest.TestCase):
         self.assertIsNone(speed.before("1.0.99", known))
 
 
+class Turns(unittest.TestCase):
+    def test_every_engine_goes_once_in_a_try_and_first_in_its_turn(self):
+        names = ["a", "b", "c", "d", "e"]
+        turns = [speed.in_turn(names, number) for number in range(10)]
+        for turn in turns:
+            self.assertEqual(sorted(turn), names)
+        self.assertEqual([turn[0] for turn in turns[:5]], names)
+        self.assertEqual(speed.in_turn(["a"], 3), ["a"])
+
+    def test_no_engine_always_follows_the_same_one(self):
+        names = ["a", "b", "c", "d", "e"]
+        for name in names:
+            before = {turn[turn.index(name) - 1] for turn in (speed.in_turn(names, number) for number in range(5)) if turn[0] != name}
+            self.assertEqual(len(before), 2, name)
+
+
 class Workflow(unittest.TestCase):
     def test_every_line_has_a_job_of_its_own(self):
         with open(os.path.join(HERE, "..", "..", ".github", "workflows", "speed.yml"), encoding="utf-8") as f:
