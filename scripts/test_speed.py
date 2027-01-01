@@ -300,6 +300,11 @@ class Carried(unittest.TestCase):
                 speed.Way.socks = None
         return [float(word) for word in said.getvalue().split()]
 
+    def test_the_programs_beside_the_downloads_are_there(self):
+        for words in ("pages", "call"):
+            said = subprocess.run([sys.executable, "-I", os.path.join(HERE, "speed.py"), words, "-h"], capture_output=True, text=True)
+            self.assertEqual(0, said.returncode, said.stderr)
+
     def test_a_call_says_how_late_its_packets_are(self):
         late, lost = self.called()
         self.assertEqual(0, lost)

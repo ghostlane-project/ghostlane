@@ -78,8 +78,8 @@ Once more with the largest public routing lists loaded, each engine reading them
 in the compact form its project has for that: there only the start and the memory
 count.
 
-In the first three tries each engine is started twice more, for what large loads on a
-short cable do not show:
+In the first three tries each engine is started three times more, for what large loads on
+a short cable do not show:
 
 - **New connections.** Thirty-two at a time are opened, asked one thing and closed, again
   and again. Told is the engine's processor time for a thousand of them: a page of today

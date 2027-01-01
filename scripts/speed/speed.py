@@ -27,8 +27,8 @@ moving on by one each time. An engine has one processor thread to itself, and th
 what loads it runs on the thread beside it, the servers on another core. A try is the engine started twice. First: its
 start, the first answer through it, a rest, and 500 connections held open. Then, fresh again: one download, one
 upload, and eight downloads at once with a small page fetched again and again beside them, each for the same few
-seconds. The first few tries have two starts more: many new connections and a call beside eight downloads; and a page
-and a download over the line between two towns, a router with a delay, a limit and some loss (ROAD).
+seconds. The first few tries have three starts more: many new connections; a call beside eight downloads; and a page and
+a download over the line between two towns, a router with a delay, a limit and some loss (ROAD).
 
 What is carried is TLS 1.3, as nearly all of a person's traffic is: a real handshake, two short exchanges, and then
 records of the right shape full of random bytes, so that the load is not spent on a cipher. It matters: with the
@@ -1184,21 +1184,28 @@ def moving(group, ports, seconds, page_cpus, tls):
     return result
 
 
-def among_others(command, ports, cpus, seconds, log, page_cpus, line):
-    """What small things cost: many new connections, and a call beside eight downloads. An engine that does not carry
-    packets has no number for the call."""
+def new_connections(command, ports, cpus, seconds, log):
+    """What many new connections cost the engine."""
     group, _, _ = started(command, ports[0], cpus, log)
     try:
         cpu, began = group.cpu_seconds(), time.monotonic()
         count = opened(ports[0], seconds / 2)
-        result = {"opens": count / (time.monotonic() - began), "open_cpu": (group.cpu_seconds() - cpu) / count * 1000}
+        return {"opens": count / (time.monotonic() - began), "open_cpu": (group.cpu_seconds() - cpu) / count * 1000}
+    finally:
+        group.end()
+
+
+def a_call(command, ports, cpus, seconds, log, page_cpus, line):
+    """How late a call's packets are beside eight downloads. An engine that does not carry packets has no number."""
+    group, _, _ = started(command, ports[0], cpus, log)
+    try:
         load = Load(ports[0], "D", 8, speed_lines.inside_tls(line))
         try:
             time.sleep(0.5)
-            result["call_ms"], result["call_lost"] = beside(page_cpus, "call", Way.socks or 0, ports[1], seconds, seconds=seconds)("a call")
+            late, lost = beside(page_cpus, "call", Way.socks or 0, ports[1], seconds, seconds=seconds)("a call")
         finally:
             load.stop()
-        return result
+        return {"call_ms": late, "call_lost": lost}
     finally:
         group.end()
 
@@ -1228,10 +1235,10 @@ def on_the_road(command, ports, cpus, seconds, log, line):
 
 def further(command, ports, cpus, seconds, log, page_cpus, line):
     """What the cable and the large loads do not show. What fails here leaves its own numbers out and no others."""
-    found, last = {}, [lambda: among_others(command, ports, cpus, seconds, log, page_cpus, line)]
+    found, parts = {}, [lambda: new_connections(command, ports, cpus, seconds, log), lambda: a_call(command, ports, cpus, seconds, log, page_cpus, line)]
     if Road.there and speed_lines.server_kind(speed_lines.server_line(line)) != "olcrtc":  # a room is not at the server's address
-        last.append(lambda: on_the_road(command, ports, cpus, seconds, log, line))
-    for part in last:
+        parts.append(lambda: on_the_road(command, ports, cpus, seconds, log, line))
+    for part in parts:
         try:
             found.update(part())
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
@@ -1451,6 +1458,10 @@ def main():
     reader.add_argument("port", type=int)
     reader.add_argument("seconds", type=float)
     reader.add_argument("--tls", action="store_true")
+    caller_ = parts.add_parser("call")  # and beside eight more of them
+    caller_.add_argument("socks", type=int)
+    caller_.add_argument("port", type=int)
+    caller_.add_argument("seconds", type=float)
     whole = parts.add_parser("run")
     whole.add_argument("--quick", action="store_true", help="the first protocol alone, three tries")
     whole.add_argument("--version", help="the release of Ghostlane to measure, such as 1.0.557; the latest one if not given")
@@ -1477,6 +1488,8 @@ def main():
         pins()
     elif args.part == "pages":
         pages(args.socks, args.port, args.seconds, args.tls)
+    elif args.part == "call":
+        call(args.socks, args.port, args.seconds)
     elif args.part == "latest":
         version = args.version or latest()
         print(before(version, releases()) or "" if args.before else version)

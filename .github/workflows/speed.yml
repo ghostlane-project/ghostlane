@@ -14,12 +14,13 @@ on:
         required: false
 permissions:
   contents: read
+  actions: read
 jobs:
   road:
     strategy:
       fail-fast: false
       matrix:
-        lines: [reality, "hysteria2,tuic", "xhttp,grpc", "trojan,vmess", "shadowsocks,anytls", "wireguard,masque", vpn]
+        lines: ["reality,websocket", "hysteria2,tuic", "xhttp,grpc", "trojan,vmess", "shadowsocks,anytls", "wireguard,amneziawg,masque", "vpn,httpupgrade"]
     name: ${{ matrix.lines }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -38,7 +39,30 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I scripts/speed/speed.py fetch engines
-          python3 -I scripts/speed/speed.py release now
+      - name: The program of the release that is being built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: Ghostlane-cli-linux
+          path: built
+          run-id: 53115974206
+          github-token: ${{ github.token }}
+      - name: Unpack it
+        run: |
+          set -euo pipefail
+          mkdir -p now
+          tar -xzf "$(find built -name 'ghostlane-cli-*-linux-amd64.tar.gz' | head -1)" -C now
+          ls -la "$(find now -name ghostlane-engine -type f)"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        if: contains(matrix.lines, 'amneziawg')
+        with:
+          go-version: '1.26.5'
+          cache: false
+      - name: AmneziaWG's server
+        if: contains(matrix.lines, 'amneziawg')
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOBIN="$RUNNER_TEMP/bin" go install -trimpath github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261221
+          sudo install "$RUNNER_TEMP/bin/amneziawg-go" /usr/local/bin/
       - name: Measure
         env:
           MEASURED: ${{ matrix.lines }}
