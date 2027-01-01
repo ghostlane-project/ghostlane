@@ -58,7 +58,8 @@ class AppActivity : ComponentActivity() {
             locationsRepository = locationsRepository,
             configImporter = configImporter,
             logExporter = logExporter,
-            providerSets = AndroidProviderSets.keeper(applicationContext)
+            providerSets = AndroidProviderSets.keeper(applicationContext),
+            listSets = AndroidProviderSets.listSets(applicationContext)
         )
         val locationViewModel = LocationViewModel(
             locationsRepository = locationsRepository,

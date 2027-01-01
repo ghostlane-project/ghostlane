@@ -20,6 +20,11 @@ object DesktopProviderSets {
     /** The one keeper of the process: two of them would download the same files beside each other. */
     fun keeper(): ProviderSetsKeeper = keeper
 
+    private val sets by lazy { ListSetsKeeper(store, EngineSetsConverter()) }
+
+    /** What the rules of the lists that go by them name, in the same folder; one for the process. */
+    fun listSets(): ListSetsKeeper = sets
+
     /** The groups of the lists, in the same folder. */
     fun listGroups(): ListGroupsKeeper = ListGroupsKeeper(store)
 

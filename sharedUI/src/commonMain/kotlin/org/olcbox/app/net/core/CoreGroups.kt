@@ -19,9 +19,7 @@ import org.olcbox.app.data.model.GroupRule
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.ServerGroup
-import org.olcbox.app.data.model.SetBehavior
 import org.olcbox.app.net.CustomRules
-import org.olcbox.app.net.ListedSets
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
@@ -53,9 +51,9 @@ data class GroupsInput(
     val custom: CustomRules = CustomRules.NONE,
     /** Programs the person keeps outside the line. */
     val outsideApps: List<String> = emptyList(),
-    /** The list's sets that are in [ListedSets.FILE], by name, each with its entry there. */
-    val sets: Map<String, String> = emptyMap(),
-    /** The same for `geosite:` and `geoip:` entries, by the entry as a rule writes it. */
+    /** The list's sets that are on the device, by name. */
+    val sets: Map<String, SetEntry> = emptyMap(),
+    /** The list's `geosite:` and `geoip:` entries that are on the device, each as `file:code`. */
     val geo: Map<String, String> = emptyMap(),
     /** The port [resolvers] are asked at. */
     val resolverPort: Int = 53,
@@ -173,6 +171,18 @@ private fun JsonElement.renamed(names: Map<String, String>): JsonElement {
     }
 }
 
+/**
+ * What of a list's set the session has: its entry of names and of addresses, each as `file:code`,
+ * and what of a classical set no entry can hold, as rules without a target.
+ */
+data class SetEntry(
+    val names: String? = null,
+    val addresses: String? = null,
+    val rest: List<GroupRule> = emptyList(),
+    /** False where the set's own address lines say not to look a name up. */
+    val resolve: Boolean = true,
+)
+
 /** A group that has something to choose: the targets that are left, by the name the list gave. */
 private class Usable(val group: ServerGroup, val members: List<GroupTarget>)
 
@@ -211,10 +221,46 @@ private class Plan(private val input: GroupsInput) {
         leave("server", input.servers.size - all.size)
     }
 
-    private val sets = input.groups.sets.associateBy { it.name }
-
     /** The list's rules as the core's, with what this platform and these sets cannot do left out. */
-    val rules: List<CoreRule> = input.groups.rules.flatMapIndexed { at, rule -> translated(rule).map { it.from(at) } }
+    val rules: List<CoreRule> = input.groups.rules.flatMapIndexed { at, rule ->
+        (translated(rule) + ofSets(rule)).map { it.from(at) }
+    }
+
+    /** What the classical sets of [rule] say beyond their entries, in the rule's place and with its target. */
+    private fun ofSets(rule: GroupRule): List<CoreRule> = rule.sets.flatMap { name ->
+        input.sets[name]?.rest.orEmpty().flatMap { line ->
+            val other = if (rule.allOf) rule.copy(sets = rule.sets - name) else GroupRule(rule.to)
+            val both = both(other, line)
+            if (both == null) leave("RULE-SET")
+            if (both == null) emptyList() else translated(both)
+        }
+    }
+
+    /** [rule] and [line] as one rule that both have to fit, or null where one rule of the core cannot hold them. */
+    private fun both(rule: GroupRule, line: GroupRule): GroupRule? {
+        val clash = rule.names.isNotEmpty() && line.names.isNotEmpty() ||
+            rule.addresses.isNotEmpty() && line.addresses.isNotEmpty() ||
+            rule.ports.isNotEmpty() && line.ports.isNotEmpty() ||
+            rule.sourcePorts.isNotEmpty() && line.sourcePorts.isNotEmpty() ||
+            rule.network != null && line.network != null ||
+            rule.programs.isNotEmpty() && line.programs.isNotEmpty()
+        if (clash) return null
+        val joined = GroupRule(
+            to = rule.to,
+            names = rule.names + line.names,
+            addresses = rule.addresses + line.addresses,
+            ports = rule.ports + line.ports,
+            sourcePorts = rule.sourcePorts + line.sourcePorts,
+            network = rule.network ?: line.network,
+            programs = rule.programs + line.programs,
+            sets = rule.sets,
+            resolve = rule.resolve && line.resolve,
+        )
+        val conditions = listOf(
+            joined.names, joined.addresses, joined.ports, joined.sourcePorts, joined.programs, joined.sets
+        ).count { it.isNotEmpty() } + if (joined.network != null) 1 else 0
+        return joined.copy(allOf = rule.allOf || conditions > 1)
+    }
 
     private fun translated(rule: GroupRule): List<CoreRule> {
         val programs = rule.programs.filter(::told)
@@ -231,34 +277,53 @@ private class Plan(private val input: GroupsInput) {
                 else -> listOf(entry)
             }
         }
-        // A set is a condition on names or on addresses: which, its behaviour says.
+        // A set is a condition on names, on addresses, or for a classical one on either.
         val setNames = mutableListOf<String>()
         val setAddresses = mutableListOf<String>()
+        // Addresses of a set that says itself not to look a name up.
+        val unasked = mutableListOf<String>()
+        var resolve = rule.resolve
         var missing = 0
+        var empty = 0
+        var either: SetEntry? = null
         for (name in rule.sets) {
-            val code = input.sets[name]
-            val behavior = sets[name]?.behavior
-            when {
-                code == null || behavior == null || behavior == SetBehavior.CLASSICAL -> missing++
-                behavior == SetBehavior.DOMAIN -> setNames += "ext:${ListedSets.FILE}:$code"
-                else -> setAddresses += "ext:${ListedSets.FILE}:$code"
+            val entry = input.sets[name]
+            if (entry == null) {
+                missing++
+                continue
             }
+            // Of an `AND` the whole rule then asks nothing; an alternative is a rule of its own.
+            if (!entry.resolve && rule.allOf) resolve = false
+            if (rule.allOf && entry.names != null && entry.addresses != null && either == null) {
+                either = entry
+                continue
+            }
+            entry.names?.let { setNames += "ext:$it" }
+            entry.addresses?.let { (if (entry.resolve || rule.allOf) setAddresses else unasked) += "ext:$it" }
+            if (entry.names == null && entry.addresses == null) empty++
         }
         leave("RULE-SET", missing)
         val domain = names + setNames
         val ip = addresses + setAddresses
         if (rule.allOf) {
             // A condition that is gone takes the whole rule: without it the rule would take more.
-            val emptied = rule.names.isNotEmpty() && names.isEmpty() || rule.addresses.isNotEmpty() && addresses.isEmpty() || missing > 0
+            val emptied = rule.names.isNotEmpty() && names.isEmpty() || rule.addresses.isNotEmpty() && addresses.isEmpty() ||
+                missing > 0 || empty > 0
             if (emptied) return emptyList()
-            return listOf(
-                CoreRule(rule.to, domain, ip, rule.ports, rule.sourcePorts, rule.network, programs, rule.resolve)
+            fun one(domain: List<String>, ip: List<String>) =
+                CoreRule(rule.to, domain, ip, rule.ports, rule.sourcePorts, rule.network, programs, resolve)
+            // Names or addresses of one set: a rule for each, both with everything else of the `AND`.
+            val entries = either ?: return listOf(one(domain, ip))
+            return listOfNotNull(
+                one(listOf("ext:${entries.names}"), ip).takeIf { domain.isEmpty() },
+                one(domain, listOf("ext:${entries.addresses}")).takeIf { ip.isEmpty() },
             )
         }
         // Alternatives: names and addresses are rules of their own, as the core wants all of one rule to fit.
         return listOfNotNull(
             domain.takeIf { it.isNotEmpty() }?.let { CoreRule(rule.to, domain = it) },
-            ip.takeIf { it.isNotEmpty() }?.let { CoreRule(rule.to, ip = it, resolve = rule.resolve) },
+            ip.takeIf { it.isNotEmpty() }?.let { CoreRule(rule.to, ip = it, resolve = resolve) },
+            unasked.takeIf { it.isNotEmpty() }?.let { CoreRule(rule.to, ip = it, resolve = false) },
             CoreRule(rule.to, port = rule.ports, sourcePort = rule.sourcePorts, network = rule.network, process = programs)
                 .takeIf { it.port.isNotEmpty() || it.sourcePort.isNotEmpty() || it.network != null || it.process.isNotEmpty() }
         )
@@ -267,7 +332,7 @@ private class Plan(private val input: GroupsInput) {
     private fun geo(entry: String, kind: String): String? {
         val code = input.geo[entry]
         if (code == null) leave(kind)
-        return code?.let { "ext:${ListedSets.FILE}:$it" }
+        return code?.let { "ext:$it" }
     }
 
     private fun told(program: String): Boolean = when (input.programs) {

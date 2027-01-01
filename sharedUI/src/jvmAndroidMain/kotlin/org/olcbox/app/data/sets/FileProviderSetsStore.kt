@@ -20,6 +20,11 @@ class FileProviderSetsStore(
 ) : ProviderSetsStore {
     override fun names(): List<String> = dir.list()?.toList().orEmpty()
 
+    override fun path(name: String): String? {
+        dir.mkdirs()
+        return File(dir, name).absolutePath
+    }
+
     override fun size(name: String): Long? = File(dir, name).takeIf { it.isFile }?.length()
 
     override fun read(name: String): ByteArray? =

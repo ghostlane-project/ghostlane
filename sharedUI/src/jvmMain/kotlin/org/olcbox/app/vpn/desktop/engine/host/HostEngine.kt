@@ -205,7 +205,7 @@ internal object HostSession {
         } catch (e: IllegalArgumentException) {
             refuse(e.message ?: "the core refuses this config")
         }
-        return Line(request.spec, session.config, bind, pinned = false, lan, groups = session)
+        return Line(request.spec, session.config, bind, pinned = false, lan, launch.sets.geodataDir, groups = session)
     }
 
     private fun lanInbound(settings: DesktopSocksProxySettings): CoreInbound.Lan? =

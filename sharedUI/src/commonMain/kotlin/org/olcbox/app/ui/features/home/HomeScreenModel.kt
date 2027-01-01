@@ -87,6 +87,7 @@ import org.olcbox.app.data.model.shownName
 import org.olcbox.app.util.nowMillis
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
+import org.olcbox.app.data.sets.ListSetsKeeper
 import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ui.features.locations.LocationItem
 import org.olcbox.app.vpn.ADMIN_PASSWORD_AHEAD
@@ -118,7 +119,9 @@ class HomeScreenViewModel(
      */
     private val askForRating: (() -> Boolean)? = null,
     /** Downloads what the lists' routing profiles name; null where nothing does. */
-    val providerSets: ProviderSetsKeeper? = null
+    val providerSets: ProviderSetsKeeper? = null,
+    /** Downloads what the rules of a list that goes by them name; null where no such session starts. */
+    private val listSets: ListSetsKeeper? = null
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -1390,8 +1393,20 @@ class HomeScreenViewModel(
                     proxy = vpnManager.subscriptionFetchProxy(),
                     renew = _subscriptionSettings.value.autoUpdate
                 )
+                keepListSets()
                 withTimeoutOrNull(SUBSCRIPTION_AUTO_REFRESH_POLL_MS) { locationsRepository.changes.first { it != seen } }
             }
+        }
+    }
+
+    /** What the rules of each list that goes by them name, downloaded beside the session. */
+    private suspend fun keepListSets() {
+        val keeper = listSets ?: return
+        val urls = locationsRepository.getBundle().settings.listsByRules
+        keeper.retain(urls)
+        for (url in urls) {
+            val groups = locationsRepository.getListGroups(url) ?: continue
+            keeper.keep(url, groups, vpnManager.subscriptionFetchProxy())
         }
     }
 

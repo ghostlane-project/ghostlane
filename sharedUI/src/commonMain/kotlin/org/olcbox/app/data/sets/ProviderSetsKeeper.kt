@@ -44,6 +44,8 @@ interface ProviderSetsStore {
     fun move(from: String, to: String): Boolean
     /** Puts a copy of [name] into the folder the core reads geodata from, as [target], in one step; the folder's path, or null. */
     fun handToCore(name: String, target: String): String?
+    /** Where [name] is on the disk, for the engine's converter; null where the store has no paths. */
+    fun path(name: String): String? = null
 }
 
 /**
@@ -115,8 +117,9 @@ class ProviderSetsKeeper internal constructor(
         withContext(dispatcher) {
             working.withLock {
                 for (name in store.names()) {
-                    // The groups of lists stand in the same folder, and have a keeper of their own.
-                    if (ListGroupsKeeper.SUFFIX !in name && name.substringBeforeLast('.') !in wanted) store.delete(name)
+                    // The groups of lists and their sets stand in the same folder, and have keepers of their own.
+                    val ofLists = ListGroupsKeeper.SUFFIX in name || ListSetsKeeper.MARK in name
+                    if (!ofLists && name.substringBeforeLast('.') !in wanted) store.delete(name)
                 }
                 failures.keys.retainAll(wanted.keys)
                 for ((key, sets) in wanted) {

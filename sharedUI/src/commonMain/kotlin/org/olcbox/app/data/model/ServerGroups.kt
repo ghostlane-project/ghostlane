@@ -21,7 +21,12 @@ data class ListGroups(
     val rest: GroupTarget = GroupTarget.Direct(),
     /** What was not taken, counted by its kind: a rule's type, or a word such as `relay`. */
     @SerialName("left_out")
-    val leftOut: Map<String, Int> = emptyMap()
+    val leftOut: Map<String, Int> = emptyMap(),
+    /** The files the list names for its `geosite:` and `geoip:` entries (`geox-url`); null for the app's. */
+    @SerialName("names_url")
+    val namesUrl: String? = null,
+    @SerialName("addresses_url")
+    val addressesUrl: String? = null
 ) {
     fun group(name: String): ServerGroup? = groups.firstOrNull { it.name == name }
 }
@@ -169,6 +174,9 @@ object ListGroupsLimits {
 
     /** As many servers as a list brings in (`MAX_LIST_SERVERS`). */
     const val MEMBERS = 2_000
+
+    /** The most servers of a session on the iPhone: each costs the core about 16 KB of the tunnel's 50 MB. */
+    const val IPHONE_MEMBERS = 200
 
     /** All groups' members together: 200 groups of 2000 each would be a file of tens of megabytes. */
     const val ALL_MEMBERS = 50_000

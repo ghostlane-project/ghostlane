@@ -106,6 +106,9 @@ interface RustGroupsBackend : GroupsCore {
         tunnel: RustTunnel?,
         programs: ((FlowQuestion) -> List<String>)?
     )
+
+    /** `xray_sets_convert` of [request]; false where it could not write the files. Blocks, and needs no core. */
+    fun convertSets(request: String): Boolean
 }
 
 /**

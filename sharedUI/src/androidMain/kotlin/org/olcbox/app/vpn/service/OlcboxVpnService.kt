@@ -998,6 +998,7 @@ class OlcboxVpnService : VpnService() {
     }
 
     private suspend fun groupsLaunch(): GroupsLaunch? = repository.groupsLaunch(storedBundle())
+        ?.let { it.with(AndroidProviderSets.listSets(applicationContext).ready(it.url, it.groups)) }
 
     /**
      * Tries the lines [SessionFailover.candidates] names, in order, behind the

@@ -67,7 +67,7 @@ class CoreGroupsTest {
         limit: Int = 100,
         choices: Map<String, String> = emptyMap(),
         custom: CustomRules = CustomRules.NONE,
-        sets: Map<String, String> = emptyMap(),
+        sets: Map<String, SetEntry> = emptyMap(),
         geo: Map<String, String> = emptyMap(),
         of: Map<String, OutboundSpec> = servers
     ) = GroupsInput(groups, of, listOf("192.0.2.53", "9.9.9.9"), programs, limit, choices, custom, emptyList(), sets, geo)
@@ -241,23 +241,43 @@ class CoreGroupsTest {
             GroupRule(group("Fast"), sets = listOf("nets", "names", "rules")),
             GroupRule(group("Fast"), sets = listOf("names", "nets"), network = "udp", allOf = true),
             GroupRule(group("Fast"), sets = listOf("rules"), network = "udp", allOf = true),
+            GroupRule(group("Fast"), sets = listOf("names", "gone"), network = "udp", allOf = true),
             GroupRule(group("Fast"), names = listOf("geosite:video", "geosite:gone", "full:a.example.com")),
             GroupRule(group("Fast"), addresses = listOf("geoip:private", "geoip:zz"), resolve = false),
         )
+        val classical = SetEntry(
+            names = "s.dat:c2",
+            addresses = "s.dat:c2-ip",
+            rest = listOf(GroupRule(GroupTarget.Direct(), ports = listOf("443")), GroupRule(GroupTarget.Direct(), network = "tcp")),
+        )
         val session = build(
-            input(list(rules, sets = sets), sets = mapOf("names" to "c0", "nets" to "c1", "rules" to "c2"), geo = mapOf("geosite:video" to "c3"))
+            input(
+                list(rules, sets = sets),
+                sets = mapOf("names" to SetEntry(names = "s.dat:c0"), "nets" to SetEntry(addresses = "s.dat:c1"), "rules" to classical),
+                geo = mapOf("geosite:video" to "g.dat:c3")
+            )
         )
         val written = session.listRules().dropLast(1)
+        val none = emptyList<String>()
         assertEquals(
             listOf(
-                listOf("ext:listed.dat:c0") to emptyList(),
-                emptyList<String>() to listOf("ext:listed.dat:c1"),
-                listOf("ext:listed.dat:c0") to listOf("ext:listed.dat:c1"),
-                listOf("ext:listed.dat:c3", "full:a.example.com") to emptyList(),
-                emptyList<String>() to XrayConfig.PRIVATE_RANGES,
+                listOf("ext:s.dat:c0", "ext:s.dat:c2") to none,
+                none to listOf("ext:s.dat:c1", "ext:s.dat:c2-ip"),
+                // The classical set's lines that no entry holds, with the same target.
+                none to none,
+                none to none,
+                listOf("ext:s.dat:c0") to listOf("ext:s.dat:c1"),
+                // Names or addresses of a classical set, each with the rest of the `AND`.
+                listOf("ext:s.dat:c2") to none,
+                none to listOf("ext:s.dat:c2-ip"),
+                none to none,
+                listOf("ext:g.dat:c3", "full:a.example.com") to none,
+                none to XrayConfig.PRIVATE_RANGES,
             ),
             written.map { it["domain"].texts() to it["ip"].texts() }
         )
+        assertEquals(listOf(0, 0, 0, 0, 1, 2, 2, 2, 4, 5), session.rules.filterNotNull())
+        // A set that is not there, and the line that says TCP inside an `AND` with UDP.
         assertEquals(mapOf("RULE-SET" to 2, "GEOSITE" to 1, "GEOIP" to 1), session.leftOut)
     }
 

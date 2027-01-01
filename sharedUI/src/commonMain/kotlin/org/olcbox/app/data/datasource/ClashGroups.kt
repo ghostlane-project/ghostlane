@@ -2,6 +2,7 @@ package org.olcbox.app.data.datasource
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import org.olcbox.app.data.model.ProviderSets
 import org.olcbox.app.data.model.GroupCheck
 import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupRule
@@ -41,7 +42,11 @@ internal fun readClashGroups(text: String, servers: Set<String>): ListGroups? {
     return GroupsReading(config, servers).read(global = mode == "global")
 }
 
-private val KEYS = listOf("proxies", "proxy-groups", "proxy-providers", "rule-providers", "rules", "mode")
+/** [GroupsReading.setRules] of a set that stands alone: no set of a set is read, and no target. */
+internal fun classicalRules(lines: List<String>): List<GroupRule> =
+    GroupsReading(JsonObject(emptyMap()), emptySet()).setRules(lines)
+
+private val KEYS = listOf("proxies", "proxy-groups", "proxy-providers", "rule-providers", "rules", "mode", "geox-url")
 
 private fun ListGroups.isPlainChoice(servers: Set<String>): Boolean {
     if (groups.isEmpty()) return true
@@ -111,8 +116,19 @@ private class GroupsReading(private val config: JsonObject, private val servers:
             rules = rules.map { it.build() },
             sets = remote.values.filter { it.name in used },
             rest = rest ?: GroupTarget.Group(groups.first().name),
-            leftOut = leftOut
+            leftOut = leftOut,
+            namesUrl = file("geosite"),
+            addressesUrl = file("geoip")
         )
+    }
+
+    private fun file(kind: String): String? =
+        (config["geox-url"] as? JsonObject)?.word(kind)?.let(ProviderSets::fileUrl)
+
+    /** The lines of a classical set that no entry of a file can hold, as rules without a target. */
+    fun setRules(lines: List<String>): List<GroupRule> {
+        for (all in inline(lines, SetBehavior.CLASSICAL, resolve = true, depth = 0)) write(GroupTarget.Direct(), all)
+        return rules.map { it.build() }
     }
 
     // Groups

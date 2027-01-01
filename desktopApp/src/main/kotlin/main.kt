@@ -191,7 +191,8 @@ private class DesktopAppDependencies(ownsMachine: Boolean) {
         locationsRepository = locationsRepository,
         configImporter = configImporter,
         logExporter = JvmLogExporter(),
-        providerSets = DesktopProviderSets.keeper()
+        providerSets = DesktopProviderSets.keeper(),
+        listSets = DesktopProviderSets.listSets()
     )
 
     val locationViewModel = LocationViewModel(locationsRepository, ownRequestWay = { vpnManager.ownRequestWay() })

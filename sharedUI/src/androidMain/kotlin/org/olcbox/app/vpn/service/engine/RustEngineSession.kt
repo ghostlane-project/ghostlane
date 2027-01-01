@@ -297,7 +297,7 @@ internal class RustEngineSession(
         }
         // The config names this network's resolver, so a change of network starts it again.
         val programs: ((FlowQuestion) -> List<String>)? = if (session.namesPrograms) ({ appsOf(it) }) else null
-        runRustLine(backend, session.config, null, port, login, tun, namesNetworkResolver = true) { json, dir, protect, log, tunnel ->
+        runRustLine(backend, session.config, launch.sets.geodataDir, port, login, tun, namesNetworkResolver = true) { json, dir, protect, log, tunnel ->
             backend.startGroupsCore(json, dir, protect, log, tunnel, programs)
         }
         publishGroups(launch, session, backend)

@@ -6,6 +6,7 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.activeListUrl
 import org.olcbox.app.data.model.goesByRules
 import org.olcbox.app.data.repository.LocationsRepository
+import org.olcbox.app.data.sets.ListSetsReady
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.ListAddress
@@ -25,19 +26,30 @@ class GroupsLaunch(
     val servers: Map<String, OutboundSpec>,
     /** The person's choices in this list's groups. */
     val choices: Map<String, String>,
+    /** What of the list's sets and country lists is on the device. */
+    val sets: ListSetsReady = ListSetsReady(),
 ) {
+    fun with(sets: ListSetsReady) = GroupsLaunch(url, label, groups, servers, choices, sets)
+
     /**
      * What the builder is given. Of [routing] only what the person wrote themselves is kept, their
      * own direct and tunnel rules and the programs they keep outside: the rest is the list's say.
      */
-    fun input(routing: Routing, resolvers: DirectDns.Servers, programs: ProgramSupport): GroupsInput {
+    fun input(
+        routing: Routing,
+        resolvers: DirectDns.Servers,
+        programs: ProgramSupport,
+        memberLimit: Int = ListGroupsLimits.MEMBERS,
+    ): GroupsInput {
         val own = routing as? Routing.RuleBased
         return GroupsInput(
             groups = groups,
             servers = servers,
             resolvers = CoreDns.directResolvers(resolvers),
             programs = programs,
-            memberLimit = ListGroupsLimits.MEMBERS,
+            memberLimit = memberLimit,
+            sets = sets.sets,
+            geo = sets.geo,
             choices = choices,
             custom = own?.custom ?: org.olcbox.app.net.CustomRules.NONE,
             outsideApps = own?.outsideApps.orEmpty(),

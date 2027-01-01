@@ -65,6 +65,7 @@ import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import org.olcbox.app.data.sets.DesktopProviderSets
+import org.olcbox.app.data.sets.ListSetsKeeper
 import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.desktop.DesktopOs
 import org.olcbox.app.desktop.DesktopPaths
@@ -134,6 +135,7 @@ class DesktopVpnManager private constructor(
     private val proxyController: DesktopProxyController = DesktopProxyController.current(),
     private val pacServer: PacServer = PacServer(),
     private val providerSets: ProviderSetsKeeper = DesktopProviderSets.keeper(),
+    private val listSets: ListSetsKeeper = DesktopProviderSets.listSets(),
     /**
      * False when another copy of the app is running beside this one: a proxy, a
      * tunnel or a firewall rule found at start is then that copy's, at work,
@@ -610,6 +612,10 @@ class DesktopVpnManager private constructor(
     private val _groupsControl = MutableStateFlow<GroupsControl?>(null)
     override val groupsControl: StateFlow<GroupsControl?> = _groupsControl.asStateFlow()
 
+    /** [groupsLaunch] with what of the list's sets is on the device. */
+    private suspend fun groupsWithSets(bundle: LocationBundleV4): GroupsLaunch? =
+        locationsRepository.groupsLaunch(bundle)?.let { it.with(listSets.ready(it.url, it.groups)) }
+
     private fun groupsControl(launch: GroupsLaunch, session: GroupsSession, core: GroupsCore): GroupsControl =
         SessionGroupsControl(session, core, keep = { group, member ->
             locationsRepository.changeSubscriptionSettings { it.withGroupChoice(launch.url, group, member) }
@@ -963,7 +969,7 @@ class DesktopVpnManager private constructor(
             val saved = locationsRepository.getBundle()
             val routingSettings = saved.tunnelRouting(active, ready = providerSets::ready)
             // By its list's rules the session is the list's servers, groups and rules, not [location].
-            val groups = locationsRepository.groupsLaunch(saved)
+            val groups = groupsWithSets(saved)
             groups?.let { addLog("Going by the rules of the list: ${it.label}") }
             val verboseLogs = routingSettings.verboseDebugLogs
             val isOlcrtc = location.kind == org.olcbox.app.net.LocationKind.Olcrtc
@@ -2955,7 +2961,7 @@ class DesktopVpnManager private constructor(
                 change.whyFullRestart()?.let(::addLog)
                 return false
             }
-            val groups = locationsRepository.groupsLaunch(locationsRepository.getBundle())
+            val groups = groupsWithSets(locationsRepository.getBundle())
             val next = lineBehindTun(current, active, location, routingSettings, groups)
             if (requestGeneration != generation) return false
 

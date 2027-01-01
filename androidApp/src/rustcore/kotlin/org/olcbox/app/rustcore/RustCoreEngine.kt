@@ -100,6 +100,7 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend, R
         fun xray_core_close_connection(core: Pointer, id: Long, error: PointerByReference): Int
         fun xray_core_check_balancer(core: Pointer, tag: String, error: PointerByReference): Int
         fun xray_core_cancel_inflight_outbound_probes(core: Pointer, error: PointerByReference): Int
+        fun xray_sets_convert(request: ByteArray, len: NativeLong, error: PointerByReference): Int
         fun xray_error_message(error: Pointer): String?
         fun xray_error_free(error: Pointer)
     }
@@ -522,6 +523,14 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend, R
             buffer = ByteArray(length + 1 + length / 8)
         }
         return null
+    }
+
+    override fun convertSets(request: String): Boolean {
+        val bytes = request.toByteArray(Charsets.UTF_8)
+        val error = PointerByReference()
+        val status = ffi.xray_sets_convert(bytes, NativeLong(bytes.size.toLong()), error)
+        freeError(error)
+        return status == 0
     }
 
     override suspend fun selection(): String? = onSession { core, error ->

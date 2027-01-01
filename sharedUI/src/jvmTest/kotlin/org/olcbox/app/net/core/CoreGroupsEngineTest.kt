@@ -14,7 +14,17 @@ import org.olcbox.app.data.model.RuleSet
 import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.data.model.SetBehavior
 import org.olcbox.app.data.model.SetFormat
+import org.olcbox.app.data.repository.SubscriptionFetchProxy
+import kotlinx.io.Buffer
+import kotlinx.io.buffered
+import org.olcbox.app.data.sets.EngineSetsConverter
+import org.olcbox.app.data.sets.FetchedSet
+import org.olcbox.app.data.sets.FileProviderSetsStore
+import org.olcbox.app.data.sets.GeoAnswer
+import org.olcbox.app.data.sets.GeoFiles
 import org.olcbox.app.data.sets.GeoFixtures
+import org.olcbox.app.data.sets.GeoRecordSink
+import org.olcbox.app.data.sets.ListSetsKeeper
 import org.olcbox.app.net.CustomRules
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.ListedSets
@@ -133,8 +143,8 @@ class CoreGroupsEngineTest {
                     org.olcbox.app.net.DirectDns.Placeholder
                 ), programs, 100,
                 custom = CustomRules.of(listOf("d.example.com", "10.1.0.0/16"), listOf("t.example.com", "2001:db8:1::/48")),
-                outsideApps = listOf("C:\\a\\b.exe"), sets = mapOf("names" to "c0", "nets" to "c1"),
-                geo = mapOf("geosite:video" to "c0", "geoip:zz" to "c1")
+                outsideApps = listOf("C:\\a\\b.exe"), sets = mapOf("names" to SetEntry(names = "listed.dat:c0"), "nets" to SetEntry(addresses = "listed.dat:c1")),
+                geo = mapOf("geosite:video" to "listed.dat:c0", "geoip:zz" to "listed.dat:c1")
             )
             accepted(CoreConfig.groups(input, login, lineLogin = lineLogin, servesTunnel = true).config, geo)
             accepted(CoreConfig.groups(input, login).config, geo)
@@ -321,10 +331,86 @@ class CoreGroupsEngineTest {
         it.getOutputStream().write("GET / HTTP/1.1\r\nHost: $host\r\n".toByteArray())
     }
 
-    private fun running(input: GroupsInput, body: (port: Int) -> Unit) {
+    private val countryFiles = object : GeoFiles {
+        override suspend fun entries(
+            url: String,
+            codes: Set<String>,
+            tag: String?,
+            proxy: SubscriptionFetchProxy?,
+            into: GeoRecordSink
+        ): GeoAnswer {
+            for (code in codes) {
+                val record = if (code == "VIDEO") GeoFixtures.name(GeoFixtures.Name(2, "geo.example.com"))
+                else GeoFixtures.range("192.0.2.0", 24)
+                into.record(code, record, 0, record.size)
+            }
+            return GeoAnswer.Entries(null)
+        }
+    }
+
+    /** The app's keeper and the engine's converter over sets the test serves, and the session they make. */
+    @Test
+    fun aListsSetsSendWhatTheyNameWhereItsRulesSay() = runBlocking {
+        val ports = listOf("a", "b", "c").associateWith(::socksServer)
+        val servers = ports.mapValues { (name, port) -> spec("socks://127.0.0.1:$port#$name") }
+        fun only(name: String, member: String) = ServerGroup(name, GroupKind.SELECT, listOf(GroupTarget.Server(member)), member)
+        fun set(name: String, behavior: SetBehavior) = RuleSet(name, behavior, SetFormat.TEXT, "https://sets.example.com/$name")
+        val served = mapOf(
+            "https://sets.example.com/names" to "+.video.example.com\n",
+            "https://sets.example.com/nets" to "198.51.100.0/24\n",
+            "https://sets.example.com/mixed" to "DOMAIN,mixed.example.com\nDST-PORT,8123\n",
+        )
+        val list = ListGroups(
+            listOf(only("Main", "a"), only("Video", "b"), only("Nets", "c")),
+            listOf(
+                GroupRule(GroupTarget.Group("Video"), sets = listOf("names")),
+                GroupRule(GroupTarget.Group("Video"), sets = listOf("mixed")),
+                GroupRule(GroupTarget.Block(), sets = listOf("gone")),
+                GroupRule(GroupTarget.Group("Nets"), sets = listOf("nets")),
+                GroupRule(GroupTarget.Group("Nets"), names = listOf("geosite:video")),
+                GroupRule(GroupTarget.Block(), addresses = listOf("geoip:zz"), resolve = false),
+            ),
+            sets = listOf(
+                set("names", SetBehavior.DOMAIN), set("nets", SetBehavior.IPCIDR),
+                set("mixed", SetBehavior.CLASSICAL), set("gone", SetBehavior.DOMAIN)
+            ),
+            rest = GroupTarget.Group("Main")
+        )
+        val store = FileProviderSetsStore(folder.resolve("kept"), folder.resolve("core"))
+        val keeper = ListSetsKeeper(
+            store, EngineSetsConverter { program.toPath() }, countryFiles,
+            fetch = { url, _, _, _, into ->
+                val bytes = Buffer().apply { write((served[url] ?: throw IOException("no such set")).encodeToByteArray()) }
+                val size = bytes.size
+                into().buffered().use { it.write(bytes, size) }
+                FetchedSet(true, null, size)
+            }
+        )
+        keeper.keep("https://list.example.com/sub", list)
+        val ready = keeper.ready("https://list.example.com/sub", list)
+        assertEquals(setOf("names", "nets", "mixed"), ready.sets.keys)
+        val input = GroupsInput(
+            list, servers, listOf("127.0.0.1"), ProgramSupport.NONE, 10, resolverPort = dnsServer(),
+            rulesResolver = "tcp://10.53.53.53", sets = ready.sets, geo = ready.geo
+        )
+        assertEquals(setOf("geosite:video", "geoip:zz"), ready.geo.keys)
+        accepted(CoreConfig.groups(input, login).config, File(requireNotNull(ready.geodataDir)))
+
+        running(input, File(ready.geodataDir!!)) { port ->
+            assertEquals("b", get(port, "one.video.example.com"), "a set of names")
+            assertEquals("b", get(port, "mixed.example.com"), "a classical set's name")
+            assertEquals("b", get(port, "other.example.com", 8123), "and its port, which no entry holds")
+            assertEquals("c", get(port, "byaddr.example.com"), "a set of addresses, for the name's address")
+            assertEquals("a", get(port, "203.0.113.9"), "what no set names, and the missing set blocks nothing")
+            assertEquals("c", get(port, "one.geo.example.com"), "an entry cut of the names file")
+            assertTrue(runCatching { get(port, "192.0.2.9") }.isFailure, "and of the addresses file")
+        }
+    }
+
+    private fun running(input: GroupsInput, geodata: File? = null, body: (port: Int) -> Unit) {
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         val written = CoreConfig.groups(input, login, socksPort = port, lineLogin = lineLogin)
-        val process = ProcessBuilder(program.absolutePath, "run", "--session", session(written.config, null).absolutePath)
+        val process = ProcessBuilder(program.absolutePath, "run", "--session", session(written.config, geodata).absolutePath)
             .redirectErrorStream(true).start()
         val said = Collections.synchronizedList(mutableListOf<String>())
         val ready = CountDownLatch(1)
