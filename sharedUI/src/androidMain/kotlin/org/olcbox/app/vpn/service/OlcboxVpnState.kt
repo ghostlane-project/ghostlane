@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.olcbox.app.net.core.GroupsControl
 import org.olcbox.app.util.nowMillis
 import org.olcbox.app.vpn.SystemVpnMode
 import org.olcbox.app.vpn.TrafficCounters
@@ -14,6 +15,9 @@ import org.olcbox.app.vpn.TunnelHold
 import org.olcbox.app.log.LogScrubber
 
 object OlcboxVpnState {
+    /** The running session's groups; null while it goes by a server. */
+    val groupsControl = MutableStateFlow<GroupsControl?>(null)
+
     @Volatile var channelProxy: org.olcbox.app.data.repository.SubscriptionFetchProxy? = null
     @Volatile var channelProbe: org.olcbox.app.net.ChannelLatency.Session? = null
     @Volatile var activeLocation: org.olcbox.app.data.model.LocationConfig? = null

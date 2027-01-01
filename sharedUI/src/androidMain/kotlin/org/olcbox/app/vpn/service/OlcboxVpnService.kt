@@ -63,7 +63,10 @@ import org.olcbox.app.net.SessionFailover
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.SilentLine
 import org.olcbox.app.net.SmartConnect
+import org.olcbox.app.net.core.GroupsCore
 import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.GroupsSession
+import org.olcbox.app.net.core.SessionGroupsControl
 import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportGroup
@@ -264,6 +267,16 @@ class OlcboxVpnService : VpnService() {
         override suspend fun deviceHwid(): String? = deviceIdentityProvider.hwid()
         override suspend fun storedBundle(): LocationBundleV4 = this@OlcboxVpnService.storedBundle()
         override suspend fun groupsLaunch(): GroupsLaunch? = this@OlcboxVpnService.groupsLaunch()
+        override fun appsOf(question: FlowQuestion): List<String> = this@OlcboxVpnService.appsOf(question)
+        override fun publishGroups(launch: GroupsLaunch?, session: GroupsSession?, core: GroupsCore?) {
+            OlcboxVpnState.groupsControl.value = if (launch == null || session == null || core == null) {
+                null
+            } else {
+                SessionGroupsControl(session, core, keep = { group, member ->
+                    repository.changeSubscriptionSettings { it.withGroupChoice(launch.url, group, member) }
+                })
+            }
+        }
         override fun requestTransportRecovery(reason: String, fullRestart: Boolean) =
             this@OlcboxVpnService.requestTransportRecovery(reason = reason, fullRestart = fullRestart)
     }
@@ -1514,6 +1527,14 @@ class OlcboxVpnService : VpnService() {
             }
         }
         return run
+    }
+
+    /** Android answers a VPN about the apps it carries, from Android 10 on. */
+    private fun appsOf(question: FlowQuestion): List<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
+        val uid = connectivityManager.getConnectionOwnerUid(question.protocol, question.app, question.destination)
+        if (uid == FlowOwner.UNKNOWN) return emptyList()
+        return packageManager.getPackagesForUid(uid)?.toList().orEmpty()
     }
 
     /** A question Android fails to answer (this is not the active VPN) refuses nothing. */

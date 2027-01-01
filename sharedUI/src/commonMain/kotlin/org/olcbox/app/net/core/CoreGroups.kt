@@ -73,8 +73,28 @@ data class GroupsSession(
     /** How many servers have an outbound. */
     val servers: Int,
     /** Whether a rule names programs: a SOCKS inbound then reads the program's side from the login. */
-    val namesPrograms: Boolean = false
+    val namesPrograms: Boolean = false,
+    /** The groups that have a balancer, in the list's order. */
+    val groups: List<SessionGroup> = emptyList(),
+    /** For each rule of `routing.rules`, the list's rule it came from; null for the session's own. */
+    val rules: List<Int?> = emptyList()
 )
+
+/** One balancer of a session: the group it stands for. */
+data class SessionGroup(
+    val tag: String,
+    val name: String,
+    val kind: GroupKind,
+    val hidden: Boolean,
+    val icon: String?,
+    /** The members by their names in the list, in its order, each with its outbound's or balancer's tag. */
+    val members: Map<String, String>
+) {
+    /** The member behind [tag]: of two names with one outbound the one chosen, else the first. */
+    fun named(tag: String, preferred: String?): String? =
+        members.entries.firstOrNull { it.value == tag && it.key == preferred }?.key
+            ?: members.entries.firstOrNull { it.value == tag }?.key
+}
 
 /**
  * The part of `core.json` that groups change: the servers a rule can reach as
@@ -168,8 +188,12 @@ private class CoreRule(
     val sourcePort: List<String> = emptyList(),
     val network: String? = null,
     val process: List<String> = emptyList(),
-    val resolve: Boolean = true
-)
+    val resolve: Boolean = true,
+    /** The place of the list's rule this came from; null for one of the session's own. */
+    val from: Int? = null
+) {
+    fun from(at: Int) = CoreRule(to, domain, ip, port, sourcePort, network, process, resolve, at)
+}
 
 /** What of a list a session can use, decided before anything is written. */
 private class Plan(private val input: GroupsInput) {
@@ -190,7 +214,7 @@ private class Plan(private val input: GroupsInput) {
     private val sets = input.groups.sets.associateBy { it.name }
 
     /** The list's rules as the core's, with what this platform and these sets cannot do left out. */
-    val rules: List<CoreRule> = input.groups.rules.flatMap(::translated)
+    val rules: List<CoreRule> = input.groups.rules.flatMapIndexed { at, rule -> translated(rule).map { it.from(at) } }
 
     private fun translated(rule: GroupRule): List<CoreRule> {
         val programs = rule.programs.filter(::told)
@@ -391,7 +415,12 @@ internal class GroupsWriting(private val input: GroupsInput) {
         is GroupTarget.Block -> Way(CoreRouting.BLOCK, balancer = false).also { tags.getOrPut(it.tag) { target.name } }
     }
 
-    fun session(config: String) = GroupsSession(config, tags, plan.leftOut, reached.servers.size, namesPrograms)
+    /** What the balancers and the rules were written as, for whoever reads the core's answers. */
+    private val writtenGroups = mutableListOf<SessionGroup>()
+    private val writtenRules = mutableListOf<Int?>()
+
+    fun session(config: String) =
+        GroupsSession(config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules)
 
     fun JsonObjectBuilder.putNames() {
         putJsonObject("dns") {
@@ -480,7 +509,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
         }
     }
 
-    private fun JsonArrayBuilder.rule(to: Way, conditions: JsonObjectBuilder.() -> Unit) {
+    private fun JsonArrayBuilder.rule(to: Way, from: Int? = null, conditions: JsonObjectBuilder.() -> Unit) {
+        writtenRules += from
         addJsonObject {
             put("type", "field")
             conditions()
@@ -492,7 +522,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
     private fun JsonArrayBuilder.list(listed: CoreRule, to: Way) {
         with(listed) {
             if (domain.isEmpty() && ip.isEmpty() && port.isEmpty() && sourcePort.isEmpty() && network == null && process.isEmpty()) return
-            rule(to) {
+            rule(to, from) {
                 if (domain.isNotEmpty()) putJsonArray("domain") { domain.forEach { add(it) } }
                 if (ip.isNotEmpty()) putJsonArray("ip") { ip.forEach { add(it) } }
                 if (port.isNotEmpty()) put("port", port.joinToString(","))
@@ -513,6 +543,10 @@ internal class GroupsWriting(private val input: GroupsInput) {
             members = members.take(maxOf(membersLeft, 1))
         }
         membersLeft -= members.size
+        writtenGroups += SessionGroup(
+            groupTags.getValue(group.name), group.name, group.kind, group.hidden, group.icon,
+            usable.members.associate { it.name to way(it).tag }.filterValues { it in members }
+        )
         addJsonObject {
             put("tag", groupTags.getValue(group.name))
             putJsonArray("members") { members.forEach { add(it) } }

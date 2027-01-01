@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.olcbox.app.net.core.GroupsControl
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.TransportProbe
@@ -324,6 +325,7 @@ class AndroidVpnManager(private val context: Context) : VpnManager {
     }
 
     override val takesGroups: Boolean get() = true
+    override val groupsControl: StateFlow<GroupsControl?> get() = OlcboxVpnState.groupsControl
 
     override val canProbeTransports: Boolean get() = true
 

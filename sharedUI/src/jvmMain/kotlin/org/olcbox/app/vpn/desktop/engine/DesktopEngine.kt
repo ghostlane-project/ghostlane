@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withTimeoutOrNull
+import org.olcbox.app.net.core.GroupsCore
 import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.data.model.LocationConfig
@@ -255,6 +256,8 @@ internal class LineStarted(
     val download: String? = null,
     /** What was written for a session with groups; null for a line of one server. */
     val groups: GroupsSession? = null,
+    /** The running core's calls for such a session; null where this app cannot ask it (the Mac's helper runs it). */
+    val core: GroupsCore? = null,
 )
 
 internal interface LineEngine {

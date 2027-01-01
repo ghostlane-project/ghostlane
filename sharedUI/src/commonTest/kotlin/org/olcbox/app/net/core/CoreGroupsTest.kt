@@ -312,4 +312,21 @@ class CoreGroupsTest {
         val proxy = CoreInbound.groups(groups, CoreInbound.Plan(CoreInbound.Proxy(10808, login)))
         assertTrue(proxy.json().list("routing", "rules").none { it["user"] != null })
     }
+
+    @Test
+    fun theSessionSaysWhatItsTagsAndRulesStandFor() {
+        val rules = listOf(
+            GroupRule(group("Fast"), names = listOf("full:a.example.com"), addresses = listOf("198.51.100.0/24")),
+            GroupRule(GroupTarget.Direct(), names = listOf("full:b.example.com")),
+        )
+        val session = build(input(list(rules)))
+        val written = session.json().list("routing", "rules")
+        assertEquals(written.size, session.rules.size)
+        // A rule with names and addresses is two of the core's, both the list's first.
+        assertEquals(listOf(0, 0, 1), session.rules.filterNotNull())
+        val main = session.groups.single { it.name == "Main 🌍" }
+        assertEquals(listOf("Fast", "Berlin", "No VPN"), main.members.keys.toList())
+        val balancers = session.json().list("routing", "balancers")
+        assertEquals(session.groups.map { it.tag }, balancers.map { it["tag"].text() })
+    }
 }

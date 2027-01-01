@@ -1,7 +1,11 @@
 package org.olcbox.app.net.core
 
 import org.junit.Assume
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.olcbox.app.data.datasource.readClashGroups
+import org.olcbox.app.data.model.GroupCheck
 import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupRule
 import org.olcbox.app.data.model.GroupTarget
@@ -16,6 +20,9 @@ import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.ListedSets
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.vpn.desktop.engine.host.HostGroupsCore
+import org.olcbox.app.vpn.desktop.engine.host.HostProcess
+import org.olcbox.app.vpn.desktop.engine.host.HostSession
 import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
@@ -246,6 +253,72 @@ class CoreGroupsEngineTest {
             assertTrue("byaddr.example.com" in askedBy("a"), "through the rest's member: $asked")
             assertTrue("byaddr.example.com" !in askedBy("direct"), "$asked")
         }
+    }
+
+    @Test
+    fun aRunningSessionIsSeenAndSteered() = runBlocking {
+        val ports = listOf("a", "b", "c").associateWith(::socksServer)
+        val servers = ports.mapValues { (name, port) -> spec("socks://127.0.0.1:$port#$name") }
+        val a = GroupTarget.Server("a")
+        val b = GroupTarget.Server("b")
+        val c = GroupTarget.Server("c")
+        val check = GroupCheck(url = "http://check.example.com/", interval = 3600, timeout = 5000)
+        val list = ListGroups(
+            listOf(
+                ServerGroup("Main", GroupKind.SELECT, listOf(a, c), "a"),
+                ServerGroup("Auto", GroupKind.FASTEST, listOf(b, c), "b", check),
+            ),
+            listOf(GroupRule(GroupTarget.Group("Auto"), names = listOf("full:auto.example.com"))),
+            rest = GroupTarget.Group("Main")
+        )
+        val input = GroupsInput(
+            list, servers, listOf("127.0.0.1"), ProgramSupport.NONE, 10, resolverPort = dnsServer(), rulesResolver = "tcp://10.53.53.53"
+        )
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val written = CoreConfig.groups(input, login, socksPort = port, lineLogin = lineLogin)
+        val said = Collections.synchronizedList(mutableListOf<String>())
+        val run = HostProcess.run(program.toPath(), HostSession.text(written.config), { said += it.toString() }, { said += it }, folder.toPath())
+        try {
+            assertTrue(run.awaitStart(20_000) is HostProcess.Start.Ready, "$said")
+            val kept = mutableListOf<Pair<String, String?>>()
+            val control = SessionGroupsControl(written, HostGroupsCore(run), { group, member -> kept += group to member }, 100)
+            suspend fun group(name: String) = control.groups().first().single { it.name == name }
+
+            assertEquals("a", group("Main").server)
+            val held = held(port, "held.example.com")
+            val open = withTimeout(10_000) { control.connections().first { all -> all.any { it.site == "held.example.com" && !it.ended } } }
+                .single { it.site == "held.example.com" }
+            assertEquals("Main", open.group)
+            assertEquals("a", open.server)
+
+            control.choose("Main", "c")
+            assertEquals(listOf<Pair<String, String?>>("Main" to "c"), kept)
+            assertEquals(-1, runCatching { held.getInputStream().read() }.getOrDefault(-1), "what went by the group is closed")
+            assertEquals("c", get(port, "next.example.com"), "the next connection goes by the choice")
+            assertEquals("c", group("Main").member)
+
+            control.test("Auto")
+            val auto = group("Auto")
+            assertTrue(auto.members.all { it.delayMs != null && !it.silent }, "$auto")
+            assertTrue(auto.server == "b" || auto.server == "c", "$auto")
+            val byRule = held(port, "auto.example.com")
+            val ruled = withTimeout(10_000) { control.connections().first { all -> all.any { it.site == "auto.example.com" && !it.ended } } }
+                .single { it.site == "auto.example.com" && !it.ended }
+            assertEquals("Auto", ruled.group)
+            assertEquals(0, ruled.rule)
+            control.close(ruled.id)
+            assertEquals(-1, runCatching { byRule.getInputStream().read() }.getOrDefault(-1), "the closed connection ends")
+            withTimeout(10_000) { control.connections().first { all -> all.any { it.id == ruled.id && it.ended } } }
+            Unit
+        } finally {
+            run.stop()
+        }
+    }
+
+    /** A request whose head has not ended: the connection is routed and stays. */
+    private fun held(port: Int, host: String): Socket = connect(port, host, 80, login).also {
+        closing += it
+        it.getOutputStream().write("GET / HTTP/1.1\r\nHost: $host\r\n".toByteArray())
     }
 
     private fun running(input: GroupsInput, body: (port: Int) -> Unit) {

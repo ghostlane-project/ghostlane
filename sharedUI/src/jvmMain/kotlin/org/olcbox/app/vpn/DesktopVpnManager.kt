@@ -47,7 +47,11 @@ import org.olcbox.app.net.DesktopChannelProbe
 import org.olcbox.app.net.TransportProbe
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.core.GroupsControl
+import org.olcbox.app.net.core.GroupsCore
 import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.GroupsSession
+import org.olcbox.app.net.core.SessionGroupsControl
 import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.net.Routing
@@ -602,6 +606,14 @@ class DesktopVpnManager private constructor(
     // and smart connect would take every transport for blocked and move the
     // line to its last resort.
     override val takesGroups: Boolean get() = true
+
+    private val _groupsControl = MutableStateFlow<GroupsControl?>(null)
+    override val groupsControl: StateFlow<GroupsControl?> = _groupsControl.asStateFlow()
+
+    private fun groupsControl(launch: GroupsLaunch, session: GroupsSession, core: GroupsCore): GroupsControl =
+        SessionGroupsControl(session, core, keep = { group, member ->
+            locationsRepository.changeSubscriptionSettings { it.withGroupChoice(launch.url, group, member) }
+        })
 
     override val canProbeTransports: Boolean get() = !holdsTraffic
 
@@ -1826,6 +1838,10 @@ class DesktopVpnManager private constructor(
             )
         )
         lineStartDone()
+        _groupsControl.value = groups?.let { launch ->
+            val session = started.groups ?: return@let null
+            started.core?.let { core -> groupsControl(launch, session, core) }
+        }
         lineServer = started.server
         lineDownload = started.download
         val alive = started.alive
@@ -1930,6 +1946,7 @@ class DesktopVpnManager private constructor(
     private fun coreDirectDns(own: List<String>): DirectDns = DirectDns.Servers(own)
 
     private fun stopDesktopCores() {
+        _groupsControl.value = null
         engine.line.stopNow()
         activeCorePort = null
     }
