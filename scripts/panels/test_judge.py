@@ -114,6 +114,60 @@ class Compare(unittest.TestCase):
         self.assertEqual(["the page: not what the panel says", "reality raw: the app does not connect it: no way to … for …"], said)
 
 
+class Groups(unittest.TestCase):
+    ITEM = {"id": "clash", "servers": ["ss", "vless-ws"], "whole": True, "sets": 1,
+            "groups": [{"name": "Lab", "kind": "SELECT", "members": ["Fast", "DIRECT"]},
+                       {"name": "Fast", "kind": "FASTEST", "members": ["*"]}]}
+
+    def seen(self):
+        def to(kind, name):
+            return {"to": kind, "name": name}
+        return {
+            "servers": [{"name": "ss-lab"}, {"name": "vless-ws-lab"}], "groupsLeftOut": {},
+            "session": {"config": "g0/3.core.json", "port": 1, "converter": True, "leftOut": {}},
+            "groups": [{"name": "Lab", "kind": "SELECT", "members": [to("group", "Fast"), to("direct", "DIRECT")]},
+                       {"name": "Fast", "kind": "FASTEST", "members": [to("server", "vless-ws-lab"), to("server", "ss-lab")]}],
+        }
+
+    def wrong(self, change=None, item=None):
+        seen = self.seen()
+        if change:
+            change(seen)
+        return judge.compare_groups(item or self.ITEM, seen)
+
+    def test_what_the_lab_wrote_is_not_wrong(self):
+        self.assertEqual([], self.wrong())
+
+    def test_a_member_short_or_a_kind_changed_is_wrong(self):
+        self.assertEqual(1, len(self.wrong(lambda s: s["groups"][1]["members"].pop())))
+        self.assertEqual(1, len(self.wrong(lambda s: s["groups"][1].update(kind="FIRST_ALIVE"))))
+        self.assertEqual(1, len(self.wrong(lambda s: s["groups"].pop())))
+
+    def test_what_is_left_out_is_wrong(self):
+        self.assertEqual(1, len(self.wrong(lambda s: s.update(groupsLeftOut={"rule": 1}))))
+        self.assertEqual(1, len(self.wrong(lambda s: s["session"].update(leftOut={"server": 1}))))
+
+    def test_without_a_converter_the_sets_rule_is_the_one_thing_missing(self):
+        def without(left):
+            return lambda s: s["session"].update(converter=False, leftOut=left)
+        self.assertEqual([], self.wrong(without({"RULE-SET": 1})))
+        self.assertEqual(1, len(self.wrong(without({}))))
+
+    def test_a_list_that_has_to_go_by_rules_and_does_not(self):
+        self.assertEqual(["the app does not go by the list's rules"], self.wrong(lambda s: s.pop("groups")))
+        self.assertEqual(["the app writes no session: why"], self.wrong(lambda s: s.update(session={"refusal": "why"})))
+
+    def test_a_list_with_nothing_to_go_by_must_not_go_by_rules(self):
+        item = {"id": "clash", "servers": ["ss"], "groups": None}
+        self.assertEqual(1, len(self.wrong(item=item)))
+        self.assertEqual([], self.wrong(lambda s: s.pop("groups"), item=item))
+
+    def test_a_template_that_is_not_ours_is_only_held_to_going_by_rules(self):
+        item = {"id": "clash", "servers": ["ss"], "groups": "any"}
+        self.assertEqual([], self.wrong(lambda s: s["session"].update(leftOut={"rule": 3}), item=item))
+        self.assertEqual(1, len(self.wrong(lambda s: s.update(groups=[]), item=item)))
+
+
 class Sizes(unittest.TestCase):
     def test_traffic_is_written_as_the_app_writes_it(self):
         for amount, text in ((512, "512 B"), (5 * 1024 ** 3, "5.0 GB"), (100 * 1024 ** 3, "100 GB"), (1536 * 1024 ** 2, "1.5 GB"), (3 * 1024 ** 5, "3072 TB")):
@@ -148,6 +202,18 @@ class Control(unittest.TestCase):
                 self.assertEqual(f"{judge.NOBODY}:51820", changed["peers"][0]["endpoint"])
                 self.assertEqual(["10.0.0.2/32"], changed["address"])
                 self.assertEqual(endpoint, settings["peers"][0]["endpoint"])
+
+    def test_every_server_of_a_session_is_moved_and_nothing_else(self):
+        config = {"outbounds": [{"protocol": "vless", "settings": {"address": "a.example", "port": 1}},
+                                {"protocol": "trojan", "settings": {"servers": [{"address": "b.example"}]}},
+                                {"protocol": "freedom"}, {"protocol": "blackhole"},
+                                {"protocol": "dns", "settings": {"rewriteAddress": "1.1.1.1"}}]}
+        line = json.dumps(judge.nowhere_all(config))
+        self.assertNotIn(".example", line)
+        self.assertIn('"rewriteAddress": "1.1.1.1"', line)
+        self.assertEqual("a.example", config["outbounds"][0]["settings"]["address"])
+        with self.assertRaises(ValueError):
+            judge.nowhere_all({"outbounds": [{"protocol": "freedom"}]})
 
     def test_a_config_with_no_server_or_two_is_no_control(self):
         for peers in ([], [{"endpoint": "a.example:1"}, {"endpoint": "b.example:1"}]):
