@@ -246,7 +246,7 @@ class LocationViewModel(
 
     fun selectLocation(id: String, onComplete: () -> Unit = {}) {
         viewModelScope.launch {
-            locationsRepository.setActiveLocationId(id)
+            locationsRepository.chooseServer(id)
             selectedLocationId = id
             onComplete()
         }
@@ -600,7 +600,7 @@ class LocationViewModel(
                     ?: SubscriptionMetadata.DEFAULT_UPDATE_INTERVAL_HOURS
                 locationsRepository.setSubscriptionUpdateInterval(url, interval)
             }
-            locationsRepository.setActiveLocationId(id)
+            locationsRepository.chooseServer(id)
 
             loadLocations()
 

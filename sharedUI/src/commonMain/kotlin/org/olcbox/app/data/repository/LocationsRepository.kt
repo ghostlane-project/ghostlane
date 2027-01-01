@@ -108,6 +108,18 @@ interface LocationsRepository {
     suspend fun setActiveLocationId(storageId: String?)
 
     /**
+     * The person's pick of a server: [setActiveLocationId], and its list no longer goes by its
+     * rules. A session that moves by itself is not a pick and does not come here.
+     */
+    suspend fun chooseServer(storageId: String) = setActiveLocationId(storageId)
+
+    /**
+     * The person's pick of the rules of the list at [subscriptionUrl]. The active entry stays
+     * when it is of that list; else the list's first becomes it. Nothing for a list with no server.
+     */
+    suspend fun chooseRules(subscriptionUrl: String) = Unit
+
+    /**
      * Makes [toStorageId] the active location in place of [fromStorageId], and
      * the remembered line of [group] (see `SubscriptionSettings.lastKnownGoodTransport`),
      * as one change. For a session that moved by itself: false, and nothing

@@ -364,9 +364,16 @@ class LocationsRepositoryImpl(
                     )
                     // Before the save, which tells the screens to look.
                     resolved.source.subscriptionUrl?.let { listGroups?.put(it, resolved.parsed.groups) }
+                    // A new list with groups goes by its rules from the start; one that is here
+                    // already keeps the way it goes.
+                    val url = resolved.source.subscriptionUrl?.trim()
+                    val added = url != null && resolved.parsed.groups != null &&
+                        current.locations.none { it.subscriptionUrl?.trim() == url }
                     // A list refused before and served now leaves the refused
                     // ones as it is saved (LocationBundleV4.normalized).
-                    saveBundleUnlocked(merged)
+                    saveBundleUnlocked(
+                        if (added) merged.copy(settings = merged.settings.withListByRules(url, true)) else merged
+                    )
                     ImportReport(
                         imported = true,
                         leftOut = resolved.parsed.leftOut,
@@ -722,7 +729,11 @@ class LocationsRepositoryImpl(
             }
             refreshedLocations += reassigned
             successfulRefreshes += 1
-            settings = settings.withGroupChoicesMoved(url, listUrl)
+            settings = settings.withListMoved(url, listUrl)
+            // Refused until now, it is a new list as its servers come.
+            if (previousEntries.isEmpty() && served.parsed.groups != null) {
+                settings = settings.withListByRules(listUrl, true)
+            }
             groups += listUrl to served.parsed.groups
         }
 
@@ -913,6 +924,38 @@ class LocationsRepositoryImpl(
             val bundle = getBundleUnlocked()
             val nextActive = storageId?.takeIf { id -> bundle.locations.any { it.storageId == id } }
             saveBundleUnlocked(bundle.copy(activeLocationId = nextActive))
+        }
+    }
+
+    override suspend fun chooseServer(storageId: String) {
+        mutationMutex.withLock {
+            val bundle = getBundleUnlocked()
+            val entry = bundle.locations.firstOrNull { it.storageId == storageId }
+            val url = entry?.subscriptionUrl?.trim().orEmpty()
+            saveBundleUnlocked(
+                bundle.copy(
+                    activeLocationId = entry?.storageId,
+                    settings = bundle.settings.withListByRules(url, false)
+                )
+            )
+        }
+    }
+
+    override suspend fun chooseRules(subscriptionUrl: String) {
+        mutationMutex.withLock {
+            val bundle = getBundleUnlocked()
+            val address = ListAddress.of(subscriptionUrl.trim()).address
+            val entries = bundle.locations.filter { entry ->
+                entry.subscriptionUrl?.let { ListAddress.of(it.trim()).address } == address
+            }
+            val active = entries.firstOrNull { it.storageId == bundle.activeLocationId }
+                ?: entries.firstOrNull() ?: return@withLock
+            saveBundleUnlocked(
+                bundle.copy(
+                    activeLocationId = active.storageId,
+                    settings = bundle.settings.withListByRules(address, true)
+                )
+            )
         }
     }
 

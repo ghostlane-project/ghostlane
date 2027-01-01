@@ -183,13 +183,22 @@ data class SubscriptionSettings(
      * starts where its author wrote.
      */
     @SerialName("group_choices")
-    val groupChoices: List<GroupChoice> = emptyList()
+    val groupChoices: List<GroupChoice> = emptyList(),
+
+    /**
+     * The lists that go by their own rules, by address: which server carries what is the list's
+     * say, not the active entry's. A property of the list, so the active entry stays an entry of
+     * it, for everything that names, refreshes or shares by that. Ask [goesByRules], not this.
+     */
+    @SerialName("lists_by_rules")
+    val listsByRules: Set<String> = emptySet()
 ) {
     fun normalized(): SubscriptionSettings = copy(
         updateIntervalHours = updateIntervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS),
         lowestSubscriptionUrls = lowestSubscriptionUrls.addresses(),
         foldedSubscriptionUrls = foldedSubscriptionUrls.addresses(),
         providerRoutingOffUrls = providerRoutingOffUrls.addresses(),
+        listsByRules = listsByRules.addresses(),
         transportFilter = transportFilter?.trim()?.takeIf(String::isNotEmpty),
         groupChoices = groupChoices
             .map { it.copy(subscriptionUrl = ListAddress.of(it.subscriptionUrl.trim()).address) }
@@ -282,6 +291,7 @@ data class SubscriptionSettings(
             foldedSubscriptionUrls = foldedSubscriptionUrls - url,
             providerRoutingOffUrls = providerRoutingOffUrls - url,
             groupChoices = groupChoices.filterNot { it.subscriptionUrl.trim() == url },
+            listsByRules = listsByRules - url,
             pinnedLocations = pinnedLocations.filterNot { it.subscriptionUrl.trim() == url }
         ).normalized()
     }
@@ -300,12 +310,21 @@ data class SubscriptionSettings(
         return copy(groupChoices = chosen).normalized()
     }
 
-    /** The choices of the list at [from] under [to], where its host says the list lives now. */
-    fun withGroupChoicesMoved(from: String, to: String): SubscriptionSettings {
+    /** With the list at [subscriptionUrl] going by its rules, or by a server of it. */
+    fun withListByRules(subscriptionUrl: String, byRules: Boolean): SubscriptionSettings {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        if (url.isEmpty()) return this
+        return copy(listsByRules = if (byRules) listsByRules + url else listsByRules - url).normalized()
+    }
+
+    /** The choices of the list at [from] and the way it goes, under [to], where its host says the list lives now. */
+    fun withListMoved(from: String, to: String): SubscriptionSettings {
         val old = ListAddress.of(from.trim()).address
         val new = ListAddress.of(to.trim()).address
-        if (old == new || groupChoices.none { it.subscriptionUrl == old }) return this
+        if (old == new) return this
+        if (old !in listsByRules && groupChoices.none { it.subscriptionUrl == old }) return this
         return copy(
+            listsByRules = if (old in listsByRules) listsByRules - old + new else listsByRules,
             groupChoices = groupChoices.map { if (it.subscriptionUrl == old) it.copy(subscriptionUrl = new) else it }
         ).normalized()
     }

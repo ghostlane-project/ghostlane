@@ -15,10 +15,13 @@ import org.olcbox.app.data.model.GroupChoice
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.model.activeListUrl
+import org.olcbox.app.data.model.goesByRules
 import org.olcbox.app.data.sets.ListGroupsKeeper
 import org.olcbox.app.data.sets.ProviderSetsStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -149,5 +152,74 @@ class ListGroupsKeepingTest {
         val twice = SubscriptionSettings(groupChoices = listOf(GroupChoice(address, "g", "a"), GroupChoice(address, "g", "b")))
         assertEquals(mapOf("g" to "b"), twice.normalized().groupChoicesOf(address))
         assertEquals(emptyList(), twice.withoutSubscription(address).groupChoices)
+    }
+
+    private suspend fun byRules(): Boolean {
+        val bundle = repo.getBundle()
+        return goesByRules(bundle, bundle.activeListUrl()?.let { repo.getListGroups(it) })
+    }
+
+    @Test fun aNewListWithGroupsGoesByThemUntilAServerIsPicked() = runTest {
+        repo.importText(address)
+        assertTrue(byRules())
+        val (nl, de) = source.stored!!.locations.map { it.storageId }
+
+        // A session that moves by itself is not a pick.
+        repo.setActiveLocationId(de)
+        assertTrue(byRules())
+        repo.chooseServer(de)
+        assertFalse(byRules())
+
+        // Neither a refresh nor the same link pasted again changes the way it goes.
+        repo.refreshSubscription(address)
+        assertFalse(byRules())
+        repo.importText(address)
+        assertFalse(byRules())
+
+        val active = source.stored!!.activeLocationId
+        repo.chooseRules(address)
+        assertTrue(byRules())
+        assertEquals(active, source.stored!!.activeLocationId)
+        assertNotNull(nl)
+    }
+
+    @Test fun choosingTheRulesOfAnotherListTakesItsFirstEntry() = runTest {
+        repo.importText("trojan://made-up@alone.example.com:443#alone")
+        repo.importText(address)
+        assertFalse(byRules())
+        repo.chooseRules(address)
+        assertTrue(byRules())
+        assertEquals("nl", repo.getActiveLocation()!!.listName)
+        repo.chooseRules("https://nobody.example.org/x")
+        assertEquals("nl", repo.getActiveLocation()!!.listName)
+    }
+
+    @Test fun aListThatWasHereBeforeItHadGroupsDoesNotChange() = runTest {
+        answer = "trojan://made-up@nl.example.com:443#nl"
+        repo.importText(address)
+        answer = list("de")
+        repo.refreshSubscription(address)
+        assertNotNull(repo.getListGroups(address))
+        assertFalse(byRules())
+    }
+
+    @Test fun theWayAListGoesMovesAndLeavesWithIt() = runTest {
+        repo.importText(address)
+        headers = headersOf("new-url", "https://moved.example.org/abc")
+        repo.refreshSubscription(address)
+        assertEquals(setOf("https://moved.example.org/abc"), source.stored!!.settings.listsByRules)
+        assertTrue(byRules())
+        repo.deleteSubscription("https://moved.example.org/abc")
+        assertEquals(emptySet(), source.stored!!.settings.listsByRules)
+    }
+
+    @Test fun aListGoesByItsRulesOnlyWithGroupsKeptAndItsEntryActive() = runTest {
+        repo.importText(address)
+        val bundle = repo.getBundle()
+        val groups = repo.getListGroups(address)!!
+        assertTrue(goesByRules(bundle, groups))
+        assertFalse(goesByRules(bundle, null))
+        assertFalse(goesByRules(bundle.copy(activeLocationId = null), groups))
+        assertFalse(goesByRules(bundle.copy(settings = SubscriptionSettings()), groups))
     }
 }

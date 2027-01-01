@@ -2,6 +2,7 @@ package org.olcbox.app.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import org.olcbox.app.net.ListAddress
 
 /**
  * What a list that is a Clash config says of its groups: the groups, its rules
@@ -216,3 +217,18 @@ object ListGroupsLimits {
     /** Optional parts in such a filter: each doubles the ways it can be tried. */
     const val FILTER_OPTIONALS = 12
 }
+
+/**
+ * Whether a session of [bundle] goes by its list's rules: the list of the active entry was put to
+ * go by them, and [groups], which are that list's, are kept. Everything that asks which way a
+ * session goes asks here.
+ */
+fun goesByRules(bundle: LocationBundleV4, groups: ListGroups?): Boolean {
+    if (groups == null) return false
+    val url = bundle.activeListUrl() ?: return false
+    return ListAddress.of(url).address in bundle.settings.listsByRules
+}
+
+/** The address of the list the active entry is of, or null for none and for one added by hand. */
+fun LocationBundleV4.activeListUrl(): String? =
+    locations.firstOrNull { it.storageId == activeLocationId }?.subscriptionUrl?.trim()?.takeIf(String::isNotEmpty)
