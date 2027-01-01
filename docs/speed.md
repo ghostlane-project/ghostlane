@@ -14,7 +14,9 @@ built from the files that hang on the releases' pages,
 `ghostlane-speed-results.json` (the table) and, where a release has it,
 `ghostlane-speed-series.json` ([the long measurement](#the-long-measurement), made by
 [`scripts/speed/series.py`](../scripts/speed/series.py) and
-[`series_page.py`](../scripts/speed/series_page.py)).
+[`series_page.py`](../scripts/speed/series_page.py)) and, where it has them,
+`ghostlane-speed-hours.json` ([every engine for hours](#hours), made by the workflow
+*Speed for hours* in `speed-hours.yml`, started by hand).
 [`site/scripts/speed.mjs`](../site/scripts/speed.mjs) collects them; the points of
 the charts are then at `/benchmarks/data/<version>/<protocol>.json` and the
 pictures of the releases at `/benchmarks-card/<version or latest>/`.
