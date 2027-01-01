@@ -140,7 +140,7 @@ def server_inbound(line, port, keys):
     elif line == "vmess":
         kind, settings = "vmess", {"clients": [{"id": keys["uuid"]}]}
     elif line == "shadowsocks":
-        kind, settings = "shadowsocks", {"method": SS_METHOD, "password": keys["ss_key"], "network": "tcp"}
+        kind, settings = "shadowsocks", {"method": SS_METHOD, "password": keys["ss_key"], "network": "tcp,udp"}
     else:
         client = {"id": keys["uuid"]}
         if line == "reality":
@@ -223,7 +223,7 @@ def xray_config(line, port, keys, socks_port, lists=None):
     config = {
         "log": {"loglevel": "error", "access": "none"},
         "inbounds": [{"tag": "in", "listen": "127.0.0.1", "port": socks_port, "protocol": "socks",
-                      "settings": {"auth": "noauth", "udp": False}, "sniffing": {"enabled": False}}],
+                      "settings": {"auth": "noauth", "udp": True, "ip": "127.0.0.1"}, "sniffing": {"enabled": False}}],
         "outbounds": [dict({"tag": "out", "protocol": kind, "settings": settings}, **({"streamSettings": stream} if stream else {}))],
     }
     if lists:
@@ -295,7 +295,7 @@ def singbox_config(line, port, keys, socks_port, lists=None):
 
 def mihomo_config(line, port, keys, socks_port, lists=None):
     """mihomo reads YAML, and JSON is YAML."""
-    proxy = {"name": "out", "server": SERVER, "port": port}
+    proxy = {"name": "out", "server": SERVER, "port": port, "udp": True}
     reality = {"tls": True, "servername": REALITY_NAME, "client-fingerprint": "chrome",
                # an Xray server since 26.7 answers only a hello with this key share; mihomo sends it when told to
                "reality-opts": {"public-key": keys["public"], "short-id": keys["short_id"], "support-x25519mlkem768": True}}
@@ -333,7 +333,7 @@ def mihomo_config(line, port, keys, socks_port, lists=None):
                       "client-fingerprint": "chrome"})
     elif line in ("wireguard", "amneziawg"):
         proxy.update({"type": "wireguard", "ip": WG_CLIENT_IP, "private-key": keys["wg_client"][0], "public-key": keys["wg_server"][1],
-                      "allowed-ips": ["0.0.0.0/0"], "udp": True})
+                      "allowed-ips": ["0.0.0.0/0"]})
         if line == "amneziawg":
             words = {"".join("-" + c.lower() if c.isupper() else c for c in name): value for name, value in AMNEZIA.items()}
             proxy.update({"mtu": AMNEZIA_MTU, "amnezia-wg-option": dict(words, version=3, **{"header-protection-key": keys["wg_header"]})})

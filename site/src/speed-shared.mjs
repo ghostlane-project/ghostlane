@@ -36,6 +36,7 @@ export const PROTOCOLS = {
 /** The numbers of the map, and which way is better: 1 more, -1 less. */
 export const NUMBERS = {
   down: 1, up: 1, many: 1, page: -1, start: -1, down_cpu: -1, up_cpu: -1, many_cpu: -1, mem: -1, open: -1, many_wait: -1,
+  call: -1, far_page: -1, far: 1, far_cpu: -1, open_cpu: -1,
 };
 
 /** A ratio up to this is called level. */

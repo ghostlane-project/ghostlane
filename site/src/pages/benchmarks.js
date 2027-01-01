@@ -7,12 +7,12 @@ import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import speed from '../data/speed.json';
-import { FOUR, LEVEL, PROTOCOLS, TITLES, number, times, upTo } from '../speed-shared.mjs';
+import { FOUR, LEVEL, NUMBERS, PROTOCOLS, TITLES, number, times, upTo } from '../speed-shared.mjs';
 import { HistoryChart, Legend, LoadChart, ProtocolCharts, RatioChart } from '../components/SpeedCharts';
 
 const REPO = 'https://github.com/ghostlane-project/ghostlane';
 
-// What these measurements do not show. A point goes on the day it is measured.
+// What these measurements do not show. A point goes on the day it is measured: with the table that has the number of `until`.
 const NOT_SHOWN = [
   {
     id: 'apps',
@@ -34,18 +34,21 @@ const NOT_SHOWN = [
   },
   {
     id: 'cable',
+    until: 'far',
     en: 'The cable between engine and server has no delay and no loss, as no real line does.',
     ru: 'Кабель между движком и сервером без задержки и потерь, каких на настоящей линии не бывает.',
     fa: 'کابل میان موتور و سرور تأخیر و اتلاف ندارد و هیچ خط واقعی‌ای این‌طور نیست.',
   },
   {
     id: 'packets',
+    until: 'call',
     en: 'Small packets of calls and games are not measured.',
     ru: 'Мелкие пакеты звонков и игр не измеряются.',
     fa: 'بسته‌های کوچک تماس‌ها و بازی‌ها اندازه‌گیری نمی‌شوند.',
   },
   {
     id: 'opening',
+    until: 'open_cpu',
     en: 'How many new connections a second an engine opens is not measured.',
     ru: 'Сколько новых соединений в секунду открывает движок, не измеряется.',
     fa: 'این‌که موتور در هر ثانیه چند اتصال تازه باز می‌کند اندازه‌گیری نمی‌شود.',
@@ -103,6 +106,10 @@ const WORDS = {
     speedWhy: 'The less an engine works, the less it takes from a battery. A phone stays cool, a small router keeps up with the line, and a page opens at once while something downloads.',
     cpu: 'Processor time for 1 GB down, seconds (less is better)',
     wait: (kb) => `Wait for a ${kb} KB page beside eight downloads, ms (less is better)`,
+    further: 'A server far away, a call, many connections',
+    furtherLead: (m) => `This server is ${m.away} ms away, there and back, over a line of ${m.line} Mbit/s that loses one packet of ${m.loses}. The call runs beside eight downloads, without that line.`,
+    less: 'less is better',
+    more: 'more is better',
     every: 'Every protocol',
     everyLead: 'How many times better Ghostlane is than the best of the other three in each number. A number in a cell opens its charts. ▼ marks where another is ahead.',
     mapCaption: (v) => `Map of protocols and numbers, Ghostlane ${v}`,
@@ -113,10 +120,12 @@ const WORDS = {
     numbers: {
       down: 'One download', up: 'Upload', many: 'Eight downloads', page: 'Page beside', start: 'Start',
       down_cpu: 'Processor: down', up_cpu: 'Processor: up', many_cpu: 'Processor: eight', mem: 'Memory under load', open: 'Memory, {n} connections', many_wait: 'Longest pause',
+      call: 'Call beside', far_page: 'Far page', far: 'Far download', far_cpu: 'Processor: far download', open_cpu: 'Processor: new connections',
     },
     long: {
       down: 'One download, Gbit/s', up: 'Upload, Gbit/s', many: 'Eight downloads at once, Gbit/s', page: 'A page beside eight downloads, ms', start: 'Start to the first byte, ms',
       down_cpu: 'Processor time for 1 GB down, seconds', up_cpu: 'Processor time for 1 GB up, seconds', many_cpu: 'Processor time for 1 GB in eight downloads, seconds',
+      call: 'A call’s packet there and back beside eight downloads, ms (99 of 100 are faster)', far_page: 'A page from the far server, ms', far: 'One download from the far server, Mbit/s', far_cpu: 'Processor time for 1 GB from the far server, at the speed of a home line, seconds', open_cpu: 'Processor time for 1,000 new connections, seconds',
       rest: 'Memory at rest, MB', mem: 'Memory with eight downloads, MB', open: 'Memory with {n} connections open, MB', starting: 'Memory while it starts, MB', many_wait: 'Longest pause of eight downloads, ms',
       listsMem: 'Memory with the large list loaded, MB', listsStart: 'Start to the first byte with that list, ms', listsStarting: 'Memory while that list loads, MB',
     },
@@ -207,6 +216,10 @@ const WORDS = {
     speedWhy: 'Чем меньше движок работает, тем меньше он берёт от батареи. Телефон не греется, маленький роутер успевает за линией, а страница открывается сразу, пока что-то качается.',
     cpu: 'Время процессора на 1 ГБ загрузки, секунды (меньше лучше)',
     wait: (kb) => `Ожидание страницы в ${kb} КБ рядом с восемью загрузками, мс (меньше лучше)`,
+    further: 'Далёкий сервер, звонок, много соединений',
+    furtherLead: (m) => `Этот сервер в ${m.away} мс, туда и обратно, и линия до него на ${m.line} Мбит/с теряет один пакет из ${m.loses}. Звонок идёт рядом с восемью загрузками, без этой линии.`,
+    less: 'меньше лучше',
+    more: 'больше лучше',
     every: 'Каждый протокол',
     everyLead: 'Во сколько раз Ghostlane лучше самого сильного из трёх других в каждой цифре. Число в клетке открывает графики. Знак ▼ там, где впереди другой.',
     mapCaption: (v) => `Карта протоколов и цифр, Ghostlane ${v}`,
@@ -217,10 +230,12 @@ const WORDS = {
     numbers: {
       down: 'Одна загрузка', up: 'Отправка', many: 'Восемь загрузок', page: 'Страница', start: 'Запуск',
       down_cpu: 'Процессор: загрузка', up_cpu: 'Процессор: отправка', many_cpu: 'Процессор: восемь', mem: 'Память под нагрузкой', open: 'Память, {n} соединений', many_wait: 'Самая долгая пауза',
+      call: 'Звонок', far_page: 'Страница издалека', far: 'Загрузка издалека', far_cpu: 'Процессор: загрузка издалека', open_cpu: 'Процессор: новые соединения',
     },
     long: {
       down: 'Одна загрузка, Гбит/с', up: 'Отправка, Гбит/с', many: 'Восемь загрузок сразу, Гбит/с', page: 'Страница рядом с восемью загрузками, мс', start: 'От запуска до первого байта, мс',
       down_cpu: 'Процессор на 1 ГБ загрузки, секунды', up_cpu: 'Процессор на 1 ГБ отправки, секунды', many_cpu: 'Процессор на 1 ГБ в восьми загрузках, секунды',
+      call: 'Пакет звонка туда и обратно рядом с восемью загрузками, мс (99 из 100 быстрее)', far_page: 'Страница с далёкого сервера, мс', far: 'Одна загрузка с далёкого сервера, Мбит/с', far_cpu: 'Процессор на 1 ГБ с далёкого сервера, на скорости домашней линии, секунды', open_cpu: 'Процессор на 1000 новых соединений, секунды',
       rest: 'Память в покое, МБ', mem: 'Память при восьми загрузках, МБ', open: 'Память при {n} соединениях, МБ', starting: 'Память при запуске, МБ', many_wait: 'Самая долгая пауза восьми загрузок, мс',
       listsMem: 'Память с большим списком, МБ', listsStart: 'От запуска до первого байта с этим списком, мс', listsStarting: 'Память, пока этот список загружается, МБ',
     },
@@ -311,6 +326,10 @@ const WORDS = {
     speedWhy: 'هر چه موتور کمتر کار کند، کمتر از باتری می‌کشد. گوشی داغ نمی‌شود، روتر کوچک از پس خط برمی‌آید و وقتی چیزی دانلود می‌شود صفحه همان لحظه باز می‌شود.',
     cpu: 'زمان پردازنده برای دانلود 1 گیگابایت، ثانیه (کمتر بهتر)',
     wait: (kb) => `انتظار برای صفحهٔ ${kb} کیلوبایتی در کنار هشت دانلود، ms (کمتر بهتر)`,
+    further: 'سرور دور، تماس و اتصال‌های زیاد',
+    furtherLead: (m) => `این سرور رفت و برگشت ${m.away} میلی‌ثانیه فاصله دارد و خط ${m.line} Mbit/s تا آن از هر ${m.loses} بسته یکی را گم می‌کند. تماس در کنار هشت دانلود و بدون این خط است.`,
+    less: 'کمتر بهتر است',
+    more: 'بیشتر بهتر است',
     every: 'همهٔ پروتکل‌ها',
     everyLead: 'Ghostlane در هر عدد چند برابر بهتر از قوی‌ترینِ سه موتور دیگر است. زدن روی عدد، نمودارهای آن را باز می‌کند. نشان ▼ یعنی دیگری جلوتر است.',
     mapCaption: (v) => `نقشهٔ پروتکل‌ها و اعداد، Ghostlane ${v}`,
@@ -321,10 +340,12 @@ const WORDS = {
     numbers: {
       down: 'یک دانلود', up: 'آپلود', many: 'هشت دانلود', page: 'صفحه', start: 'راه‌اندازی',
       down_cpu: 'پردازنده: دانلود', up_cpu: 'پردازنده: آپلود', many_cpu: 'پردازنده: هشت‌تایی', mem: 'حافظه زیر بار', open: 'حافظه، {n} اتصال', many_wait: 'طولانی‌ترین مکث',
+      call: 'تماس', far_page: 'صفحه از دور', far: 'دانلود از دور', far_cpu: 'پردازنده: دانلود از دور', open_cpu: 'پردازنده: اتصال‌های تازه',
     },
     long: {
       down: 'یک دانلود، Gbit/s', up: 'آپلود، Gbit/s', many: 'هشت دانلود هم‌زمان، Gbit/s', page: 'صفحه در کنار هشت دانلود، ms', start: 'از راه‌اندازی تا نخستین بایت، ms',
       down_cpu: 'زمان پردازنده برای دانلود 1 گیگابایت، ثانیه', up_cpu: 'زمان پردازنده برای آپلود 1 گیگابایت، ثانیه', many_cpu: 'زمان پردازنده برای 1 گیگابایت در هشت دانلود، ثانیه',
+      call: 'رفت و برگشت بستهٔ تماس در کنار هشت دانلود، ms (99 تا از 100 سریع‌ترند)', far_page: 'صفحه از سرور دور، ms', far: 'یک دانلود از سرور دور، Mbit/s', far_cpu: 'زمان پردازنده برای 1 GB از سرور دور، با سرعت خط خانگی، ثانیه', open_cpu: 'زمان پردازنده برای 1000 اتصال تازه، ثانیه',
       rest: 'حافظه در حالت استراحت، مگابایت', mem: 'حافظه با هشت دانلود، مگابایت', open: 'حافظه با {n} اتصال باز، مگابایت', starting: 'حافظه هنگام راه‌اندازی، مگابایت', many_wait: 'طولانی‌ترین مکث هشت دانلود، ms',
       listsMem: 'حافظه با فهرست بزرگ، مگابایت', listsStart: 'از راه‌اندازی تا نخستین بایت با آن فهرست، ms', listsStarting: 'حافظه هنگام بارگذاری آن فهرست، مگابایت',
     },
@@ -434,7 +455,7 @@ function Figure({ title, values, lang }) {
 
 /** A number of protocols by numbers: how many times better than the best of the others. */
 function ProtocolMap({ rows, version, words, lang, onPick }) {
-  const columns = ['down', 'up', 'many', 'page', 'start', 'down_cpu', 'up_cpu', 'many_cpu', 'mem', 'open', 'many_wait']
+  const columns = ['down', 'up', 'many', 'page', 'call', 'far_page', 'far', 'start', 'far_cpu', 'down_cpu', 'up_cpu', 'many_cpu', 'open_cpu', 'mem', 'open', 'many_wait']
     .filter((c) => rows.some((r) => r.cells[c]));
   return (
     <div className="bm-scroll" tabIndex={0} role="region" aria-label={words.mapCaption(version)}>
@@ -477,7 +498,10 @@ function ProtocolMap({ rows, version, words, lang, onPick }) {
   );
 }
 
-const ALL = ['many', 'down', 'up', 'page', 'down_cpu', 'up_cpu', 'many_cpu', 'rest', 'mem', 'open', 'starting', 'start'];
+// what the table measures beside speed and memory
+const FURTHER = ['far_page', 'far', 'far_cpu', 'call', 'open_cpu'];
+
+const ALL = ['many', 'down', 'up', 'page', 'call', 'far_page', 'far', 'far_cpu', 'down_cpu', 'up_cpu', 'many_cpu', 'open_cpu', 'rest', 'mem', 'open', 'starting', 'start'];
 
 /** Every number of a release's table, for every protocol. */
 function EveryNumber({ table, words, lang }) {
@@ -694,6 +718,8 @@ export default function Benchmarks() {
   };
   const at = (file) => `${REPO}/blob/v${speed.version}/${file}`;
   const reality = table?.values.reality ?? {};
+  const further = Object.keys(PROTOCOLS).filter((id) => FURTHER.some((name) => table?.values[id]?.[name]));
+  const [farProtocol, setFarProtocol] = useState(further.includes('reality') ? 'reality' : further[0]);
   const lists = table?.values.lists ?? {};
   const tries = table?.tries;
   // the typical lead, memory first; a number that is level has no place among them
@@ -778,6 +804,24 @@ export default function Benchmarks() {
           </section>
         )}
 
+        {further.length > 0 && (
+          <section className="container">
+            <h2>{words.further}</h2>
+            <p>{words.furtherLead(method)} Ghostlane {table.version}.</p>
+            <p className="bm-pick">
+              <label htmlFor="bm-further">{words.protocol}</label>
+              <select id="bm-further" value={farProtocol} onChange={(e) => setFarProtocol(e.target.value)}>
+                {further.map((id) => <option key={id} value={id}>{nameOf(id, words)}</option>)}
+              </select>
+            </p>
+            <div className="bm-two">
+              {FURTHER.map((name) => (
+                <Bars key={name} title={`${words.long[name]} (${NUMBERS[name] > 0 ? words.more : words.less})`} values={table.values[farProtocol][name]} lang={lang} />
+              ))}
+            </div>
+          </section>
+        )}
+
         <section className="container">
           <h2>{words.every}</h2>
           <p>{words.everyLead}</p>
@@ -835,7 +879,7 @@ export default function Benchmarks() {
         <section className="container">
           <h2>{words.not}</h2>
           <ul>
-            {NOT_SHOWN.map((point) => <li key={point.id}>{point[lang]}</li>)}
+            {NOT_SHOWN.filter((point) => !reality[point.until]).map((point) => <li key={point.id}>{point[lang]}</li>)}
           </ul>
           <p>{words.notEnd} <a href={`${REPO}/issues`}>{words.issues}</a>.</p>
         </section>
