@@ -54,8 +54,9 @@ internal interface EngineSession {
     /**
      * The upstream network changed under a connected session. True when the
      * engine deals with it by itself and the service must not restart the line.
+     * It waits [settleMs] before it does ([org.olcbox.app.vpn.UpstreamSettling]).
      */
-    fun networkChanged(): Boolean
+    fun networkChanged(settleMs: Long): Boolean
 
     /** The service was told its underlying network: the engine re-points what follows it. */
     fun underlyingNetworkChanged(network: Network)
@@ -117,7 +118,6 @@ internal interface EngineHost {
     /** How long a core's SOCKS port may take to answer. */
     val coreReadyTimeoutMs: Long
     val socksReleaseQuickTimeoutMs: Long
-    val networkStabilityGraceMs: Long
 
     /** Bumps whenever the stored locations change. */
     val storedLocationsChanges: Flow<Long>

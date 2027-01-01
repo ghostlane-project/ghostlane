@@ -7,6 +7,11 @@ import Foundation
 /// seconds in which the tunnel is up and carries nothing; the system says at
 /// once that the phone routes through another interface.
 ///
+/// A phone whose Wi-Fi is gone, with mobile data alone in its place, has
+/// nothing to choose between any more: its room is moved after a shorter wait,
+/// and the old engine has less time to say goodbye over a network that is not
+/// there.
+///
 /// Foundation only, so scripts/test-ios-room-list.sh compiles it with its test
 /// on any swift.org toolchain. The clock is the caller's.
 struct RoomHandover {
@@ -14,13 +19,22 @@ struct RoomHandover {
     /// room is moved once, to the one that stayed.
     static let settleTime: TimeInterval = 1.5
 
-    // ai-generated: bounded Wi-Fi loss to cellular transition for Jitsi DataChannel.
+    /// `settleTime` when mobile data took the place of a Wi-Fi that is gone.
+    static let settleTimeAfterLostWifi: TimeInterval = 0.4
+
+    /// What the system says of the path: Wi-Fi alone, a Wi-Fi that is gone,
+    /// mobile data alone, or anything that is not as clear as these.
     enum PathKind: Sendable { case wifi, wifiLost, cellular, other }
     private var kind: PathKind = .other
+    /// The Wi-Fi the room was opened on is gone, and nothing took its place yet.
     private var wifiLost = false
-    private var fast = false
-    var delay: TimeInterval { fast ? 0.4 : Self.settleTime }
-    var stopBudgetMillis: Int64? { fast ? 500 : nil }
+    /// Mobile data took the place of that Wi-Fi.
+    private var afterLostWifi = false
+
+    /// How long the interface of now has to stay before the room is moved.
+    var delay: TimeInterval { afterLostWifi ? Self.settleTimeAfterLostWifi : Self.settleTime }
+    /// How long the old engine may take to stop; nil for as long as it ever may.
+    var stopBudgetMillis: Int64? { afterLostWifi ? 500 : nil }
 
     /// The interface the running room was opened on; nil until the system has named one.
     private(set) var roomInterface: String?
@@ -30,18 +44,19 @@ struct RoomHandover {
 
     /// The system routes through `interface` from `now` on. The first one named
     /// is the one the room was opened on.
-    mutating func path(_ interface: String?, now: TimeInterval, kind next: PathKind = .other, eligible: Bool = false) {
+    mutating func path(_ interface: String?, now: TimeInterval, kind next: PathKind = .other) {
         if roomInterface == nil { roomInterface = interface }
         if interface == current {
-            // Repeated path notifications never move the deadline forward.
+            // Said again, it does not begin the wait anew; said otherwise, it
+            // is not clear any more.
             if next != kind {
                 kind = next
                 wifiLost = false
-                fast = false
+                afterLostWifi = false
             }
             return
         }
-        fast = eligible && wifiLost && next == .cellular && interface != nil && interface != roomInterface
+        afterLostWifi = wifiLost && next == .cellular && interface != nil && interface != roomInterface
         wifiLost = interface == nil && next == .wifiLost && kind == .wifi &&
             current != nil && current == roomInterface
         kind = next
@@ -58,7 +73,7 @@ struct RoomHandover {
 
     /// The room was opened, or opened again, on the network of now.
     mutating func opened() {
-        fast = false
+        afterLostWifi = false
         wifiLost = false
         roomInterface = current
     }

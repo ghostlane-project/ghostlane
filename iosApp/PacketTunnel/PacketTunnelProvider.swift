@@ -486,7 +486,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             let current = path.availableInterfaces.first?.name
             // Every change: a gap in the network that ends on the interface
             // named during the gap is no change of `current`.
-            // ai-generated: only accelerate an observed Wi-Fi outage followed by exclusive cellular.
+            // A room is moved sooner when its Wi-Fi is gone and mobile data alone
+            // is there (RoomHandover); every other change is waited out.
             let wifi = path.usesInterfaceType(.wifi)
             let cellular = path.usesInterfaceType(.cellular)
             let kind: RoomHandover.PathKind

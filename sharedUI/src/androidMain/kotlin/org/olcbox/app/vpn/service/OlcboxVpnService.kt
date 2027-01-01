@@ -89,6 +89,7 @@ import org.olcbox.app.vpn.TunnelSession
 import org.olcbox.app.vpn.TrafficCounters
 import org.olcbox.app.vpn.UpstreamCandidate
 import org.olcbox.app.vpn.UpstreamNetworkSelector
+import org.olcbox.app.vpn.UpstreamSettling
 import org.olcbox.app.vpn.UpstreamTransport
 import org.olcbox.app.vpn.OlcrtcFailure
 import org.olcbox.app.vpn.VpnStatus
@@ -232,7 +233,6 @@ class OlcboxVpnService : VpnService() {
         override val sessionCorePort: SessionPort get() = this@OlcboxVpnService.sessionCorePort
         override val coreReadyTimeoutMs: Long get() = MOBILE_READY_TIMEOUT_MS
         override val socksReleaseQuickTimeoutMs: Long get() = SOCKS_RELEASE_QUICK_TIMEOUT_MS
-        override val networkStabilityGraceMs: Long get() = NETWORK_STABILITY_GRACE_MS
         override val storedLocationsChanges: Flow<Long> get() = repository.changes
 
         override fun protect(fd: Int): Boolean = this@OlcboxVpnService.protect(fd)
@@ -332,7 +332,11 @@ class OlcboxVpnService : VpnService() {
 
             networkLossJob?.cancel()
             networkLossJob = scope.launch {
-                delay(NETWORK_LOSS_GRACE_MS)
+                // Mobile data that is there already takes the place of a lost Wi-Fi at once:
+                // the system says nothing new of it.
+                val instead = findActiveUpstreamNetwork()?.transportOrNull()
+                val replaced = UpstreamSettling.replacesLostWifi(currentNetworkTransport, previousIsGone = true, instead)
+                if (!replaced) delay(NETWORK_LOSS_GRACE_MS)
                 if (network != currentNetwork) return@launch
 
                 val upstream = findActiveUpstreamNetwork()
@@ -381,6 +385,8 @@ class OlcboxVpnService : VpnService() {
 
             val previousTransport = currentNetworkTransport
             val nextTransport = upstream.transportOrNull()
+            val previousIsGone = currentNetwork?.let { connectivityManager.getNetworkCapabilities(it) } == null
+            val settleMs = UpstreamSettling.waitMs(previousTransport, previousIsGone, nextTransport)
             updateUnderlyingNetwork(upstream)
             addLog("Network $reason: ${getNetName(upstream)}")
 
@@ -388,13 +394,13 @@ class OlcboxVpnService : VpnService() {
                 is VpnStatus.Connected -> {
                     if (isBenignWifiRefresh(previousTransport, nextTransport)) {
                         addLog("Keeping transport on refreshed Wi-Fi network")
-                    } else if (engine.networkChanged()) {
+                    } else if (engine.networkChanged(settleMs)) {
                         // The engine keeps its tun and its config and meets the new network by itself.
                     } else {
                         requestTransportRecovery(
                             reason = "Upstream network changed",
                             fullRestart = false,
-                            delayMs = NETWORK_STABILITY_GRACE_MS,
+                            delayMs = settleMs,
                             setReconnectingImmediately = false
                         )
                     }
@@ -412,7 +418,7 @@ class OlcboxVpnService : VpnService() {
                         requestTransportRecovery(
                             reason = "Upstream network changed",
                             fullRestart = false,
-                            delayMs = NETWORK_STABILITY_GRACE_MS
+                            delayMs = settleMs
                         )
                     }
                 }
@@ -2900,7 +2906,7 @@ class OlcboxVpnService : VpnService() {
 
         private const val TUNNEL_HANDOFF_DELAY_MS = 300L
         private const val NETWORK_LOSS_GRACE_MS = 2_500L
-        private const val NETWORK_STABILITY_GRACE_MS = 1_500L
+        private const val NETWORK_STABILITY_GRACE_MS = UpstreamSettling.USUAL_MS
         private const val WATCHDOG_INTERVAL_MS = 15_000L
         private const val EXPIRY_CHECK_INTERVAL_MS = 60 * 60 * 1000L
         private const val WATCHDOG_STALLED_TX_PACKET_DELTA = 8L

@@ -250,34 +250,34 @@ enum RoomListTests {
         check(!edge.isDue(now: 101 + wait), "the wait starts over with another interface")
         check(edge.isDue(now: 102 + wait), "the last one stayed")
 
-        // ai-generated: observed Wi-Fi loss, repeated events, cancellation and fallback paths.
+        // A Wi-Fi that is gone, with mobile data alone in its place.
         var fast = RoomHandover()
-        fast.path("wifi", now: 0, kind: .wifi, eligible: true)
+        fast.path("wifi", now: 0, kind: .wifi)
         fast.opened()
-        fast.path(nil, now: 1, kind: .wifiLost, eligible: true)
-        fast.path(nil, now: 1.05, kind: .wifiLost, eligible: true)
+        fast.path(nil, now: 1, kind: .wifiLost)
+        fast.path(nil, now: 1.05, kind: .wifiLost)
         check(!fast.isDue(now: 1.1), "offline")
-        var other = fast
-        other.path("cell", now: 1.15, kind: .cellular)
-        check(other.delay == wait && other.stopBudgetMillis == nil, "other carriers")
-        fast.path("cell", now: 1.15, kind: .cellular, eligible: true)
-        fast.path("cell", now: 1.31, kind: .cellular, eligible: true)
-        check(!fast.isDue(now: 1.54) && fast.isDue(now: 1.56), "short debounced handover")
-        check(fast.stopBudgetMillis == 500, "bounded stop on path loss")
+        var unclear = fast
+        unclear.path("cell", now: 1.15)
+        check(unclear.delay == wait && unclear.stopBudgetMillis == nil, "what took its place is not clear")
+        fast.path("cell", now: 1.15, kind: .cellular)
+        fast.path("cell", now: 1.31, kind: .cellular)
+        check(!fast.isDue(now: 1.54) && fast.isDue(now: 1.56), "said twice, the short wait is over in time")
+        check(fast.stopBudgetMillis == 500, "the old engine has less time to stop")
         var bounce = fast
-        bounce.path("wifi", now: 1.4, kind: .wifi, eligible: true)
-        check(!bounce.isDue(now: 2) && bounce.stopBudgetMillis == nil, "Wi-Fi recovered")
-        bounce.path("cell", now: 3, kind: .cellular, eligible: true)
-        check(!bounce.isDue(now: 4) && bounce.isDue(now: 4.5), "no hard loss")
+        bounce.path("wifi", now: 1.4, kind: .wifi)
+        check(!bounce.isDue(now: 2) && bounce.stopBudgetMillis == nil, "the Wi-Fi came back in time")
+        bounce.path("cell", now: 3, kind: .cellular)
+        check(!bounce.isDue(now: 4) && bounce.isDue(now: 4.5), "a Wi-Fi left, and not lost")
         var ambiguous = fast
-        ambiguous.path("cell", now: 1.4, kind: .other, eligible: true)
-        check(!ambiguous.isDue(now: 1.6) && ambiguous.stopBudgetMillis == nil, "ambiguous route")
+        ambiguous.path("cell", now: 1.4, kind: .other)
+        check(!ambiguous.isDue(now: 1.6) && ambiguous.stopBudgetMillis == nil, "not mobile data alone any more")
         var changed = fast
-        changed.path("cell2", now: 1.4, kind: .cellular, eligible: true)
-        check(!changed.isDue(now: 1.6) && changed.stopBudgetMillis == nil, "new interface")
+        changed.path("cell2", now: 1.4, kind: .cellular)
+        check(!changed.isDue(now: 1.6) && changed.stopBudgetMillis == nil, "another interface again")
         fast.opened()
         check(!fast.isDue(now: 3) && fast.stopBudgetMillis == nil, "only once")
-        fast.path("wifi", now: 4, kind: .wifi, eligible: true)
-        check(!fast.isDue(now: 5) && fast.isDue(now: 5.5), "ordinary return to Wi-Fi")
+        fast.path("wifi", now: 4, kind: .wifi)
+        check(!fast.isDue(now: 5) && fast.isDue(now: 5.5), "back on a Wi-Fi after the usual wait")
     }
 }

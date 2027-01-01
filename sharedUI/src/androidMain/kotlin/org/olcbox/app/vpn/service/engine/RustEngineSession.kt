@@ -95,7 +95,7 @@ internal class RustEngineSession(
 
     override fun diagnostics(): String = RustLiveness.diagnostics()
 
-    override fun networkChanged(): Boolean = resetRustCoreForNetwork()
+    override fun networkChanged(settleMs: Long): Boolean = resetRustCoreForNetwork(settleMs)
 
     override fun underlyingNetworkChanged(network: Network) = Unit
 
@@ -426,7 +426,7 @@ internal class RustEngineSession(
     /**
      * A Rust core line meets a new network as iOS's tunnel does (PacketTunnelProvider: NWPathMonitor
      * → CoreEngine.resetNetwork): the core closes what it holds on the old path; the tun, core.json
-     * and the SOCKS port stay. It waits the grace a restart waits, so a flapping network settles
+     * and the SOCKS port stay. It waits [settleMs], as a restart does, so a flapping network settles
      * first, and a newer change replaces a pending reset. Not for a line whose core.json names the
      * network's resolver (a bypass: [rustCoreBypass]), nor olcRTC (no core port): false, and the
      * caller restarts them; nor a core that is gone or a reset that fails: those restart from here.
@@ -434,14 +434,14 @@ internal class RustEngineSession(
      * On the ConnectivityManager callback's thread: nothing here takes the engine's lock (a stop
      * can hold it), the job does.
      */
-    private fun resetRustCoreForNetwork(): Boolean {
+    private fun resetRustCoreForNetwork(settleMs: Long): Boolean {
         val backend = RustCore.backend ?: return false
         val port = activeCorePort ?: return false
         if (rustCoreBypass || externalLineRunning) return false
         val resetGeneration = generation
         rustResetJob?.cancel()
         rustResetJob = scope.launch {
-            delay(networkStabilityGraceMs)
+            delay(settleMs)
             if (resetGeneration != generation || activeCorePort != port) return@launch
             runCatching { check(backend.isCoreRunning()) { "the core is not running" }; backend.resetNetwork() }
                 .onSuccess { addLog("Network changed: Rust core reset $it connection(s), the tun stays") }
