@@ -648,6 +648,7 @@ class IosVpnManager(
         } catch (e: IllegalArgumentException) {
             throw IllegalArgumentException("Cannot start ${launch.label}: ${e.message}", e)
         }
+        session.notes.forEach(::addLog)
         if (session.leftOut.isNotEmpty()) {
             addLog("Rules: left out here: " + session.leftOut.entries.joinToString { "${it.key} ${it.value}" })
         }

@@ -293,6 +293,7 @@ internal class RustEngineSession(
         )
         check(backend is RustGroupsBackend) { "the Rust core of this build cannot carry a list's rules" }
         val session = CoreInbound.groups(input, CoreInbound.Plan(own), verboseDebugLogs)
+        session.notes.forEach(::addLog)
         if (session.leftOut.isNotEmpty()) {
             addLog("Rules: left out here: " + session.leftOut.entries.joinToString { "${it.key} ${it.value}" })
         }

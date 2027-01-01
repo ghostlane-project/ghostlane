@@ -90,6 +90,8 @@ data class GroupsSession(
     /** What this session was written from, and what its rules named that was not on the device. */
     val built: BuiltFrom = BuiltFrom.UNKNOWN,
     val missing: Set<String> = emptySet(),
+    /** What the log is to be told of how this session was written. */
+    val notes: List<String> = emptyList()
 )
 
 /** One balancer of a session: the group it stands for. */
@@ -120,6 +122,9 @@ object CoreGroups {
     /** Why no session is written: nothing is left for a rule or the rest to choose among. */
     const val NOTHING_TO_CHOOSE =
         "none of this list's groups has a server the app can dial here: choose a server instead of the list's rules"
+
+    const val REST_BY_THE_LINE =
+        "Rules: a set or a country list of the list is not here yet, so what no rule takes goes through a server"
 
     internal const val DNS_RULES = "dns-rules"
     internal const val DNS_OUT = "dns-out"
@@ -415,7 +420,8 @@ private class Plan(private val input: GroupsInput) {
          * where that leads to a server.
          */
         val line: GroupTarget,
-        val names: Map<Dialled, String>
+        val names: Map<Dialled, String>,
+        val notes: List<String>
     )
 
     fun reached(): Reached {
@@ -430,6 +436,13 @@ private class Plan(private val input: GroupsInput) {
         leave("site", input.sites.size - kept.reached.own.size)
         return kept.reached
     }
+
+    /** Whether [rule] names a set or a country list that is not on the device. */
+    private fun lacks(rule: GroupRule): Boolean =
+        rule.sets.any { it !in input.sets } ||
+            rule.names.any { it.startsWith("geosite:") && it !in input.geo } ||
+            rule.addresses.any { it.startsWith("geoip:") && it != "geoip:private" && it !in input.geo } ||
+            rule.sets.any { name -> input.sets[name]?.rest.orEmpty().any(::lacks) }
 
     private class Walked(val reached: Reached, val usableGroups: Int) {
         val servers get() = reached.servers
@@ -463,6 +476,16 @@ private class Plan(private val input: GroupsInput) {
             // No group has one: a rule that names a server itself, if there is any.
             ?: kept.firstNotNullOfOrNull { it.to as? GroupTarget.Server }
             ?: rest
+        // What a rule cannot be written for may have been meant for a server: then what no rule
+        // takes does not go past the tunnel for want of it.
+        fun direct(target: GroupTarget): Boolean = when (target) {
+            is GroupTarget.Direct -> true
+            is GroupTarget.Group -> usable.getValue(target.name).members.any(::direct)
+            is GroupTarget.Server, is GroupTarget.Block -> false
+        }
+        val held = direct(rest) && serves(line) && input.groups.rules.any { lacks(it) && there(it.to) && serves(it.to) }
+        val written = if (held) line else rest
+        val notes = listOfNotNull(CoreGroups.REST_BY_THE_LINE.takeIf { held })
         val reachedGroups = LinkedHashSet<String>()
         val wanted = mutableListOf<GroupTarget.Server>()
         fun visit(target: GroupTarget) {
@@ -472,7 +495,7 @@ private class Plan(private val input: GroupsInput) {
                 is GroupTarget.Direct, is GroupTarget.Block -> Unit
             }
         }
-        visit(rest)
+        visit(written)
         visit(line)
         // Before the list's, so that a limit on servers cuts none the person named.
         keptOwn.forEach { visit(it.to) }
@@ -486,7 +509,7 @@ private class Plan(private val input: GroupsInput) {
             val made = dialled.getValue(server.name)
             names.getOrPut(byKey.getOrPut(made.key) { made }) { server.name }
         }
-        return Walked(Reached(groups, names.keys.toList(), kept, keptOwn, rest, line, names), usable.size)
+        return Walked(Reached(groups, names.keys.toList(), kept, keptOwn, written, line, names, notes), usable.size)
     }
 
     fun key(name: String): String = dialled.getValue(name).key
@@ -533,7 +556,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
     fun session(config: String) =
         GroupsSession(
             config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules, writtenChoices,
-            input.built, input.missing
+            input.built, input.missing, reached.notes
         )
 
     fun JsonObjectBuilder.putNames() {

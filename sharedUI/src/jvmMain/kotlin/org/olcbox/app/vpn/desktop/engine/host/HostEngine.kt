@@ -335,6 +335,7 @@ private class HostLine(
         // A session with groups has many servers and no one address to be told of.
         val download = if (line.groups == null) CoreLines.downloadServer(line.spec) else null
         if (line.groups == null) request.beforeLaunch(line.spec.host, download)
+        line.groups?.notes?.forEach { log("$NAME: $it") }
         line.groups?.leftOut?.takeIf { it.isNotEmpty() }?.let { out ->
             log("$NAME: rules left out here: " + out.entries.joinToString { "${it.key} ${it.value}" })
         }

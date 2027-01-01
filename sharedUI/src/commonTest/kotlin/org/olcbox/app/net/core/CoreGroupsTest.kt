@@ -225,6 +225,33 @@ class CoreGroupsTest {
         assertEquals("Video", through.target(through.json().list("routing", "rules")[0]))
     }
 
+    @Test fun aListThatIsNotHereYetSendsNothingPastTheTunnelForWantOfIt() {
+        val video = choose("Video", server("Amsterdam"))
+        val open = choose("Open", GroupTarget.Direct(), server("Amsterdam"))
+        val set = RuleSet("blocked", SetBehavior.DOMAIN, SetFormat.MRS, "https://sets.example.org/b")
+        val wanted = GroupRule(group("Video"), sets = listOf("blocked"))
+        val country = GroupRule(server("Amsterdam"), names = listOf("geosite:youtube"))
+        for (rule in listOf(wanted, country, wanted.copy(to = group("Open")))) {
+            for (rest in listOf(GroupTarget.Direct(), group("Open"))) {
+                val session = build(input(list(listOf(rule), groups = listOf(video, open), rest = rest, sets = listOf(set))))
+                val written = session.json().list("routing", "rules")
+                assertEquals(session.target(written[0]), session.target(written.last()), "$rule, rest $rest")
+                assertEquals(listOf(CoreGroups.REST_BY_THE_LINE), session.notes)
+            }
+        }
+        // Here, or a rule that never led to a server: the rest goes where the list says.
+        val here = build(input(list(listOf(wanted), groups = listOf(video), rest = GroupTarget.Direct(), sets = listOf(set)),
+            sets = mapOf("blocked" to SetEntry(names = "sets.dat:a"))))
+        val harmless = build(input(list(
+            listOf(GroupRule(GroupTarget.Direct(), sets = listOf("blocked")), GroupRule(GroupTarget.Block(), names = listOf("geosite:ads"))),
+            groups = listOf(video), rest = GroupTarget.Direct(), sets = listOf(set)
+        )))
+        for (session in listOf(here, harmless)) {
+            assertEquals("DIRECT", session.target(session.json().list("routing", "rules").last()))
+            assertEquals(emptyList(), session.notes)
+        }
+    }
+
     @Test fun whatAPlatformCannotTellIsLeftOut() {
         val rules = listOf(
             GroupRule(group("Fast"), programs = listOf("name:app", "path-regexp:^/opt/x$")),
