@@ -19,6 +19,8 @@ HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "speed")
 sys.path.insert(0, HERE)
 import barometer  # noqa: E402
 import card  # noqa: E402
+import hours  # noqa: E402
+import hours_file  # noqa: E402
 import lines  # noqa: E402
 import speed  # noqa: E402
 
@@ -407,6 +409,53 @@ class Workflow(unittest.TestCase):
             jobs = json.loads(re.search(r"\|\| '(\[[^']*\])'\) \}\}", f.read())[1])
         every = [*lines.LINES, *lines.OWN, lines.VPN, lines.PLAIN, lines.LISTS]
         self.assertEqual(sorted(every), sorted([*jobs, "olcrtc"]), "the room has jobs that are made for it")
+
+
+class Hours(unittest.TestCase):
+    def test_every_minute_has_its_row_and_a_failed_page_is_counted(self):
+        class Engine:
+            held = 10.0
+
+            def own_mib(self):
+                return self.held
+
+            def cpu_seconds(self):
+                return 1.0
+
+            def end(self):
+                self.held = None
+
+        group = Engine()
+        times = iter([(20.0, 0), (None, 20), (22.0, 1)])
+
+        def used(port, tls):
+            group.held += 1
+            return next(times)
+
+        with mock.patch.multiple(hours, HOURS=3 * 1.02 / 3600, MINUTE=1.02, used=used), \
+                mock.patch.object(speed, "started", lambda *_: (group, 0, 0)):
+            found = hours.at_work([], [1, 2], "0", 4, "log", "1", "reality")
+        self.assertEqual([[0, 10.0, None, None, 0], [1, 11.0, 11.0, 20.0, 0], [2, 12.0, 12.0, None, 20], [3, 13.0, 13.0, 22.0, 1]], found["hours"])
+        self.assertIsNone(group.held, "the engine is ended")
+
+    def test_the_file_and_its_table(self):
+        with tempfile.TemporaryDirectory() as folder:
+            files = []
+            for name, held in (("ghostlane", 5), ("xray", 50)):
+                measured = [[0, held, None, None, 0]] + [[m, held + m / 100, held * 2, 30.0, 0] for m in range(1, 121)]
+                files.append("%s/%s.json" % (folder, name))
+                with open(files[-1], "w") as f:
+                    json.dump({"lines": {"reality": {name: {"tries": [{"hours": measured}]}}}}, f)
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                hours_file.main(["--version", "1.0.999", "--out", folder + "/out.json", *files])
+            with open(folder + "/out.json") as f:
+                out = json.load(f)
+        self.assertEqual(["1.0.999", speed.engines()["xray"]["version"]], [out["engines"][e] for e in ("ghostlane", "xray")])
+        self.assertEqual(121, len(out["hours"]["xray"]))
+        self.assertEqual([120, 6.5, 10.49, 30.0, 0], out["hours"]["ghostlane"][-1], "in MB")
+        self.assertIn("after 10 min | after 1 h | after 2 h", said.getvalue())
+        self.assertIn("| ghostlane 1.0.999 | 5.3 MB | 5.8 MB | 6.5 MB | 10.5 MB | 0 |", said.getvalue())
 
 
 class OtherComputer(unittest.TestCase):
