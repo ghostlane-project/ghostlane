@@ -173,6 +173,18 @@ test('steps are multiplied from the first release on, and a better one does not 
   assert.equal(progress([measured('1.0.900', TABLE)]), null);
 });
 
+test('what only the table measures stands in the map of the long measurement, and is counted once', () => {
+  const more = structuredClone(TABLE);
+  more.version = '1.0.901';
+  const { lines } = more.parts[0];
+  lines.grpc = { ghostlane: tries({ call_ms: 9, down_gbit: 1 }), xray: tries({ call_ms: 3, down_gbit: 2 }) };
+  const said = summary([{ version: '1.0.901', series: readSeries(JSON.stringify(SERIES), 'here'), table: readTable(JSON.stringify(more), 'here') }]);
+  const cells = said.map.find((row) => row.id === 'grpc').cells;
+  assert.deepEqual(cells.call.best, ['xray', 3, 0.3333, 'behind']);
+  assert.equal(cells.down.best[3], 'ahead', 'the long measurement says it, where it has the number');
+  assert.deepEqual(said.behind.map((b) => [b.from, b.line, b.number]), [['series', 'grpc', 'call'], ['table', 'grpc', 'down'], ['table', 'lists', 'start']]);
+});
+
 test('the count comes from the newest release, and another\'s start with the list is still said', async () => {
   const folder = data();
   const found = await releases(['1.0.901', '1.0.900'], folder);
@@ -234,6 +246,7 @@ test('the method the page states is the one the scripts and docs/speed.md state'
   const table = fs.readFileSync(path.join(root, 'scripts/speed/card.py'), 'utf8');
   assert.match(speed, new RegExp(`^OPEN = ${METHOD.connections}\\b`, 'm'));
   assert.match(speed, /^PAGE = 1 << 16$/m);
+  assert.match(speed, new RegExp(`^ROAD = \\{"rate": "${METHOD.line}mbit", "delay": "${METHOD.away / 2}ms", "loss": "${100 / METHOD.loses}%"`, 'm'));
   assert.equal(METHOD.page, (1 << 16) / 1024);
   assert.ok(docs.includes(`${METHOD.limit} MB`));
   assert.ok(table.includes(`${METHOD.sites} million sites`));

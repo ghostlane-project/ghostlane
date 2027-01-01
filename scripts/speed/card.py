@@ -44,6 +44,11 @@ NUMBERS = {
     "open_mib": ("Memory with 500 connections open, MB", 1, False),
     "starting_mib": ("Memory while it starts, MB", 1, False),
     "start_ms": ("From start to the first byte, ms", 0, False),
+    "call_ms": ("A call's packet beside eight downloads, ms there and back (99 of 100 are faster)", 1, False),
+    "open_cpu": ("Processor time for 1,000 new connections, seconds", 2, False),
+    "far_page_ms": ("A 64 KB page from a server 40 ms away, ms", 0, False),
+    "far_mbit": ("One download from there, Mbit/s of the line's 300", 0, True),
+    "far_cpu": ("Processor time for 1 GB of it, seconds", 2, False),
 }
 
 # the first table's rows: the line, the number, and another name for it where it has one there
@@ -52,7 +57,12 @@ FIRST_TABLE = (
     (FIRST, "down_gbit", None),
     (FIRST, "up_gbit", None),
     (FIRST, "page_ms", None),
+    (FIRST, "call_ms", None),
+    (FIRST, "far_page_ms", None),
+    (FIRST, "far_mbit", None),
+    (FIRST, "far_cpu", None),
     (FIRST, "down_cpu", None),
+    (FIRST, "open_cpu", None),
     (FIRST, "rest_mib", None),
     (FIRST, "peak_mib", None),
     (FIRST, "open_mib", None),
@@ -65,7 +75,7 @@ FIRST_TABLE = (
     (VPN, "down_cpu", "VPN mode: processor time for 1 GB down, seconds"),
     (VPN, "peak_mib", "VPN mode: memory with eight downloads, MB"),
 )
-FOLDED = ("down_gbit", "up_gbit", "page_ms", "down_cpu", "up_cpu", "many_cpu", "rest_mib", "peak_mib", "open_mib", "start_ms")
+FOLDED = ("down_gbit", "up_gbit", "page_ms", "call_ms", "far_page_ms", "far_mbit", "far_cpu", "down_cpu", "up_cpu", "many_cpu", "open_cpu", "rest_mib", "peak_mib", "open_mib", "start_ms")
 # the table of Ghostlane's own transports, a column for each: the number, its heading, digits and what it is multiplied by
 OWN_TABLE = (("down_gbit", "One download, Mbit/s", 0, 1000), ("up_gbit", "Upload, Mbit/s", 0, 1000), ("many_gbit", "Eight downloads, Mbit/s", 0, 1000),
              ("down_cpu", "Processor time for 1 GB down, seconds", 2, 1), ("up_cpu", "Processor time for 1 GB up, seconds", 2, 1),
@@ -235,7 +245,7 @@ def card(version, run_url, results, engines, most=None, pictured=False):
         "Again for every release, on GitHub's machines: the source every Ghostlane app is built from, and the others, each in its own release "
         "for Linux and set up as its documentation says, with nothing tuned. One program runs at a time and has one processor thread. The server "
         "is the protocol's own one, or that of the engine most people serve it with. It stands in a network of its own on the same machine, as on another computer with a cable between, "
-        "so no real line is in the numbers. What is carried is HTTPS, as nearly all of a "
+        "so no real line is in the numbers but in the two with a server 40 ms away: that line carries 300 Mbit/s and loses one packet of 200. What is carried is HTTPS, as nearly all of a "
         "person's traffic is. In VPN mode the system hands the engine the packets of programs that know of no proxy. "
         "Each number is the middle one of several tries. Memory is what the engine itself holds; inside a phone app any of "
         "them may be told to hold less, at the price of more work. A phone is not Linux on a server: some engines have ways through the kernel "

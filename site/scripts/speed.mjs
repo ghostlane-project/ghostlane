@@ -27,12 +27,13 @@ const BEFORE_THE_FIRST = '1.0.557';
 export const FILES = { table: 'ghostlane-speed-results.json', series: 'ghostlane-speed-series.json' };
 const REPO = 'https://github.com/ghostlane-project/ghostlane';
 /** What the method is, said by docs/speed.md and the scripts; speed.test.mjs holds them to it. */
-export const METHOD = { sites: 1.8, limit: 50, connections: 500, page: 64, apart: '1.0.564' };
+export const METHOD = { sites: 1.8, limit: 50, connections: 500, page: 64, apart: '1.0.564', away: 40, line: 300, loses: 200 };
 const MIB = 1.048576;
 // the map's number, and what the release's table calls it
 const TABLE = {
   down: 'down_gbit', up: 'up_gbit', many: 'many_gbit', page: 'page_ms', start: 'start_ms',
   down_cpu: 'down_cpu', up_cpu: 'up_cpu', many_cpu: 'many_cpu', mem: 'peak_mib', open: 'open_mib',
+  call: 'call_ms', far_page: 'far_page_ms', far: 'far_mbit', far_cpu: 'far_cpu', open_cpu: 'open_cpu',
 };
 // the table's numbers that are not in the map: shown among all the numbers
 const ALSO = { rest: 'rest_mib', starting: 'starting_mib' };
@@ -252,6 +253,14 @@ export function tableMap(table) {
   return rows;
 }
 
+/** The long measurement's map, and in it what only the release's table measures; `extra` names those numbers. */
+export function together(rows, table) {
+  const long = new Set(rows.flatMap((row) => Object.keys(row.cells)));
+  const extra = Object.keys(NUMBERS).filter((name) => !long.has(name));
+  const more = new Map((table ? tableMap(table) : []).map((row) => [row.id, Object.entries(row.cells).filter(([name]) => extra.includes(name))]));
+  return { extra, rows: rows.map((row) => ({ ...row, cells: { ...row.cells, ...Object.fromEntries(more.get(row.id) ?? []) } })) };
+}
+
 /** How many cells are ahead, level and behind. */
 export function count(rows) {
   const out = { ahead: 0, level: 0, behind: 0, total: 0 };
@@ -390,12 +399,14 @@ export function summary(releases, commands = []) {
   const long = measured.find((r) => r.series && r.series.protocols.length);
   // the count and the map: of the newest release measured, the long measurement first
   const newest = measured[0];
-  const rows = newest.series?.protocols.length ? seriesMap(newest.series) : tableMap(newest.table);
   const source = newest.series?.protocols.length ? 'series' : 'table';
-  const tableRows = tabled ? tableMap(tabled.table) : [];
+  const { rows, extra } = source === 'series' ? together(seriesMap(newest.series), newest.table) : { rows: tableMap(newest.table), extra: [] };
   const behind = behindIn(rows, newest.version, source);
-  // what only the release's table measures, as the start with the large list
-  if (source === 'series' && tabled) behind.push(...behindIn(tableRows, tabled.version, 'table'));
+  // where the release's table says otherwise than the long measurement, and the large list, which only the table has
+  if (source === 'series' && tabled) {
+    behind.push(...behindIn(tableMap(tabled.table), tabled.version, 'table')
+      .filter((b) => b.line === 'lists' || tabled !== newest || !extra.includes(b.number)));
+  }
   return {
     version: newest.version,
     method: METHOD,

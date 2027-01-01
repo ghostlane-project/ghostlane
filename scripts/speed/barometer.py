@@ -13,7 +13,8 @@ are more than three per cent apart. One measurement can be wrong, so --suspects 
 What is not measured again stays as it was found. accepted.json has the numbers that one version may have worse, each
 with the reason.
 
-A line is called broken when the new engine failed on it and the one before, or another project's, did not. With
+A line is called broken when the new engine failed on it and the one before, or another project's, did not, or when it
+carried the line and has no number for something another engine has there: a call it does not carry looks so. With
 GITHUB_OUTPUT set, `broken` and `worse` are written there: the release stops on either.
 """
 import argparse
@@ -95,6 +96,19 @@ def broken(results):
     return out
 
 
+def lacking(results):
+    """[(line, number, who has it)]: what the new engine has no number for on a line it carried, and another engine has."""
+    out = []
+    for line, table in results.items():
+        if len(table.get(NEW, {}).get("tries", [])) < 2:
+            continue  # told by broken()
+        for number in card.NUMBERS:
+            if not values(results, line, NEW, number):
+                has = [name for name in (OLD, *OTHERS) if len(values(results, line, name, number)) > 1]
+                out += [(line, number, name) for name in has[:1]]
+    return out
+
+
 def rows(found, again, stops, accepted, names):
     """The table's rows for the engines of `names`, what holds the release first."""
     out = []
@@ -123,10 +137,13 @@ def summary(results, again=None, accepted=None):
     found, second, accepted = changes(results), changes(again or {}, every=True), accepted or {}
     stops = held(found, second, accepted)
     gone = broken(results)
+    none = [(line, number, name) for line, number, name in lacking(results)
+            if not values(again or {}, line, NEW, number) and "%s %s" % (line, number) not in accepted]
     parts = ["## Against the release before", ""]
     parts += ["**%s: %s** (%d of its tries failed, %d carried). Another engine carries it here." % (
         "Broken" if bad else "Failed once", speed_lines.title(line), failed, carried) for line, failed, carried, bad in gone]
-    if gone:
+    parts += ["**No number: %s, %s.** %s has one here." % (speed_lines.title(line), card.NUMBERS[number][0], name) for line, number, name in none]
+    if gone or none:
         parts.append("")
     against = rows(found, second, stops, accepted, (OLD,))
     if against:
@@ -141,7 +158,7 @@ def summary(results, again=None, accepted=None):
         parts += ["", "## Behind another engine", "", card.table(["Line", "What", "Engine", "Its", "Ours", "Change", ""], against)]
     if stops:
         parts += ["", "**%d numbers are worse than they may be.** A release does not go out like this (docs/speed.md)." % len(stops)]
-    return "\n".join(parts) + "\n", any(bad for *_, bad in gone), bool(stops)
+    return "\n".join(parts) + "\n", bool(none) or any(bad for *_, bad in gone), bool(stops)
 
 
 def main():
@@ -152,7 +169,8 @@ def main():
     parser.add_argument("--version", default="", help="the release being made: what accepted.json has for it is let through")
     args = parser.parse_args()
     if args.suspects:
-        suspects = behind(changes(card.read(args.results)))
+        results = card.read(args.results)
+        suspects = behind(changes(results)) + lacking(results)
         if suspects:
             print(",".join(dict.fromkeys(line for line, *_ in suspects)), ",".join(dict.fromkeys([NEW] + [name for *_, name in suspects])))
         return
