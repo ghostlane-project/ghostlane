@@ -52,13 +52,18 @@ class ClashGroupsTemplatesTest {
                     placed = true
                 }
                 "clash_config_names" in line || "proxy_remarks" in line -> out.appendLine(names)
-                trimmed.startsWith("{{") -> Unit
+                trimmed.startsWith("{{") && "OnProxyIssue" !in line -> Unit
+                // Where a panel adds to a list of its own.
+                indent.isNotEmpty() && trimmed.startsWith("#") && "LEAVE THIS LINE" in line -> out.appendLine(names)
                 // A group the panel fills.
                 indent.isNotEmpty() && trimmed.startsWith("proxies:") && "LEAVE THIS LINE" in line -> {
                     out.appendLine("$indent" + "proxies:")
                     out.appendLine(servers.joinToString("\n") { "$indent  - \"$it\"" })
                 }
-                else -> out.appendLine(line.replace("{{OnProxyIssue}}", "OnProxyIssue").replace(Regex("\\{\\{[^}]*}}"), "x"))
+                // HiddifyPanel's variables stand for its groups; the rest is a country's code.
+                else -> out.appendLine(
+                    line.replace(Regex("\\{\\{(On\\w+)}}"), "$1").replace(Regex("\\{\\{[^}]*}}"), "x")
+                )
             }
         }
         if (!placed) out.append("proxies:\n").append(proxies)

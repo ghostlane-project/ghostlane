@@ -367,7 +367,8 @@ class ClashGroupsTest {
         val members = read.groups.associate { group -> group.name to group.members.map { it.name } }
         assertEquals(listOf("No VPN", "Nowhere", "US 1", "US 2", "🇩🇪 Berlin", "🇳🇱 Amsterdam"), members["All"])
         assertEquals(listOf("US 1", "US 2"), members["Only US"])
-        assertEquals(listOf("🇳🇱 Amsterdam", "US 1"), members["Two"])
+        // Name by name, whichever pattern finds it.
+        assertEquals(listOf("US 1", "🇳🇱 Amsterdam"), members["Two"])
         assertEquals(listOf("No VPN", "🇩🇪 Berlin", "🇳🇱 Amsterdam"), members["Not US"])
         assertEquals(listOf("US 1", "🇩🇪 Berlin", "🇳🇱 Amsterdam"), members["No ss"])
         assertEquals(listOf("US 2", "Nowhere", "🇩🇪 Berlin"), members["Listed"])
