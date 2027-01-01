@@ -17,6 +17,7 @@ fi
 $swiftc \
   -parse-as-library \
   "$root/iosApp/PacketTunnel/GroupsMessages.swift" \
+  "$root/iosApp/PacketTunnel/SecretFile.swift" \
   "$root/iosApp/Tests/GroupsMessagesTests.swift" \
   -o "$test_dir/groups-messages-tests"
 "$test_dir/groups-messages-tests"

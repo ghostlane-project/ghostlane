@@ -72,6 +72,26 @@ class GroupsControlTest {
         assertEquals(listOf("Main" to "No VPN", "Main" to null), kept)
     }
 
+    // Cleared, the core would go back to the config's first member, which is the choice it was started with.
+    @Test fun aChoiceTakenBackInASelectGroupIsTheAuthorsMemberAgain() = runTest {
+        val started = session.copy(groups = session.groups.map { if (it.name == "Main") it.copy(author = "g1") else it })
+        val control = SessionGroupsControl(started, core, keep = { group, member -> kept += group to member })
+        control.choose("Main", null)
+        control.choose("Fast", null)
+        assertEquals(listOf("select g0 g1", "select g1 null"), core.said)
+        assertEquals(listOf<Pair<String, String?>>("Main" to null, "Fast" to null), kept)
+    }
+
+    @Test fun theChoicesTheConfigCannotHoldAreToldToTheCore() = runTest {
+        session.copy(choices = mapOf("g1" to "s1")).tell(core)
+        assertEquals(listOf("select g1 s1"), core.said)
+    }
+
+    @Test fun theFileOfChoicesHoldsTagsAlone() {
+        assertNull(session.choicesDocument())
+        assertEquals("""{"g1":"s1","g2":"s0"}""", session.copy(choices = mapOf("g1" to "s1", "g2" to "s0")).choicesDocument())
+    }
+
     @Test fun connectionsNameTheirRuleGroupAndServer() = runTest {
         core.connections = """{"schemaVersion":1,"connections":[
             {"id":1,"inboundTag":"tun","outboundTag":"s1","network":"tcp","address":"198.18.0.5","port":443,"rule":2,

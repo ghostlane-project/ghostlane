@@ -1117,6 +1117,8 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
                 request.coreConfig,
                 to: container.appendingPathComponent("core.json")
             )
+            // Beside core.json: the extension tells its core these at every start.
+            try Self.handOver(request.choices, to: container.appendingPathComponent("choices.json"))
             // The other servers of the country, for the extension to go on with
             // when this one falls silent (LineKeeper), and no word of a move
             // that belongs to the session before.

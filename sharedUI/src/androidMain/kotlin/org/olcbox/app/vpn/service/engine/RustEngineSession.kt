@@ -35,6 +35,7 @@ import org.olcbox.app.net.core.CoreBlockedOnly
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreInbound
+import org.olcbox.app.net.core.tell
 import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.ProgramSupport
 import org.olcbox.app.net.core.CoreLines
@@ -300,6 +301,7 @@ internal class RustEngineSession(
         runRustLine(backend, session.config, launch.sets.geodataDir, port, login, tun, namesNetworkResolver = true) { json, dir, protect, log, tunnel ->
             backend.startGroupsCore(json, dir, protect, log, tunnel, programs)
         }
+        session.tell(backend)
         publishGroups(launch, session, backend)
     }
 

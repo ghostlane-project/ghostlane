@@ -89,6 +89,15 @@ interface ExtensionGroupsMessages {
     suspend fun ask(message: String): String?
 }
 
+/** [GroupsSession.choices], told to the core that has just started from the session's config. */
+suspend fun GroupsSession.tell(core: GroupsCore) {
+    choices.forEach { (group, member) -> core.select(group, member) }
+}
+
+/** [GroupsSession.choices] as the file the iPhone's extension keeps them in; null where there are none. */
+fun GroupsSession.choicesDocument(): String? = choices.takeIf { it.isNotEmpty() }
+    ?.let { kept -> JsonObject(kept.mapValues { JsonPrimitive(it.value) }).toString() }
+
 /** [GroupsControl] over one run of a core that was written as [session]. */
 class SessionGroupsControl(
     private val session: GroupsSession,
@@ -115,7 +124,9 @@ class SessionGroupsControl(
 
     override suspend fun choose(group: String, member: String?) {
         val of = session.groups.firstOrNull { it.name == group } ?: return
-        val tag = member?.let { of.members[it] ?: return }
+        // Taken back in a select group, the author's member is chosen: a core that is only cleared
+        // goes back to the config's first, which is the choice the session may have started with.
+        val tag = if (member == null) of.author else of.members[member] ?: return
         core.select(of.tag, tag)
         keep(group, member)
     }

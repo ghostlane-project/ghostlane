@@ -53,6 +53,7 @@ import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.net.core.SessionGroupsControl
 import org.olcbox.app.net.core.groupsLaunch
+import org.olcbox.app.net.core.tell
 import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SessionFailover
@@ -1806,6 +1807,8 @@ class DesktopVpnManager private constructor(
         val raw = location.rawLink ?: error("core location has no link")
         val spec = org.olcbox.app.net.LinkParser.parse(raw) ?: error("unparseable core link")
         stopDesktopCores()
+        // A line started again carries the launch of the session's start, and the person may have chosen since.
+        val chosen = groups?.withChoicesOf(locationsRepository.getBundle().settings)
         val serverResolver = when {
             // In the Linux tunnel the machine's resolvers are read now, for a
             // later line as for the first. The tun does not change what the
@@ -1840,7 +1843,7 @@ class DesktopVpnManager private constructor(
                 runner = macOsTunController.takeIf { byHelper },
                 beforeLaunch = { server, second -> spareServersPastTun(heldServers(location.rawLink, server, second)) },
                 tunnel = tunnel,
-                groups = groups
+                groups = chosen
             )
         )
         lineStartDone()
@@ -1859,6 +1862,7 @@ class DesktopVpnManager private constructor(
                     (exit?.let { " (core exited with code $it — see the lines above)" } ?: "")
             )
         }
+        started.core?.let { core -> started.groups?.tell(core) }
         addLog("core ready on 127.0.0.1:$port")
         return alive
     }

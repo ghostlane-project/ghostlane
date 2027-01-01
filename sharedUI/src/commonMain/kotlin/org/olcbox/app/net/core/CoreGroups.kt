@@ -75,7 +75,12 @@ data class GroupsSession(
     /** The groups that have a balancer, in the list's order. */
     val groups: List<SessionGroup> = emptyList(),
     /** For each rule of `routing.rules`, the list's rule it came from; null for the session's own. */
-    val rules: List<Int?> = emptyList()
+    val rules: List<Int?> = emptyList(),
+    /**
+     * The person's choices the config cannot hold, group tag to member tag: a group that chooses by
+     * itself has no first member that stays, so the platform tells the core once it runs.
+     */
+    val choices: Map<String, String> = emptyMap()
 )
 
 /** One balancer of a session: the group it stands for. */
@@ -86,7 +91,9 @@ data class SessionGroup(
     val hidden: Boolean,
     val icon: String?,
     /** The members by their names in the list, in its order, each with its outbound's or balancer's tag. */
-    val members: Map<String, String>
+    val members: Map<String, String>,
+    /** The tag of the member a select group starts on with no choice of the person's; null for other kinds. */
+    val author: String? = null
 ) {
     /** The member behind [tag]: of two names with one outbound the one chosen, else the first. */
     fun named(tag: String, preferred: String?): String? =
@@ -485,10 +492,13 @@ internal class GroupsWriting(private val input: GroupsInput) {
 
     /** What the balancers and the rules were written as, for whoever reads the core's answers. */
     private val writtenGroups = mutableListOf<SessionGroup>()
+    private val writtenChoices = LinkedHashMap<String, String>()
     private val writtenRules = mutableListOf<Int?>()
 
     fun session(config: String) =
-        GroupsSession(config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules)
+        GroupsSession(
+            config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules, writtenChoices
+        )
 
     fun JsonObjectBuilder.putNames() {
         putJsonObject("dns") {
@@ -611,9 +621,16 @@ internal class GroupsWriting(private val input: GroupsInput) {
             members = members.take(maxOf(membersLeft, 1))
         }
         membersLeft -= members.size
+        val tagged = usable.members.associate { it.name to way(it).tag }.filterValues { it in members }
+        fun tagOf(name: String?) = name?.let { tagged[it] }
+        val select = group.kind == GroupKind.SELECT
+        // The author's start where it is still here, else what the core takes by itself: the first.
+        val author = (tagOf(group.first) ?: members.firstOrNull()).takeIf { select }
+        // A group that chooses by itself has no place in the config for the person's choice: the
+        // core is told it once it runs ([GroupsSession.tell]).
+        if (!select) tagOf(input.choices[group.name])?.let { writtenChoices[groupTags.getValue(group.name)] = it }
         writtenGroups += SessionGroup(
-            groupTags.getValue(group.name), group.name, group.kind, group.hidden, group.icon,
-            usable.members.associate { it.name to way(it).tag }.filterValues { it in members }
+            groupTags.getValue(group.name), group.name, group.kind, group.hidden, group.icon, tagged, author
         )
         addJsonObject {
             put("tag", groupTags.getValue(group.name))

@@ -47,6 +47,20 @@ struct GroupsMessagesTests {
         expect("no room for an ended one", rows(many, "ended").isEmpty)
         expect("not a document", GroupsAsk.bounded("nonsense") == nil)
 
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try! FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: container) }
+        expect("no file, no choices", GroupsChoices.read(in: container).isEmpty)
+        try! Data(#"{"g1":"s0"}"#.utf8).write(to: container.appendingPathComponent("choices.json"))
+        expect("what the app wrote is read", GroupsChoices.read(in: container) == ["g1": "s0"])
+        try! GroupsChoices.keep(group: "g0", member: "s2", in: container)
+        try! GroupsChoices.keep(group: "g1", member: "s3", in: container)
+        expect("a choice is kept beside the others", GroupsChoices.read(in: container) == ["g0": "s2", "g1": "s3"])
+        try! GroupsChoices.keep(group: "g1", member: nil, in: container)
+        expect("a choice taken back is gone", GroupsChoices.read(in: container) == ["g0": "s2"])
+        try! Data("nonsense".utf8).write(to: container.appendingPathComponent("choices.json"))
+        expect("a file that cannot be read is none", GroupsChoices.read(in: container).isEmpty)
+
         if failed > 0 { exit(1) }
         print("the groups messages are read and bounded")
     }

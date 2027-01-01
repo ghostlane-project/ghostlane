@@ -60,6 +60,12 @@ class GroupsLaunchTest {
         assertNull(groupsLaunch(bundle.copy(activeLocationId = "other"), groups))
     }
 
+    @Test fun aLineStartedAgainGoesByTheChoicesKeptSince() {
+        val launch = assertNotNull(groupsLaunch(bundle, groups))
+        assertEquals(mapOf("Main" to "DE"), launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", "DE")).choices)
+        assertEquals(emptyMap(), launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", null)).choices)
+    }
+
     @Test fun ofTheRoutingOnlyWhatThePersonWroteIsKept() {
         val launch = assertNotNull(groupsLaunch(bundle, groups))
         val resolvers = DirectDns.Servers(listOf("192.0.2.53"))

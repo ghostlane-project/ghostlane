@@ -14,14 +14,31 @@ enum GroupsSteering {
     private static let mostBytes = 4 * 1024 * 1024
 
     /// Answers through `reply` once: the core's document or "ok", and nil where
-    /// no core runs or it refused.
-    static func answer(_ ask: GroupsAsk, reply: @escaping (Data?) -> Void) {
+    /// no core runs or it refused. A choice the core took is kept in `container`,
+    /// here and not in the app, which may be gone before the next start.
+    static func answer(_ ask: GroupsAsk, container: URL?, reply: @escaping (Data?) -> Void) {
         let answer = Reply(give: reply)
         let queue: DispatchQueue
         if case .check = ask { queue = checks } else { queue = others }
         queue.async {
             let said: String? = autoreleasepool { CoreEngine.withCore { run(ask, on: $0) } ?? nil }
+            if case .select(let group, let member) = ask, said != nil, let container {
+                do {
+                    try GroupsChoices.keep(group: group, member: member, in: container)
+                } catch {
+                    NetworkDiagnostics.record("a choice was not kept: \(error.localizedDescription)")
+                }
+            }
             answer.give(said.map { Data($0.utf8) })
+        }
+    }
+
+    /// Tells a core that has just started the choices kept for it. One it does
+    /// not know, of a list since changed, is refused and changes nothing.
+    static func restore(_ choices: [String: String]) {
+        guard !choices.isEmpty else { return }
+        _ = CoreEngine.withCore { (core: OpaquePointer) -> Void in
+            for (group, member) in choices { _ = run(.select(group: group, member: member), on: core) }
         }
     }
 

@@ -138,6 +138,21 @@ class CoreGroupsTest {
         assertEquals("Fast", first("gone"))
     }
 
+    @Test fun aChoiceInAGroupThatChoosesByItselfIsLeftForTheCoreToBeTold() {
+        fun of(choices: Map<String, String>) = build(input(list(), choices = choices))
+        val session = of(mapOf("Fast" to "Amsterdam", "Main 🌍" to "Berlin"))
+        val fast = session.groups.single { it.name == "Fast" }
+        // The select group's is in the config, and only there.
+        assertEquals(mapOf(fast.tag to fast.members.getValue("Amsterdam")), session.choices)
+        assertEquals(emptyMap(), of(mapOf("Fast" to "gone")).choices)
+    }
+
+    @Test fun aSelectGroupKnowsWhereItsAuthorStartsIt() {
+        val main = build(input(list(), choices = mapOf("Main 🌍" to "Berlin"))).groups.single { it.name == "Main 🌍" }
+        assertEquals(main.members.getValue("Fast"), main.author)
+        assertNull(build(input(list())).groups.single { it.name == "Fast" }.author)
+    }
+
     @Test fun theOrderOfRules() {
         val rules = listOf(
             GroupRule(group("Fast"), names = listOf("domain:video.example.com")),

@@ -236,6 +236,12 @@ data class IosPacketTunnelStartRequest(
      * run, and replaces what is running.
      */
     val onlyIfDown: Boolean = false,
+    /**
+     * `choices.json`: what the person chose in the groups that [coreConfig]
+     * cannot say, group tag to member tag. The extension tells its core these
+     * at every start of it, and writes there what is chosen while it runs.
+     */
+    val choices: String? = null,
 ) {
     init {
         require((coreConfig != null) != (olcrtc != null)) {

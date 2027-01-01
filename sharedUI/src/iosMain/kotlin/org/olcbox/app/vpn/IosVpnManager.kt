@@ -51,6 +51,7 @@ import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.GroupsRecord
 import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.net.core.SessionGroupsControl
+import org.olcbox.app.net.core.choicesDocument
 import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ios.IosBridgeCallback
@@ -651,7 +652,7 @@ class IosVpnManager(
             addLog("Rules: left out here: " + session.leftOut.entries.joinToString { "${it.key} ${it.value}" })
         }
         made(session)
-        return IosPacketTunnelStartRequest(coreConfig = session.config, olcrtc = null)
+        return IosPacketTunnelStartRequest(coreConfig = session.config, olcrtc = null, choices = session.choicesDocument())
     }
 
     private fun groupsControl(url: String, session: GroupsSession): GroupsControl =

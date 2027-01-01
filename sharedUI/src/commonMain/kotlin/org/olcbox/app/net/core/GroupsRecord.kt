@@ -35,6 +35,7 @@ class GroupsRecord(
                     put("kind", group.kind.name)
                     put("hidden", group.hidden)
                     group.icon?.let { put("icon", it) }
+                    group.author?.let { put("author", it) }
                     putJsonObject("members") { group.members.forEach { (name, tag) -> put(name, tag) } }
                 }
             }
@@ -55,6 +56,7 @@ class GroupsRecord(
                     hidden = group.getValue("hidden").word() == "true",
                     icon = group["icon"]?.word(),
                     members = (group.getValue("members") as JsonObject).mapValues { it.value.word()!! },
+                    author = group["author"]?.word(),
                 )
             }
             val session = GroupsSession(

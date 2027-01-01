@@ -341,6 +341,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             geodata: container.appendingPathComponent(CoreEngine.geodataFolder),
             tun: tun
         )
+        GroupsSteering.restore(GroupsChoices.read(in: container))
         return config
     }
 
@@ -568,7 +569,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         if let ask = GroupsAsk.read(message) {
             guard let completionHandler else { return }
-            GroupsSteering.answer(ask, reply: completionHandler)
+            let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup)
+            GroupsSteering.answer(ask, container: container, reply: completionHandler)
             return
         }
         guard message["type"] as? String == "olcrtc-rooms",

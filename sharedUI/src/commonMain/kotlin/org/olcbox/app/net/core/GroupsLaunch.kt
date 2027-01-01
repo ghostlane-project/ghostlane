@@ -3,6 +3,7 @@ package org.olcbox.app.net.core
 import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.ListGroupsLimits
 import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.model.activeListUrl
 import org.olcbox.app.data.model.goesByRules
 import org.olcbox.app.data.repository.LocationsRepository
@@ -30,6 +31,13 @@ class GroupsLaunch(
     val sets: ListSetsReady = ListSetsReady(),
 ) {
     fun with(sets: ListSetsReady) = GroupsLaunch(url, label, groups, servers, choices, sets)
+
+    /**
+     * This launch with the choices [settings] keep now. A line that is started again is started
+     * from what the session began with, and the person may have chosen since.
+     */
+    fun withChoicesOf(settings: SubscriptionSettings) =
+        GroupsLaunch(url, label, groups, servers, settings.groupChoicesOf(url), sets)
 
     /**
      * What the builder is given. Of [routing] only what the person wrote themselves is kept, their

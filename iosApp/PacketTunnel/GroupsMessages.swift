@@ -66,3 +66,24 @@ enum GroupsAsk: Equatable {
         return String(data: written, encoding: .utf8)
     }
 }
+
+/// The choices in the groups that core.json cannot say, group tag to member
+/// tag: the app writes them at a start, this process at a choice, and every
+/// start of the core is told them, also one the app has no part in.
+enum GroupsChoices {
+    static let file = "choices.json"
+
+    static func read(in container: URL) -> [String: String] {
+        guard let data = try? Data(contentsOf: container.appendingPathComponent(file)),
+              let kept = (try? JSONSerialization.jsonObject(with: data)) as? [String: String]
+        else { return [:] }
+        return kept
+    }
+
+    /// With no member the group has no choice any more.
+    static func keep(group: String, member: String?, in container: URL) throws {
+        var kept = read(in: container)
+        kept[group] = member
+        try SecretFile.write(JSONSerialization.data(withJSONObject: kept), to: container.appendingPathComponent(file))
+    }
+}

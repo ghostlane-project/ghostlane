@@ -12,7 +12,7 @@ class GroupsRecordTest {
         leftOut = mapOf("GEOSITE" to 1),
         servers = 1,
         groups = listOf(
-            SessionGroup("g0", "Main \"one\"", GroupKind.FASTEST, true, "icon", linkedMapOf("Berlin" to "s0")),
+            SessionGroup("g0", "Main \"one\"", GroupKind.SELECT, true, "icon", linkedMapOf("Berlin" to "s0"), "s0"),
         ),
         rules = listOf(null, 4),
     )
