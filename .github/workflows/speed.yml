@@ -73,6 +73,11 @@ jobs:
         run: |
           python3 -I scripts/speed/speed.py fetch engines
           chmod +x now/ghostlane-engine
+      - if: contains(inputs.lines, 'relay')
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends coturn
+          sudo systemctl disable --now coturn
       - env:
           VARIANTS: ${{ inputs.variants }}
           ONLY: ${{ inputs.only }}
@@ -81,6 +86,6 @@ jobs:
           LINES_TO_MEASURE: ${{ inputs.lines }}
         run: |
           lscpu | grep 'Model name\|L2\|L3' | tee -a "$GITHUB_STEP_SUMMARY"
-          sudo VARIANTS="$VARIANTS" python3 -I "scripts/speed/$SCRIPT" measure --engines engines --ghostlane now/ghostlane-engine \
+          sudo VARIANTS="$VARIANTS" CALL=0 python3 -I "scripts/speed/$SCRIPT" measure --engines engines --ghostlane now/ghostlane-engine \
             --lines "$LINES_TO_MEASURE" --only "$ONLY" --tries "$TRIES" --out results.json 2>&1 | tee numbers.txt
           grep 'ghostlane \|xray \|singbox \|mihomo ' numbers.txt >> "$GITHUB_STEP_SUMMARY"

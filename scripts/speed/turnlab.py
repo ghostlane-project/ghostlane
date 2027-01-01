@@ -6,8 +6,9 @@ import speed
 speed.at_rest = lambda *_: {}
 speed.further = lambda *_: {}
 speed.ceiling = lambda ports, seconds: {}
-speed.PHASES = (("many", "D", 8),)
-VARIANTS = os.environ.get("VARIANTS", "").split(";")
+if os.environ.get("CALL", "1") == "1":
+    speed.PHASES = (("many", "D", 8),)
+VARIANTS = [v.replace(",", " ") for v in os.environ.get("VARIANTS", "").replace("/", ";").split(";")]
 found = collections.defaultdict(list)
 _moving, _call = speed.moving, speed.a_call
 def at_work(command, ports, cpus, seconds, log, page_cpus, line):
@@ -31,4 +32,4 @@ def at_work(command, ports, cpus, seconds, log, page_cpus, line):
 speed.at_work = at_work
 speed.main()
 for (line, name, variant), rows in found.items():
-    print("%-12s %-10s %-34s" % (line, name, variant), "  ".join("%s %s" % (k, "/".join("%.4g" % r[k] for r in rows if k in r)) for k in ("many_gbit", "many_cpu", "page_ms", "call_ms", "peak_mib")), flush=True)
+    print("%-12s %-10s %-34s" % (line, name, variant), "  ".join("%s %s" % (k, "/".join("%.4g" % r[k] for r in rows if k in r)) for k in ("down_gbit", "down_cpu", "up_gbit", "up_cpu", "many_gbit", "many_cpu", "page_ms", "call_ms", "peak_mib")), flush=True)
