@@ -1,146 +1,50 @@
 name: Linux leaks
 
-# The leak checks of the Linux app and of the console: each takes a throwaway
-# runner's network, asks every kind of question as a user, as root and from a
-# container while the tunnel is up and while it changes, and judges a capture
-# of the way out (scripts/leak-checks/). Nothing here signs or publishes.
-#
-# `without_guard` takes the program's own guard out from outside after the
-# connect: both jobs must then be red.
+# A lab branch: what a browser's start waits for when the machine's names get no answer.
 on:
-  workflow_call:
-    inputs:
-      without_guard:
-        type: boolean
-        default: false
-  workflow_dispatch:
-    inputs:
-      without_guard:
-        description: Take the guard out after the connect; the run must be red
-        type: boolean
-        default: false
-      pin:
-        description: 'Core commit to check instead of the pin'
-        required: false
-        default: ''
   push:
-    branches: [rust/all, "lab/linux-leaks*"]
-    paths:
-      - .github/workflows/linux-leaks.yml
-      - scripts/leak-checks/**
-      - scripts/ghostlane-core-pin.sh
-      - scripts/cli-checks/leaks.sh
-      - scripts/desktop-checks/linux-leaks.sh
-      - cli/**
-      - sharedUI/src/jvmMain/kotlin/org/olcbox/app/vpn/desktop/Linux*.kt
-      - sharedUI/src/jvmTest/kotlin/org/olcbox/app/vpn/desktop/LinuxTunLeakTest.kt
-      - androidApp/src/main/jni/hev-socks5-tunnel/**
+    branches: ["lab/linux-leaks*"]
 
 permissions:
   contents: read
 
-# By the workflow that runs too: a release calls this one, and a push or a run
-# by hand on the same branch must not end it.
-concurrency:
-  group: linux-leaks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  GHOSTLANE_CORE_PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
-
 jobs:
-  leaks:
-    name: ${{ matrix.what }} leaks
+  facts:
+    name: facts ${{ matrix.n }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 8
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        what: [app, console]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: The commit of the core
-        id: pin
+      - name: The machine, and a browser's start without an answer to names
         run: |
-          set -euo pipefail
-          bash scripts/ghostlane-core-resolve.sh "$GHOSTLANE_CORE_PIN_OVERRIDE" > "$RUNNER_TEMP/core.env"
-          . "$RUNNER_TEMP/core.env"
-          echo "commit=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_OUTPUT"
-          echo "toolchain=$GHOSTLANE_CORE_TOOLCHAIN" >> "$GITHUB_OUTPUT"
-          echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
-
-      - name: The engine, from a cache of this commit
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: out/linux
-          key: core-build-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}
-          restore-keys: rust-desktop-engine-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}
-
-      - name: The engine, built when no cache held it
-        run: |
-          set -euo pipefail
-          engine=out/linux/bin/x86_64-unknown-linux-musl/ghostlane-engine
-          if [ ! -s "$engine" ]; then
-            sudo apt-get update -q
-            sudo apt-get install -y -q --no-install-recommends cmake clang lld llvm libclang-dev
-            GHOSTLANE_CORE_SRC="$RUNNER_TEMP/core-src" GHOSTLANE_MUSL_TOOLCHAIN_DIR="$RUNNER_TEMP/musl" \
-              bash scripts/build-ghostlane-core-host.sh out/linux x86_64-unknown-linux-musl
-          fi
-          [ -s "$engine" ]
-          chmod 0755 "$engine"
-          echo "GHOSTLANE_ENGINE=$PWD/$engine" >> "$GITHUB_ENV"
-
-      - name: What the questions need
-        run: |
-          set -euo pipefail
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends nftables tcpdump
-          command -v google-chrome firefox docker
-          python3 -I scripts/leak-checks/test_leak_checks.py
-
-      - if: matrix.what == 'app'
-        uses: ./.github/actions/setup-jdk
-      - if: matrix.what == 'app'
-        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-        with:
-          packages: platform-tools
-      - if: matrix.what == 'app'
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
-      - if: matrix.what == 'app'
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
-
-      - name: The app's tunnel, asked
-        timeout-minutes: 25
-        if: matrix.what == 'app'
-        env:
-          GHOSTLANE_LEAKS: "1"
-          GHOSTLANE_LEAKS_WITHOUT_GUARD: ${{ inputs.without_guard && '1' || '' }}
-        run: bash scripts/desktop-checks/linux-leaks.sh
-
-      - name: The console's package
-        if: matrix.what == 'console'
-        run: |
-          set -euo pipefail
-          toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' cli/rust-toolchain.toml)"
-          scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal --no-self-update
-          (cd cli && cargo build --locked --release)
-          mkdir -p cli/dist/linux-amd64
-          install -m 0755 cli/target/release/ghostlane cli/dist/linux-amd64/ghostlane
-          install -m 0755 "$GHOSTLANE_ENGINE" cli/dist/linux-amd64/ghostlane-engine
-          bash cli/packaging/install-nfpm.sh "$RUNNER_TEMP/nfpm"
-          cd cli
-          gzip -9nc packaging/shell/ghostlane.1 > dist/ghostlane.1.gz
-          sed 's/\${ARCH}/amd64/g; s/\${VERSION}/0.0.1/g; /^  # @EXT_MODULE@$/d' packaging/nfpm.yaml > dist/nfpm.yaml
-          "$RUNNER_TEMP/nfpm/nfpm" package -p deb -f dist/nfpm.yaml -t dist/ghostlane-cli.deb
-          echo "GHOSTLANE_LEAKS_DEB=$PWD/dist/ghostlane-cli.deb" >> "$GITHUB_ENV"
-
-      - name: The console's tunnel, asked
-        timeout-minutes: 35
-        if: matrix.what == 'console'
-        env:
-          GHOSTLANE_LEAKS: "1"
-          GHOSTLANE_LEAKS_WITHOUT_GUARD: ${{ inputs.without_guard && '1' || '' }}
-        run: sudo -E bash scripts/cli-checks/leaks.sh
+          set +e
+          say() { echo "LAB $(cat /sys/class/dmi/id/sys_vendor) | $*"; }
+          name="$(hostname)"
+          say "hostname $name, fqdn $(timeout 20 hostname -f 2>&1)"
+          say "hosts file: $(grep -v '^#' /etc/hosts | tr -s ' \t\n' ' ;')"
+          say "nsswitch: $(grep '^hosts' /etc/nsswitch.conf)"
+          say "resolv.conf -> $(readlink -f /etc/resolv.conf): $(grep -v '^#' /etc/resolv.conf | tr '\n' ';')"
+          say "resolvectl: $(resolvectl status 2>&1 | tr -s ' \n' ' ;' | cut -c1-700)"
+          say "the name alone: $(getent ahosts "$name" | head -2 | tr '\n' ';')"
+          sudo apt-get install -y -qq strace > /dev/null 2>&1
+          took() { local from; from=$(date +%s.%N); "$@" > /dev/null 2>&1; local code=$?; python3 -c "import sys,time; print('%.1f s, exit %s' % (time.time()-float(sys.argv[1]), sys.argv[2]))" "$from" "$code"; }
+          start() { p="$(mktemp -d /tmp/ff.XXXXXX)"; timeout -k 2 40 firefox --no-remote --profile "$p" --headless --screenshot /tmp/s.png about:blank; }
+          export -f start
+          say "firefox first start: $(took bash -c start)"
+          say "firefox, names answered: $(took bash -c start)"
+          for p in udp tcp; do sudo iptables -I OUTPUT -p $p --dport 53 ! -d 127.0.0.0/8 -j DROP; done
+          sudo ip6tables -I OUTPUT -p udp --dport 53 -j DROP
+          sudo resolvectl flush-caches
+          say "no answers: the name alone took $(took getent hosts "$name")"
+          say "no answers: a foreign name took $(took getent hosts nobody.example.org)"
+          say "no answers: firefox took $(took bash -c start)"
+          p="$(mktemp -d /tmp/ff.XXXXXX)"
+          timeout -k 2 40 strace -f -tt -s 120 -e trace=network,poll,ppoll -o /tmp/st firefox --no-remote --profile "$p" --headless --screenshot /tmp/s.png about:blank > /dev/null 2>&1
+          say "what the start asked: $(grep -aoE 'sendto\([0-9]+, "[^"]{12,90}|sendmmsg\([0-9]+, .{0,160}|connect\([0-9]+, \{sa_family=AF_(INET|UNIX)[^}]{0,80}' /tmp/st | sort | uniq -c | sort -rn | head -14 | tr '\n' '@')"
+          echo "127.0.1.1 $name" | sudo tee -a /etc/hosts > /dev/null
+          say "no answers, the name in the hosts file: firefox took $(took bash -c start)"
+          exit 0
