@@ -14,6 +14,7 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.Routing
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -64,6 +65,14 @@ class GroupsLaunchTest {
         val launch = assertNotNull(groupsLaunch(bundle, groups))
         assertEquals(mapOf("Main" to "DE"), launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", "DE")).choices)
         assertEquals(emptyMap(), launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", null)).choices)
+    }
+
+    @Test fun whatASessionIsBuiltFromNamesTheListAndTheSitesButNoChoice() {
+        val launch = assertNotNull(groupsLaunch(bundle, groups))
+        assertEquals(launch.built, launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", "DE")).built)
+        val moved = assertNotNull(groupsLaunch(bundle.copy(locations = bundle.locations.filter { it.storageId != "de" }.let { it }, activeLocationId = "nl"), groups))
+        assertNotEquals(launch.built.list, moved.built.list)
+        assertEquals(launch.built.sites, moved.built.sites)
     }
 
     @Test fun ofTheRoutingOnlyWhatThePersonWroteIsKept() {

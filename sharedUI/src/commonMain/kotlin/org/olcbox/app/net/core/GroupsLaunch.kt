@@ -1,5 +1,7 @@
 package org.olcbox.app.net.core
 
+import kotlinx.serialization.json.Json
+import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.ListGroupsLimits
 import org.olcbox.app.data.model.LocationBundleV4
@@ -18,6 +20,17 @@ import org.olcbox.app.net.Routing
 import org.olcbox.app.ui.features.home.components.ListWords
 import org.olcbox.app.ui.features.home.components.listTitle
 
+/**
+ * What a session was written from, as two short hashes: of the list (address, groups, servers) and
+ * of the person's own sites. No choice is in it.
+ */
+data class BuiltFrom(val list: String, val sites: String) {
+    companion object {
+        /** Of a session nothing is known of. */
+        val UNKNOWN = BuiltFrom("", "")
+    }
+}
+
 /** A session that goes by its list's rules: the list, and what of it the core dials. */
 class GroupsLaunch(
     val url: String,
@@ -33,6 +46,30 @@ class GroupsLaunch(
     /** The person's own sites of this list. */
     val sites: List<OwnSite> = emptyList(),
 ) {
+    val built: BuiltFrom by lazy {
+        BuiltFrom(
+            list = shortHash(
+                ListAddress.of(url).address,
+                Json.encodeToString(ListGroups.serializer(), groups),
+                servers.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" },
+            ),
+            sites = shortHash(sites.map { "${it.site}=${it.to}" }.sorted().joinToString("\n")),
+        )
+    }
+
+    /** The sets and country lists the list's rules name that are not on the device. */
+    val missing: Set<String>
+        get() {
+            val rules = groups.rules + groups.rules.flatMap { rule -> rule.sets.flatMap { sets.sets[it]?.rest.orEmpty() } }
+            return buildSet {
+                for (rule in rules) {
+                    rule.sets.filterTo(this) { it !in sets.sets }
+                    rule.names.filterTo(this) { it.startsWith("geosite:") && it !in sets.geo }
+                    rule.addresses.filterTo(this) { it.startsWith("geoip:") && it != "geoip:private" && it !in sets.geo }
+                }
+            }
+        }
+
     fun with(sets: ListSetsReady) = GroupsLaunch(url, label, groups, servers, choices, sets, sites)
 
     /**
@@ -65,9 +102,15 @@ class GroupsLaunch(
             sites = sites,
             custom = own?.custom ?: org.olcbox.app.net.CustomRules.NONE,
             outsideApps = own?.outsideApps.orEmpty(),
+            built = built,
+            missing = missing,
         )
     }
 }
+
+private fun shortHash(vararg parts: String): String =
+    PlatformCrypto.sha256(parts.joinToString("\u0000").encodeToByteArray()).take(8)
+        .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
 /** What a session of [bundle] is started from when it goes by the rules of [groups]; null when by a server. */
 fun groupsLaunch(bundle: LocationBundleV4, groups: ListGroups?): GroupsLaunch? {

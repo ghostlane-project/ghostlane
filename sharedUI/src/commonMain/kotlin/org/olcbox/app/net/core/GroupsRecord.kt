@@ -26,6 +26,9 @@ class GroupsRecord(
 ) {
     fun text(): String = buildJsonObject {
         put("url", url)
+        put("list", session.built.list)
+        put("sites", session.built.sites)
+        putJsonArray("missing") { session.missing.forEach { add(it) } }
         putJsonObject("tags") { session.tags.forEach { (tag, name) -> put(tag, name) } }
         putJsonArray("groups") {
             session.groups.forEach { group ->
@@ -66,6 +69,8 @@ class GroupsRecord(
                 servers = 0,
                 groups = groups,
                 rules = (root.getValue("rules") as JsonArray).map { it.word()?.toInt() },
+                built = BuiltFrom(root["list"]?.word().orEmpty(), root["sites"]?.word().orEmpty()),
+                missing = (root["missing"] as? JsonArray).orEmpty().mapNotNull { it.word() }.toSet(),
             )
             GroupsRecord(root.getValue("url").word()!!, session)
         }.getOrNull()

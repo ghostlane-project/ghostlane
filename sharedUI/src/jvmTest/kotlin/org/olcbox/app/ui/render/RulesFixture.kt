@@ -20,6 +20,7 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.sets.ListGroupsKeeper
+import org.olcbox.app.net.core.BuiltFrom
 import org.olcbox.app.net.core.FlowKind
 import org.olcbox.app.net.core.FlowState
 import org.olcbox.app.net.core.GroupState
@@ -165,9 +166,13 @@ internal class FakeControl(initial: List<GroupState>) : GroupsControl {
         private set
 
     override fun connections(): Flow<List<FlowState>> = flows.onStart { askedForConnections++ }
-    override suspend fun choose(group: String, member: String?) {
+    override val built = BuiltFrom.UNKNOWN
+    override val missing: Set<String> = emptySet()
+
+    override suspend fun choose(group: String, member: String?): Boolean {
         chosen += group to member
         if (member != null) state.update { all -> all.map { if (it.name == group) it.copy(member = member) else it } }
+        return true
     }
     override suspend fun test(group: String) {
         tested += group

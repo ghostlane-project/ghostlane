@@ -92,6 +92,13 @@ class GroupsControlTest {
         assertEquals("""{"g1":"s1","g2":"s0"}""", session.copy(choices = mapOf("g1" to "s1", "g2" to "s0")).choicesDocument())
     }
 
+    @Test fun aGroupOrMemberTheRunningSessionHasNotIsSaidSo() = runTest {
+        assertEquals(true, control.choose("Main", "No VPN"))
+        assertEquals(false, control.choose("Main", "Nobody"))
+        assertEquals(false, control.choose("Nothing", "Berlin"))
+        assertEquals(BuiltFrom("l", "s"), SessionGroupsControl(session.copy(built = BuiltFrom("l", "s")), core, { _, _ -> }).built)
+    }
+
     @Test fun connectionsNameTheirRuleGroupAndServer() = runTest {
         core.connections = """{"schemaVersion":1,"connections":[
             {"id":1,"inboundTag":"tun","outboundTag":"s1","network":"tcp","address":"198.18.0.5","port":443,"rule":2,

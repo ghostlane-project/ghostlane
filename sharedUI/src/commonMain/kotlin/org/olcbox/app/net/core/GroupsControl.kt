@@ -58,11 +58,20 @@ enum class FlowKind { SERVER, DIRECT, BLOCKED }
  * names it. The two flows ask the core once a second while somebody collects them, and never else.
  */
 interface GroupsControl {
+    /** What the running session was written from. */
+    val built: BuiltFrom
+
+    /** What its rules named that was not on the device when it was written. */
+    val missing: Set<String>
+
     fun groups(): Flow<List<GroupState>>
     fun connections(): Flow<List<FlowState>>
 
-    /** New connections of [group] go by [member], or as the author wrote with none; those it had are closed. Kept. */
-    suspend fun choose(group: String, member: String?)
+    /** New connections of [group] go by [member], or as the author wrote with none; those it had are closed. Kept.
+     * False when the running session has no such group or member: it was written before the list
+     * changed, and nothing is done or kept.
+     */
+    suspend fun choose(group: String, member: String?): Boolean
 
     /** Every member of [group] is asked whether it answers; [groups] shows the answers as they come. */
     suspend fun test(group: String)
@@ -111,6 +120,8 @@ class SessionGroupsControl(
     private val everyMillis: Long = 1_000
 ) : GroupsControl {
     private val byTag = session.groups.associateBy { it.tag }
+    override val built: BuiltFrom get() = session.built
+    override val missing: Set<String> get() = session.missing
 
     override fun groups(): Flow<List<GroupState>> = flow {
         while (true) {
@@ -126,13 +137,14 @@ class SessionGroupsControl(
         }
     }
 
-    override suspend fun choose(group: String, member: String?) {
-        val of = session.groups.firstOrNull { it.name == group } ?: return
+    override suspend fun choose(group: String, member: String?): Boolean {
+        val of = session.groups.firstOrNull { it.name == group } ?: return false
         // Taken back in a select group, the author's member is chosen: a core that is only cleared
         // goes back to the config's first, which is the choice the session may have started with.
-        val tag = if (member == null) of.author else of.members[member] ?: return
+        val tag = if (member == null) of.author else of.members[member] ?: return false
         core.select(of.tag, tag)
         keep(group, member)
+        return true
     }
 
     override suspend fun test(group: String) {

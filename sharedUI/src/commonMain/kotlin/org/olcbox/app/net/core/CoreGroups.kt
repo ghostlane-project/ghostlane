@@ -63,6 +63,8 @@ data class GroupsInput(
     val rulesResolver: String = XrayConfig.REMOTE_DNS_SERVER,
     /** The person's own sites of this list: before every rule of the list, after the local network. */
     val sites: List<OwnSite> = emptyList(),
+    val built: BuiltFrom = BuiltFrom.UNKNOWN,
+    val missing: Set<String> = emptySet(),
 )
 
 /** A `core.json` with groups, and what whoever shows and runs it has to know. */
@@ -84,7 +86,10 @@ data class GroupsSession(
      * The person's choices the config cannot hold, group tag to member tag: a group that chooses by
      * itself has no first member that stays, so the platform tells the core once it runs.
      */
-    val choices: Map<String, String> = emptyMap()
+    val choices: Map<String, String> = emptyMap(),
+    /** What this session was written from, and what its rules named that was not on the device. */
+    val built: BuiltFrom = BuiltFrom.UNKNOWN,
+    val missing: Set<String> = emptySet(),
 )
 
 /** One balancer of a session: the group it stands for. */
@@ -527,7 +532,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
 
     fun session(config: String) =
         GroupsSession(
-            config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules, writtenChoices
+            config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules, writtenChoices,
+            input.built, input.missing
         )
 
     fun JsonObjectBuilder.putNames() {
