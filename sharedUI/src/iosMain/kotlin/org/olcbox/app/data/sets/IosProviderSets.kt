@@ -29,6 +29,13 @@ object IosProviderSets {
     /** The one keeper of the process: two of them would download the same files beside each other. */
     fun keeper(): ProviderSetsKeeper = keeper
 
+    /**
+     * What the rules of the lists that go by them name, converted by [converter]
+     * here in the app and handed to the core's folder; the extension only reads it.
+     */
+    fun listSets(converter: SetsConverter): ListSetsKeeper =
+        ListSetsKeeper(IosProviderSetsStore(), converter, SetsRoom.IPHONE)
+
     /** The groups of the lists, in the same folder. */
     fun listGroups(): ListGroupsKeeper = ListGroupsKeeper(IosProviderSetsStore())
 
@@ -108,6 +115,8 @@ internal class IosProviderSetsStore : ProviderSetsStore {
 
     override fun move(from: String, to: String): Boolean =
         dir?.let { rename("$it/$from", "$it/$to") == 0 } == true
+
+    override fun path(name: String): String? = dir?.takeIf(::made)?.let { "$it/$name" }
 
     override fun handToCore(name: String, target: String): String? {
         val source = dir?.let { "$it/$name" }?.takeIf { files.fileExistsAtPath(it) } ?: return null

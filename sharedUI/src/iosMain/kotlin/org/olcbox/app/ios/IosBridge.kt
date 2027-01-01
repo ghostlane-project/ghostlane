@@ -311,6 +311,12 @@ interface IosPacketTunnelBridge {
     fun updateOlcRtcRooms(update: IosOlcRtcRoomsUpdate)
 
     /**
+     * Hands [message] to the running extension and answers once: the reply as
+     * the result's message, or a failure where nothing runs or nothing was said.
+     */
+    fun askExtension(message: String, callback: IosBridgeCallback)
+
+    /**
      * Epoch milliseconds at which the system says the running tunnel was
      * established, or 0 when nothing is up.
      *
@@ -349,6 +355,12 @@ interface IosPacketTunnelBridge {
      * "ping" has always meant.
      */
     fun icmpLatencyMs(host: String, timeoutMillis: Long): Long
+}
+
+/** The core's converter of a list's sets (`xray_sets_convert`), which the app links and runs in its own process. */
+interface IosSetsBridge {
+    /** [request] is the call's JSON; answers once, off the main thread, whether the files were written. */
+    fun convert(request: String, callback: IosBridgeCallback)
 }
 
 interface IosPlatformBridge {

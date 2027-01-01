@@ -82,8 +82,8 @@ interface GroupsCore {
 }
 
 /**
- * The iPhone's [GroupsCore] goes through a message to the packet tunnel's extension. Named here and
- * not implemented: no session with groups starts on the iPhone until it is.
+ * One message to the running packet tunnel's extension and its answer; null with no tunnel to ask
+ * and from an extension that has none ([ExtensionGroupsCore]).
  */
 interface ExtensionGroupsMessages {
     suspend fun ask(message: String): String?

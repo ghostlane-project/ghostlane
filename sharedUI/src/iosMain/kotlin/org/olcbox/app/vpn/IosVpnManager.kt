@@ -41,6 +41,17 @@ import org.olcbox.app.data.model.providerRoutingLogLine
 import org.olcbox.app.data.model.shownName
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.sets.IosProviderSets
+import org.olcbox.app.data.sets.ListSetsKeeper
+import org.olcbox.app.data.sets.ListSetsReady
+import org.olcbox.app.net.IosGroups
+import org.olcbox.app.net.core.ExtensionGroupsCore
+import org.olcbox.app.net.core.ExtensionGroupsMessages
+import org.olcbox.app.net.core.GroupsControl
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.GroupsRecord
+import org.olcbox.app.net.core.GroupsSession
+import org.olcbox.app.net.core.SessionGroupsControl
+import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.data.sets.ProviderSetsKeeper
 import org.olcbox.app.ios.IosBridgeCallback
 import org.olcbox.app.ios.IosBridgeResult
@@ -84,8 +95,30 @@ class IosVpnManager(
     private val olcRtcBridge: IosOlcRtcBridge,
     private val packetTunnelBridge: IosPacketTunnelBridge,
     private val lineProbeBridge: IosLineProbeBridge,
-    private val providerSets: ProviderSetsKeeper = IosProviderSets.keeper()
+    private val providerSets: ProviderSetsKeeper = IosProviderSets.keeper(),
+    private val listSets: ListSetsKeeper? = null,
 ) : VpnManager {
+
+    override val takesGroups: Boolean get() = true
+
+    private val _groupsControl = MutableStateFlow<GroupsControl?>(null)
+    override val groupsControl: StateFlow<GroupsControl?> = _groupsControl.asStateFlow()
+
+    /** The extension asked by message: a question nobody answers is given up, a check of a long group among them. */
+    private val groupsCore = ExtensionGroupsCore(object : ExtensionGroupsMessages {
+        override suspend fun ask(message: String): String? = withTimeoutOrNull(EXTENSION_ANSWER_MS) {
+            suspendCancellableCoroutine { continuation ->
+                packetTunnelBridge.askExtension(
+                    message,
+                    object : IosBridgeCallback {
+                        override fun onResult(result: IosBridgeResult) {
+                            if (continuation.isActive) continuation.resume(result.message.takeIf { result.success })
+                        }
+                    }
+                )
+            }
+        }
+    })
 
     /** The packet tunnel takes the whole device, the app's own requests with it. */
     override val tunnelCarriesOwnRequests: Boolean get() = true
@@ -448,8 +481,11 @@ class IosVpnManager(
             return
         }
         val routing = IosRouting(bundle, entry, providerSets::ready)
-        bundle.providerRoutingLogLine(entry, routing.settings)?.let { addLog(it) }
-        startPacketTunnel(location, entry, bundle, routing, requestedGeneration, isRestart, onlyIfDown)
+        // A list that goes by its rules: its servers and groups in one core, and the sets they name.
+        val groups = locationsRepository.groupsLaunch(bundle)
+            ?.let { it.with(listSets?.ready(it.url, it.groups) ?: ListSetsReady()) }
+        if (groups == null) bundle.providerRoutingLogLine(entry, routing.settings)?.let { addLog(it) }
+        startPacketTunnel(location, entry, bundle, routing, groups, requestedGeneration, isRestart, onlyIfDown)
     }
 
     /**
@@ -489,14 +525,23 @@ class IosVpnManager(
         entry: LocationEntry,
         bundle: LocationBundleV4,
         routing: IosRouting,
+        groups: GroupsLaunch?,
         requestedGeneration: Long,
         isRestart: Boolean,
         onlyIfDown: Boolean
     ) {
+        // The control of the session before names tags the next one may not have.
+        _groupsControl.value = null
+        var session: GroupsSession? = null
         setStatus(if (isRestart) VpnStatus.Reconnecting else VpnStatus.Connecting)
 
         val request = try {
-            packetTunnelRequest(location, entry, bundle, routing)?.copy(
+            val made = if (groups == null) {
+                packetTunnelRequest(location, entry, bundle, routing)
+            } else {
+                groupsRequest(groups, routing) { session = it }
+            }
+            made?.copy(
                 killSwitch = routing.settings.killSwitch,
                 onlyIfDown = onlyIfDown
             )
@@ -521,7 +566,10 @@ class IosVpnManager(
         // to the engine on a loopback SOCKS port, ghostlane-core either way:
         // its olcRTC client from olcrtc.json, its xray core from core.json.
         val engine = if (request.olcrtc != null) "olcrtc+hev" else "rust"
-        addLog("Starting packet tunnel, transport=${location.kind}, engine=$engine")
+        val what = if (groups != null) "by the rules of ${groups.label}" else "transport=${location.kind}"
+        addLog("Starting packet tunnel, $what, engine=$engine")
+        // Before the start: iOS may bring the tunnel up from these files with the app gone.
+        keepGroupsRecord(groups?.url, session)
 
         // What the Control Centre switch will start again, without the app.
         rememberStartedServer(entry.storageId)
@@ -535,7 +583,9 @@ class IosVpnManager(
             reconnectAttempt = 0
             lastReadyMark = timeSource.markNow()
             startWatchdog()
-            if (udpFailoverArmed && UdpBlockedFailover.needsUdp(location)) {
+            session?.let { made -> groups?.let { _groupsControl.value = groupsControl(it.url, made) } }
+            // A session with groups has no one line over UDP to give up on.
+            if (groups == null && udpFailoverArmed && UdpBlockedFailover.needsUdp(location)) {
                 scope.launch { checkUdpCarries(location, requestedGeneration) }
             }
         } else {
@@ -572,6 +622,64 @@ class IosVpnManager(
             } else {
                 packetTunnelBridge.stop()
             }
+        }
+    }
+
+    /**
+     * What the extension needs for a session that goes by its list's rules:
+     * core.json alone. No server's name is pinned into it and no other servers
+     * are written beside it; the extension takes it up as it takes up any line,
+     * a change of it by `reload`. A refusal is told as a line's is, by the
+     * list's name.
+     */
+    private suspend fun groupsRequest(
+        launch: GroupsLaunch,
+        routing: IosRouting,
+        made: (GroupsSession) -> Unit,
+    ): IosPacketTunnelStartRequest? {
+        val settings = routing.settings
+        val login = _socksProxySettings.value.let { SocksLogin.of(it.username, it.password) }
+        val session = try {
+            IosGroups.session(
+                launch, routing.rules, requireNotNull(login) { "No login for the core's SOCKS port" },
+                settings.verboseDebugLogs,
+            )
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("Cannot start ${launch.label}: ${e.message}", e)
+        }
+        if (session.leftOut.isNotEmpty()) {
+            addLog("Rules: left out here: " + session.leftOut.entries.joinToString { "${it.key} ${it.value}" })
+        }
+        made(session)
+        return IosPacketTunnelStartRequest(coreConfig = session.config, olcrtc = null)
+    }
+
+    private fun groupsControl(url: String, session: GroupsSession): GroupsControl =
+        SessionGroupsControl(session, groupsCore, keep = { group, member ->
+            locationsRepository.changeSubscriptionSettings { it.withGroupChoice(url, group, member) }
+        })
+
+    private fun keepGroupsRecord(url: String?, session: GroupsSession?) {
+        val defaults = NSUserDefaults.standardUserDefaults
+        if (url == null || session == null) {
+            defaults.removeObjectForKey(KEY_GROUPS_SESSION)
+        } else {
+            defaults.setObject(GroupsRecord(url, session).text(), KEY_GROUPS_SESSION)
+        }
+    }
+
+    /**
+     * The control of a tunnel this process did not start, from what was kept of
+     * it, once the extension says it has groups: an older one says nothing.
+     */
+    private fun restoreGroupsControl() {
+        if (_groupsControl.value != null) return
+        val record = NSUserDefaults.standardUserDefaults.stringForKey(KEY_GROUPS_SESSION)
+            ?.let(GroupsRecord::of) ?: return
+        val asked = generation
+        scope.launch {
+            if (groupsCore.selection() == null || asked != generation) return@launch
+            if (_status.value is VpnStatus.Connected) _groupsControl.value = groupsControl(record.url, record.session)
         }
     }
 
@@ -933,6 +1041,7 @@ class IosVpnManager(
             setStatus(VpnStatus.Connected)
             addLog("Adopted a packet tunnel that was already running")
             startWatchdog()
+            restoreGroupsControl()
         }
     }
 
@@ -1128,6 +1237,7 @@ class IosVpnManager(
             lastReadyMark = timeSource.markNow()
             setStatus(VpnStatus.Connected)
             addLog(how)
+            restoreGroupsControl()
             // What a start of the app's own does when it succeeds. A session
             // can get here without one: its start was reported failed, the
             // kill switch was left up, and iOS then brought the tunnel up. It
@@ -1182,6 +1292,7 @@ class IosVpnManager(
             channelProbe?.close()
             channelProbe = null
         }
+        if (status !is VpnStatus.Connected && status !is VpnStatus.Reconnecting) _groupsControl.value = null
         _status.value = status
         _isConnected.value = status is VpnStatus.Connected
         _connectedSince.value = when (status) {
@@ -1278,6 +1389,8 @@ class IosVpnManager(
     private companion object {
         const val KEY_SOCKS_PORT = "ios_socks_port"
         const val KEY_STARTED_SERVER = "ios_started_server"
+        const val KEY_GROUPS_SESSION = "ios_groups_session"
+        const val EXTENSION_ANSWER_MS = 10L * 60 * 1000
         const val KEY_SOCKS_USERNAME = "ios_socks_username"
         const val KEY_SOCKS_PASSWORD = "ios_socks_password"
         const val USERNAME_LENGTH = 12

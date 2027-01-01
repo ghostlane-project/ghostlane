@@ -37,7 +37,7 @@ class GroupsLaunch(
      */
     fun input(
         routing: Routing,
-        resolvers: DirectDns.Servers,
+        resolvers: DirectDns,
         programs: ProgramSupport,
         memberLimit: Int = ListGroupsLimits.MEMBERS,
     ): GroupsInput {
