@@ -45,6 +45,18 @@ world_watch() {
   WATCH_PID=$!
 }
 
+# The machine's own name stands in its hosts file while the world is up. Firefox looks that name up as it starts.
+# On some of GitHub's runners (Amazon's) its row has no address, so the question went to the network, got no answer
+# there, and a start took 25 seconds instead of six: it was ended before it opened its page, five times of five.
+HOSTS="${HOSTS:-/etc/hosts}"
+own_name_known() {
+  cat "$HOSTS" > "$WORK/hosts"
+  printf '\n127.0.1.1 %s\n' "$(hostname)" >> "$HOSTS"
+}
+own_name_back() {
+  [ ! -e "$WORK/hosts" ] || cat "$WORK/hosts" > "$HOSTS"
+}
+
 # The pinned Xray of scripts/xray-servers.txt, unpacked into $1; prints its path.
 world_fetch_xray() {
   local version=26.4.25 sum
@@ -68,6 +80,7 @@ world_up() {
   # before the network changes
   timeout 300 docker pull -q python:3-slim > /dev/null || lk_die "no container image"
   world_watch
+  own_name_known
 
   ETH="$(ip -4 route show default | awk '{print $5; exit}')"
   GATE="$(ip -4 route show default | awk '{print $3; exit}')"
@@ -305,6 +318,7 @@ browser() { # moment who command...
   if [ -z "$seen" ] && [ "$who" = firefox ]; then
     lk_say "what the last Firefox looked up and asked for:"
     { sudo -u "$ASKER" sh -c 'cat /tmp/gl-lk-firefox* 2> /dev/null' > "$WORK/firefox.log"
+      [ -s "$WORK/firefox.log" ] || echo "nothing: it was ended before it got as far as the network"
       grep -aiF -- "$mark" "$WORK/firefox.log" | tail -30; tail -n 15 "$WORK/firefox.log"; } | cut -c1-220 >&2 || true
   fi
   printf '{"run":"%s","moment":"%s","kind":"http","as":"%s","mark":"%s","status":"sent","start":%s,"end":%s,"flows":[]}\n' \
@@ -402,6 +416,7 @@ world_down() {
   set +e
   [ -n "${WATCH_PID:-}" ] && { pkill -P "$WATCH_PID"; kill "$WATCH_PID"; } 2> /dev/null
   exec 7>&- 2> /dev/null
+  own_name_back 2> /dev/null
   [ -n "${CAPTURE_PID:-}" ] && kill "$CAPTURE_PID" 2> /dev/null
   ip route del default via 10.231.0.1 dev phys0 2> /dev/null
   ip -6 route del default via fd00:231::1 dev phys0 2> /dev/null

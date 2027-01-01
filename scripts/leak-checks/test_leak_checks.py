@@ -588,6 +588,25 @@ class Browsers(unittest.TestCase):
             self.assertEqual(starts, len(set(lines)), "each start has a profile of its own")
             self.assertEqual([("http-%s-r1-firefox" % moment, "sent")], [(a["mark"], a["status"]) for a in asked])
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "linux-world.sh is for Linux")
+    def test_the_machine_knows_its_own_name_while_the_world_is_up(self):
+        """Firefox asks for it as it starts; a row without an address sent that question to the network."""
+        for before in ("127.0.0.1 localhost\n box.internal box\n", "127.0.0.1 localhost\n box.internal box", ""):
+            with tempfile.TemporaryDirectory() as work:
+                hosts = os.path.join(work, "etc-hosts")
+                with open(hosts, "w", encoding="utf-8") as f:
+                    f.write(before)
+                done = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", '. "$0/linux-world.sh"; hostname() { echo box; }; '
+                     'own_name_known; cat "$HOSTS"; own_name_back', HERE],
+                    env={"PATH": os.environ["PATH"], "WORK": work, "HOSTS": hosts}, capture_output=True, text=True, timeout=60)
+                self.assertEqual(0, done.returncode, done.stderr)
+                with open(hosts, encoding="utf-8") as f:
+                    after = f.read()
+            self.assertIn(["127.0.1.1", "box"], [line.split() for line in done.stdout.splitlines()], repr(before))
+            self.assertTrue(done.stdout.startswith(before))
+            self.assertEqual(before, after, "the file is given back as it was")
+
     def test_on_windows_the_page_itself_says_that_it_was_opened(self):
         path = os.path.join(HERE, "..", "desktop-checks", "windows-leaks-browser.py")
         spec = importlib.util.spec_from_file_location("windows_leaks_browser", path)
