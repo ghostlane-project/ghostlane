@@ -38,7 +38,7 @@ const WORDS = {
 
 /** The four numbers of the picture: where each is in the summary of a release's table, and which way is better. */
 export const PANELS = [
-  { key: 'lists', line: 'lists', number: 'rest', better: 'less' },
+  { key: 'lists', line: 'lists', number: 'mem', better: 'less' },
   { key: 'peak', line: 'reality', number: 'mem', better: 'less' },
   { key: 'many', line: 'reality', number: 'many', better: 'more' },
   { key: 'cpu', line: 'reality', number: 'down_cpu', better: 'less' },

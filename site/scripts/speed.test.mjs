@@ -176,6 +176,8 @@ test('what is written: the summary, a file for each protocol, the pictures and t
     assert.match(svg, /2027-01-01/);
     assert.match(svg, /Ghostlane 1\.0\.900/);
     assert.ok(!/href=|url\(|<script/.test(svg), 'a picture loads nothing');
+    assert.match(svg, /list of sites|списком сайтов/);
+    assert.equal(svg.match(/>sing-box</g).length, 4, 'all four panels');
   }
   assert.ok(!fs.existsSync(path.join(to, 'static/benchmarks-card/1.0.901')), 'no table, no picture');
 });
