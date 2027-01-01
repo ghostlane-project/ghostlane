@@ -734,6 +734,13 @@ class LocationsRepositoryImpl(
             if (previousEntries.isEmpty() && served.parsed.groups != null) {
                 settings = settings.withListByRules(listUrl, true)
             }
+            // A list that went by rules it no longer has goes by its first server: nobody chose the
+            // one the selection stands on.
+            if (served.parsed.groups == null && ListAddress.of(listUrl).address in settings.listsByRules &&
+                reassigned.any { it.storageId == activeAfter }
+            ) {
+                activeAfter = reassigned.first().storageId
+            }
             groups += listUrl to served.parsed.groups
         }
 

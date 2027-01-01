@@ -32,7 +32,7 @@ import org.olcbox.app.net.ServerConfigs
  * deciding. What the app has no form for is counted ([ListGroups.leftOut]).
  */
 internal fun clashGroups(text: String, servers: Set<String>): ListGroups? =
-    readClashGroups(text, servers)?.takeUnless { it.rules.isEmpty() || it.isPlainChoice(servers) }
+    readClashGroups(text, servers)?.takeUnless { it.rules.isEmpty() || it.leadsNowhere() || it.isPlainChoice(servers) }
 
 /** [clashGroups] before it drops what adds nothing, for a look at what a config comes out as. */
 internal fun readClashGroups(text: String, servers: Set<String>): ListGroups? {
@@ -50,6 +50,11 @@ internal fun classicalRules(lines: List<String>): ClassicalRules =
     GroupsReading(JsonObject(emptyMap()), emptySet()).setRules(lines)
 
 private val KEYS = listOf("proxies", "proxy-groups", "proxy-providers", "rule-providers", "rules", "mode", "geox-url")
+
+/** No group, no rule and not the rest can lead to a server of the list: by its rules it could not connect. */
+private fun ListGroups.leadsNowhere(): Boolean =
+    groups.none { group -> group.members.any { it is GroupTarget.Server } } &&
+        rules.none { it.to is GroupTarget.Server } && rest !is GroupTarget.Server
 
 private fun ListGroups.isPlainChoice(servers: Set<String>): Boolean {
     if (groups.isEmpty()) return true

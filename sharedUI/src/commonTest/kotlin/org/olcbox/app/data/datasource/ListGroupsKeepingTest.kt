@@ -112,6 +112,41 @@ class ListGroupsKeepingTest {
         assertEquals(emptyMap(), disk.files)
     }
 
+    // Every group gets its servers from providers, which the app does not read.
+    private val providersOnly = """
+        proxies:
+          - {name: nl, type: trojan, server: nl.example.com, port: 443, password: made-up}
+          - {name: de, type: trojan, server: de.example.com, port: 443, password: made-up}
+        proxy-providers:
+          one: {type: http, url: 'https://lists.example.org/p', interval: 3600}
+        proxy-groups:
+          - {name: PROXY, type: select, proxies: [auto, DIRECT]}
+          - {name: auto, type: url-test, use: [one]}
+          - {name: Ads, type: select, proxies: [REJECT, DIRECT]}
+        rules:
+          - DOMAIN,ads.example.com,Ads
+          - MATCH,PROXY
+    """.trimIndent()
+
+    @Test fun aListWhoseGroupsLeadToNoServerIsAnOrdinaryList() = runTest {
+        answer = providersOnly
+        repo.importText(address)
+        assertEquals(2, source.stored!!.locations.size)
+        assertNull(repo.getListGroups(address))
+        assertFalse(byRules())
+    }
+
+    @Test fun aListRefreshedIntoThatStateGoesByItsFirstServer() = runTest {
+        repo.importText(address)
+        assertTrue(byRules())
+        repo.setActiveLocationId(source.stored!!.locations.last().storageId)
+        answer = providersOnly
+        repo.refreshSubscription(address)
+        assertEquals(emptyMap(), disk.files)
+        assertFalse(byRules())
+        assertEquals("nl", repo.getActiveLocation()!!.listName)
+    }
+
     @Test fun aListThatMovedTakesItsGroupsAndChoices() = runTest {
         repo.importText(address)
         repo.changeSubscriptionSettings { it.withGroupChoice(address, "Auto", "de") }
