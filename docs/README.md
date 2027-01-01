@@ -25,7 +25,7 @@ The documentation is a site: **<https://ghostlane-project.github.io/>** ([по-�
 - [Rooms that move, on iPhone](dev/ios-room-failover.md): how the app follows a server to its next room.
 - [F-Droid](dev/fdroid.md): the recipe and how F-Droid builds the app.
 - [Parity ledger](rust-parity/README.md): every feature and the test that proves it.
-- [How the speed table is made](speed.md): the measurement on each release page, and how to repeat it.
+- [How the speed table is made](speed.md): the measurement on each release page and on the site's [Benchmarks page](https://ghostlane-project.github.io/benchmarks/), and how to repeat it.
 - [Google Play listing text](play/listing.md): what the store page says.
 
 ## The project
