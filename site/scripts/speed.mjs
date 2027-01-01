@@ -255,9 +255,9 @@ export function count(rows) {
   return out;
 }
 
-const behindIn = (rows, version) => rows.flatMap((row) => Object.entries(row.cells)
+const behindIn = (rows, version, from) => rows.flatMap((row) => Object.entries(row.cells)
   .filter(([, cell]) => cell.best[3] === 'behind')
-  .map(([name, cell]) => ({ version, line: row.id, number: name, engine: cell.best[0], ours: cell.now, theirs: cell.best[1], ratio: cell.best[2] })));
+  .map(([name, cell]) => ({ version, from, line: row.id, number: name, engine: cell.best[0], ours: cell.now, theirs: cell.best[1], ratio: cell.best[2] })));
 
 /** The typical lead of every number: the middle ratio over the protocols. */
 export function leads(rows) {
@@ -322,9 +322,9 @@ export function summary(releases, commands = []) {
   const rows = newest.series?.protocols.length ? seriesMap(newest.series) : tableMap(newest.table);
   const source = newest.series?.protocols.length ? 'series' : 'table';
   const tableRows = tabled ? tableMap(tabled.table) : [];
-  const behind = behindIn(rows, newest.version);
+  const behind = behindIn(rows, newest.version, source);
   // what only the release's table measures, as the start with the large list
-  if (source === 'series' && tabled) behind.push(...behindIn(tableRows, tabled.version));
+  if (source === 'series' && tabled) behind.push(...behindIn(tableRows, tabled.version, 'table'));
   return {
     version: newest.version,
     method: METHOD,

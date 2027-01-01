@@ -21,6 +21,8 @@ html[data-theme='light'] {
 .bm h3 { margin-top: 1.75rem; }
 .bm section p { max-width: 46rem; }
 .bm-dim { color: var(--gl-dim); }
+.bm-second { font-size: 1.15rem; border-inline-start: 3px solid var(--gl-warn); padding-inline-start: .75rem; }
+.bm section { scroll-margin-top: 4.5rem; }
 .bm figure { margin: 0; min-width: 0; }
 .bm figcaption { font-weight: 600; margin-bottom: .5rem; }
 .bm-two, .bm-three, .bm-grid { display: grid; gap: 1.5rem; margin-bottom: 1.5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -58,9 +58,9 @@ const NOT_SHOWN = [
   },
   {
     id: 'battery',
-    en: 'Battery was not measured.',
-    ru: 'Расход батареи не измерялся.',
-    fa: 'مصرف باتری اندازه‌گیری نشده است.',
+    en: 'How many hours of battery that is.',
+    ru: 'Сколько это часов батареи.',
+    fa: 'این‌که این چند ساعت باتری می‌شود.',
   },
 ];
 
@@ -71,7 +71,10 @@ const WORDS = {
     title: 'Benchmarks: Ghostlane beside other engines',
     description: 'Open measurements of memory, memory under load and speed of the Ghostlane engine beside sing-box, Xray-core and mihomo, with the scripts to repeat them.',
     kicker: 'Benchmarks',
-    headline: (c) => `Ahead in ${c.ahead} comparisons of ${c.total}, level in ${c.level}, behind in ${c.behind || 'none'}`,
+    headline: (c, from) => `In ${from}: ahead in ${c.ahead} comparisons of ${c.total}, level in ${c.level}, behind in ${c.behind || 'none'}`,
+    from: { series: (v) => `the long measurement of ${v}`, table: (v) => `the release table of ${v}` },
+    tableToo: (v, n) => `The release’s own table for ${v} has cells where another engine is ahead: ${n}.`,
+    seeThem: 'See them',
     lead: 'An engine is the part of an app that carries the traffic. These are open measurements, and each of them can be repeated.',
     repeatLink: 'How to repeat them',
     measured: (v, e) => `Ghostlane ${v} beside ${e}.`,
@@ -93,7 +96,7 @@ const WORDS = {
     eight: 'Eight downloads at once, Gbit/s',
     page: (kb) => `A ${kb} KB page beside them, ms`,
     speedLead: 'Nobody has such a line at home. What such a number says is how little the engine works for each byte.',
-    speedWhy: 'Less work is a battery that lasts longer, a phone that stays cool, a small router that keeps up with the line, and a page that opens at once while something downloads.',
+    speedWhy: 'The less an engine works, the less it takes from a battery. A phone stays cool, a small router keeps up with the line, and a page opens at once while something downloads.',
     cpu: 'Processor time for 1 GB down, seconds (less is better)',
     wait: (kb) => `Wait for a ${kb} KB page beside eight downloads, ms (less is better)`,
     every: 'Every protocol',
@@ -158,7 +161,10 @@ const WORDS = {
     title: 'Бенчмарки: Ghostlane рядом с другими движками',
     description: 'Открытые замеры памяти, памяти под нагрузкой и скорости движка Ghostlane рядом с sing-box, Xray-core и mihomo, со скриптами, чтобы повторить.',
     kicker: 'Бенчмарки',
-    headline: (c) => `Впереди в ${c.ahead} ${plural(c.ahead, 'сравнении', 'сравнениях')} из ${c.total}, наравне в ${c.level}, позади ${c.behind ? `в ${c.behind}` : 'ни в одном'}`,
+    headline: (c, from) => `${from}: впереди в ${c.ahead} ${plural(c.ahead, 'сравнении', 'сравнениях')} из ${c.total}, наравне в ${c.level}, позади ${c.behind ? `в ${c.behind}` : 'ни в одном'}`,
+    from: { series: (v) => `В долгом замере ${v}`, table: (v) => `В таблице выпуска ${v}` },
+    tableToo: (v, n) => `В собственной таблице выпуска ${v} есть клетки, где впереди другой движок: ${n}.`,
+    seeThem: 'Посмотреть их',
     lead: 'Движок это часть приложения, которая несёт трафик. Замеры открыты, каждый можно повторить.',
     repeatLink: 'Как повторить',
     measured: (v, e) => `Ghostlane ${v} рядом с ${e}.`,
@@ -180,7 +186,7 @@ const WORDS = {
     eight: 'Восемь загрузок сразу, Гбит/с',
     page: (kb) => `Страница в ${kb} КБ рядом с ними, мс`,
     speedLead: 'Такой линии дома нет ни у кого. Такое число говорит о том, как мало движок работает на каждый байт.',
-    speedWhy: 'Меньше работы: батарея держит дольше, телефон не греется, маленький роутер успевает за линией, а страница открывается сразу, пока что-то качается.',
+    speedWhy: 'Чем меньше движок работает, тем меньше он берёт от батареи. Телефон не греется, маленький роутер успевает за линией, а страница открывается сразу, пока что-то качается.',
     cpu: 'Время процессора на 1 ГБ загрузки, секунды (меньше лучше)',
     wait: (kb) => `Ожидание страницы в ${kb} КБ рядом с восемью загрузками, мс (меньше лучше)`,
     every: 'Каждый протокол',
@@ -245,7 +251,10 @@ const WORDS = {
     title: 'بنچمارک‌ها: Ghostlane در کنار موتورهای دیگر',
     description: 'اندازه‌گیری‌های باز حافظه، حافظه زیر بار و سرعت موتور Ghostlane در کنار sing-box، ‏Xray-core و mihomo، همراه اسکریپت‌ها برای تکرار.',
     kicker: 'بنچمارک‌ها',
-    headline: (c) => `جلوتر در ${c.ahead} مقایسه از ${c.total}، برابر در ${c.level} مقایسه و ${c.behind ? `عقب‌تر در ${c.behind}` : 'در هیچ‌کدام عقب‌تر نیست'}`,
+    headline: (c, from) => `${from}: جلوتر در ${c.ahead} مقایسه از ${c.total}، برابر در ${c.level} مقایسه و ${c.behind ? `عقب‌تر در ${c.behind}` : 'در هیچ‌کدام عقب‌تر نیست'}`,
+    from: { series: (v) => `در اندازه‌گیری طولانی ${v}`, table: (v) => `در جدول انتشار ${v}` },
+    tableToo: (v, n) => `جدول خودِ انتشار ${v} خانه‌هایی دارد که موتور دیگری در آن‌ها جلوتر است: ${n}.`,
+    seeThem: 'دیدن آن‌ها',
     lead: 'موتور بخشی از برنامه است که ترافیک را جابه‌جا می‌کند. این اندازه‌گیری‌ها باز هستند و می‌توانید هر کدام را خودتان تکرار کنید.',
     repeatLink: 'روش تکرار',
     measured: (v, e) => `Ghostlane ${v} در کنار ${e}.`,
@@ -267,7 +276,7 @@ const WORDS = {
     eight: 'هشت دانلود هم‌زمان، Gbit/s',
     page: (kb) => `صفحهٔ ${kb} کیلوبایتی در کنار آن‌ها، ms`,
     speedLead: 'هیچ‌کس در خانه چنین خطی ندارد. چنین عددی نشان می‌دهد موتور برای هر بایت چقدر کم کار می‌کند.',
-    speedWhy: 'کار کمتر یعنی باتری بیشتر دوام می‌آورد، گوشی داغ نمی‌شود، روتر کوچک از پس خط برمی‌آید و وقتی چیزی دانلود می‌شود صفحه همان لحظه باز می‌شود.',
+    speedWhy: 'هر چه موتور کمتر کار کند، کمتر از باتری می‌کشد. گوشی داغ نمی‌شود، روتر کوچک از پس خط برمی‌آید و وقتی چیزی دانلود می‌شود صفحه همان لحظه باز می‌شود.',
     cpu: 'زمان پردازنده برای دانلود 1 گیگابایت، ثانیه (کمتر بهتر)',
     wait: (kb) => `انتظار برای صفحهٔ ${kb} کیلوبایتی در کنار هشت دانلود، ms (کمتر بهتر)`,
     every: 'همهٔ پروتکل‌ها',
@@ -523,12 +532,17 @@ export default function Benchmarks() {
   const reality = table?.values.reality ?? {};
   const lists = table?.values.lists ?? {};
   const tries = table?.tries;
+  // what the release's table says otherwise than the long measurement, said right under the headline
+  const tableBehind = speed.source === 'series' ? speed.behind.filter((b) => b.from === 'table') : [];
   return (
     <Layout title={words.title} description={words.description} wrapperClassName="gl-home bm">
       <main>
         <section className="container">
           <p className="gl-label">{words.kicker}</p>
-          <h1 className="bm-headline">{words.headline(speed.counts)}</h1>
+          <h1 className="bm-headline">{words.headline(speed.counts, words.from[speed.source](speed.version))}</h1>
+          {tableBehind.length > 0 && (
+            <p className="bm-second">{words.tableToo(tableBehind[0].version, tableBehind.length)} <a href="#others">{words.seeThem}</a></p>
+          )}
           <p className="gl-lead">{words.lead} <a href="#repeat">{words.repeatLink}</a></p>
           <p className="bm-dim">{words.measured(speed.version, engineList)}</p>
         </section>
@@ -611,7 +625,7 @@ export default function Benchmarks() {
           </section>
         )}
 
-        <section className="container">
+        <section className="container" id="others">
           <h2>{words.others}</h2>
           {speed.behind.length === 0 ? <p>{words.none}</p> : (
             <ul>

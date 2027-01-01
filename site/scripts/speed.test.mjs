@@ -147,7 +147,7 @@ test('the count comes from the newest release, and another\'s start with the lis
   assert.equal(said.source, 'series');
   assert.deepEqual(said.counts, { ahead: 2, level: 0, behind: 0, total: 2 });
   assert.equal(said.leads.mem, 10);
-  assert.deepEqual(said.behind.map((b) => [b.version, b.line, b.number]), [['1.0.900', 'lists', 'start']]);
+  assert.deepEqual(said.behind.map((b) => [b.version, b.from, b.line, b.number]), [['1.0.900', 'table', 'lists', 'start']]);
   assert.equal(said.table.version, '1.0.900');
   assert.equal(said.table.values.lists.starting.xray, 157.3);
   assert.equal(said.table.values.reality.rest.ghostlane, 5.243);
