@@ -89,6 +89,20 @@ class Card(unittest.TestCase):
         self.assertIn("speed.py run --version 1.0.999 --quick", text)
         self.assertNotIn("/blob/main/", text)
 
+    def test_the_page_of_a_release_begins_with_its_picture(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with open(folder + "/results.json", "w") as f:
+                json.dump({"lines": dict(results(), lists={"ghostlane": engine(rest_mib=10.0)})}, f)
+            run = [sys.executable, "-I", os.path.join(HERE, "card.py"), "1.0.999", "https://example.com/run", folder + "/results.json"]
+            text = subprocess.run(run, capture_output=True, text=True, check=True).stdout
+            some = subprocess.run(run[:3] + ["--some"] + run[3:], capture_output=True, text=True, check=True).stdout
+        self.assertTrue(text.startswith('## How fast it is\n\n<a href="https://ghostlane-project.github.io/benchmarks/">\n<picture>\n'), text[:200])
+        self.assertIn('srcset="https://ghostlane-project.github.io/benchmarks-card/1.0.999/card-en-dark.svg"', text)
+        self.assertIn('<img alt="Ghostlane 1.0.999: memory with the large list 10.5 MB, memory with eight downloads 10.5 MB, '
+                      'eight downloads 6.6 Gbit/s" src="https://ghostlane-project.github.io/benchmarks-card/1.0.999/card-en-light.svg">', text)
+        self.assertNotIn("<picture>", some)
+        self.assertNotIn("<picture>", a_card(results()))
+
     def test_what_the_load_itself_can_do_is_said_for_the_machine_of_the_first_table(self):
         with tempfile.TemporaryDirectory() as folder:
             files = []
