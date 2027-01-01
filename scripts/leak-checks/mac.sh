@@ -88,12 +88,18 @@ trap leave EXIT
 # A network with IPv6, on a runner that has none.
 sudo ifconfig "$IF" inet6 2001:db8:1::2 prefixlen 64
 sudo route -n add -inet6 default 2001:db8:1::1 > /dev/null 2>&1 || true
-# Refused while the address above is still being tried.
-for _ in $(seq 20); do
-  sudo ndp -s 2001:db8:1::1 "$GWMAC" > /dev/null 2>&1 || true
-  ndp -an | grep -F "2001:db8:1::1 " | grep -qiF "$(echo "$GWMAC" | cut -d: -f2-)" && break
-  sleep 1
-done
+# Its router is nobody, so the Mac is told where it stands, and told again before a control asks: once (2027-01-01)
+# it had forgotten by then, and the first IPv6 question never left. Refused while the address above is being tried.
+router6() {
+  local _
+  for _ in $(seq 20); do
+    sudo ndp -s 2001:db8:1::1 "$GWMAC" > /dev/null 2>&1 || true
+    ndp -an | grep -F "2001:db8:1::1 " | grep -qiF "$(echo "$GWMAC" | cut -d: -f2-)" && return 0
+    sleep 1
+  done
+  die "this Mac does not keep the address of the IPv6 router"
+}
+router6
 sudo safaridriver --enable
 
 : > "$work/asked.jsonl"
@@ -196,6 +202,7 @@ browsers() { py "$here/mac_browsers.py" --run "$RUN" --moment "$1" --out "$work/
 # Their first start on a new Mac takes longer than a moment has.
 py "$here/mac_browsers.py" --run "$RUN" --moment warm --out "$work/warm.jsonl" --seconds 90
 capture "$work/way.pcap"
+router6
 ask ctl
 browsers ctl --seen-in "$work/way.pcap"
 
@@ -285,6 +292,7 @@ sleep 15
 RELEASED=$(date +%s)
 drive stop
 sleep 2
+router6
 ask after
 capture_end
 
