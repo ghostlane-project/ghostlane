@@ -1222,9 +1222,11 @@ def on_the_road(command, ports, cpus, seconds, log, line):
             tls = speed_lines.inside_tls(line)
             result = {"far_page_ms": statistics.median(page_times(ports[0], seconds, tls))}
             load = Load(ports[0], "D", 1, tls)
-            time.sleep(1)  # not counted: both ends find out how wide the line is
+            time.sleep(2)  # not counted: both ends find out how wide the line is
             at, moved, cpu = time.monotonic(), sum(load.moved), group.cpu_seconds()
-            time.sleep(seconds)
+            # Twice as long as on the cable. Which packets the line loses is chance, and in four seconds it made a twelfth
+            # of the speed: one and the same engine had 193 and 221 Mbit/s.
+            time.sleep(2 * seconds)
             moved, cpu = sum(load.moved) - moved, group.cpu_seconds() - cpu
             result["far_mbit"] = moved * 8e-6 / (time.monotonic() - at)
             if moved:
