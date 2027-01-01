@@ -756,7 +756,7 @@
         <item quantity="one">%1$d سرور فعال</item>
         <item quantity="other">%1$d سرور فعال</item>
     </plurals>
-    <string name="flows_title">چه چیزی از کجا می‌رود</string>
+    <string name="flows_title">چه چیزی کجا می‌رود</string>
     <string name="flows_all">همه</string>
     <string name="flows_vpn">از VPN</string>
     <string name="flows_direct">مستقیم</string>
@@ -793,7 +793,7 @@
     <string name="own_bad">این نه نام سایت است نه نشانی.</string>
     <string name="own_local">شبکه محلی همیشه مستقیم است.</string>
     <string name="own_full">این فهرست %1$d سایت دارد و بیشتر جا ندارد.</string>
-    <string name="own_empty">سایت‌های خودتان اینجا می‌آیند، هرکدام با راهش: یک سرور، مستقیم، یا بسته. یکی را بالا اضافه کنید یا در «چه چیزی از کجا می‌رود» روی سایتی بزنید.</string>
+    <string name="own_empty">سایت‌های خودتان اینجا می‌آیند، هرکدام با راهش: یک سرور، مستقیم، یا بسته. یکی را بالا اضافه کنید یا در «چه چیزی کجا می‌رود» روی سایتی بزنید.</string>
     <string name="own_gone">%1$s دیگر در فهرست نیست، پس این سایت طبق فهرست می‌رود.</string>
     <string name="own_remove">حذف %1$s</string>
     <plurals name="flows_new">

@@ -27,9 +27,12 @@ class HomeRules(
     /** What the running session is asked and steered by; null while there is none. */
     val control: StateFlow<GroupsControl?> get() = vpnManager.groupsControl
 
-    private val _lists = MutableStateFlow<Map<String, RulesList>>(emptyMap())
-    /** By the list's address. Empty where no session can go by rules, so that nothing offers it there. */
-    val lists: StateFlow<Map<String, RulesList>> = _lists.asStateFlow()
+    private val _lists = MutableStateFlow<Map<String, RulesList>?>(null)
+    /**
+     * By the list's address; null until they have been read. Empty where no list has groups, or no
+     * session can go by rules, so that nothing offers it there.
+     */
+    val lists: StateFlow<Map<String, RulesList>?> = _lists.asStateFlow()
 
     private val _live = MutableStateFlow<List<GroupState>?>(null)
     /** The running session's groups; null while there is none to ask. */
@@ -52,7 +55,10 @@ class HomeRules(
 
     /** Reads again which lists have groups: whenever the stored lists change. */
     suspend fun load() {
-        if (!vpnManager.takesGroups) return
+        if (!vpnManager.takesGroups) {
+            _lists.value = emptyMap()
+            return
+        }
         val bundle = repository.getBundle()
         val found = LinkedHashMap<String, RulesList>()
         for (url in bundle.locations.mapNotNull { it.subscriptionUrl?.trim()?.takeIf(String::isNotEmpty) }.distinct()) {

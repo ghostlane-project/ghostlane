@@ -67,7 +67,7 @@ class RulesScreensTest {
         val models = app.models(fixture.source, tunnel, repository = fixture.repository)
         runBlocking {
             models.home.subscriptionSettingsLoaded.first { it }
-            models.home.rules.lists.first { it.isNotEmpty() }
+            models.home.rules.lists.first { !it.isNullOrEmpty() }
         }
         return Session(fixture, tunnel, models)
     }
@@ -92,7 +92,7 @@ class RulesScreensTest {
 
     /** The list and what the views are made of, for the sheet drawn by itself. */
     private fun view(session: Session, live: Boolean): Pair<RulesList, RulesView> {
-        val list = session.models.home.rules.lists.value.values.single()
+        val list = session.models.home.rules.lists.value!!.values.single()
         return list to RulesView(list, emptyMap(), session.fixture.running().takeIf { live })
     }
 

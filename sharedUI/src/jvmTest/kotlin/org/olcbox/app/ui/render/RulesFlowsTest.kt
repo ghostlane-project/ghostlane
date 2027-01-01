@@ -64,7 +64,7 @@ class RulesFlowsTest {
         val models = app.models(fixture.source, tunnel, repository = fixture.repository)
         runBlocking {
             models.home.subscriptionSettingsLoaded.first { it }
-            models.home.rules.lists.first { it.isNotEmpty() }
+            models.home.rules.lists.first { !it.isNullOrEmpty() }
         }
         return Session(fixture, tunnel, models)
     }
@@ -114,6 +114,58 @@ class RulesFlowsTest {
             waitForIdle()
         }
         assertEquals(1, session.tunnel.starts)
+    }
+
+    /** A narrower site than one already listed is a site of its own, as typed. */
+    @Test fun aTypedSiteDoesNotEditTheBroaderEntry() {
+        val session = session(up = false)
+        session.models.home.setOwnSite(session.fixture.address, "youtube.com", GroupTarget.Server(session.fixture.germany))
+        measuredOn(phone, { App(session, AppScreen.OwnSites(session.fixture.address)) }) {
+            waitForIdle()
+            onNode(hasSetTextAction()).performTextInput("music.youtube.com")
+            onNodeWithContentDescription("Add").performClick()
+            waitForIdle()
+            onNodeWithText("Covers music.youtube.com and everything under it.", substring = true, useUnmergedTree = true)
+                .fetchSemanticsNode()
+            onNodeWithText("Directly, without the VPN", useUnmergedTree = true).performScrollTo().performClick()
+            waitForIdle()
+        }
+        assertEquals(
+            listOf("youtube.com" to GroupTarget.Server(session.fixture.germany), "music.youtube.com" to GroupTarget.Direct()),
+            own(session).map { it.site to it.to }
+        )
+    }
+
+    /** A row offers the name a person would call it by, and an entry for part of it is left as it is. */
+    @Test fun aRowsSheetDoesNotWriteOverANarrowerEntry() {
+        val session = session()
+        session.models.home.setOwnSite(session.fixture.address, "www.youtube.com", GroupTarget.Block())
+        measuredOn(phone, { App(session, AppScreen.Sites(session.fixture.address)) }) {
+            waitForIdle()
+            onNodeWithText("www.youtube.com", useUnmergedTree = true).performClick()
+            waitForIdle()
+            onNodeWithText("Covers youtube.com and everything under it.", substring = true, useUnmergedTree = true)
+                .fetchSemanticsNode()
+            onNodeWithText("Directly, without the VPN", useUnmergedTree = true).performScrollTo().performClick()
+            waitForIdle()
+        }
+        assertEquals(
+            listOf("www.youtube.com" to GroupTarget.Block(), "youtube.com" to GroupTarget.Direct()),
+            own(session).map { it.site to it.to }
+        )
+    }
+
+    /** The only list with groups is removed while its page is open: the page goes, not blank. */
+    @Test fun aPageWhoseListIsGoneClosesItself() {
+        for (start in listOf<(String) -> AppScreen>({ AppScreen.Sites(it) }, { AppScreen.OwnSites(it) })) {
+            val session = session(up = false)
+            measuredOn(phone, { App(session, start(session.fixture.address)) }) {
+                waitForIdle()
+                onNodeWithText("Ghostlane").assertDoesNotExist()
+                session.models.home.deleteSubscription(session.fixture.address)
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Ghostlane").fetchSemanticsNodes().isNotEmpty() }
+            }
+        }
     }
 
     @Test fun aSiteIsTypedInAndRemovedAgain() {
@@ -217,7 +269,7 @@ class RulesFlowsTest {
 
     // Pictures.
 
-    private fun list(session: Session): RulesList = session.models.home.rules.lists.value.values.single()
+    private fun list(session: Session): RulesList = session.models.home.rules.lists.value!!.values.single()
 
     @Composable
     private fun Flows(session: Session, pending: Boolean = false) {

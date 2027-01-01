@@ -728,7 +728,7 @@
     <string name="rules_directly">直连</string>
     <string name="rules_blocked">不放行</string>
     <string name="rules_several">多个服务器</string>
-    <string name="rules_what_goes_where">流量走向</string>
+    <string name="rules_what_goes_where">流量去向</string>
     <string name="rules_more">还有 %1$d 个</string>
     <string name="rules_reconnecting">正在按列表规则重新连接</string>
     <string name="group_which_server">通过哪个服务器打开</string>

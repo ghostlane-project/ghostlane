@@ -505,7 +505,8 @@ fun HomeScreen(
     // ── by a list's rules ───────────────────────────────────────────────────
     // The selected entry then only says which list: no server is "the one in use", and
     // everything below that names one asks this first.
-    val rulesLists by viewModel.rules.lists.collectAsState()
+    val readLists by viewModel.rules.lists.collectAsState()
+    val rulesLists = readLists.orEmpty()
     val rulesLive by viewModel.rules.live.collectAsState()
     val rulesTesting by viewModel.rules.testing.collectAsState()
     val rulesConnections by viewModel.rules.connections.collectAsState()

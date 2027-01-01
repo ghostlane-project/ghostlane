@@ -3,6 +3,8 @@ package org.olcbox.app.ui
 import kotlinx.coroutines.runBlocking
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.blocked_no_location
+import multiplatform_app.sharedui.generated.resources.flows_title
+import multiplatform_app.sharedui.generated.resources.rules_what_goes_where
 import multiplatform_app.sharedui.generated.resources.blocked_no_server_picked
 import multiplatform_app.sharedui.generated.resources.kill_switch_note
 import multiplatform_app.sharedui.generated.resources.kill_switch_note_ios
@@ -61,6 +63,16 @@ class LocalizationTest {
         val note = inLocale("en") { getString(Res.string.routing_bypass_russia_note) }
         assertTrue(note.contains("v2fly's category-ru"), note)
         assertFalse(note.contains("\\"), note)
+    }
+
+    @Test fun theCardsRowAndThePageItOpensHaveOneName() {
+        for (tag in listOf("en", "ru", "fa", "zh")) {
+            assertEquals(
+                inLocale(tag) { getString(Res.string.rules_what_goes_where) },
+                inLocale(tag) { getString(Res.string.flows_title) },
+                tag
+            )
+        }
     }
 
     @Test fun russianOnARussianSystem() {

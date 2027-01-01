@@ -40,10 +40,11 @@ private fun pageOfList(viewModel: HomeScreenViewModel, address: String, onGone: 
     val settings by viewModel.subscriptionSettings.collectAsState()
     val state by viewModel.state.collectAsState()
     val pending by viewModel.rulesPending.collectAsState()
-    val list = lists[address]
-    // Removed meanwhile. None at all is a model still reading them.
-    LaunchedEffect(lists.isNotEmpty() && list == null) {
-        if (lists.isNotEmpty() && list == null) onGone()
+    val list = lists?.get(address)
+    // The list was removed or lost its groups meanwhile. Not before the lists have been read.
+    val gone = lists != null && list == null
+    LaunchedEffect(gone) {
+        if (gone) onGone()
     }
     if (list == null) return null
     val running = state.isVpnConnected
@@ -63,10 +64,10 @@ private fun SheetOfSite(
     row: SiteRow?,
     onDismiss: () -> Unit
 ) {
-    val existing = ownFor(host, page.own)
-    val site = existing?.site ?: if (typed) host else registrable(host)
+    val (site, existing) = sheetSite(host, typed, page.own)
     val (groups, servers) = page.view.targets(existing?.to)
-    val asList = row?.takeIf { existing == null }?.let { it.group ?: wayName(it.end) }
+    // A row an entry of the person's covers says their way, not the list's.
+    val asList = row?.takeIf { ownFor(host, page.own) == null }?.let { it.group ?: wayName(it.end) }
     SiteSheet(
         state = SiteSheetState(site, existing?.to, asList, groups, servers),
         actions = SiteSheetActions(

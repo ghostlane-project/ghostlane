@@ -31,7 +31,7 @@ class RulesModelTest {
         app.models(fixture.source, tunnel, repository = fixture.repository).home.also { model ->
             runBlocking {
                 model.subscriptionSettingsLoaded.first { it }
-                if (tunnel.takesGroups) model.rules.lists.first { it.isNotEmpty() }
+                if (tunnel.takesGroups) model.rules.lists.first { !it.isNullOrEmpty() }
             }
         }
 
@@ -46,9 +46,9 @@ class RulesModelTest {
     }
 
     @Test fun aListWithGroupsIsOfferedItsRulesOnlyWhereASessionCanGoByThem() {
-        assertEquals(setOf(fixture.address), model(RulesTunnel(up = false)).rules.lists.value.keys)
+        assertEquals(setOf(fixture.address), model(RulesTunnel(up = false)).rules.lists.value?.keys)
         val phone = model(RulesTunnel(up = false, takesGroups = false))
-        assertTrue(phone.rules.lists.value.isEmpty())
+        assertTrue(phone.rules.lists.value.orEmpty().isEmpty())
     }
 
     @Test fun choosingAServerAndThenTheRulesStartsARunningTunnelAgainEachTime() {
@@ -92,7 +92,7 @@ class RulesModelTest {
         model.chooseMember(fixture.address, fixture.youtube, fixture.states)
         until("kept") { settings().groupChoicesOf(fixture.address)[fixture.youtube] == fixture.states }
         assertEquals(0, tunnel.starts)
-        val view = RulesView(model.rules.lists.value.values.single(), settings().groupChoicesOf(fixture.address), null)
+        val view = RulesView(model.rules.lists.value!!.values.single(), settings().groupChoicesOf(fixture.address), null)
         val row = view.rows().first()
         assertEquals(WayEnd.Server(fixture.states), row.end)
         assertNull(row.delayMs)
@@ -101,7 +101,7 @@ class RulesModelTest {
     @Test fun theSessionsGroupsAreFollowedWhileWatchedAndForgottenWithIt() = runTest {
         val tunnel = RulesTunnel(up = true, control = fixture.control)
         val model = model(tunnel)
-        val list = model.rules.lists.value.values.single()
+        val list = model.rules.lists.value!!.values.single()
         fun view() = RulesView(list, emptyMap(), model.rules.live.value)
         val watching = launch { model.rules.watch() }
 
@@ -209,7 +209,7 @@ class RulesModelTest {
 
     @Test fun aGroupWithNoServerLeftIsNotShownAndAMemberGoneIsNotChosen() {
         val model = model(RulesTunnel(up = false))
-        val list = model.rules.lists.value.values.single()
+        val list = model.rules.lists.value!!.values.single()
         val without = list.copy(lines = list.lines - fixture.netherlands)
         val view = RulesView(without, mapOf(fixture.telegram to fixture.netherlands), null)
         val telegram = view.rows().first { it.name == fixture.telegram }

@@ -126,6 +126,18 @@ fun ownFor(host: String, own: List<OwnSite>): OwnSite? {
     }.maxByOrNull { it.second }?.first
 }
 
+/**
+ * The site the sheet of [host] offers, and the person's entry for exactly that site. A typed host is
+ * its own site; one a connection went to is offered as the name a person would call it by. An entry
+ * that only covers it is another site: a choice made here is not written over it.
+ */
+fun sheetSite(host: String, typed: Boolean, own: List<OwnSite>): Pair<String, OwnSite?> {
+    val site = if (typed) host else registrable(host)
+    val rule = RoutingRule.parse(site)
+    val entry = own.firstOrNull { RoutingRule.parse(it.site) == rule }
+    return (entry?.site ?: site) to entry
+}
+
 /** Whether [host] is the local network's, which goes directly whatever anybody says. */
 fun isLocal(host: String): Boolean = address(host)?.alwaysDirect() == true
 
