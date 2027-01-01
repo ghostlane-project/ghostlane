@@ -547,8 +547,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// The app can talk to a running tunnel through this. "reload": the files of
     /// another line are written, take them up (`replaceLine`). And the room list of the olcRTC location, when a subscription refresh in the
-    /// app changed it (see RoomKeeper), with the carrier it is for. Anything
-    /// else - a list without a carrier included - is answered with nothing.
+    /// app changed it (see RoomKeeper), with the carrier it is for. "groups":
+    /// the running session's groups are asked about or steered (`GroupsAsk`).
+    /// Anything else - a list without a carrier included - is answered with
+    /// nothing, which is how an app learns that this build cannot do it.
     override func handleAppMessage(
         _ messageData: Data,
         completionHandler: ((Data?) -> Void)?
@@ -562,6 +564,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             reloads.async { [self] in
                 answer?(Data(replaceLine().utf8))
             }
+            return
+        }
+        if let ask = GroupsAsk.read(message) {
+            guard let completionHandler else { return }
+            GroupsSteering.answer(ask, reply: completionHandler)
             return
         }
         guard message["type"] as? String == "olcrtc-rooms",

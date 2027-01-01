@@ -64,7 +64,12 @@ final class LineKeeper: @unchecked Sendable {
     ) {
         guard let data = try? Data(contentsOf: container.appendingPathComponent(Self.linesFile)),
               let lines = try? JSONDecoder().decode(SpareLines.self, from: data), !lines.others.isEmpty
-        else { return }
+        else {
+            // A line with no neighbour, and every session with groups, which
+            // chooses among its servers itself.
+            NetworkDiagnostics.record("no other servers beside this session: its line is not watched")
+            return
+        }
         let running = FileManager.default.temporaryDirectory.appendingPathComponent("running.json")
         let own = FileManager.default.temporaryDirectory.appendingPathComponent("written.json")
         guard (try? Data(config.utf8).write(to: running, options: .atomic)) != nil,
