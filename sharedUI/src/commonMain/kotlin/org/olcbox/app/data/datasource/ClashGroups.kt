@@ -257,19 +257,20 @@ private class GroupsReading(private val config: JsonObject, private val servers:
             if (filter.isEmpty()) {
                 listed += sorted
             } else {
-                for (name in sorted) if (filter.any { it.matches(name) }) listed += name
+                for (name in sorted) if (filter.any { it.finds(name) }) listed += name
             }
         }
         val types = body.word("exclude-type").split('|').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
         val kept = listed.filter { name ->
-            excluded.none { it.matches(name) } && (types.isEmpty() || typeOf(name) !in types)
+            excluded.none { it.finds(name) } && (types.isEmpty() || typeOf(name) !in types)
         }
         if (kept.isNotEmpty()) return kept
         // Clash's `COMPATIBLE`, where none is named, would send the group's sites straight out: dropped instead.
         return listOf(body.word("empty-fallback")).filter { it.isNotEmpty() && it != "COMPATIBLE" }
     }
 
-    private fun Regex.matches(name: String): Boolean = name.length <= ListGroupsLimits.NAME && containsMatchIn(name)
+    // Anywhere in the name, as Clash looks; not `matches`, which Kotlin has for the whole of it.
+    private fun Regex.finds(name: String): Boolean = name.length <= ListGroupsLimits.NAME && containsMatchIn(name)
 
     /** A `filter`'s patterns, several separated by a backtick; null when one cannot be run. */
     private fun patterns(written: String): List<Regex>? {
@@ -607,9 +608,9 @@ internal fun domainPattern(entry: String): String? {
             else -> "full:$name"
         }
     }
-    val pattern = labels.joinToString("\\.") { label ->
+    val pattern = labels.map { label ->
         if (label == "*") "[^.]+" else escaped(hostName(label) ?: return null)
-    }
+    }.joinToString("\\.")
     val before = if (apex) "(.*\\.)?" else if (under) ".+\\." else ""
     return "regexp:^$before$pattern$"
 }

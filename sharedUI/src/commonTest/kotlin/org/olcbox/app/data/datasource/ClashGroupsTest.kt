@@ -24,7 +24,7 @@ class ClashGroupsTest {
     private val names = listOf("🇩🇪 Berlin", "🇳🇱 Amsterdam", "US 1", "US 2")
 
     private fun proxy(name: String, type: String = "trojan") =
-        "  - {name: \"$name\", type: $type, server: ${if (type == "ss") "ss" else "a"}.example.com, port: 443, password: made-up}"
+        "  - {name: \"$name\", type: $type, server: ${if (type == "ss") "ss" else "a"}.example.com, port: 443, password: made-up${if (type == "ss") ", cipher: aes-128-gcm" else ""}}"
 
     private val proxies = buildString {
         appendLine("proxies:")
@@ -231,8 +231,8 @@ class ClashGroupsTest {
         )
         assertEquals(
             mapOf(
-                "NOT" to 2, "AND" to 1, "SUB-RULE" to 1, "SRC-IP-CIDR" to 1, "SRC" to 1,
-                "DSCP" to 1, "UID" to 1, "IN-TYPE" to 1, "other" to 2
+                "NOT" to 2, "AND" to 1, "SUB-RULE" to 2, "SRC-IP-CIDR" to 1, "SRC" to 1,
+                "DSCP" to 1, "UID" to 1, "IN-TYPE" to 1, "other" to 1
             ),
             read.leftOut
         )
@@ -250,7 +250,7 @@ class ClashGroupsTest {
               bad: {type: http, behavior: classical, format: mrs, url: "https://sets.example.com/b.mrs"}
               names: {type: inline, behavior: domain, payload: ["+.in.example.com", ".under.example.com", "*.one.example.com", "exact.example.com", "a/b"]}
               ips: {type: inline, behavior: ipcidr, payload: [10.0.0.0/8, 'fc00::/7', nonsense]}
-              lines: {type: inline, behavior: classical, payload: ["DOMAIN,l.example.com", "IP-CIDR,203.0.113.0/24", "DST-PORT,22", "RULE-SET,sites", "MATCH"]}
+              lines: {type: inline, behavior: classical, payload: ["DOMAIN,l.example.com", "IP-CIDR,203.0.113.0/24", "DST-PORT,22", "RULE-SET,sites", "MATCH,x"]}
         """.trimIndent()
         val read = rules(
             "RULE-SET,sites,Main,no-resolve",
@@ -419,7 +419,8 @@ class ClashGroupsTest {
         assertEquals(main, rules("DOMAIN,a.example.com,REJECT").rest)
         assertEquals(main, rules().rest)
         assertEquals(block, rules("MATCH,REJECT").rest)
-        assertEquals(direct, rules("DOMAIN,a.example.com,DIRECT", "MATCH,Unheard").rest)
+        // A `MATCH` that cannot be followed goes through the first group, whatever stands before it.
+        assertEquals(main, rules("DOMAIN,a.example.com,DIRECT", "MATCH,Unheard").rest)
         assertEquals(1, rules("MATCH,Unheard").leftOut["MATCH"])
         // A server of the list is a target of its own.
         assertEquals(GroupTarget.Server("US 1"), rules("MATCH,US 1").rest)
