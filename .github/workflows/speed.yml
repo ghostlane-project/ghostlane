@@ -348,8 +348,9 @@ jobs:
           python3 -I scripts/speed/card.py ${SOME:+"$SOME"} "$VERSION" "$RUN" numbers/*/results.json > table/speed-table.md
           cat table/speed-table.md >> "$GITHUB_STEP_SUMMARY"
           # Every try as it was measured, with the versions and the sums of what was measured.
-          jq -s --arg version "$VERSION" --arg run "$RUN" --slurpfile engines scripts/speed/engines.json \
-            '{version: $version, run: $run, engines: $engines[0], parts: .}' numbers/*/results.json \
+          before="$(python3 -I scripts/speed/speed.py latest --version "$VERSION" --before)"
+          jq -s --arg version "$VERSION" --arg before "$before" --arg run "$RUN" --slurpfile engines scripts/speed/engines.json \
+            '{version: $version, before: $before, run: $run, engines: $engines[0], parts: .}' numbers/*/results.json \
             > table/ghostlane-speed-results.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

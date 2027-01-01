@@ -59,7 +59,8 @@ built and held against the release.
 
 For every protocol one server runs, its project's own or that of the engine most people
 serve it with, and the engines take turns as its
-client, five times each, the order moving on by one every time. The server and
+client, five times each: another one first every time, and the rest forwards and
+backwards in turn, so that none always starts where the same one has ended. The server and
 what the engines fetch stand in a network of their own, a network namespace at the
 other end of a cable that is in the kernel alone (`veth`), as on another computer.
 An engine has one processor thread to itself, and the kernel's work on its packets
