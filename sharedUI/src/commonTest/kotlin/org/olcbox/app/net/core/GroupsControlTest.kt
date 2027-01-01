@@ -99,6 +99,19 @@ class GroupsControlTest {
         assertEquals(BuiltFrom("l", "s"), SessionGroupsControl(session.copy(built = BuiltFrom("l", "s")), core, { _, _ -> }).built)
     }
 
+    @Test fun aChoiceGoesToTheTwinWhereItHasAServerAndStaysElsewhere() = runTest {
+        val twin = SessionGroup.Twin("g0-line", mapOf("Fast" to "g1", "Berlin" to "s0"), author = "g1")
+        val started = session.copy(groups = session.groups.map { if (it.name == "Main") it.copy(twin = twin, author = "direct") else it })
+        val control = SessionGroupsControl(started, core, keep = { _, _ -> })
+        control.choose("Main", "Berlin")
+        control.choose("Main", "No VPN")
+        control.choose("Main", null)
+        assertEquals(
+            listOf("select g0 s0", "select g0-line s0", "select g0 direct", "select g0 direct", "select g0-line g1"),
+            core.said
+        )
+    }
+
     @Test fun connectionsNameTheirRuleGroupAndServer() = runTest {
         core.connections = """{"schemaVersion":1,"connections":[
             {"id":1,"inboundTag":"tun","outboundTag":"s1","network":"tcp","address":"198.18.0.5","port":443,"rule":2,

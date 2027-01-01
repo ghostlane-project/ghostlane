@@ -24,6 +24,8 @@ import org.olcbox.app.data.model.start
 import org.olcbox.app.net.CustomRules
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.RoutingRule
+import org.olcbox.app.net.ServerAddress
+import org.olcbox.app.net.alwaysDirect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.cidrs
@@ -105,8 +107,16 @@ data class SessionGroup(
     /** The members by their names in the list, in its order, each with its outbound's or balancer's tag. */
     val members: Map<String, String>,
     /** The tag of the member a select group starts on with no choice of the person's; null for other kinds. */
-    val author: String? = null
+    val author: String? = null,
+    /** The same group for what must go through a server, where the session needs one. */
+    val twin: Twin? = null
 ) {
+    /**
+     * A balancer of the group's kind over its members' versions that reach no DIRECT and no REJECT.
+     * [members] are the names that have such a version, each with its tag; [author] as the group's.
+     */
+    data class Twin(val tag: String, val members: Map<String, String>, val author: String? = null)
+
     /** The member behind [tag]: of two names with one outbound the one chosen, else the first. */
     fun named(tag: String, preferred: String?): String? =
         members.entries.firstOrNull { it.value == tag && it.key == preferred }?.key
@@ -224,8 +234,12 @@ private class CoreRule(
     val process: List<String> = emptyList(),
     val resolve: Boolean = true,
     /** The place of the list's rule this came from; null for one of the session's own. */
-    val from: Int? = null
+    val from: Int? = null,
+    /** A site of the person's whose server left the list: it goes where what must go through a server goes. */
+    val byLine: Boolean = false
 ) {
+    fun byLine() = CoreRule(to, domain, ip, port, sourcePort, network, process, resolve, from, byLine = true)
+
     fun from(at: Int) = CoreRule(to, domain, ip, port, sourcePort, network, process, resolve, at)
 }
 
@@ -417,14 +431,21 @@ private class Plan(private val input: GroupsInput) {
         val rest: GroupTarget,
         /**
          * Where what has to go through a server goes: the line login, the
-         * person's "through the tunnel" and the rules' resolver. The rest,
-         * where that leads to a server.
+         * person's "through the tunnel", the rules' resolver and the names' other
+         * questions. The rest, where that leads to a server. By the twin where it
+         * is a group that has one.
          */
         val line: GroupTarget,
         val names: Map<Dialled, String>,
         val notes: List<String>,
+        /** What no rule takes goes by the line, whatever [rest] says. */
+        val held: Boolean,
         /** Whether a server can be reached from a target. */
-        val leads: (GroupTarget) -> Boolean
+        val leads: (GroupTarget) -> Boolean,
+        /** Whether no DIRECT and no REJECT can be. */
+        val pure: (GroupTarget) -> Boolean,
+        /** The groups that have a twin. */
+        val twinned: Set<String>
     )
 
     fun reached(): Reached {
@@ -436,7 +457,7 @@ private class Plan(private val input: GroupsInput) {
         }
         leave("group", input.groups.groups.size - kept.usableGroups)
         leave("rule", rules.size - kept.reached.rules.size)
-        leave("site", input.sites.size - kept.reached.own.size)
+        leave("site", input.sites.size - kept.reached.own.count { !it.byLine })
         return kept.reached
     }
 
@@ -459,8 +480,9 @@ private class Plan(private val input: GroupsInput) {
             is GroupTarget.Direct, is GroupTarget.Block -> true
         }
         val kept = rules.filter { there(it.to) }
-        // One whose server or group left the list is left out; the screen of the sites says so.
-        val keptOwn = own.filter { there(it.to) }
+        // One whose server or group left the list goes through another server until the person
+        // chooses again, never directly; the screen of the sites says so.
+        val keptOwn = own.map { if (there(it.to)) it else it.byLine() }
         // A rest that cannot be followed goes where a `MATCH` that cannot does: the first group.
         val rest = input.groups.rest.takeIf(::there)
             ?: input.groups.groups.firstOrNull { it.name in usable }?.let { GroupTarget.Group(it.name) }
@@ -474,11 +496,26 @@ private class Plan(private val input: GroupsInput) {
                 ?: usable.getValue(target.name).members.any(::serves).also { serving[target.name] = it }
             is GroupTarget.Direct, is GroupTarget.Block -> false
         }
+        // Whether no DIRECT and no REJECT can be reached from a target, at any depth.
+        val clean = HashMap<String, Boolean>()
+        fun pure(target: GroupTarget): Boolean = when (target) {
+            is GroupTarget.Server -> true
+            is GroupTarget.Group -> clean[target.name]
+                ?: usable.getValue(target.name).members.all(::pure).also { clean[target.name] = it }
+            is GroupTarget.Direct, is GroupTarget.Block -> false
+        }
         val line = rest.takeIf(::serves)
             ?: input.groups.groups.sortedBy { it.hidden }.map { GroupTarget.Group(it.name) }.firstOrNull { there(it) && serves(it) }
             // No group has one: a rule that names a server itself, if there is any.
-            ?: kept.firstNotNullOfOrNull { it.to as? GroupTarget.Server }
+            ?: (kept + keptOwn.filterNot { it.byLine }).firstNotNullOfOrNull { it.to as? GroupTarget.Server }
             ?: rest
+        // The groups the line needs a twin of: each that can stand on DIRECT or REJECT on the way.
+        val twinned = LinkedHashSet<String>()
+        fun twin(target: GroupTarget) {
+            if (target !is GroupTarget.Group || pure(target) || !serves(target) || !twinned.add(target.name)) return
+            usable.getValue(target.name).members.forEach(::twin)
+        }
+        twin(line)
         // What a rule cannot be written for may have been meant for a server: then what no rule
         // takes does not go past the tunnel for want of it.
         fun direct(target: GroupTarget): Boolean = when (target) {
@@ -487,7 +524,6 @@ private class Plan(private val input: GroupsInput) {
             is GroupTarget.Server, is GroupTarget.Block -> false
         }
         val held = direct(rest) && serves(line) && input.groups.rules.any { lacks(it) && there(it.to) && serves(it.to) }
-        val written = if (held) line else rest
         val notes = listOfNotNull(CoreGroups.REST_BY_THE_LINE.takeIf { held })
         val reachedGroups = LinkedHashSet<String>()
         val wanted = mutableListOf<GroupTarget.Server>()
@@ -498,10 +534,10 @@ private class Plan(private val input: GroupsInput) {
                 is GroupTarget.Direct, is GroupTarget.Block -> Unit
             }
         }
-        visit(written)
+        visit(rest)
         visit(line)
         // Before the list's, so that a limit on servers cuts none the person named.
-        keptOwn.forEach { visit(it.to) }
+        keptOwn.forEach { if (!it.byLine) visit(it.to) }
         kept.forEach { visit(it.to) }
         val groups = input.groups.groups.mapNotNull { usable[it.name] }.filter { it.group.name in reachedGroups }.distinctBy { it.group.name }
         // What is in use first, so that a limit does not cut it.
@@ -514,7 +550,10 @@ private class Plan(private val input: GroupsInput) {
             val made = dialled.getValue(server.name)
             names.getOrPut(byKey.getOrPut(made.key) { made }) { server.name }
         }
-        return Walked(Reached(groups, names.keys.toList(), kept, keptOwn, written, line, names, notes, ::serves), usable.size)
+        return Walked(
+            Reached(groups, names.keys.toList(), kept, keptOwn, rest, line, names, notes, held, ::serves, ::pure, twinned),
+            usable.size
+        )
     }
 
     fun key(name: String): String = dialled.getValue(name).key
@@ -536,6 +575,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
         require(input.resolvers.isNotEmpty()) { "a session with groups needs a resolver for direct names" }
         for (server in reached.servers) tags[serverTags.getValue(server.key)] = reached.names.getValue(server)
         for (usable in reached.groups) tags[groupTags.getValue(usable.group.name)] = usable.group.name
+        // What goes by a twin is shown under the group's own name.
+        for (name in reached.twinned) tags[groupTags.getValue(name) + "-line"] = name
     }
 
     /** The list's rules that the core has room for. */
@@ -543,8 +584,18 @@ internal class GroupsWriting(private val input: GroupsInput) {
 
     val namesPrograms: Boolean = input.outsideApps.isNotEmpty() || rules.any { it.process.isNotEmpty() }
 
-    private val rest = way(reached.rest)
-    private val line = way(reached.line)
+    private val line = (reached.line as? GroupTarget.Group)?.takeIf { it.name in reached.twinned }
+        ?.let { Way(twinTag(it.name), balancer = true) } ?: way(reached.line)
+    private val rest = if (reached.held) line else way(reached.rest)
+
+    private fun twinTag(group: String) = groupTags.getValue(group) + "-line"
+
+    /** The tag of a member's version that reaches no DIRECT and no REJECT, or null where it has none. */
+    private fun clean(member: GroupTarget): String? = when {
+        reached.pure(member) -> way(member).tag
+        member is GroupTarget.Group && member.name in reached.twinned -> twinTag(member.name)
+        else -> null
+    }
 
     private fun way(target: GroupTarget): Way = when (target) {
         is GroupTarget.Server -> Way(serverTags.getValue(plan.key(target.name)), balancer = false)
@@ -596,7 +647,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
                 put("rewriteAddress", input.resolvers.first()); put("rewritePort", input.resolverPort)
                 putJsonArray("rewriteFallbacks") { input.resolvers.drop(1).forEach { add(it) } }
                 // An address of the core's own for every name (what no rule here takes); HTTPS
-                // refused; every other type asked through the rest.
+                // refused; every other type asked through a server.
                 putJsonArray("rules") {
                     addJsonObject {
                         put("action", "return")
@@ -604,16 +655,10 @@ internal class GroupsWriting(private val input: GroupsInput) {
                         put("rCode", CoreDns.RCODE_REFUSED)
                     }
                     addJsonObject {
-                        if (rest.tag == CoreRouting.BLOCK) {
-                            put("action", "return")
-                            put("qType", CoreDns.QTYPES_FORWARDED)
-                            put("rCode", CoreDns.RCODE_REFUSED)
-                        } else {
-                            put("action", "forward")
-                            put("qType", CoreDns.QTYPES_FORWARDED)
-                            put("address", XrayConfig.REMOTE_DNS_SERVER); put("port", 53)
-                            rest.put(this)
-                        }
+                        put("action", "forward")
+                        put("qType", CoreDns.QTYPES_FORWARDED)
+                        put("address", XrayConfig.REMOTE_DNS_SERVER); put("port", 53)
+                        line.put(this)
                     }
                 }
             }
@@ -623,7 +668,10 @@ internal class GroupsWriting(private val input: GroupsInput) {
     fun JsonObjectBuilder.putRouting(lineLogin: SocksLogin?, servesTunnel: Boolean) {
         putJsonObject("routing") {
             put("domainStrategy", "IPOnDemand")
-            putJsonArray("balancers") { reached.groups.forEach { addBalancer(it) } }
+            putJsonArray("balancers") {
+                reached.groups.forEach { addBalancer(it) }
+                reached.groups.filter { it.group.name in reached.twinned }.forEach { addTwin(it) }
+            }
             putJsonArray("rules") {
                 if (lineLogin != null) rule(line) { putJsonArray("user") { add(lineLogin.username) } }
                 rule(Way(CoreGroups.DNS_OUT, balancer = false)) {
@@ -641,7 +689,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
                 // Only an address the connection has: no name is looked up to learn it is local.
                 list(CoreRule(GroupTarget.Direct(), ip = XrayConfig.PRIVATE_RANGES, resolve = false), direct)
                 // Said of this list and of one site: before "Your rules" of the settings too.
-                for (site in reached.own) list(site, way(site.to))
+                for (site in reached.own) list(site, if (site.byLine) line else way(site.to))
                 val custom = input.custom
                 list(CoreRule(GroupTarget.Direct(), domain = custom.direct.domains.map { "domain:$it" }), direct)
                 list(CoreRule(GroupTarget.Direct(), ip = custom.direct.cidrs, resolve = false), direct)
@@ -678,29 +726,61 @@ internal class GroupsWriting(private val input: GroupsInput) {
         }
     }
 
-    private fun JsonArrayBuilder.addBalancer(usable: Usable) {
-        val group = usable.group
-        // Two members with one link are one outbound; the engine counts a tag once.
-        var members = usable.members.map { way(it).tag }.distinct()
+    /** The first [membersLeft] of [tags]; one balancer holds at least one. */
+    private fun within(tags: List<String>): List<String> {
+        var members = tags.distinct()
         if (members.size > membersLeft) {
             plan.leave("limit", members.size - maxOf(membersLeft, 1))
             members = members.take(maxOf(membersLeft, 1))
         }
         membersLeft -= members.size
+        return members
+    }
+
+    /** Where [usable] starts with [choice], and what its author starts it on with none. */
+    private fun startOf(usable: Usable, choice: String?) = usable.group.start(usable.members, choice, reached.leads)
+
+    private fun JsonArrayBuilder.addBalancer(usable: Usable) {
+        val group = usable.group
+        // Two members with one link are one outbound; the engine counts a tag once.
+        val members = within(usable.members.map { way(it).tag })
         val tagged = usable.members.associate { it.name to way(it).tag }.filterValues { it in members }
-        fun tagOf(name: String?) = name?.let { tagged[it] }
         val select = group.kind == GroupKind.SELECT
-        // Where the group starts with no choice of the person's.
-        val opening = tagOf(group.start(usable.members, null, reached.leads)?.name)
-        val author = (opening ?: members.firstOrNull()).takeIf { select }
+        val opening = tagged[startOf(usable, null)?.name]
         // A group that chooses by itself has no place in the config for the person's choice: the
         // core is told it once it runs ([GroupsSession.tell]).
-        if (!select) tagOf(input.choices[group.name])?.let { writtenChoices[groupTags.getValue(group.name)] = it }
+        if (!select) tagged[input.choices[group.name]]?.let { writtenChoices[groupTags.getValue(group.name)] = it }
         writtenGroups += SessionGroup(
-            groupTags.getValue(group.name), group.name, group.kind, group.hidden, group.icon, tagged, author
+            groupTags.getValue(group.name), group.name, group.kind, group.hidden, group.icon, tagged,
+            (opening ?: members.firstOrNull()).takeIf { select }
         )
+        // The core starts on the first member; a group that chooses by itself says so only where that is not it.
+        val first = if (select) tagged[startOf(usable, input.choices[group.name])?.name]
+        else opening?.takeIf { it != members.firstOrNull() }
+        addBalancer(groupTags.getValue(group.name), group, members, first)
+    }
+
+    /** The twin of [usable]: what the line goes by in its place. */
+    private fun JsonArrayBuilder.addTwin(usable: Usable) {
+        val group = usable.group
+        val tag = twinTag(group.name)
+        val members = within(usable.members.mapNotNull(::clean))
+        val tagged = usable.members.mapNotNull { member -> clean(member)?.let { member.name to it } }
+            .toMap().filterValues { it in members }
+        val select = group.kind == GroupKind.SELECT
+        // On the pure version of what the group starts on, else on its first.
+        fun opening(choice: String?) = tagged[startOf(usable, choice)?.name] ?: members.firstOrNull()
+        if (!select) tagged[input.choices[group.name]]?.let { writtenChoices[tag] = it }
+        val at = writtenGroups.indexOfFirst { it.name == group.name }
+        writtenGroups[at] = writtenGroups[at].copy(twin = SessionGroup.Twin(tag, tagged, opening(null).takeIf { select }))
+        val first = if (select) opening(input.choices[group.name])
+        else opening(null)?.takeIf { it != members.firstOrNull() }
+        addBalancer(tag, group, members, first)
+    }
+
+    private fun JsonArrayBuilder.addBalancer(tag: String, group: ServerGroup, members: List<String>, first: String?) {
         addJsonObject {
-            put("tag", groupTags.getValue(group.name))
+            put("tag", tag)
             putJsonArray("members") { members.forEach { add(it) } }
             putJsonObject("strategy") {
                 put(
@@ -714,12 +794,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
                     }
                 )
                 putJsonObject("settings") {
-                    if (select) {
-                        val wanted = group.start(usable.members, input.choices[group.name], reached.leads)
-                        wanted?.let { way(it).tag }?.takeIf { it in members }?.let { put("first", it) }
-                    } else {
-                        // The core starts on the first member; said only where that is not it.
-                        opening?.takeIf { it != members.firstOrNull() }?.let { put("first", it) }
+                    first?.takeIf { it in members }?.let { put("first", it) }
+                    if (group.kind != GroupKind.SELECT) {
                         val check = group.check
                         put("url", check.url.takeIf(::isCheckAddress) ?: GroupCheck.DEFAULT_URL)
                         put("interval", "${check.interval}s")
@@ -743,7 +819,22 @@ private fun isCheckAddress(url: String): Boolean {
     }
     val authority = rest.substringBefore('/').substringBefore('?')
     return authority.isNotEmpty() && !authority.startsWith(':') && '@' !in authority && '#' !in url &&
-        url.none { it.isWhitespace() || it.isISOControl() }
+        url.none { it.isWhitespace() || it.isISOControl() } && !isOwnNetwork(authority)
+}
+
+/**
+ * Whether [authority] names this device or its own network. A check dials past every rule, so a
+ * list could have a router at home asked again and again.
+ */
+private fun isOwnNetwork(authority: String): Boolean {
+    val host = when {
+        // An IPv4 address written inside an IPv6 one is that address.
+        authority.startsWith('[') -> authority.substringAfter('[').substringBefore(']').lowercase().removePrefix("::ffff:")
+        authority.count { it == ':' } == 1 -> authority.substringBefore(':')
+        else -> authority
+    }
+    return ServerAddress.isThisDevice(host) || ServerAddress.isLocalNetwork(host) ||
+        (RoutingRule.parse(host) as? RoutingRule.Cidr)?.alwaysDirect() == true
 }
 
 /** Clash's `200/204/401-429` as the core's list, or null for any status: what is no HTTP status is not written. */

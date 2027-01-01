@@ -119,7 +119,9 @@ class SessionGroupsControl(
     private val keep: suspend (group: String, member: String?) -> Unit,
     private val everyMillis: Long = 1_000
 ) : GroupsControl {
-    private val byTag = session.groups.associateBy { it.tag }
+    private val byTag = session.groups.flatMap { group ->
+        listOfNotNull(group.tag to group, group.twin?.let { it.tag to group })
+    }.toMap()
     override val built: BuiltFrom get() = session.built
     override val missing: Set<String> get() = session.missing
 
@@ -143,6 +145,12 @@ class SessionGroupsControl(
         // goes back to the config's first, which is the choice the session may have started with.
         val tag = if (member == null) of.author else of.members[member] ?: return false
         core.select(of.tag, tag)
+        // The twin follows wherever the member has a version that reaches a server; else it stays
+        // where it is. Taken back, it is the author's again.
+        of.twin?.let { twin ->
+            if (member == null && of.author == null) core.select(twin.tag, null)
+            else (if (member == null) twin.author else twin.members[member])?.let { core.select(twin.tag, it) }
+        }
         keep(group, member)
         return true
     }

@@ -40,6 +40,13 @@ class GroupsRecord(
                     group.icon?.let { put("icon", it) }
                     group.author?.let { put("author", it) }
                     putJsonObject("members") { group.members.forEach { (name, tag) -> put(name, tag) } }
+                    group.twin?.let { twin ->
+                        putJsonObject("twin") {
+                            put("tag", twin.tag)
+                            twin.author?.let { put("author", it) }
+                            putJsonObject("members") { twin.members.forEach { (name, tag) -> put(name, tag) } }
+                        }
+                    }
                 }
             }
         }
@@ -60,6 +67,13 @@ class GroupsRecord(
                     icon = group["icon"]?.word(),
                     members = (group.getValue("members") as JsonObject).mapValues { it.value.word()!! },
                     author = group["author"]?.word(),
+                    twin = (group["twin"] as? JsonObject)?.let { twin ->
+                        SessionGroup.Twin(
+                            tag = twin.getValue("tag").word()!!,
+                            members = (twin.getValue("members") as JsonObject).mapValues { it.value.word()!! },
+                            author = twin["author"]?.word(),
+                        )
+                    },
                 )
             }
             val session = GroupsSession(

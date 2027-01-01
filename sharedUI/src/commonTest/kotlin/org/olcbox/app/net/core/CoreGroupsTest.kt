@@ -91,7 +91,8 @@ class CoreGroupsTest {
     }
 
     private fun GroupsSession.balancer(name: String): JsonObject =
-        json().list("routing", "balancers").single { tags[it["tag"].text()] == name }
+        json().list("routing", "balancers")
+            .single { tags[it["tag"].text()] == name && !it["tag"].text()!!.endsWith("-line") }
 
     private fun GroupsSession.target(rule: JsonObject): String? = tags[rule["outboundTag"].text() ?: rule["balancerTag"].text()]
 
@@ -102,7 +103,7 @@ class CoreGroupsTest {
         assertEquals(2, session.servers)
         // Two members with one link are one outbound.
         assertEquals(listOf("s0", "s1"), session.balancer("Fast")["members"].texts())
-        assertEquals(mapOf("s0" to "Berlin", "s1" to "Amsterdam", "g0" to "Main 🌍", "g1" to "Fast", "direct" to "No VPN"), session.tags)
+        assertEquals(mapOf("s0" to "Berlin", "s1" to "Amsterdam", "g0" to "Main 🌍", "g1" to "Fast", "g0-line" to "Main 🌍", "direct" to "No VPN"), session.tags)
         assertTrue("Berlin" !in session.json().list("routing", "balancers").toString())
         // A hostname stays a hostname, and is the name asked of the certificate.
         val named = outbounds[1].toString()
@@ -173,6 +174,59 @@ class CoreGroupsTest {
         assertEquals("Berlin", first("gone"))
     }
 
+    @Test fun whatMustGoThroughAServerGoesByATwinThatCannotStandOnDirect() {
+        val proxy = choose("PROXY", server("Berlin"), server("Amsterdam"))
+        val final = choose("Final", GroupTarget.Direct(), group("PROXY"), GroupTarget.Block())
+        val custom = CustomRules.of(emptyList(), listOf("via.example.com"))
+        val input = input(list(groups = listOf(final, proxy), rest = group("Final")), custom = custom)
+        val session = build(input)
+        val written = session.json().list("routing", "rules")
+        val main = session.groups.single { it.name == "Final" }
+        val twin = requireNotNull(main.twin)
+        assertEquals("${main.tag}-line", twin.tag)
+        // The line login, the rules' resolver, "through the tunnel" and the names' other questions.
+        assertEquals(twin.tag, written[0]["balancerTag"].text())
+        assertEquals(twin.tag, written[2]["balancerTag"].text())
+        assertEquals(twin.tag, session.listRules().first()["balancerTag"].text())
+        val dns = session.json().list("outbounds").last().getValue("settings").jsonObject.list("rules").last()
+        assertEquals(twin.tag, dns["balancerTag"].text())
+        // The rest itself goes where the list says.
+        assertEquals(main.tag, session.listRules().last()["balancerTag"].text())
+        val balancer = session.json().list("routing", "balancers").single { it["tag"].text() == twin.tag }
+        val proxyTag = session.groups.single { it.name == "PROXY" }.tag
+        assertEquals(listOf(proxyTag), balancer["members"].texts())
+        assertEquals(mapOf("PROXY" to proxyTag), twin.members)
+        assertEquals(proxyTag, twin.author)
+        assertEquals("Final", session.tags[twin.tag])
+        assertNull(session.groups.single { it.name == "PROXY" }.twin)
+        // A rest that reaches no DIRECT has no twin and not a byte more.
+        val plain = build(this.input(list(groups = listOf(proxy), rest = group("PROXY"))))
+        assertTrue("-line" !in plain.config)
+    }
+
+    @Test fun aTwinOfAGroupThatChoosesByItselfIsToldTheChoiceToo() {
+        val auto = choose("Auto", GroupTarget.Direct(), server("Berlin"), server("Amsterdam"), kind = GroupKind.FASTEST)
+        val session = build(input(list(groups = listOf(auto), rest = group("Auto")), choices = mapOf("Auto" to "Amsterdam")))
+        val one = session.groups.single()
+        val twin = requireNotNull(one.twin)
+        assertEquals(mapOf(one.tag to one.members.getValue("Amsterdam"), twin.tag to twin.members.getValue("Amsterdam")), session.choices)
+    }
+
+    @Test fun aCheckAsksNothingOfTheDeviceOrItsNetwork() {
+        val own = listOf(
+            "http://192.168.1.1/x", "http://127.1/", "http://[::1]/", "http://[::ffff:10.0.0.1]:80/", "http://[fd00::1]/",
+            "http://localhost:8080/", "http://router/", "http://nas.local/", "http://a.lan/", "http://b.home.arpa./", "http://c.internal/",
+            "http://224.0.0.1/"
+        )
+        fun asked(url: String): String? {
+            val one = choose("G", server("Berlin"), kind = GroupKind.FASTEST, check = GroupCheck(url = url))
+            val strategy = build(input(list(groups = listOf(one), rest = group("G")))).balancer("G").getValue("strategy")
+            return strategy.jsonObject.getValue("settings").jsonObject["url"].text()
+        }
+        for (url in own) assertEquals(GroupCheck.DEFAULT_URL, asked(url), url)
+        for (url in listOf("http://check.example.com/", "https://198.51.100.7:444/")) assertEquals(url, asked(url))
+    }
+
     @Test fun theOrderOfRules() {
         val rules = listOf(
             GroupRule(group("Fast"), names = listOf("domain:video.example.com")),
@@ -184,16 +238,16 @@ class CoreGroupsTest {
         )
         val written = session.json().list("routing", "rules")
         fun brief(rule: JsonObject) = JsonObject(rule.filterKeys { it != "type" }).toString()
-        assertEquals("""{"user":["line"],"balancerTag":"g0"}""", brief(written[0]))
+        assertEquals("""{"user":["line"],"balancerTag":"g0-line"}""", brief(written[0]))
         assertEquals("""{"inboundTag":["in","tun"],"network":"tcp,udp","port":53,"outboundTag":"dns-out"}""", brief(written[1]))
-        assertEquals("""{"inboundTag":["dns-rules"],"balancerTag":"g0"}""", brief(written[2]))
+        assertEquals("""{"inboundTag":["dns-rules"],"balancerTag":"g0-line"}""", brief(written[2]))
         assertEquals("direct", written[3]["outboundTag"].text())
         assertEquals("false", written[3]["resolve"].text())
         assertEquals(
             listOf(
                 """{"domain":["domain:mine.example.com"],"outboundTag":"direct"}""",
-                """{"domain":["domain:via.example.com"],"balancerTag":"g0"}""",
-                """{"ip":["203.0.113.128/25"],"resolve":false,"balancerTag":"g0"}""",
+                """{"domain":["domain:via.example.com"],"balancerTag":"g0-line"}""",
+                """{"ip":["203.0.113.128/25"],"resolve":false,"balancerTag":"g0-line"}""",
                 """{"domain":["domain:video.example.com"],"balancerTag":"g1"}""",
                 """{"ip":["198.51.100.0/24"],"resolve":false,"outboundTag":"block"}""",
                 """{"port":"443,1000-2000","network":"udp","outboundTag":"s1"}""",
@@ -214,9 +268,12 @@ class CoreGroupsTest {
         val out = session.json().list("outbounds").last().getValue("settings").jsonObject
         assertEquals("192.0.2.53", out["rewriteAddress"].text())
         assertEquals(listOf("9.9.9.9"), out["rewriteFallbacks"].texts())
-        assertEquals("g0", out.list("rules").last()["balancerTag"].text())
+        assertEquals("g0-line", out.list("rules").last()["balancerTag"].text())
         val blocked = build(input(list(listOf(GroupRule(group("Fast"), names = listOf("full:a.example.com"))), rest = GroupTarget.Block())))
-        assertEquals("return", blocked.json().list("outbounds").last().getValue("settings").jsonObject.list("rules").last()["action"].text())
+        // Whatever the rest is, the names' other questions go through a server.
+        val asked = blocked.json().list("outbounds").last().getValue("settings").jsonObject.list("rules").last()
+        assertEquals("forward", asked["action"].text())
+        assertEquals("g0-line", asked["balancerTag"].text())
     }
 
     @Test fun aRestPastTheServersSendsTheTunnelsOwnThroughTheFirstGroupWithOne() {
@@ -396,8 +453,10 @@ class CoreGroupsTest {
         // A server only their own site names gets an outbound.
         assertTrue("Unused" in session.tags.values)
         assertEquals("Unused", session.target(written[names.indexOf("domain:a.example.com")]))
-        // Nothing of one whose target left the list, and it is counted.
-        assertTrue(names.none { it.orEmpty().startsWith("domain:gone") || it.orEmpty().startsWith("domain:lost") })
+        // One whose target left the list goes through a server, never directly, and is counted.
+        for (gone in listOf("domain:gone.example.com", "domain:lost.example.com")) {
+            assertEquals(session.target(written[0]), session.target(written[names.indexOf(gone)]), gone)
+        }
         assertEquals(2, session.leftOut["site"])
         // None of them is a rule of the list's.
         assertEquals(session.rules.size, written.size)
@@ -424,7 +483,7 @@ class CoreGroupsTest {
         val system = CoreInbound.groups(groups, CoreInbound.Plan(CoreInbound.System(10808, login)))
         val first = system.json().list("routing", "rules").first()
         assertEquals(listOf(login.username), first["user"].texts())
-        assertEquals(system.json().list("routing", "balancers").first()["tag"].text(), first["balancerTag"].text())
+        assertEquals("g0-line", first["balancerTag"].text())
         // A proxy's port is the other programs' too: they go by the rules.
         val proxy = CoreInbound.groups(groups, CoreInbound.Plan(CoreInbound.Proxy(10808, login)))
         assertTrue(proxy.json().list("routing", "rules").none { it["user"] != null })
@@ -444,6 +503,6 @@ class CoreGroupsTest {
         val main = session.groups.single { it.name == "Main 🌍" }
         assertEquals(listOf("Fast", "Berlin", "No VPN"), main.members.keys.toList())
         val balancers = session.json().list("routing", "balancers")
-        assertEquals(session.groups.map { it.tag }, balancers.map { it["tag"].text() })
+        assertEquals(session.groups.map { it.tag } + session.groups.mapNotNull { it.twin?.tag }, balancers.map { it["tag"].text() })
     }
 }

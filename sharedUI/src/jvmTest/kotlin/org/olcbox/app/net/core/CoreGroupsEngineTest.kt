@@ -369,6 +369,52 @@ class CoreGroupsEngineTest {
         }
     }
 
+    /**
+     * `Final: select [DIRECT, PROXY]`: the list sends what no rule takes straight out, and what must
+     * go through a server still does.
+     */
+    @Test
+    fun whatMustGoThroughAServerNeverStandsOnDirect() = runBlocking {
+        val ports = listOf("a", "b").associateWith(::socksServer)
+        val page = httpServer("direct")
+        val servers = ports.mapValues { (name, port) -> spec("socks://127.0.0.1:$port#$name") }
+        val a = GroupTarget.Server("a")
+        val b = GroupTarget.Server("b")
+        val list = ListGroups(
+            listOf(
+                ServerGroup("Final", GroupKind.SELECT, listOf(GroupTarget.Direct(), GroupTarget.Group("PROXY")), "DIRECT"),
+                ServerGroup("PROXY", GroupKind.SELECT, listOf(a, b), "a"),
+            ),
+            listOf(GroupRule(GroupTarget.Block(), addresses = listOf("192.0.2.0/24"))),
+            rest = GroupTarget.Group("Final")
+        )
+        val input = GroupsInput(
+            list, servers, listOf("127.0.0.1"), ProgramSupport.NONE, 10, custom = CustomRules.of(emptyList(), listOf("via.example.com")),
+            resolverPort = dnsServer(), rulesResolver = "tcp://10.53.53.53"
+        )
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val written = CoreConfig.groups(input, login, socksPort = port, lineLogin = lineLogin)
+        val said = Collections.synchronizedList(mutableListOf<String>())
+        val run = HostProcess.run(program.toPath(), HostSession.text(written.config), { said += it.toString() }, { said += it }, folder.toPath())
+        try {
+            assertTrue(run.awaitStart(20_000) is HostProcess.Start.Ready, "$said")
+            val control = SessionGroupsControl(written, HostGroupsCore(run), { _, _ -> }, 100)
+            assertEquals("a", get(port, "via.example.com"), "through the tunnel")
+            assertEquals("a", get(port, "line.example.com", login = lineLogin), "the line login")
+            assertEquals("direct", get(port, "direct-unnamed.example.com", page), "an unnamed site")
+            assertTrue("direct-unnamed.example.com" in askedBy("a"), "a name asked for a rule by address: $asked")
+            assertTrue(control.choose("PROXY", "b"))
+            assertEquals("b", get(port, "line.example.com", login = lineLogin), "the line follows the other server")
+            assertTrue(control.choose("Final", "PROXY"))
+            assertEquals("b", get(port, "one.example.com"))
+            assertTrue(control.choose("Final", "DIRECT"))
+            assertEquals("direct", get(port, "direct-two.example.com", page))
+            assertEquals("b", get(port, "via.example.com"), "and the line stays at a server")
+        } finally {
+            run.stop()
+        }
+    }
+
     /** A request whose head has not ended: the connection is routed and stays. */
     private fun held(port: Int, host: String): Socket = connect(port, host, 80, login).also {
         closing += it
