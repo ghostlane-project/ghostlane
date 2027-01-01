@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENGINES, FOUR, LEVEL, NUMBERS, PROTOCOLS, change, highest, state } from '../src/speed-shared.mjs';
+import { ENGINES, FOUR, LEVEL, NUMBERS, PROTOCOLS, STEP, STEP_LATER, change, highest, state } from '../src/speed-shared.mjs';
 import { THEMES, card } from './speed-cards.mjs';
 
 export const MAX_VERSIONS = 40;
@@ -41,9 +41,6 @@ const ALSO = { rest: 'rest_mib', starting: 'starting_mib' };
 const LISTS_TABLE = { mem: 'rest_mib', starting: 'starting_mib', start: 'start_ms' };
 // the numbers that a release keeps in the history
 const HISTORY = ['many', 'down', 'up', 'down_cpu', 'mem', 'open', 'page'];
-// the numbers a release is held to the one before it in; the start is not among them: an engine that starts where a
-// large program has just ended has two milliseconds more, and the new release always stood in the same place
-const STEP = ['down', 'up', 'many', 'page', 'down_cpu', 'up_cpu', 'many_cpu', 'mem', 'open'];
 const VERSION = /^1\.0\.\d{1,5}$/;
 const RUN = /^https:\/\/github\.com\/ghostlane-project\/ghostlane\/actions\/runs\/\d{1,20}$/;
 const ENGINE_VERSION = /^\d[0-9A-Za-z.-]{0,30}$/;
@@ -316,9 +313,11 @@ export function historyOf(version, table) {
  */
 export function stepOf(version, before, table) {
   const lines = {};
+  // a file that names the release before is of the time when the engines take turns
+  const numbers = table.before ? [...STEP, ...STEP_LATER] : STEP;
   for (const line of Object.keys(PROTOCOLS)) {
     const engines = table.lines[line];
-    for (const name of line === 'lists' ? Object.keys(LISTS_TABLE) : STEP) {
+    for (const name of line === 'lists' ? Object.keys(LISTS_TABLE) : numbers) {
       const of = (engine) => (engines?.[engine] ?? []).map((one) => one[name]).filter((v) => v !== undefined);
       const [ours, theirs] = [of('ghostlane'), of('previous')];
       const [now, was] = [median(ours), median(theirs)];
@@ -336,7 +335,8 @@ export function stepOf(version, before, table) {
  * times better it is than in the release before the first step. The steps are
  * multiplied, as every one is measured against the release the last one ended
  * with; what did not change for certain counts as the same. `all` is the middle
- * of the protocols that every step has.
+ * of the protocols that every step has; a number that came later begins at its
+ * own first step.
  */
 export function progress(releasesMeasured) {
   const steps = [];
@@ -347,7 +347,7 @@ export function progress(releasesMeasured) {
   if (!steps.length) return null;
   const since = {};
   for (const line of Object.keys(PROTOCOLS)) {
-    for (const name of line === 'lists' ? Object.keys(LISTS_TABLE) : STEP) {
+    for (const name of line === 'lists' ? Object.keys(LISTS_TABLE) : [...STEP, ...STEP_LATER]) {
       let at = null;
       const way = steps.map(({ lines }) => {
         const [, , ratio, state_] = lines[line]?.[name] ?? [];
@@ -360,9 +360,10 @@ export function progress(releasesMeasured) {
   }
   const whole = Object.keys(since).filter((line) => line !== 'lists' && steps.every((step) => step.lines[line]));
   const all = {};
-  for (const name of STEP) {
-    const known = whole.filter((line) => since[line][name]?.every((v) => v !== null));
-    if (known.length) all[name] = steps.map((_, i) => round(median(known.map((line) => since[line][name][i])), 3));
+  for (const name of [...STEP, ...STEP_LATER]) {
+    const first = Math.min(...whole.map((line) => since[line][name]?.findIndex((v) => v !== null) ?? Infinity));
+    const known = whole.filter((line) => since[line][name]?.slice(first).every((v) => v !== null));
+    if (known.length) all[name] = steps.map((_, i) => (i < first ? null : round(median(known.map((line) => since[line][name][i])), 3)));
   }
   return { first: steps[0].before, steps, since, all, protocols: whole.length };
 }
