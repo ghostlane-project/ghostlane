@@ -18,6 +18,9 @@ on:
       script:
         type: string
         default: turnlab.py
+      lines:
+        type: string
+        default: reality
 permissions:
   contents: read
 jobs:
@@ -75,8 +78,9 @@ jobs:
           ONLY: ${{ inputs.only }}
           TRIES: ${{ inputs.tries }}
           SCRIPT: ${{ inputs.script }}
+          LINES_TO_MEASURE: ${{ inputs.lines }}
         run: |
           lscpu | grep 'Model name\|L2\|L3' | tee -a "$GITHUB_STEP_SUMMARY"
           sudo VARIANTS="$VARIANTS" python3 -I "scripts/speed/$SCRIPT" measure --engines engines --ghostlane now/ghostlane-engine \
-            --lines reality --only "$ONLY" --tries "$TRIES" --out results.json 2>&1 | tee numbers.txt
-          grep '^reality\|^  ' numbers.txt >> "$GITHUB_STEP_SUMMARY"
+            --lines "$LINES_TO_MEASURE" --only "$ONLY" --tries "$TRIES" --out results.json 2>&1 | tee numbers.txt
+          grep 'ghostlane \|xray \|singbox \|mihomo ' numbers.txt >> "$GITHUB_STEP_SUMMARY"
