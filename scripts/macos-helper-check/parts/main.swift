@@ -76,7 +76,7 @@ expect("mapdns is hev's: not without its SOCKS port", reading(with(request, "soc
 expect("an interface that is not a utun", reading(with(ours, "tun.name", "en0")), "^refused: the tunnel's interface is not a utun$")
 
 print("\n== a script, wherever it stands, is refused by its name")
-expect("in the tun", reading(with(request, "tun.post-up-script", "/tmp/up.sh")), "^refused: hev runs no script of anybody's: tun.post-up-script is refused$")
+expect("in the tun", reading(with(request, "tun.post-up-script", "/tmp/up.sh")), "^refused: a tun request runs no script of anybody's: tun.post-up-script is refused$")
 expect("beside it", reading(with(request, "pre-down-script", "/tmp/down.sh")), "^refused: .* pre-down-script is refused$")
 expect("in the SOCKS port's", reading(with(request, "socks.post-up-script", "/tmp/up.sh")), "^refused: .* socks.post-up-script is refused$")
 expect("in another case", reading(with(request, "tun.Pre-Down-Script", "/tmp/down.sh")), "^refused: .* tun.Pre-Down-Script is refused$")
@@ -196,7 +196,7 @@ expect("it is a failure", said("{\"verb\":\"stop\"}", from: other), "\"ok\":fals
 expect("another user's release of the block", said("{\"verb\":\"release\"}", from: other), "\"error\":\"refused: only the user at the console")
 expect("another user's tun", said("{\"verb\":\"tun\"}", from: other), "\"error\":\"refused: only the user at the console")
 expect("a status is answered", said("{\"verb\":\"status\"}", from: other), "\"ok\":true")
-expect("in the sixth protocol", said("{\"verb\":\"status\"}", from: other), "\"protocol\":6")
+expect("in the seventh protocol", said("{\"verb\":\"status\"}", from: other), "\"protocol\":7")
 
 print("\n== the hold: which kind is asked for, and what it lets out")
 func hold(_ object: [String: Any]) -> HoldRequest? {
