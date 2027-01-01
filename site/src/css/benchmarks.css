@@ -1,0 +1,16 @@
+/* The engines' colours, in each theme a step that keeps 3:1 to its ground
+   (scripts/speed.test.mjs); the pictures of the README use the same. */
+:root, html[data-theme='dark'] {
+  --gl-e-ghostlane: #b5f23d;
+  --gl-e-singbox: #e76624;
+  --gl-e-xray: #338ced;
+  --gl-e-mihomo: #9887ef;
+  --gl-e-previous: #8d93ab;
+}
+html[data-theme='light'] {
+  --gl-e-ghostlane: #467600;
+  --gl-e-singbox: #b94a0b;
+  --gl-e-xray: #1768bd;
+  --gl-e-mihomo: #6750c9;
+  --gl-e-previous: #5f6780;
+}

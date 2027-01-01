@@ -1,0 +1,224 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  METHOD, commandsOf, count, download, readSeries, readTable, releases, share, summary, tableMap, versionsOf, write,
+} from './speed.mjs';
+import { THEMES, card } from './speed-cards.mjs';
+import { number, state, times } from '../src/speed-shared.mjs';
+
+const root = path.resolve(import.meta.dirname, '../..');
+
+// ---------------------------------------------------------- made-up releases
+
+const tries = (values, n = 5) => ({ tries: Array.from({ length: n }, () => ({ ...values })), failed: 0, error: null });
+const engine = (many, mib, cpu) => tries({
+  many_gbit: many, down_gbit: many, up_gbit: many, page_ms: 50, down_cpu: cpu, rest_mib: mib, peak_mib: mib, open_mib: mib * 2, start_ms: 20,
+});
+
+const TABLE = {
+  version: '1.0.900',
+  run: 'https://github.com/ghostlane-project/ghostlane/actions/runs/1',
+  engines: { ghostlane: { title: 'Ghostlane' }, xray: { title: '<b>', version: '26.1.1' }, singbox: { version: '<script>' } },
+  parts: [
+    { machine: 'made up', lines: { reality: { ghostlane: engine(20, 5, 1), xray: engine(10, 10, 2), singbox: engine(5, 20, 4) } } },
+    { lines: {
+      lists: {
+        ghostlane: tries({ rest_mib: 10, starting_mib: 10, start_ms: 700 }),
+        xray: tries({ rest_mib: 40, starting_mib: 150, start_ms: 300 }),
+      },
+      '<script>': { ghostlane: engine(1, 1, 1) },
+    } },
+  ],
+};
+
+const rows = [[0.5, 20, 0.3, 2], [1, 20, null, 2]];
+const oneTry = (mib) => ({ s: [10, 11], d: rows, u: rows, m: rows, p: [[1, 9]], g: [[1, mib], [2, mib * 2]], o: [[0, 0, 1], [1, 500, mib * 3]] });
+const SERIES = {
+  version: '1.0.901',
+  engines: { ghostlane: '1.0.901', xray: '26.1.1', previous: '1.0.900', evil: '1' },
+  lines: [
+    { id: 'grpc', name: '<img>', machine: '<img>', map: {
+      down: { now: 20, best: [2, 10, 2, 1], before: [4, 20, 1, 0.5] },
+      mem: { now: 5, best: [2, 50, 10, 1], before: null },
+      page: { now: 5, best: [9, 50, 10, 1] },
+      '<img>': { now: 1, best: [2, 1, 1, 1] },
+    }, e: { 0: [oneTry(4)], 2: [oneTry(400)], 7: [oneTry(1)] } },
+    { id: 'nonsense', map: {}, e: { 0: [oneTry(1)] } },
+    { id: 'trojan', map: {}, e: { 2: [oneTry(1)] } },
+  ],
+};
+
+function scratch(folders) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speed-'));
+  for (const [name, value] of Object.entries(folders)) {
+    const file = path.join(dir, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
+  }
+  return dir;
+}
+
+const site = () => scratch({ 'src/data/site.json': { links: { guide: '/guide/' } } });
+const data = () => scratch({
+  '1.0.900/ghostlane-speed-results.json': TABLE,
+  '1.0.901/ghostlane-speed-series.json': SERIES,
+});
+
+const read = (dir, name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+
+// --------------------------------------------------------------------- tests
+
+test('ahead and behind: more than 3 % and three of four pairs', () => {
+  assert.equal(state(1.04, 0.8), 'ahead');
+  assert.equal(state(1.02, 1), 'level');
+  assert.equal(state(1.5, 0.75), 'level');
+  assert.equal(state(0.9, 0.1), 'behind');
+  assert.equal(state(0.9, 0.5), 'level');
+  assert.equal(share([2, 2], [1, 2], true), 0.75);
+  assert.equal(share([2, 2], [1, 2], false), 0.25);
+});
+
+test('numbers are written as the language writes them, Persian with the digits of the charts', () => {
+  assert.equal(number(5.23, 'ru'), '5,2');
+  assert.equal(number(5.23, 'fa'), '5.2');
+  assert.equal(number(1880, 'en'), '1,880');
+  assert.equal(number(undefined), '–');
+  assert.equal(times(1.789), '×1.8');
+  assert.equal(times(11.5), '×12');
+});
+
+test('the newest twelve versions, from the tags and the folder', () => {
+  const folder = scratch(Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`1.0.${i + 1}/x`, ''])));
+  const found = versionsOf(folder, folder);
+  assert.equal(found.length, 12);
+  assert.deepEqual(found.slice(0, 3), ['1.0.14', '1.0.13', '1.0.12']);
+});
+
+test('a missing file is no error; another failure is tried three times and names the address', async () => {
+  const pause = async () => {};
+  assert.equal(await download('a', { request: async () => ({ status: 404, ok: false }), pause }), null);
+  let asked = 0;
+  await assert.rejects(download('https://example.com/f', { request: async () => { asked += 1; return { status: 500, ok: false }; }, pause }),
+    /https:\/\/example\.com\/f: HTTP 500/);
+  assert.equal(asked, 3);
+  const answers = [new Error('reset'), { status: 200, ok: true, text: async () => 'yes' }];
+  const later = async () => { const a = answers.shift(); if (a instanceof Error) throw a; return a; };
+  assert.equal(await download('a', { request: later, pause }), 'yes');
+});
+
+test('nothing of a file reaches the site but numbers and known names', () => {
+  const table = readTable(JSON.stringify(TABLE), 'here');
+  assert.deepEqual(Object.keys(table.lines).sort(), ['lists', 'reality']);
+  assert.deepEqual(table.engines, { xray: '26.1.1' });
+  const series = readSeries(JSON.stringify(SERIES), 'here');
+  assert.deepEqual(series.protocols.map((p) => p.id), ['grpc']);
+  assert.deepEqual(Object.keys(series.protocols[0].map).sort(), ['down', 'mem', 'page']);
+  assert.equal(series.protocols[0].map.page.best, null);
+  assert.deepEqual(Object.keys(series.protocols[0].e), ['ghostlane', 'xray']);
+  const bad = structuredClone(TABLE);
+  bad.run = 'https://evil.example/';
+  bad.parts[0].lines.reality.xray.tries[0].many_gbit = '<script>';
+  assert.equal(readTable(JSON.stringify(bad), 'here').run, null);
+  for (const found of [table, series, readTable(JSON.stringify(bad), 'here')]) assert.ok(!/<|evil/.test(JSON.stringify(found)));
+  assert.throws(() => readTable('<html>', 'https://x/y'), /https:\/\/x\/y: not a measurement/);
+  assert.throws(() => readSeries('{}', 'here'), /here: not a long measurement/);
+});
+
+test('the map of a table, by the same rule, memory in MB', () => {
+  const map = tableMap(readTable(JSON.stringify(TABLE), 'here'));
+  const reality = map.find((r) => r.id === 'reality').cells;
+  assert.deepEqual(reality.many.best, ['xray', 10, 2, 'ahead']);
+  assert.deepEqual(reality.mem.best, ['xray', 10.49, 2, 'ahead']);
+  assert.equal(reality.page.best[3], 'level');
+  const lists = map.find((r) => r.id === 'lists').cells;
+  assert.equal(lists.start.best[3], 'behind');
+  assert.equal(lists.mem.best[3], 'ahead');
+  assert.deepEqual(count(map).behind, 1);
+});
+
+test('the count comes from the newest release, and another\'s start with the list is still said', async () => {
+  const folder = data();
+  const found = await releases(['1.0.901', '1.0.900'], folder);
+  const said = summary(found, ['a', 'b']);
+  assert.equal(said.version, '1.0.901');
+  assert.equal(said.source, 'series');
+  assert.deepEqual(said.counts, { ahead: 2, level: 0, behind: 0, total: 2 });
+  assert.equal(said.leads.mem, 10);
+  assert.deepEqual(said.behind.map((b) => [b.version, b.line, b.number]), [['1.0.900', 'lists', 'start']]);
+  assert.equal(said.table.version, '1.0.900');
+  assert.equal(said.table.values.lists.starting.xray, 157.3);
+  assert.equal(said.table.values.reality.rest.ghostlane, 5.243);
+  assert.deepEqual(said.series.peaks.grpc.g, { ghostlane: 8, xray: 800 });
+  assert.deepEqual(said.series.peaks.grpc.o, { ghostlane: 12, xray: 1200 });
+  assert.deepEqual(said.history.map((h) => h.version), ['1.0.900']);
+  assert.deepEqual(said.history[0].lines.reality.many, { ours: 20, best: 10, engine: 'xray', ratio: 2 });
+  assert.equal(said.history[0].lines.reality.mem.ratio, 2);
+  assert.deepEqual(said.files.map((f) => f.version), ['1.0.901', '1.0.900']);
+});
+
+test('what is written: the summary, a file for each protocol, the pictures and the menu\'s link', async () => {
+  const to = site();
+  const folder = data();
+  write(to, await releases(['1.0.901', '1.0.900'], folder), { day: () => '2027-01-01' });
+  assert.equal(read(to, 'src/data/speed.json').version, '1.0.901');
+  assert.deepEqual(Object.keys(read(to, 'static/benchmarks/data/1.0.901/grpc.json')), ['ghostlane', 'xray']);
+  const about = read(to, 'src/data/site.json');
+  assert.equal(about.links.benchmarks, '/benchmarks/');
+  assert.equal(about.links.guide, '/guide/');
+  assert.equal(about.speed.version, '1.0.900');
+  assert.deepEqual(about.speed.figures.many, { ours: 20, best: 10, engine: 'xray' });
+  for (const name of ['1.0.900/card-en-dark', '1.0.900/card-ru-light', 'latest/card-en-light', 'latest/card-ru-dark']) {
+    const svg = fs.readFileSync(path.join(to, `static/benchmarks-card/${name}.svg`), 'utf8');
+    assert.match(svg, /^<svg [^>]*width="1200" height="420"/);
+    assert.match(svg, /2027-01-01/);
+    assert.match(svg, /Ghostlane 1\.0\.900/);
+    assert.ok(!/href=|url\(|<script/.test(svg), 'a picture loads nothing');
+  }
+  assert.ok(!fs.existsSync(path.join(to, 'static/benchmarks-card/1.0.901')), 'no table, no picture');
+});
+
+test('without any measurement the page and its link are left out', async () => {
+  const to = scratch({ 'src/data/site.json': { links: { benchmarks: '/benchmarks/' }, speed: {} } });
+  write(to, await releases(['1.0.1'], scratch({ '1.0.1/other': '' })));
+  assert.deepEqual(read(to, 'src/data/speed.json'), { version: null });
+  assert.deepEqual(read(to, 'src/data/site.json'), { links: {} });
+});
+
+test('the method the page states is the one the scripts and docs/speed.md state', () => {
+  const speed = fs.readFileSync(path.join(root, 'scripts/speed/speed.py'), 'utf8');
+  const docs = fs.readFileSync(path.join(root, 'docs/speed.md'), 'utf8');
+  const table = fs.readFileSync(path.join(root, 'scripts/speed/card.py'), 'utf8');
+  assert.match(speed, new RegExp(`^OPEN = ${METHOD.connections}\\b`, 'm'));
+  assert.match(speed, /^PAGE = 1 << 16$/m);
+  assert.equal(METHOD.page, (1 << 16) / 1024);
+  assert.ok(docs.includes(`${METHOD.limit} MB`));
+  assert.ok(table.includes(`${METHOD.sites} million sites`));
+  assert.equal(commandsOf(docs).length, 3);
+});
+
+test('the engines\' colours keep 3:1 to their ground, and the page uses the pictures\' colours', () => {
+  const light = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const css = fs.readFileSync(path.join(root, 'site/src/css/benchmarks.css'), 'utf8');
+  for (const [name, theme] of Object.entries(THEMES)) {
+    const ground = name === 'dark' ? ['#07080d', '#0f1117'] : ['#f4f5f9', '#ffffff'];
+    const block = new RegExp(`data-theme='${name}'\\][^{]*\\{([^}]*)\\}`).exec(css)[1];
+    for (const [engine, color] of Object.entries(theme.engines)) {
+      for (const g of ground) assert.ok(contrast(color, g) >= 3, `${name} ${engine} on ${g}: ${contrast(color, g).toFixed(2)}`);
+      assert.ok(block.includes(`--gl-e-${engine}: ${color};`), `${name} ${engine} in the style`);
+    }
+  }
+});
+
+test('a picture leaves out what was not measured', () => {
+  const svg = card('en', 'dark', { version: '1.0.1', date: null, lines: { reality: { many: { ghostlane: 1 } } } });
+  assert.match(svg, /Eight downloads/);
+  assert.doesNotMatch(svg, /list of sites/);
+});
