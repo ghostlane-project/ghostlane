@@ -19,8 +19,9 @@ import org.olcbox.app.net.ServerConfigs
 /**
  * The groups, rules and sets of a list that is a Clash config, or null where
  * there is nothing to add to what the app does with such a list already: it is
- * no Clash config, it is `mode: direct`, it has no group, or its only group is
- * the choice among all its servers.
+ * no Clash config, it is `mode: direct`, it has no group, no rule (everything
+ * goes one way, which the app's list of servers does), or its only group is the
+ * choice among all its servers.
  *
  * [servers] are the names, as the config has them, of the servers of the list
  * the app took ([org.olcbox.app.data.model.LocationEntry.listName]): a group
@@ -30,7 +31,7 @@ import org.olcbox.app.net.ServerConfigs
  * deciding. What the app has no form for is counted ([ListGroups.leftOut]).
  */
 internal fun clashGroups(text: String, servers: Set<String>): ListGroups? =
-    readClashGroups(text, servers)?.takeUnless { it.isPlainChoice(servers) }
+    readClashGroups(text, servers)?.takeUnless { it.rules.isEmpty() || it.isPlainChoice(servers) }
 
 /** [clashGroups] before it drops what adds nothing, for a look at what a config comes out as. */
 internal fun readClashGroups(text: String, servers: Set<String>): ListGroups? {
@@ -678,48 +679,167 @@ private fun program(type: String, value: String): String? {
 
 /**
  * [pattern] where the core can compile it, or null. The core refuses a whole
- * configuration for one pattern, and its expressions have no looking around, no
- * references back and no possessive or atomic parts, which Clash's have.
- * A capital letter asks for `(?i)`: Clash ignores case, and names come in lower case.
+ * configuration for one pattern, and its expressions (Rust's) are not Clash's:
+ * no looking around, no references back, no possessive or atomic parts, fewer
+ * escapes, and a bound on what repetitions may unfold to. So only what both
+ * read is let through. A capital letter asks for `(?i)`: Clash ignores case,
+ * and names come in lower case.
  */
 private fun enginePattern(pattern: String): String? {
     if (pattern.isEmpty() || pattern.length > ListGroupsLimits.PATTERN) return null
-    if (NOT_OF_THE_CORE.any { it in pattern }) return null
-    var escape = false
-    var repeated = false
-    var inClass = false
-    for (c in pattern) {
-        if (escape) {
-            if (c in '1'..'9' || c == 'k' || c == 'Z' || c == 'G') return null
-            escape = false
-            repeated = false
-            continue
-        }
-        if (c == '+' && repeated && !inClass) return null
-        repeated = !inClass && (c == '*' || c == '+' || c == '?' || c == '}')
-        when (c) {
-            '\\' -> escape = true
-            '[' -> inClass = true
-            ']' -> inClass = false
-        }
-    }
-    if (HUGE_COUNT.containsMatchIn(pattern) || runCatching { Regex(pattern) }.isFailure) return null
+    if (!CorePattern(pattern).fits() || runCatching { Regex(pattern) }.isFailure) return null
     return if (pattern.startsWith("(?i)") || pattern.none { it.isUpperCase() }) pattern else "(?i)$pattern"
 }
 
-private val NOT_OF_THE_CORE = listOf("(?=", "(?!", "(?<=", "(?<!", "(?>", "(?(", "(?#", "(?|")
-private val HUGE_COUNT = Regex("\\{\\d{4,}")
+/** A walk over a pattern that knows what the core takes, and roughly how large it unfolds. */
+private class CorePattern(private val text: String) {
+    private var at = 0
 
-/** Whether a filter cannot be made to run for ever: no repeated group, and few unbounded repetitions. */
-private fun cheapToRun(pattern: String): Boolean {
+    fun fits(): Boolean = sequence(depth = 0)?.let { it <= PATTERN_SIZE && at == text.length } == true
+
+    /** The size of what stands here up to the closing bracket or the end; null for what is not taken. */
+    private fun sequence(depth: Int): Int? {
+        var total = 0
+        // The last part, while a repetition may follow it.
+        var last: Int? = null
+        var repeated = false
+        while (at < text.length) {
+            val c = text[at]
+            if (c == ')') break
+            at++
+            when (c) {
+                '*', '+', '?', '{' -> {
+                    val part = last ?: return null
+                    if (repeated) {
+                        // Only the mark of a lazy one.
+                        if (c != '?') return null
+                        last = null
+                        continue
+                    }
+                    if (c == '{') {
+                        val times = times() ?: return null
+                        val grown = part.toLong() * times
+                        if (grown > PATTERN_SIZE) return null
+                        total += grown.toInt() - part
+                        last = grown.toInt()
+                    }
+                    repeated = true
+                    continue
+                }
+                '|', '^', '$' -> last = null
+                '(' -> {
+                    if (depth >= ListGroupsLimits.LOGIC_DEPTH) return null
+                    if (at < text.length && text[at] == '?') {
+                        val group = GROUP_HEAD.matchAt(text, at) ?: return null
+                        at += group.value.length
+                        // Flags alone: a group of their own with nothing in it.
+                        if (group.value.endsWith(")")) {
+                            last = null
+                            repeated = false
+                            continue
+                        }
+                    }
+                    val inner = sequence(depth + 1) ?: return null
+                    if (at >= text.length) return null
+                    at++
+                    last = maxOf(inner, 1)
+                    total += last
+                }
+                '[' -> {
+                    last = charClass() ?: return null
+                    total += last
+                }
+                '.' -> {
+                    last = 2
+                    total += 2
+                }
+                '\\' -> {
+                    val e = text.getOrNull(at++) ?: return null
+                    last = when {
+                        e == 'b' || e == 'B' || e == 'A' || e == 'z' -> null
+                        e in "wWDS" -> 5
+                        e in "dsnrtf" -> 2
+                        e.isPlainPunctuation() -> 1
+                        else -> return null
+                    }
+                    total += last ?: 0
+                }
+                else -> {
+                    last = 1
+                    total += 1
+                }
+            }
+            repeated = false
+            if (total > PATTERN_SIZE) return null
+        }
+        return total
+    }
+
+    /** The upper bound of `{n}`, `{n,}` or `{n,m}`, the opening brace read. */
+    private fun times(): Int? {
+        val count = COUNT.matchAt(text, at) ?: return null
+        at += count.value.length
+        val (low, comma, high) = count.destructured
+        return if (comma.isEmpty()) low.toInt() else high.toIntOrNull() ?: (low.toInt() + 1)
+    }
+
+    /** A class, its opening bracket read: its size, or null. */
+    private fun charClass(): Int? {
+        var size = 1
+        if (text.getOrNull(at) == '^') {
+            at++
+            size = 4
+        }
+        val from = at
+        // Whether what was just read stands for many characters: no end of a range there.
+        var many = false
+        while (at < text.length) {
+            val c = text[at++]
+            when {
+                c == ']' && at - 1 > from -> return size
+                c == '[' || c == ']' -> return null
+                (c == '&' || c == '-' || c == '~') && text.getOrNull(at) == c -> return null
+                c == '\\' -> {
+                    val e = text.getOrNull(at++) ?: return null
+                    if (e !in "dDsSwWnrtf" && !e.isPlainPunctuation()) return null
+                    many = e in "dDsSwW"
+                    if (many && text[at - 3] == '-' && at - 3 > from) return null
+                    if (e in "wWDS") size = 5
+                    if (many && text.getOrNull(at) == '-' && text.getOrNull(at + 1) != ']') return null
+                }
+            }
+        }
+        return null
+    }
+
+    private fun Char.isPlainPunctuation() = code in 32..126 && !isLetterOrDigit() && this != '<' && this != '>'
+
+    private companion object {
+        val GROUP_HEAD = Regex("\\?(?::|<[A-Za-z][A-Za-z0-9_]*>|[ims-]+[:)])")
+        val COUNT = Regex("([0-9]{1,4})(,?)([0-9]{0,4})\\}")
+    }
+}
+
+/** What a pattern may unfold to: `\\w{100}` or so. Far more than a name asks for, far less than the core's bound. */
+private const val PATTERN_SIZE = 500
+
+/**
+ * Whether a filter cannot be made to run for ever: no repeated group but the
+ * idiom for "all but these", few unbounded repetitions and few optional parts.
+ */
+private fun cheapToRun(written: String): Boolean {
+    val pattern = withoutAllBut(written)
     var escape = false
     var inClass = false
     var closed = false
     var unbounded = 0
+    var optional = 0
+    var before = ' '
     for (c in pattern) {
         if (escape) {
             escape = false
             closed = false
+            before = 'a'
             continue
         }
         if (closed && !inClass && (c == '*' || c == '+' || c == '{')) return false
@@ -729,10 +849,62 @@ private fun cheapToRun(pattern: String): Boolean {
             '[' -> inClass = true
             ']' -> inClass = false
             '*', '+' -> if (!inClass) unbounded++
+            // After `(` it opens a special group, after a repetition it makes it lazy: neither is optional.
+            '?' -> if (!inClass && before !in "(*+?}") optional++
+        }
+        before = c
+    }
+    return unbounded <= ListGroupsLimits.FILTER_REPEATS && optional <= ListGroupsLimits.FILTER_OPTIONALS
+}
+
+/**
+ * [pattern] with every `((?!A|B).)*`, as public lists write "all but these",
+ * written as `.*`: a look-ahead that cannot repeat and one character walk a
+ * name in a straight line. Any other repeated group is left as it is, and refused.
+ */
+private fun withoutAllBut(pattern: String): String {
+    val out = StringBuilder()
+    var at = 0
+    while (at < pattern.length) {
+        val end = allButEnd(pattern, at)
+        if (end != null) {
+            out.append(".*")
+            at = end
+        } else {
+            // An escaped bracket opens nothing.
+            if (pattern[at] == '\\' && at + 1 < pattern.length) out.append(pattern[at++])
+            out.append(pattern[at++])
         }
     }
-    return unbounded <= ListGroupsLimits.FILTER_REPEATS
+    return out.toString()
 }
+
+/** Where the idiom that starts at [from] ends, its repetition included, or null when none starts there. */
+private fun allButEnd(pattern: String, from: Int): Int? {
+    val head = ALL_BUT.firstOrNull { pattern.startsWith(it, from) } ?: return null
+    var at = from + head.length
+    var depth = 0
+    var inClass = false
+    while (at < pattern.length) {
+        when (val c = pattern[at]) {
+            '\\' -> at++
+            '[' -> inClass = true
+            ']' -> inClass = false
+            '(' -> if (!inClass) depth++
+            ')' -> if (!inClass) {
+                if (depth == 0) break
+                depth--
+            }
+            '*', '+', '{' -> if (!inClass) return null
+        }
+        at++
+    }
+    if (!pattern.startsWith(").)", at)) return null
+    val repeat = pattern.getOrNull(at + 3)
+    return if (repeat == '*' || repeat == '+') at + 4 else null
+}
+
+private val ALL_BUT = listOf("((?!", "(?:(?!")
 
 /** The parts of `((a),(b))`, brackets inside them kept; null when it is not so written. */
 private fun bracketed(value: String): List<String>? {

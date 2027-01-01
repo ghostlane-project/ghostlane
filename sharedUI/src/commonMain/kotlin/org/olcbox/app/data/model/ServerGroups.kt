@@ -212,4 +212,7 @@ object ListGroupsLimits {
 
     /** Unbounded repetitions in a filter of names: each one more multiplies what a crafted one costs to run. */
     const val FILTER_REPEATS = 4
+
+    /** Optional parts in such a filter: each doubles the ways it can be tried. */
+    const val FILTER_OPTIONALS = 12
 }

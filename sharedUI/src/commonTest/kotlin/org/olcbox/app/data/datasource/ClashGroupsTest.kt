@@ -445,9 +445,49 @@ class ClashGroupsTest {
         assertNull(clashGroups(proxies, servers))
         assertNull(clashGroups("trojan://made-up@a.example.com:443#a", servers))
         assertNull(clashGroups("""{"outbounds":[],"proxies":[]}""", servers))
-        assertNotNull(clashGroups(config("proxy-groups:\n  - {name: P, type: url-test, proxies: [US 1]}"), servers))
-        assertNotNull(clashGroups(config("proxy-groups:\n  - {name: P, type: select, proxies: [US 1]}"), servers))
-        assertNotNull(clashGroups(config(all.replace("US 2, ", "US 2, DIRECT, ")), servers))
+        val rule = listOf("DOMAIN,a.example.com,DIRECT", "MATCH,P")
+        assertNotNull(clashGroups(config("proxy-groups:\n  - {name: P, type: url-test, proxies: [US 1]}", rule), servers))
+        assertNotNull(clashGroups(config("proxy-groups:\n  - {name: P, type: select, proxies: [US 1]}", rule), servers))
+        assertNotNull(clashGroups(config(all.replace("US 2, ", "US 2, DIRECT, "), rule), servers))
+    }
+
+    @Test fun aListWithoutARuleHasNoGroups() {
+        val groups = "proxy-groups:\n  - {name: P, type: url-test, proxies: [US 1]}\n  - {name: Q, type: select, proxies: [P, DIRECT]}"
+        assertNull(clashGroups(config(groups), names.toSet()))
+        assertNull(clashGroups(config(groups, listOf("MATCH,Q")), names.toSet()))
+        assertNotNull(clashGroups(config(groups, listOf("DOMAIN,a.example.com,P", "MATCH,Q")), names.toSet()))
+    }
+
+    @Test fun allButTheseIsTakenAndNoOtherRepeatedGroup() {
+        fun members(filter: String): List<String>? = read(
+            config("proxy-groups:\n  - {name: P, type: select, include-all: true, filter: '$filter'}\n  - {name: Q, type: select, proxies: [US 1]}")
+        ).group("P")?.members?.map { it.name }
+        val rest = listOf("US 1", "US 2")
+        assertEquals(rest, members("^((?!VPN|Nowhere|DNS|Berlin|Amsterdam).)*$"))
+        assertEquals(rest, members("(?i)^(?:(?!vpn|nowhere|dns|(berlin|amsterdam)).)+$"))
+        assertNull(members("((?!a+).)*"))
+        assertNull(members("((?!a)..)*"))
+        assertNull(members("((?!a).|b)*"))
+        assertNull(members("(a|b)*"))
+        assertNull(members("a?".repeat(20)))
+    }
+
+    @Test fun whatTheEngineCannotCompileIsLeftOut() {
+        val refused = listOf(
+            "a\\h", "\\p{javaLowerCase}", "\\Qx\\E", "[\\w-.]+", "a{,3}", "(?=a)b", "(a)\\1", "a++", "a**", "\\w{400}",
+            "(a{30}){30}", "[a&&[b]]", "(?d)a", "\\<a"
+        )
+        for (pattern in refused) {
+            val read = read(config(rules = listOf("DOMAIN-REGEX,$pattern,DIRECT", "MATCH,Main")))
+            assertEquals(emptyList(), read.rules, pattern)
+        }
+        val taken = listOf(
+            "^a\\.b$", "\\d{1,3}", "^(\\d{1,3}\\.){3}\\d{1,3}$", "[a-z0-9_-]+\\.x", "(?i)a(?:b|c)*?", "(?<n>a)", "a\\/b", "[^.]+$", "\\bx\\B"
+        )
+        for (pattern in taken) {
+            val read = read(config(rules = listOf("DOMAIN-REGEX,$pattern,DIRECT", "MATCH,Main")))
+            assertEquals(1, read.rules.size, pattern)
+        }
     }
 
     @Test fun windowsLinesAByteOrderMarkAndJson() {

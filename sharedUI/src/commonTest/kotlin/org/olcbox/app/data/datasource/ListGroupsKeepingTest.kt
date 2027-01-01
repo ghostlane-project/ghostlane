@@ -64,6 +64,7 @@ class ListGroupsKeepingTest {
         proxy-groups:
           - {name: Auto, type: url-test, proxies: [nl, $member]}
         rules:
+          - DOMAIN,direct.example.com,DIRECT
           - MATCH,Auto
     """.trimIndent()
 
