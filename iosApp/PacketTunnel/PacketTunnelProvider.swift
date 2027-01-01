@@ -218,14 +218,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             switch arrangement {
             case .core(let socks):
                 let tun = try CoreEngine.Tun(fd: tunDescriptor(), mtu: TunPlatform.Tun.mtu)
-                let config = try startCore(coreConfig: coreConfig, resolvers: resolvers, container: container, tun: tun)
+                let config = try startCore(coreConfig: coreConfig, written: written, resolvers: resolvers, container: container, tun: tun)
                 tunUp(arrangement, fd: tun.fd)
                 keepLine(config: config, written: written ?? config, socks: socks, resolvers: resolvers, container: container)
             case .engineBehindHev(.core, let socks):
                 // The engine first, on its SOCKS port: hev forwards to that
                 // port, and a connection to a port nobody listens on fails
                 // rather than waits.
-                let config = try startCore(coreConfig: coreConfig, resolvers: resolvers, container: container)
+                let config = try startCore(coreConfig: coreConfig, written: written, resolvers: resolvers, container: container)
                 try startHev(socks: socks, arrangement: arrangement)
                 keepLine(config: config, written: written ?? config, socks: socks, resolvers: resolvers, container: container)
             case .engineBehindHev(.olcrtc, let socks):
@@ -328,7 +328,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Starts the core and returns the config it runs. `tun` is the tun it is
     /// to serve; a core that follows another has that one's.
     private func startCore(
-        coreConfig: String?, resolvers: [String], container: URL, tun: CoreEngine.Tun? = nil
+        coreConfig: String?, written: String?, resolvers: [String], container: URL, tun: CoreEngine.Tun? = nil
     ) throws -> String {
         guard let coreConfig, !coreConfig.isEmpty else { throw Self.failure("no core.json for a Rust core start") }
         mark("core")
@@ -341,7 +341,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             geodata: container.appendingPathComponent(CoreEngine.geodataFolder),
             tun: tun
         )
-        GroupsSteering.begins(config: coreConfig)
+        // Of the file as the app wrote it, before a server's address or a
+        // resolver was written in: that is the text the app knows.
+        GroupsSteering.begins(config: written ?? coreConfig)
         GroupsSteering.restore(GroupsChoices.read(in: container))
         return config
     }
@@ -402,7 +404,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         do {
             var config: String?
             if line.arrangement.isCore {
-                config = try startCore(coreConfig: coreConfig, resolvers: was.resolvers, container: was.container)
+                config = try startCore(coreConfig: coreConfig, written: line.written, resolvers: was.resolvers, container: was.container)
             } else {
                 try startRoom(line.olcrtc, resolvers: was.resolvers)
             }
