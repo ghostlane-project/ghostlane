@@ -49,6 +49,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.ComposeUIViewController
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import org.olcbox.app.data.datasource.IosLocationsDataSourceImpl
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.IosLogExporter
@@ -89,18 +91,20 @@ class IosAppFactory {
         platformBridge: IosPlatformBridge,
         olcRtcBridge: IosOlcRtcBridge,
         packetTunnelBridge: IosPacketTunnelBridge,
-        lineProbeBridge: IosLineProbeBridge
+        lineProbeBridge: IosLineProbeBridge,
+        setsBridge: IosSetsBridge
     ): IosAppSession {
-        return IosAppSession(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge)
+        return IosAppSession(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge, setsBridge)
     }
 
     fun createViewController(
         platformBridge: IosPlatformBridge,
         olcRtcBridge: IosOlcRtcBridge,
         packetTunnelBridge: IosPacketTunnelBridge,
-        lineProbeBridge: IosLineProbeBridge
+        lineProbeBridge: IosLineProbeBridge,
+        setsBridge: IosSetsBridge
     ): UIViewController {
-        return createSession(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge).createViewController()
+        return createSession(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge, setsBridge).createViewController()
     }
 }
 
@@ -108,7 +112,8 @@ class IosAppSession internal constructor(
     private val platformBridge: IosPlatformBridge,
     olcRtcBridge: IosOlcRtcBridge,
     private val packetTunnelBridge: IosPacketTunnelBridge,
-    lineProbeBridge: IosLineProbeBridge
+    lineProbeBridge: IosLineProbeBridge,
+    setsBridge: IosSetsBridge
 ) {
     /**
      * The store, the tunnel's manager and the screens' models: made when the
@@ -131,7 +136,7 @@ class IosAppSession internal constructor(
      * that comes too early all the same.
      */
     private val builtDependencies = lazy {
-        IosAppDependencies(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge)
+        IosAppDependencies(platformBridge, olcRtcBridge, packetTunnelBridge, lineProbeBridge, setsBridge)
     }
     private val dependencies by builtDependencies
 
@@ -248,12 +253,25 @@ private class IosAppDependencies(
     platformBridge: IosPlatformBridge,
     olcRtcBridge: IosOlcRtcBridge,
     packetTunnelBridge: IosPacketTunnelBridge,
-    lineProbeBridge: IosLineProbeBridge
+    lineProbeBridge: IosLineProbeBridge,
+    setsBridge: IosSetsBridge
 ) {
     private val locationsDataSource = IosLocationsDataSourceImpl()
-    val locationsRepository = LocationsRepositoryImpl(locationsDataSource)
+    val locationsRepository = LocationsRepositoryImpl(locationsDataSource, listGroups = IosProviderSets.listGroups())
     private val providerSets = IosProviderSets.keeper()
-    val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge, lineProbeBridge, providerSets)
+    private val listSets = IosProviderSets.listSets { request ->
+        suspendCancellableCoroutine { continuation ->
+            setsBridge.convert(
+                request,
+                object : IosBridgeCallback {
+                    override fun onResult(result: IosBridgeResult) {
+                        if (continuation.isActive) continuation.resume(result.success)
+                    }
+                }
+            )
+        }
+    }
+    val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge, lineProbeBridge, providerSets, listSets)
     // No AppUpdateService here on purpose — see the comment in IosApp.
     val homeViewModel = HomeScreenViewModel(
         vpnManager = vpnManager,
@@ -261,7 +279,8 @@ private class IosAppDependencies(
         configImporter = IosConfigImporter(platformBridge),
         logExporter = IosLogExporter(platformBridge),
         askForRating = platformBridge::askForRating,
-        providerSets = providerSets
+        providerSets = providerSets,
+        listSets = listSets
     )
     val locationViewModel = LocationViewModel(locationsRepository, ownRequestWay = { vpnManager.ownRequestWay() })
 

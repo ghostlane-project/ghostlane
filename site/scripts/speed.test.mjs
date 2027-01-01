@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  commandsOf, count, download, homeOf, METHOD, progress, readSeries, readTable, releases, share, stepOf, summary, tableMap, versionsOf, write,
+  commandsOf, count, download, homeOf, hoursOf, METHOD, progress, readHours, readSeries, readTable, releases, share, stepOf, summary, tableMap, versionsOf, write,
 } from './speed.mjs';
 import { THEMES, card } from './speed-cards.mjs';
 import { change, number, state, times } from '../src/speed-shared.mjs';
@@ -251,6 +251,55 @@ test('without any measurement the page and its link are left out', async () => {
   write(to, await releases(['1.0.1'], scratch({ '1.0.1/other': '' })));
   assert.deepEqual(read(to, 'src/data/speed.json'), { version: null });
   assert.deepEqual(read(to, 'src/data/site.json'), { links: {} });
+});
+
+// minute m: Ghostlane holds m MB at the end of its silence
+const minutes = (mib, n = 12) => [[0, 99, null, null, 0], ...Array.from({ length: n }, (_, i) => [i + 1, mib * (i + 1), mib * 20, 3, 0])];
+const HOURS = {
+  version: '1.0.901',
+  run: 'https://github.com/ghostlane-project/ghostlane/actions/runs/3',
+  line: 'reality',
+  engines: { ghostlane: '1.0.901', xray: '26.1.1', singbox: '<script>' },
+  hours: { ghostlane: minutes(1), xray: minutes(2), evil: minutes(1), mihomo: [[0, 1, null, null, 0]] },
+};
+
+test('the hours: one middle value for every five minutes, without the start, and only numbers and known names', () => {
+  const found = hoursOf(readHours(JSON.stringify(HOURS), 'here'));
+  assert.deepEqual(found, {
+    version: '1.0.901', run: HOURS.run, line: 'reality', engines: { ghostlane: '1.0.901', xray: '26.1.1' },
+    every: 5, minutes: 12, points: { ghostlane: [3, 8, 11.5], xray: [6, 16, 23] },
+  });
+  const bad = structuredClone(HOURS);
+  bad.run = 'https://evil.example/';
+  bad.hours.ghostlane.push([13, '<img>', 1, 1, 0], [14, -1, 1, 1, 0], [1e9, 1, 1, 1, 0], [2.5, 1, 1, 1, 0], [15, 1], null);
+  const read_ = hoursOf(readHours(JSON.stringify(bad), 'here'));
+  assert.equal(read_.run, null);
+  assert.equal(read_.minutes, 12);
+  assert.ok(!/<|evil/.test(JSON.stringify(read_)));
+  for (const wrong of [{}, { ...HOURS, version: '<b>' }, { ...HOURS, line: 'nonsense' }, { ...HOURS, hours: [] }]) {
+    assert.throws(() => readHours(JSON.stringify(wrong), 'here'), /here: not a measurement of hours/);
+  }
+  assert.equal(hoursOf(readHours(JSON.stringify({ ...HOURS, hours: { xray: minutes(1) } }), 'here')), null);
+});
+
+test('the hours come from the newest release that has them, are optional, and are among the files', async () => {
+  const folder = data();
+  const without = summary(await releases(['1.0.901', '1.0.900'], folder));
+  assert.equal(without.hours, null);
+  for (const version of ['1.0.899', '1.0.900']) {
+    fs.mkdirSync(path.join(folder, version), { recursive: true });
+    fs.writeFileSync(path.join(folder, version, 'ghostlane-speed-hours.json'), JSON.stringify({ ...HOURS, version }));
+  }
+  const said = summary(await releases(['1.0.901', '1.0.900', '1.0.899'], folder));
+  assert.equal(said.version, '1.0.901');
+  assert.equal(said.hours.version, '1.0.900');
+  assert.deepEqual(said.files.filter((f) => f.name === 'ghostlane-speed-hours.json').map((f) => f.version), ['1.0.900', '1.0.899']);
+});
+
+test('what the page says of a minute is what scripts/speed/hours.py does', () => {
+  const script = fs.readFileSync(path.join(root, 'scripts/speed/hours.py'), 'utf8');
+  const { pages, down, up, opened } = METHOD.minute;
+  assert.match(script, new RegExp(`^PAGES, DOWN, UP, NEW = ${pages}, ${down}, ${up}, ${opened}$`, 'm'));
 });
 
 test('the method the page states is the one the scripts and docs/speed.md state', () => {

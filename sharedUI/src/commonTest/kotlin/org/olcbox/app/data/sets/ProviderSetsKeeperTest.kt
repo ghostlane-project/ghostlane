@@ -132,6 +132,15 @@ class ProviderSetsKeeperTest {
 
     private val day = 24L * 60 * 60 * 1000
 
+    @Test fun theGroupsOfListsAreLeftWhereTheyStand() = runTest {
+        val store = Store()
+        store.files["0123.groups"] = ByteArray(1)
+        store.files["0123.groups.partial"] = ByteArray(1)
+        store.files["4567.dat"] = ByteArray(1)
+        ProviderSetsKeeper(store, HttpGeoFiles(), { 0L }).keep(LocationBundleV4())
+        assertEquals(setOf("0123.groups", "0123.groups.partial"), store.files.keys)
+    }
+
     @Test fun theSetsAreDownloadedOnceAndKeptUnderNamesOfTheAppsOwn() = runTest {
         assertNull(keeper.ready(sets))
         keeper.keep(bundle(sets, sets, null))

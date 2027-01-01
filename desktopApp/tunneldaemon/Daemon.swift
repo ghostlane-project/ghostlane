@@ -44,10 +44,10 @@ final class Daemon {
     // `hold` (a hold that goes with its tunnel), `release` of a kill switch
     // under a tunnel that stays held, and `passing` in every reply; 7 = a `tun`
     // without `socks` and `mapdns` (the daemon's own utun) and `take`, which hands
-    // it to the engine. The numbers keep their meaning: `start` of 2 to 4 is the verb that was deleted, and the
+    // it to the engine; 8 = `line-say`, one line to the running line's stdin. The numbers keep their meaning: `start` of 2 to 4 is the verb that was deleted, and the
     // app reads the number back to tell this daemon from an older one that
     // would silently drop a field.
-    static let protocolVersion = 7
+    static let protocolVersion = 8
 
     private let child: TunnelChild
     private let line: LineChild
@@ -144,7 +144,7 @@ final class Daemon {
         // Who asks, by the kernel's word, before anything is read of what is asked.
         if !(tunnelUp || hold.stands) { owner = nil }
         if line.pid == nil { lineOwner = nil }
-        let standing = verb == "line-stop" ? lineOwner : owner
+        let standing = verb == "line-stop" || verb == "line-say" ? lineOwner : owner
         if let why = CallerPolicy.refusal(verb: verb, caller: user, console: consoleUser(), owner: standing) {
             return failure("refused: \(why)")
         }
@@ -186,6 +186,8 @@ final class Daemon {
         case "line-stop":
             line.stop()
             return status()
+        case "line-say":
+            return sayToLine(object, as: user)
         case "release":
             // The kill switch turned off. Under a tunnel that runs the hold
             // stays and goes with it from now on; with none it goes at once.
@@ -238,6 +240,21 @@ final class Daemon {
         } catch {
             let text = (error as? DaemonError)?.text ?? error.localizedDescription
             return failure(text)
+        }
+    }
+
+    /// One line for the running line's stdin, from the user who started it and
+    /// from nobody else, root included: no program of root's has a use for it.
+    private func sayToLine(_ object: [String: Any], as user: uid_t?) -> Data {
+        guard let user, user == lineOwner else { return failure("the line is not this user's") }
+        guard let pid = object["pid"] as? Int, let text = object["line"] as? String else {
+            return failure("a line-say names the program and the line")
+        }
+        do {
+            try line.say(text, to: Int32(truncatingIfNeeded: pid))
+            return status()
+        } catch {
+            return failure((error as? DaemonError)?.text ?? error.localizedDescription)
         }
     }
 

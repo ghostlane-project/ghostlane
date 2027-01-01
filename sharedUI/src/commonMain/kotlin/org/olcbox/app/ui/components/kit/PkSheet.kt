@@ -63,6 +63,8 @@ fun PkSheetSurface(
     subtitle: String?,
     modifier: Modifier = Modifier,
     showHandle: Boolean = true,
+    /** A control at the title's end, for a sheet that does something to what it names. */
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalPkPalette.current
@@ -96,25 +98,35 @@ fun PkSheetSurface(
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = pkDisplaySp(22),
-                    lineHeight = pkDisplaySp(28),
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp
-                ),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = pkTied(subtitle.uppercase()),
-                    style = pkMono(10, 1.0),
-                    color = palette.textDim,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
+            val heading: @Composable () -> Unit = {
+                Column {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = pkDisplaySp(22),
+                            lineHeight = pkDisplaySp(28),
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.3).sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    if (!subtitle.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = pkTied(subtitle.uppercase()),
+                            style = pkMono(10, 1.0),
+                            color = palette.textDim,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            if (action == null) {
+                heading()
+            } else {
+                // Beside the title where both are whole, under it where they are not.
+                PkNameLine(name = heading, end = action, modifier = Modifier.fillMaxWidth(), nameLines = 3)
             }
             Spacer(Modifier.height(16.dp))
             // What is left of the screen's height, and no more. A sheet is as tall
@@ -143,6 +155,8 @@ fun PkBottomSheet(
      * which App Review wants answered before the system's own question.
      */
     dismissible: Boolean = true,
+    /** See [PkSheetSurface]. */
+    action: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     // A sheet that may not be waved away must not move at all. Material hides
@@ -181,6 +195,7 @@ fun PkBottomSheet(
             subtitle = subtitle,
             modifier = Modifier.pkNoPullByWheel(),
             showHandle = dismissible,
+            action = action,
             content = content
         )
     }

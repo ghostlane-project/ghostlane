@@ -178,7 +178,7 @@ private class DesktopAppDependencies(ownsMachine: Boolean) {
     private val locationsDataSource = JvmLocationsDataSourceImpl()
     val configImporter = JvmConfigImporter()
 
-    val locationsRepository = LocationsRepositoryImpl(locationsDataSource)
+    val locationsRepository = LocationsRepositoryImpl(locationsDataSource, listGroups = DesktopProviderSets.listGroups())
     val updateService = AppUpdateService()
     val updateSettingsStore = JvmUpdateSettingsStore()
     val updateInstaller = JvmUpdateInstaller()
@@ -191,7 +191,8 @@ private class DesktopAppDependencies(ownsMachine: Boolean) {
         locationsRepository = locationsRepository,
         configImporter = configImporter,
         logExporter = JvmLogExporter(),
-        providerSets = DesktopProviderSets.keeper()
+        providerSets = DesktopProviderSets.keeper(),
+        listSets = DesktopProviderSets.listSets()
     )
 
     val locationViewModel = LocationViewModel(locationsRepository, ownRequestWay = { vpnManager.ownRequestWay() })
@@ -656,7 +657,11 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         onDispose { }
     }
 
-    val trayServer = TrayRow.serverName(trayHomeState.selectedLocation?.fullName)
+    // By a list's rules no one server is in use, and the selected one only says which list.
+    val trayByRules = DesktopText.ByRules.text()
+    val trayServer = TrayRow.serverName(
+        if (trayHomeState.byRules) trayByRules else trayHomeState.selectedLocation?.fullName
+    )
     val trayWord = trayStatus.text().replaceFirstChar { it.titlecase() }
     val trayLine = when {
         trayPickServer -> DesktopText.PickServer.text().replaceFirstChar { it.titlecase() }
@@ -807,7 +812,8 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
             val routingSettings by dependencies.homeViewModel.routingSettings.collectAsState()
             // One card for the settings and for the home screen's line about it.
             val listRoutingCard = selectedServerProviderRoutingCard(
-                selected = homeState.selectedLocation,
+                // By a list's rules its routing profile does not apply.
+                selected = homeState.selectedLocation.takeUnless { homeState.byRules },
                 routing = routingSettings,
                 settings = subscriptionSettings,
                 offered = RoutingMode.entries,

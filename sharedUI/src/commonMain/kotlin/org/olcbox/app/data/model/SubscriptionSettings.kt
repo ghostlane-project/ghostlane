@@ -70,6 +70,15 @@ data class PinnedLocation(
     )
 }
 
+/** The member chosen in a group of a list: the list by its address, the others by their names in it. */
+@Serializable
+data class GroupChoice(
+    @SerialName("subscription_url")
+    val subscriptionUrl: String,
+    val group: String,
+    val member: String
+)
+
 @Serializable
 data class SubscriptionSettings(
     /** Choose once before connecting; keep the native core for each transport. */
@@ -166,14 +175,52 @@ data class SubscriptionSettings(
      * address. A provider's profile applies unless the list is here.
      */
     @SerialName("provider_routing_off_urls")
-    val providerRoutingOffUrls: Set<String> = emptySet()
+    val providerRoutingOffUrls: Set<String> = emptySet(),
+
+    /**
+     * The members the person chose in their lists' groups, the newest last. One
+     * whose member is gone stays: it may come back, and until it does the group
+     * starts where its author wrote.
+     */
+    @SerialName("group_choices")
+    val groupChoices: List<GroupChoice> = emptyList(),
+
+    /**
+     * The lists that go by their own rules, by address: which server carries what is the list's
+     * say, not the active entry's. A property of the list, so the active entry stays an entry of
+     * it, for everything that names, refreshes or shares by that. Ask [goesByRules], not this.
+     */
+    @SerialName("lists_by_rules")
+    val listsByRules: Set<String> = emptySet(),
+
+    /** The person's own sites of their lists, the newest last: they stand before every rule of the list. */
+    @SerialName("own_sites")
+    val ownSites: List<OwnSite> = emptyList()
 ) {
     fun normalized(): SubscriptionSettings = copy(
         updateIntervalHours = updateIntervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS),
         lowestSubscriptionUrls = lowestSubscriptionUrls.addresses(),
         foldedSubscriptionUrls = foldedSubscriptionUrls.addresses(),
         providerRoutingOffUrls = providerRoutingOffUrls.addresses(),
+        listsByRules = listsByRules.addresses(),
         transportFilter = transportFilter?.trim()?.takeIf(String::isNotEmpty),
+        ownSites = ownSites
+            .map { it.copy(subscriptionUrl = ListAddress.of(it.subscriptionUrl.trim()).address) }
+            .filter { it.subscriptionUrl.isNotEmpty() && it.site.isNotEmpty() }
+            // One way to a site of a list, the last one written, and no more of a list than it holds.
+            .associateBy { it.subscriptionUrl to it.site }
+            .values
+            .groupBy { it.subscriptionUrl }
+            .values
+            .flatMap { it.takeLast(OwnSite.PER_LIST) },
+        groupChoices = groupChoices
+            .map { it.copy(subscriptionUrl = ListAddress.of(it.subscriptionUrl.trim()).address) }
+            .filter { it.subscriptionUrl.isNotEmpty() && it.group.isNotEmpty() && it.member.isNotEmpty() }
+            // One choice to a group of a list, the last one written.
+            .associateBy { it.subscriptionUrl to it.group }
+            .values
+            .toList()
+            .takeLast(MAX_GROUP_CHOICES),
         pinnedLocations = pinnedLocations
             .map { it.normalized() }
             .filter { it.name.isNotEmpty() }
@@ -256,7 +303,70 @@ data class SubscriptionSettings(
             lowestSubscriptionUrls = lowestSubscriptionUrls - url,
             foldedSubscriptionUrls = foldedSubscriptionUrls - url,
             providerRoutingOffUrls = providerRoutingOffUrls - url,
+            groupChoices = groupChoices.filterNot { it.subscriptionUrl.trim() == url },
+            listsByRules = listsByRules - url,
+            ownSites = ownSites.filterNot { it.subscriptionUrl.trim() == url },
             pinnedLocations = pinnedLocations.filterNot { it.subscriptionUrl.trim() == url }
+        ).normalized()
+    }
+
+    /** The members chosen in the groups of the list at [subscriptionUrl], by group. */
+    fun groupChoicesOf(subscriptionUrl: String): Map<String, String> {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        return groupChoices.filter { it.subscriptionUrl == url }.associate { it.group to it.member }
+    }
+
+    /** With [member] chosen in [group] of the list at [subscriptionUrl]; with none, the group as its author wrote it. */
+    fun withGroupChoice(subscriptionUrl: String, group: String, member: String?): SubscriptionSettings {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        val rest = groupChoices.filterNot { it.subscriptionUrl == url && it.group == group }
+        val chosen = if (member == null) rest else rest + GroupChoice(url, group, member)
+        return copy(groupChoices = chosen).normalized()
+    }
+
+    /** The person's own sites of the list at [subscriptionUrl], the newest last. */
+    fun ownSitesOf(subscriptionUrl: String): List<OwnSite> {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        return ownSites.filter { it.subscriptionUrl == url }
+    }
+
+    /**
+     * With [site] of the list at [subscriptionUrl] going [to], or, with none, as the list has it.
+     * A list that is full takes no new site and keeps the ones it has.
+     */
+    fun withOwnSite(subscriptionUrl: String, site: String, to: GroupTarget?): SubscriptionSettings {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        val of = ownSitesOf(url)
+        val known = of.indexOfFirst { it.site == site }
+        if (to != null && known < 0 && of.size >= OwnSite.PER_LIST) return this
+        val changed = when {
+            to == null -> of.filterNot { it.site == site }
+            // A changed one stays where it stood in the screen that lists them.
+            known >= 0 -> of.toMutableList().also { it[known] = OwnSite(url, site, to) }
+            else -> of + OwnSite(url, site, to)
+        }
+        return copy(ownSites = ownSites.filterNot { it.subscriptionUrl == url } + changed).normalized()
+    }
+
+    /** With the list at [subscriptionUrl] going by its rules, or by a server of it. */
+    fun withListByRules(subscriptionUrl: String, byRules: Boolean): SubscriptionSettings {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        if (url.isEmpty()) return this
+        return copy(listsByRules = if (byRules) listsByRules + url else listsByRules - url).normalized()
+    }
+
+    /** The choices of the list at [from] and the way it goes, under [to], where its host says the list lives now. */
+    fun withListMoved(from: String, to: String): SubscriptionSettings {
+        val old = ListAddress.of(from.trim()).address
+        val new = ListAddress.of(to.trim()).address
+        if (old == new) return this
+        if (old !in listsByRules && groupChoices.none { it.subscriptionUrl == old } &&
+            ownSites.none { it.subscriptionUrl == old }
+        ) return this
+        return copy(
+            ownSites = ownSites.map { if (it.subscriptionUrl == old) it.copy(subscriptionUrl = new) else it },
+            listsByRules = if (old in listsByRules) listsByRules - old + new else listsByRules,
+            groupChoices = groupChoices.map { if (it.subscriptionUrl == old) it.copy(subscriptionUrl = new) else it }
         ).normalized()
     }
 
@@ -286,6 +396,9 @@ data class SubscriptionSettings(
          * whole point is that there are few — and a bound on what is written.
          */
         const val MAX_PINNED = 48
+
+        /** Several lists' worth of groups, each chosen in: past it the oldest choice goes. */
+        const val MAX_GROUP_CHOICES = 1_000
 
         /** Offered in the picker; anything else is reachable by neither. */
         val INTERVAL_CHOICES = listOf(1, 3, 6, 12, 24, 48, 168)

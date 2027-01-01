@@ -2,6 +2,7 @@ package org.olcbox.app.data.datasource
 
 import android.content.Context
 import org.olcbox.app.data.repository.LocationsRepository
+import org.olcbox.app.data.sets.AndroidProviderSets
 
 /**
  * The one location repository of the process.
@@ -18,7 +19,10 @@ object AndroidLocations {
 
     fun repository(context: Context): LocationsRepository =
         instance ?: synchronized(this) {
-            instance ?: LocationsRepositoryImpl(LocationsDataSourceImpl(context.applicationContext))
+            instance ?: LocationsRepositoryImpl(
+                LocationsDataSourceImpl(context.applicationContext),
+                listGroups = AndroidProviderSets.listGroups(context.applicationContext)
+            )
                 .also { instance = it }
         }
 }

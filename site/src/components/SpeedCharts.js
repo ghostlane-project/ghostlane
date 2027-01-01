@@ -93,13 +93,30 @@ const KINDS = {
   many_wait: { of: (t) => t.m.map((r) => [r[0], r[3]]), unit: 'ms', log: true },
 };
 const NAMES = { g: 'mem', o: 'open' };
+/**
+ * Memory over hours: x is in hours, a point for every `step` of them. The axis has a mark at every hour, the pointer
+ * and the keys go from point to point, and with nothing pointed at the last values are said.
+ */
+const overHours = (step, length, words) => ({
+  of: (t) => t,
+  unit: 'mb',
+  length,
+  marks: Array.from({ length: Math.floor(length) + 1 }, (_, i) => i),
+  snap: (x) => Math.min(length, Math.max(step, Math.round(x / step) * step)),
+  mark: (x) => `${x} ${words.units.h}`,
+  moment: (x) => {
+    const minutes = Math.round(x * 60);
+    return `${Math.floor(minutes / 60)} ${words.units.h} ${minutes % 60} ${words.units.min}`;
+  },
+  rest: [`${length} ${words.units.h}`, (list) => list.at(-1)?.[1]],
+});
 
 const nice = (v) => {
   const p = 10 ** Math.floor(Math.log10(v));
   return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map((x) => x * p).find((x) => x >= v) ?? v;
 };
 
-function TimeChart({ data, kind, engines, title, words, lang, previous, height = 200 }) {
+function TimeChart({ data, kind, spec, engines, title, words, lang, previous, height = 200 }) {
   const box = useRef(null);
   const [width, setWidth] = useState(0);
   const [at, setAt] = useState(null);
@@ -111,7 +128,9 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
     watcher.observe(box.current);
     return () => watcher.disconnect();
   }, []);
-  const { of, unit, dots, log: always, logFrom } = KINDS[kind];
+  const {
+    of, unit, dots, log: always, logFrom, length: span, marks, snap = (v) => v, mark: said, moment: momentOf, rest,
+  } = spec ?? KINDS[kind];
   const sets = engines.filter((e) => data[e]).map((engine) => [engine, data[engine].map((t) => of(t).filter((p) => p[1] !== null))]);
   const all = sets.flatMap(([, tries]) => tries.flat());
   // the room is held before the chart is drawn, so that a scroll to it lands
@@ -120,7 +139,7 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
   const most = Math.max(...values);
   const log = always || (logFrom && most > logFrom);
   const runs = Math.max(...sets.map(([, tries]) => tries.length));
-  const length = Math.max(...all.map((p) => p[0])) * 1.01 || 1;
+  const length = span ?? (Math.max(...all.map((p) => p[0])) * 1.01 || 1);
   const gap = length * 0.05;
   const left = 46;
   const right = 6;
@@ -139,18 +158,18 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
   const end = (run) => (kind === 'start' ? `${Math.round(length) + 1}` : `${Math.round(length)} ${words.units.s}`);
   const near = (list, value) => list.reduce((best, p) => (!best || Math.abs(p[0] - value) < Math.abs(best[0] - value) ? p : best), null);
   const rows = at ? sets.map(([engine, tries]) => [engine, near(tries[at.run] ?? [], at.x)]).filter(([, p]) => p) : [];
-  const moment = at && (kind === 'start' ? `${words.units.start} ${Math.round(at.x) + 1}` : `${Math.round(at.x)} ${words.units.s}`);
+  const moment = at && (momentOf?.(at.x) ?? (kind === 'start' ? `${words.units.start} ${Math.round(at.x) + 1}` : `${Math.round(at.x)} ${words.units.s}`));
   // with nothing pointed at: what the whole chart comes to, of memory its highest point
   const sum = unit === 'mb' ? 'most' : 'middle';
   const sums = sets.map(([engine, tries]) => {
     const found = tries.flat().map((p) => p[1]).sort((a, b) => a - b);
-    return [engine, found[sum === 'most' ? found.length - 1 : found.length >> 1]];
+    return [engine, rest ? rest[1](tries[0]) : found[sum === 'most' ? found.length - 1 : found.length >> 1]];
   }).filter(([, value]) => value !== undefined);
   const move = (event) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const f = ((event.clientX - rect.left - left) / (W - left - right)) * (runs * length + (runs - 1) * gap);
     const run = Math.max(0, Math.min(runs - 1, Math.floor(f / (length + gap))));
-    setAt({ run, x: Math.max(0, Math.min(length, f - run * (length + gap))) });
+    setAt({ run, x: snap(Math.max(0, Math.min(length, f - run * (length + gap)))) });
   };
   const key = (event) => {
     const step = length / (event.shiftKey ? 10 : 60);
@@ -165,7 +184,7 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
     event.preventDefault();
     if (to > length && run < runs - 1) { run += 1; to = 0; }
     if (to < 0 && run > 0) { run -= 1; to = length; }
-    setAt({ run, x: Math.max(0, Math.min(length, to)) });
+    setAt({ run, x: snap(Math.max(0, Math.min(length, to))) });
   };
   const label = `${title}${words.comma}${words.units[unit]}`;
   return (
@@ -192,8 +211,14 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
           ))}
           {Array.from({ length: runs }, (_, run) => (
             <g key={run}>
-              <text x={x(0, run)} y={height - 4}>{kind === 'start' ? '1' : `0 ${words.units.s}`}</text>
-              <text x={x(length, run)} y={height - 4} textAnchor="end">{end(run)}</text>
+              {marks ? marks.map((v) => (
+                <text key={v} x={x(v, run)} y={height - 4} textAnchor={v === 0 ? 'start' : v === length ? 'end' : 'middle'}>{said(v)}</text>
+              )) : (
+                <>
+                  <text x={x(0, run)} y={height - 4}>{kind === 'start' ? '1' : `0 ${words.units.s}`}</text>
+                  <text x={x(length, run)} y={height - 4} textAnchor="end">{end(run)}</text>
+                </>
+              )}
               {run > 0 && <line className="bm-grid-line" x1={x(-gap / 2, run)} x2={x(-gap / 2, run)} y1={top} y2={height - bottom} />}
             </g>
           ))}
@@ -204,7 +229,7 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
         </svg>
       )}
       <div className="bm-tip" aria-live={at ? 'polite' : 'off'}>
-        <b>{at ? moment : words.units[sum]}</b>
+        <b>{at ? moment : rest?.[0] ?? words.units[sum]}</b>
         {(at ? rows.map(([engine, p]) => [engine, p[1]]) : sums).map(([engine, value]) => (
           <span key={engine}><i style={{ background: colorOf(engine) }} />{engine === 'previous' ? previous : TITLES[engine]} {number(value, lang)}</span>
         ))}
@@ -223,6 +248,20 @@ export function LoadChart({ version, protocol, kind, title, words, lang }) {
       <figcaption>{title}{words.comma}{words.units.mb}</figcaption>
       {!data && <p className="bm-dim">{failed ? words.failed : words.loading}</p>}
       {data && <TimeChart key={protocol} data={data} kind={NAMES[kind]} engines={FOUR} title={title} words={words} lang={lang} />}
+    </figure>
+  );
+}
+
+/** The memory of every engine over the hours: {every, minutes, points: {engine: [MB]}}. */
+export function HoursChart({ hours, title, words, lang }) {
+  const data = Object.fromEntries(Object.entries(hours.points)
+    .map(([engine, values]) => [engine, [values.map((v, i) => [Math.min(hours.minutes, (i + 1) * hours.every) / 60, v])]]));
+  const engines = FOUR.filter((e) => data[e]);
+  return (
+    <figure className="bm-figurebox">
+      <figcaption>{title}{words.comma}{words.units.mb}</figcaption>
+      <Legend engines={engines} />
+      <TimeChart data={data} spec={overHours(hours.every / 60, hours.minutes / 60, words)} engines={engines} title={title} words={words} lang={lang} />
     </figure>
   );
 }

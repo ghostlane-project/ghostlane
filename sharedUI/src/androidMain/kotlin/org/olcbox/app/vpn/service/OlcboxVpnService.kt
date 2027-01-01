@@ -63,6 +63,11 @@ import org.olcbox.app.net.SessionFailover
 import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.SilentLine
 import org.olcbox.app.net.SmartConnect
+import org.olcbox.app.net.core.GroupsCore
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.GroupsSession
+import org.olcbox.app.net.core.SessionGroupsControl
+import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportGroup
 import org.olcbox.app.net.TransportProbe
@@ -261,6 +266,17 @@ class OlcboxVpnService : VpnService() {
         override suspend fun stopTransportAndWait() = this@OlcboxVpnService.stopMobileAndWait()
         override suspend fun deviceHwid(): String? = deviceIdentityProvider.hwid()
         override suspend fun storedBundle(): LocationBundleV4 = this@OlcboxVpnService.storedBundle()
+        override suspend fun groupsLaunch(): GroupsLaunch? = this@OlcboxVpnService.groupsLaunch()
+        override fun appsOf(question: FlowQuestion): List<String> = this@OlcboxVpnService.appsOf(question)
+        override fun publishGroups(launch: GroupsLaunch?, session: GroupsSession?, core: GroupsCore?) {
+            OlcboxVpnState.groupsControl.value = if (launch == null || session == null || core == null) {
+                null
+            } else {
+                SessionGroupsControl(session, core, keep = { group, member ->
+                    repository.changeSubscriptionSettings { it.withGroupChoice(launch.url, group, member) }
+                })
+            }
+        }
         override fun requestTransportRecovery(reason: String, fullRestart: Boolean) =
             this@OlcboxVpnService.requestTransportRecovery(reason = reason, fullRestart = fullRestart)
     }
@@ -680,7 +696,7 @@ class OlcboxVpnService : VpnService() {
                         return@withLock
                     }
                     OlcboxVpnState.activeLocation = location.normalized()
-                    serverName = active.shownName()
+                    serverName = repository.groupsLaunch(stored)?.label ?: active.shownName()
                     // The user's own routing with the plan of the server's
                     // list laid under it. What is built is this; what the
                     // screens show and save stays the user's own.
@@ -962,7 +978,8 @@ class OlcboxVpnService : VpnService() {
         val current = outage?.another() ?: SessionFailover.Outage(startedAtMs = now, failedAttempts = 1)
         outage = current
         val enabled = try {
-            storedBundle().settings.normalized().smartConnect
+            // By its list's rules the session has no one line to leave: its groups do that.
+            storedBundle().settings.normalized().smartConnect && groupsLaunch() == null
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -979,6 +996,9 @@ class OlcboxVpnService : VpnService() {
         }
         return moved
     }
+
+    private suspend fun groupsLaunch(): GroupsLaunch? = repository.groupsLaunch(storedBundle())
+        ?.let { it.with(AndroidProviderSets.listSets(applicationContext).ready(it.url, it.groups)) }
 
     /**
      * Tries the lines [SessionFailover.candidates] names, in order, behind the
@@ -1508,6 +1528,14 @@ class OlcboxVpnService : VpnService() {
             }
         }
         return run
+    }
+
+    /** Android answers a VPN about the apps it carries, from Android 10 on. */
+    private fun appsOf(question: FlowQuestion): List<String> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
+        val uid = connectivityManager.getConnectionOwnerUid(question.protocol, question.app, question.destination)
+        if (uid == FlowOwner.UNKNOWN) return emptyList()
+        return packageManager.getPackagesForUid(uid)?.toList().orEmpty()
     }
 
     /** A question Android fails to answer (this is not the active VPN) refuses nothing. */

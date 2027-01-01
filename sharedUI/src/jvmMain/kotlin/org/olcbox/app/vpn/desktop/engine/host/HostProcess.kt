@@ -1,5 +1,14 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.olcbox.app.vpn.desktop.engine.LineRunner
 import java.io.IOException
 import java.nio.file.FileSystems
@@ -7,8 +16,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * ghostlane-engine as a child process.
@@ -16,9 +27,10 @@ import java.util.concurrent.TimeoutException
  * [run] is `run --session <file>`: the session is written into a directory
  * of its own that only the user reads, as a file of mode 0600 (on Unix the
  * engine refuses any other), and nothing secret is ever an argument. The
- * child's stdin is held open as a pipe and nothing is written to it: the
- * engine ends when it closes, so closing it is the stop that is asked for, and
- * an app that dies takes its engine with it. Its stdout is read line by line
+ * child's stdin is held open as a pipe: the engine ends when it closes, so
+ * closing it is the stop that is asked for, and an app that dies takes its
+ * engine with it. What is written to it are the commands of [command], one JSON
+ * object a line, each answered by a `reply` event. Its stdout is read line by line
  * as [HostEvent]s, its stderr as lines for people.
  *
  * [runBy] is the same run started by somebody else ([LineRunner]), whose the
@@ -33,7 +45,11 @@ internal class HostProcess private constructor(
     private val directory: Path,
     /** Its stdin is this app's to close, which is the stop it is asked for. Not so for a run of [runBy]. */
     private val stdinIsOurs: Boolean = true,
+    /** Where a run of [runBy] has its commands written: its runner, who holds the stdin. Null where it cannot. */
+    private val runner: LineRunner? = null,
 ) {
+    /** Whether [command] reaches this run. */
+    val takesCommands: Boolean get() = stdinIsOurs || runner != null
     /** What a run came to before it served. */
     sealed interface Start {
         /** It printed `ready`: every listener is bound. */
@@ -47,6 +63,13 @@ internal class HostProcess private constructor(
     }
 
     private val start = CompletableFuture<Start>()
+
+    /** The commands written and not yet answered, by their ids. */
+    private val asked = ConcurrentHashMap<Long, CompletableDeferred<HostEvent.Reply?>>()
+    private val lastId = AtomicLong()
+
+    /** Held while one line is written, so that two commands never mix. */
+    private val writing = Mutex()
 
     @Volatile private var lastEnded: HostEvent.Ended? = null
 
@@ -71,6 +94,49 @@ internal class HostProcess private constructor(
 
     /** Whether the end, when it comes, was asked for by [stop]. */
     val stopAsked: Boolean get() = stopping
+
+    /**
+     * Writes the command [name] with what [fields] add and waits for its reply, which is the answer
+     * when the engine took it. Null when it did not, when nothing came within [timeoutMs], when the
+     * run has ended, and for a run of [runBy] whose runner cannot write to it.
+     */
+    suspend fun command(
+        name: String,
+        fields: JsonObjectBuilder.() -> Unit = {},
+        timeoutMs: Long = COMMAND_WAIT_MS,
+    ): HostEvent.Reply? {
+        if (!takesCommands || stopping || !process.isAlive) return null
+        val id = lastId.incrementAndGet()
+        val reply = CompletableDeferred<HostEvent.Reply?>()
+        asked[id] = reply
+        return try {
+            val line = buildJsonObject {
+                put("id", id)
+                put("command", name)
+                fields()
+            }.toString()
+            if (!write(line)) return null
+            // The run may have ended between the question and here: then nobody will complete it.
+            if (!process.isAlive) null else withTimeoutOrNull(timeoutMs) { reply.await() }
+        } catch (_: IOException) {
+            null
+        } finally {
+            asked.remove(id)
+        }
+    }
+
+    private suspend fun write(line: String): Boolean = writing.withLock {
+        runner?.let { return it.say(process.pid(), line) }
+        withContext(Dispatchers.IO) {
+            process.outputStream.write((line + "\n").toByteArray(Charsets.UTF_8))
+            process.outputStream.flush()
+        }
+        true
+    }
+
+    private fun answer(reply: HostEvent.Reply) {
+        asked[reply.id ?: return]?.complete(reply.takeIf { it.ok })
+    }
 
     /**
      * Waits up to [timeoutMs] for the run to say whether it serves. Blocking:
@@ -117,6 +183,11 @@ internal class HostProcess private constructor(
                         runCatching { onOther(line.trim()) }
                         return@forEach
                     }
+                    // Answers to commands are whoever asked's, not news of the run.
+                    if (event is HostEvent.Reply) {
+                        answer(event)
+                        return@forEach
+                    }
                     when (event) {
                         is HostEvent.Ready -> start.complete(Start.Ready(event.inbounds))
                         is HostEvent.Ended -> lastEnded = event
@@ -128,6 +199,7 @@ internal class HostProcess private constructor(
         } catch (_: IOException) {
             // The stream closed under us: the process is being torn down.
         }
+        asked.values.forEach { it.complete(null) }
         // stdout is closed: the engine has ended, or is about to.
         waitFor(KILL_GRACE_MS)
         start.complete(Start.Ended(lastEnded, exitCode()))
@@ -144,6 +216,7 @@ internal class HostProcess private constructor(
         private const val STOP_GRACE_MS = 3_000L
         private const val TERMINATE_GRACE_MS = 2_000L
         private const val KILL_GRACE_MS = 2_000L
+        private const val COMMAND_WAIT_MS = 5_000L
 
         /**
          * Starts `run` over [session] (the session file's text). [onEvent]
@@ -197,7 +270,7 @@ internal class HostProcess private constructor(
                 remove(directory)
                 throw e
             }
-            val run = HostProcess(process, directory, stdinIsOurs = false)
+            val run = HostProcess(process, directory, stdinIsOurs = false, runner = runner.takeIf { it.takesLines })
             run.reader = daemon("ghostlane-engine-events") { run.readEvents(onEvent, onOther = onStderr) }
             return run
         }

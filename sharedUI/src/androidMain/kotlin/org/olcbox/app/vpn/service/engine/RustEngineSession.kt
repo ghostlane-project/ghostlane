@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn.service.engine
 
 import android.net.Network
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CancellationException
@@ -31,10 +32,16 @@ import org.olcbox.app.net.XrayConfig
 import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.withSetsHanded
 import org.olcbox.app.net.core.CoreBlockedOnly
+import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.core.CoreConfig
+import org.olcbox.app.net.core.CoreInbound
+import org.olcbox.app.net.core.tell
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.ProgramSupport
 import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreSupport
 import org.olcbox.app.net.core.lines.Reality
+import org.olcbox.app.vpn.FlowQuestion
 import org.olcbox.app.vpn.service.NotificationText
 import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.AndroidSocksProxySettings
@@ -53,6 +60,7 @@ import org.olcbox.app.vpn.rooms.RoomMemoryRecord
 import org.olcbox.app.vpn.rooms.fetchRoomList
 import org.olcbox.app.vpn.service.RustCore
 import org.olcbox.app.vpn.service.RustCoreBackend
+import org.olcbox.app.vpn.service.RustGroupsBackend
 import org.olcbox.app.vpn.service.RustOlcParams
 import org.olcbox.app.vpn.service.RustTunnel
 import java.io.File
@@ -146,10 +154,13 @@ internal class RustEngineSession(
         // Asked here as the service always did before it chose an engine: the rule files are written.
         routingFor(upstream)
         val backend = RustCore.backend
-        val isOlc = location.kind == LocationKind.Olcrtc
+        // By its list's rules the session is a core line over the list's servers, whatever the
+        // active entry is.
+        val groups = groupsLaunch()
+        val isOlc = groups == null && location.kind == LocationKind.Olcrtc
         // A room on a provider the app does not carry, which the build's external module takes
         // (OlcSession.external): run by the module, behind a port and a login of this start's own.
-        val isExternal = OlcSession.external(location.normalized())
+        val isExternal = groups == null && OlcSession.external(location.normalized())
         val tun = connectionMode == AndroidConnectionMode.Tun
         val port = if (isOlc && !isExternal) socksListenPort else if (tun) sessionCorePort.acquire() else socksListenPort
         return try {
@@ -161,7 +172,7 @@ internal class RustEngineSession(
             if (isExternal) check(tun) { EXTERNAL_PROXY_REFUSAL }
             RustProxyMode.refusal(tun = tun, isOlc = isOlc && !isExternal, listenHost = socksListenHost)?.let { error(it) }
             stopRustEngines()
-            if (isExternal) startExternal(location, upstream, port) else if (isOlc) startRustOlc(backend, location, upstream, requestedGeneration, port) else startRustLine(backend, location, upstream, port, tun)
+            if (isExternal) startExternal(location, upstream, port) else if (isOlc) startRustOlc(backend, location, upstream, requestedGeneration, port) else if (groups != null) startRustGroups(backend, groups, upstream, port, tun) else startRustLine(backend, location, upstream, port, tun)
             coroutineContext.ensureActive()
             true
         } catch (e: CancellationException) {
@@ -257,6 +268,54 @@ internal class RustEngineSession(
                 RustProxyMode.config(spec, port, socksListenHost, login, routing, geodata, verboseDebugLogs)
             }
         }
+        runRustLine(backend, json, geodataDir, port, login, tun, namesNetworkResolver)
+    }
+
+    /**
+     * A session that goes by its list's rules ([CoreGroups]): the list's servers, groups and rules in
+     * one core. No server is looked up or pinned here: the core does that as it dials, asking this
+     * network's resolvers, and its sockets are protected like any other.
+     */
+    private suspend fun startRustGroups(backend: RustCoreBackend, launch: GroupsLaunch, upstream: Network, port: Int, tun: Boolean) {
+        unbindProcessFromNetwork()
+        val login = SocksLogin.of(socksUsername, socksPassword)
+        val own = if (tun) {
+            CoreInbound.System(port, login ?: error("the Rust core needs the tun's SOCKS login"))
+        } else {
+            val listen = requireNotNull(RustProxyMode.listenAddress(socksListenHost)) { RustProxyMode.NOT_LOOPBACK_REFUSAL }
+            CoreInbound.Proxy(port, login = login, listen = listen)
+        }
+        val input = launch.input(
+            routing = routingFor(upstream),
+            resolvers = DirectDns.Servers(upstreamDnsAddresses(upstream)),
+            // Only from Android 10 can an app ask which app a connection is of.
+            programs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ProgramSupport.BY_NAME else ProgramSupport.NONE,
+        )
+        check(backend is RustGroupsBackend) { "the Rust core of this build cannot carry a list's rules" }
+        val session = CoreInbound.groups(input, CoreInbound.Plan(own), verboseDebugLogs)
+        session.notes.forEach(::addLog)
+        if (session.leftOut.isNotEmpty()) {
+            addLog("Rules: left out here: " + session.leftOut.entries.joinToString { "${it.key} ${it.value}" })
+        }
+        // The config names this network's resolver, so a change of network starts it again.
+        val programs: ((FlowQuestion) -> List<String>)? = if (session.namesPrograms) ({ appsOf(it) }) else null
+        runRustLine(backend, session.config, launch.sets.geodataDir, port, login, tun, namesNetworkResolver = true) { json, dir, protect, log, tunnel ->
+            backend.startGroupsCore(json, dir, protect, log, tunnel, programs)
+        }
+        session.tell(backend)
+        publishGroups(launch, session, backend)
+    }
+
+    private suspend fun runRustLine(
+        backend: RustCoreBackend,
+        json: String,
+        geodataDir: String?,
+        port: Int,
+        login: SocksLogin?,
+        tun: Boolean,
+        namesNetworkResolver: Boolean,
+        startCore: ((String, String?, (Int) -> Boolean, (Int, String) -> Unit, RustTunnel?) -> Unit)? = null
+    ) {
         waitForSocksPortReleased(port, socksReleaseQuickTimeoutMs)
         // No tun in proxy mode: nothing of the core's is looped back into it, so no socket needs protecting.
         val protectFd: (Int) -> Boolean = { fd -> !tun || host.protect(fd) }
@@ -266,7 +325,9 @@ internal class RustEngineSession(
         }
         val dir = geodataDir
         val tunnel = if (tun) RustTunnel(flowAdmission()) else null
-        if (dir != null) {
+        if (startCore != null) {
+            startCore(json, dir, protectFd, coreLog, tunnel)
+        } else if (dir != null) {
             // refilterDir and setsDir have asked that the engine is one.
             (backend as RustGeodataBackend).startCoreWithGeodata(json, dir, protectFd, coreLog, tunnel)
         } else {
@@ -593,6 +654,7 @@ internal class RustEngineSession(
 
     /** iOS's stop order: the olc client, then the xray core; each a no-op when it is not running. */
     private fun stopRustEngines() {
+        publishGroups(null, null, null)
         stopRustRoomKeeper()
         rustResetJob?.cancel()
         rustResetJob = null

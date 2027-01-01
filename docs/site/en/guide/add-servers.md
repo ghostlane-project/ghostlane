@@ -76,7 +76,7 @@ A `vpn://` key is pasted like a link. It may be AmneziaVPN's own, from which the
 | WireGuard or AmneziaWG `.conf` | One server for each `[Peer]` with an `Endpoint`. |
 | Xray config (JSON) | One config or an array of them, such as 3x-ui's `/json/…` or Remnawave's Xray JSON. |
 | sing-box config (JSON) | The servers are taken out of it. |
-| Clash config (YAML) | The servers, and the rules when the list comes from an `https://` address. |
+| Clash config (YAML) | The servers, and the [groups and rules](routing.md#by-the-lists-rules) when the list comes from an `https://` address. |
 
 From a config of another app only the servers are taken: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE. Its DNS, inbounds and routing are not used, and a server the app cannot use is left out without a message. The JSON has to be a whole config with its `outbounds`; one outbound on its own is not read. The details are on [the providers' page](../providers/list.md#what-is-taken-from-a-whole-config).
 

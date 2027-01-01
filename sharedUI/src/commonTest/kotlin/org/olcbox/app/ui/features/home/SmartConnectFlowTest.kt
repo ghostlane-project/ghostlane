@@ -27,6 +27,12 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.datasource.ListGroupsKeepingTest
+import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.ServerGroup
+import org.olcbox.app.data.sets.ListGroupsKeeper
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.vpn.VpnManager
@@ -127,6 +133,32 @@ class SmartConnectFlowTest {
             it.whitelistCheck = { whitelist }
             models += it
         }
+
+    @Test fun aListThatGoesByItsRulesIsStartedAsItIs() = runTest {
+        val disk = ListGroupsKeepingTest.Disk()
+        val groups = ListGroups(
+            listOf(ServerGroup("Main", GroupKind.SELECT, listOf(GroupTarget.Server("NL")), "NL")),
+            emptyList(), emptyList(), GroupTarget.Group("Main")
+        )
+        val keeper = ListGroupsKeeper(disk, Dispatchers.Unconfined)
+        keeper.put(sub, groups)
+        val source = MemorySource(
+            LocationBundleV4(
+                activeLocationId = reality.storageId,
+                locations = listOf(reality, hy2),
+                settings = SubscriptionSettings(autoUpdate = false, listsByRules = setOf(sub))
+            )
+        )
+        val repo = LocationsRepositoryImpl(source, listGroups = keeper)
+        val vpn = ProbingVpn(mapOf("us-reality" to false, "us-hy2" to true)).apply { takesGroups = true }
+        val vm = viewModel(repo, vpn)
+
+        vm.ToggleVpn()
+        until { vpn.starts == 1 }
+
+        assertEquals(emptyList(), vpn.probed)
+        assertEquals("us-reality", repo.getActiveLocationId())
+    }
 
     @Test fun theFirstTransportThatGetsThroughBecomesActiveAndIsRemembered() = runTest {
         val repo = repository(reality, hy2, room)
@@ -481,6 +513,7 @@ private class ProbingVpn(
     override val isConnected: StateFlow<Boolean> = MutableStateFlow(false)
     override val connectedSince = MutableStateFlow<Long?>(null)
     override val canProbeTransports: Boolean get() = true
+    override var takesGroups: Boolean = false
     override suspend fun probeTransport(locationConfig: LocationConfig): Boolean? {
         val id = when (locationConfig.name) {
             "US via RU | 0.1320TON/GB" -> "us-reality"

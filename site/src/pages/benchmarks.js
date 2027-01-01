@@ -8,7 +8,7 @@ import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import speed from '../data/speed.json';
 import { FOUR, LEVEL, NUMBERS, PROTOCOLS, STEP, STEP_LATER, TITLES, number, times, upTo } from '../speed-shared.mjs';
-import { HistoryChart, Legend, LoadChart, ProtocolCharts, RatioChart } from '../components/SpeedCharts';
+import { HistoryChart, HoursChart, Legend, LoadChart, ProtocolCharts, RatioChart } from '../components/SpeedCharts';
 
 const REPO = 'https://github.com/ghostlane-project/ghostlane';
 
@@ -68,6 +68,7 @@ const NOT_SHOWN = [
 ];
 
 const plural = (n, one, many) => (n % 10 === 1 && n % 100 !== 11 ? one : many);
+const hoursRu = (n) => (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'часа' : plural(n, 'час', 'часов'));
 
 const WORDS = {
   en: {
@@ -98,6 +99,13 @@ const WORDS = {
     peakOver: (name) => `Highest point over the load, ${name}`,
     peakOpen: (n) => `Highest point with ${n} connections`,
     protocol: 'Protocol',
+    hoursTitle: (n) => `${n === 5 ? 'Five' : n} hours in a row`,
+    hoursMinute: (n, line, m) => `Each engine ran for ${n} hours on a machine of its own, over ${line}, the same minute again and again: ${m.pages} pages one after another, eight downloads for ${m.down} s and an upload for ${m.up} s, ${m.opened} new connections that open, stay and go, then silence, as a phone is used and put away.`,
+    hoursHeld: (n, every, [from, to], others) => `At the end of the silence Ghostlane held ${from} MB after the first ${every} minutes and ${to} MB after ${n} hours; over the same time ${others}.`,
+    hoursOther: (name, from, to) => `${name} went from ${from} to ${to} MB`,
+    hoursSettled: 'No engine’s memory grows without end: by the last hour each holds about what it held halfway.',
+    hoursGrowing: (names) => `Memory was still growing in the last hour: ${names}.`,
+    hoursChart: 'Memory at the end of each minute’s silence',
     speed: 'Speed, and what it is for',
     one: 'One download, Gbit/s',
     eight: 'Eight downloads at once, Gbit/s',
@@ -142,7 +150,7 @@ const WORDS = {
     engines: 'Engines',
     loading: 'Loading the points…',
     failed: 'The points did not load. Reload the page.',
-    units: { middle: 'Middle', most: 'Highest', s: 's', start: 'start', gbit: 'Gbit/s', ms: 'ms', mb: 'MB', cpu: 's for 1 GB' },
+    units: { middle: 'Middle', most: 'Highest', s: 's', h: 'h', min: 'min', start: 'start', gbit: 'Gbit/s', ms: 'ms', mb: 'MB', cpu: 's for 1 GB' },
     progress: 'What changed in Ghostlane itself',
     progressLead: 'Each release is measured beside the one before it, on the same machine in the same run. What differs between them is our own work, for better or for worse.',
     progressMiddle: (v, n) => `Since ${v}: the middle of ${n} protocols.`,
@@ -215,6 +223,13 @@ const WORDS = {
     peakOver: (name) => `Самая высокая точка под нагрузкой, ${name}`,
     peakOpen: (n) => `Самая высокая точка при ${n} соединениях`,
     protocol: 'Протокол',
+    hoursTitle: (n) => `${n === 5 ? 'Пять' : n} ${hoursRu(n)} подряд`,
+    hoursMinute: (n, line, m) => `Каждый движок отработал ${n} ${hoursRu(n)} подряд на своей машине по ${line}. Одна и та же минута повторялась снова и снова: страницы одна за другой (${m.pages}), восемь загрузок ${m.down} с и отправка ${m.up} с, новые соединения (${m.opened}), которые открываются, держатся и закрываются, потом тишина, как когда телефоном попользовались и отложили.`,
+    hoursHeld: (n, every, [from, to], others) => `В конце тишины Ghostlane занимала ${from} МБ после первых ${every} минут и ${to} МБ после ${n} ${plural(n, 'часа', 'часов')}; за то же время ${others}.`,
+    hoursOther: (name, from, to) => `у ${name} было ${from}, стало ${to} МБ`,
+    hoursSettled: 'Ни у одного движка память не растёт без конца: в последний час каждый занимает примерно столько же, сколько в середине прогона.',
+    hoursGrowing: (names) => `В последний час память ещё росла: ${names}.`,
+    hoursChart: 'Память в конце тишины каждой минуты',
     speed: 'Скорость и зачем она',
     one: 'Одна загрузка, Гбит/с',
     eight: 'Восемь загрузок сразу, Гбит/с',
@@ -259,7 +274,7 @@ const WORDS = {
     engines: 'Движки',
     loading: 'Загружаю точки…',
     failed: 'Точки не загрузились. Обновите страницу.',
-    units: { middle: 'Середина', most: 'Самое большое', s: 'с', start: 'запуск', gbit: 'Гбит/с', ms: 'мс', mb: 'МБ', cpu: 'с на 1 ГБ' },
+    units: { middle: 'Середина', most: 'Самое большое', s: 'с', h: 'ч', min: 'мин', start: 'запуск', gbit: 'Гбит/с', ms: 'мс', mb: 'МБ', cpu: 'с на 1 ГБ' },
     progress: 'Что менялось в самой Ghostlane',
     progressLead: 'Каждый выпуск измеряется рядом с предыдущим, на той же машине и в том же прогоне. Разница между ними это наша собственная работа, к лучшему или к худшему.',
     progressMiddle: (v, n) => `С версии ${v}: середина по ${n} протоколам.`,
@@ -332,6 +347,13 @@ const WORDS = {
     peakOver: (name) => `بالاترین نقطه زیر بار، ${name}`,
     peakOpen: (n) => `بالاترین نقطه با ${n} اتصال`,
     protocol: 'پروتکل',
+    hoursTitle: (n) => `${n === 5 ? 'پنج' : n} ساعت پشت سر هم`,
+    hoursMinute: (n, line, m) => `هر موتور ${n} ساعت روی ماشین خودش با ${line} کار کرد و همان یک دقیقه بارها تکرار شد: ${m.pages} صفحه پشت سر هم، هشت دانلود به مدت ${m.down} ثانیه و یک آپلود به مدت ${m.up} ثانیه، ${m.opened} اتصال تازه که باز می‌شوند، می‌مانند و بسته می‌شوند، و بعد سکوت، مثل گوشی‌ای که از آن استفاده می‌کنند و کنارش می‌گذارند.`,
+    hoursHeld: (n, every, [from, to], others) => `در پایان سکوت، Ghostlane پس از ${every} دقیقهٔ اول ${from} مگابایت و پس از ${n} ساعت ${to} مگابایت حافظه داشت؛ در همین مدت ${others}.`,
+    hoursOther: (name, from, to) => `${name} از ${from} به ${to} مگابایت رسید`,
+    hoursSettled: 'حافظهٔ هیچ موتوری بی‌پایان رشد نمی‌کند: در ساعت آخر هر کدام تقریباً همان‌قدر نگه می‌دارد که در میانهٔ اجرا داشت.',
+    hoursGrowing: (names) => `حافظه در ساعت آخر هنوز رو به افزایش بود: ${names}.`,
+    hoursChart: 'حافظه در پایان سکوتِ هر دقیقه',
     speed: 'سرعت و فایدهٔ آن',
     one: 'یک دانلود، Gbit/s',
     eight: 'هشت دانلود هم‌زمان، Gbit/s',
@@ -376,7 +398,7 @@ const WORDS = {
     engines: 'موتورها',
     loading: 'در حال دریافت نقطه‌ها…',
     failed: 'نقطه‌ها دریافت نشدند. صفحه را دوباره بارگذاری کنید.',
-    units: { middle: 'میانه', most: 'بیشترین', s: 's', start: 'اجرای', gbit: 'Gbit/s', ms: 'ms', mb: 'MB', cpu: 's/GB' },
+    units: { middle: 'میانه', most: 'بیشترین', s: 's', h: 'h', min: 'min', start: 'اجرای', gbit: 'Gbit/s', ms: 'ms', mb: 'MB', cpu: 's/GB' },
     progress: 'در خود Ghostlane چه تغییر کرد',
     progressLead: 'هر انتشار در کنار انتشار پیش از خود، روی همان ماشین و در همان اجرا اندازه‌گیری می‌شود. تفاوت آن‌ها کار خود ماست، چه بهتر شده باشد چه بدتر.',
     progressMiddle: (v, n) => `از ${v}: میانهٔ ${n} پروتکل.`,
@@ -471,6 +493,38 @@ function Figure({ title, values, lang }) {
         {FOUR.slice(1).filter((e) => values[e] !== undefined).map((e) => <li key={e}>{TITLES[e]} {number(values[e], lang)}</li>)}
       </ul>
     </figure>
+  );
+}
+
+/** The hours: what a minute is made of, what each engine held at the start and at the end, and the chart. */
+function Hours({ hours, minute, words, lang }) {
+  const { points } = hours;
+  const n = hours.minutes / 60;
+  const ends = (engine) => [points[engine].find((v) => v !== null), points[engine].findLast((v) => v !== null)];
+  const engines = FOUR.filter((e) => points[e]);
+  const others = engines.slice(1).map((e) => words.hoursOther(TITLES[e], ...ends(e).map((v) => number(v, lang))));
+  // grows: the last hour holds more than a tenth over the hour halfway; said only of a run long enough to have both
+  const hour = 60 / hours.every;
+  const middle = (values) => [...values].sort((a, b) => a - b)[values.length >> 1];
+  const long = n >= 3;
+  const growing = !long ? [] : engines.filter((e) => {
+    const values = points[e].filter((v) => v !== null);
+    const from = Math.floor((values.length - hour) / 2);
+    return middle(values.slice(-hour)) > 1.1 * middle(values.slice(from, from + hour));
+  });
+  const versions = engines.slice(1).map((e) => `${TITLES[e]} ${hours.engines[e] ?? ''}`.trim()).join(', ');
+  return (
+    <section className="container" id="hours">
+      <h2>{words.hoursTitle(n)}</h2>
+      <p>{words.hoursMinute(n, nameOf(hours.line, words), minute)}</p>
+      <p>
+        {words.hoursHeld(n, hours.every, ends('ghostlane').map((v) => number(v, lang)), others.join(words.comma))}
+        {long && ` ${growing.length ? words.hoursGrowing(growing.map((e) => TITLES[e]).join(words.comma)) : words.hoursSettled}`}
+      </p>
+      <p className="bm-dim">{words.measured(hours.version, versions)}</p>
+      <HoursChart hours={hours} title={words.hoursChart} words={words} lang={lang} />
+      {hours.run && <p><a href={hours.run}>{words.run}</a></p>}
+    </section>
   );
 }
 
@@ -888,6 +942,8 @@ export default function Benchmarks() {
           )}
         </section>
 
+        {speed.hours && <Hours hours={speed.hours} minute={method.minute} words={words} lang={lang} />}
+
         {speed.progress && (
           <section className="container" id="progress">
             <h2>{words.progress}</h2>
@@ -928,7 +984,7 @@ export default function Benchmarks() {
         <section className="container">
           <h2>{words.not}</h2>
           <ul>
-            {NOT_SHOWN.filter((point) => !reality[point.until]).map((point) => <li key={point.id}>{point[lang]}</li>)}
+            {NOT_SHOWN.filter((point) => !reality[point.until] && !(point.id === 'hours' && speed.hours)).map((point) => <li key={point.id}>{point[lang]}</li>)}
           </ul>
           <p>{words.notEnd} <a href={`${REPO}/issues`}>{words.issues}</a>.</p>
         </section>

@@ -24,7 +24,8 @@ struct OlcboxIosApp: App {
             platformBridge: platformBridge,
             olcRtcBridge: olcRtcBridge,
             packetTunnelBridge: packetTunnelBridge,
-            lineProbeBridge: SwiftLineProbe()
+            lineProbeBridge: SwiftLineProbe(),
+            setsBridge: SwiftSetsConverter()
         )
         if #available(iOS 16.4, *) {
             TunnelCommands.session = appSession
@@ -781,6 +782,21 @@ final class PacketTunnelController: ObservableObject {
         }
     }
 
+    /// A message to the running extension and its reply; nil when nothing is
+    /// running, when the message could not be sent, and when the extension
+    /// has nothing to say to it.
+    func ask(_ message: Data, reply: @escaping @Sendable (Data?) -> Void) {
+        guard let session = manager?.connection as? NETunnelProviderSession,
+              session.status == .connected || session.status == .reasserting
+        else { return reply(nil) }
+        do {
+            try session.sendProviderMessage(message) { reply($0) }
+        } catch {
+            log.error("provider message failed: \(error.localizedDescription, privacy: .public)")
+            reply(nil)
+        }
+    }
+
     /// Waits for the system to let go of the previous tunnel.
     ///
     /// `stopVPNTunnel()` only queues the request, and a start issued while the
@@ -1101,6 +1117,8 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
                 request.coreConfig,
                 to: container.appendingPathComponent("core.json")
             )
+            // Beside core.json: the extension tells its core these at every start.
+            try Self.handOver(request.choices, to: container.appendingPathComponent("choices.json"))
             // The other servers of the country, for the extension to go on with
             // when this one falls silent (LineKeeper), and no word of a move
             // that belongs to the session before.
@@ -1298,6 +1316,20 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: fields) else { return }
         Task { @MainActor in Self.controller.send(data) }
+    }
+
+    /// A question or an order about the groups of the running session
+    /// (`ExtensionGroupsCore`): answered once, with the extension's reply, and
+    /// with a failure where nothing runs or nothing was said.
+    func askExtension(message: String, callback: IosBridgeCallback) {
+        let answer = SendableCallback(callback: callback)
+        let data = Data(message.utf8)
+        Task { @MainActor in
+            Self.controller.ask(data) { reply in
+                let text = reply.flatMap { String(data: $0, encoding: .utf8) }
+                answer.callback.onResult(result: IosBridgeResult(success: text != nil, message: text))
+            }
+        }
     }
 
     /// What the system says, not what we asked for. See `systemConnected`.

@@ -105,6 +105,7 @@ The **[Benchmarks page](https://ghostlane-project.github.io/benchmarks/)** has t
 - **One tap to connect, and fast.** The core is written in Rust. It takes what your apps send straight from the system and carries it to your server, with no second program in between. The page of [every release](https://github.com/ghostlane-project/ghostlane/releases) has a table of each protocol's speed and memory, and the script that measures it is open: [docs/speed.md](docs/speed.md). [See it measured](#measured-in-the-open).
 - **Nothing beside the tunnel.** The [kill switch](https://ghostlane-project.github.io/guide/kill-switch/) is on iPhone, Mac, Windows and Linux; on Android the system's always-on VPN does it. Before a release, the Android, Windows, Mac and Linux builds are checked for leaks, DNS among them.
 - **Your rules.** [Which sites](https://ghostlane-project.github.io/guide/routing/) go through the VPN and which go direct; on Android and Windows, which apps too.
+- **A server for each kind of site.** A list made for Clash can bring groups: video through one country, a messenger through another, the rest through a third, all in one connection. [What goes where](https://ghostlane-project.github.io/guide/routing/#by-the-lists-rules) shows the server of every site and the rule that chose it.
 - **A dark and a light look**, a button in the iPhone's Control Centre, Shortcuts and Siri, a tile on Android. English, Russian, Chinese and Persian.
 
 ## The guide

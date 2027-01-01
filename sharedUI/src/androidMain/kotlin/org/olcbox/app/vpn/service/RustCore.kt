@@ -1,6 +1,7 @@
 package org.olcbox.app.vpn.service
 
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.core.GroupsCore
 import org.olcbox.app.vpn.FlowQuestion
 
 /**
@@ -88,6 +89,26 @@ interface RustCoreBackend {
 
     /** The olcRTC client's memory figures as one JSON line. */
     fun memoryStats(): String
+}
+
+/** What a session with groups asks of the engine beside [RustCoreBackend]; its [GroupsCore] calls are the session handle's. */
+interface RustGroupsBackend : GroupsCore {
+    /**
+     * [RustCoreBackend.startCore] for a config with groups: with [geodataDir] as the only directory
+     * the core reads geodata files from, and with [programs] asked whose each connection is (the
+     * names of the apps behind it) where a rule names apps.
+     */
+    fun startGroupsCore(
+        configJson: String,
+        geodataDir: String?,
+        protect: (Int) -> Boolean,
+        log: (level: Int, line: String) -> Unit,
+        tunnel: RustTunnel?,
+        programs: ((FlowQuestion) -> List<String>)?
+    )
+
+    /** `xray_sets_convert` of [request]; false where it could not write the files. Blocks, and needs no core. */
+    fun convertSets(request: String): Boolean
 }
 
 /**

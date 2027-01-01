@@ -28,6 +28,8 @@ internal class TunnelDaemonClient(
     suspend fun line(program: String, arguments: List<String>, output: String): DaemonReply =
         send(TunnelDaemonProtocol.lineRequest(program, arguments, output))
 
+    suspend fun lineSay(pid: Long, text: String): DaemonReply = send(TunnelDaemonProtocol.lineSayRequest(pid, text))
+
     suspend fun lineStop(): DaemonReply = send(TunnelDaemonProtocol.lineStopRequest())
 
     suspend fun status(): DaemonReply = send(TunnelDaemonProtocol.statusRequest())

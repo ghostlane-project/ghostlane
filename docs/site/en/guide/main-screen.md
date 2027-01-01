@@ -14,6 +14,8 @@ Pick a server and press **Connect**. The strip at the top shows the time, the tr
 - **Lowest latency** is a row at the top of a list. Press it and connect: the app measures for up to six seconds and takes the fastest. If that one fails, it tries the next, three at most. It does not join rooms to measure them.
 - **Smart connect** (on at first) uses the first protocol of your server that works. If none does, it takes another server from the list, of the same country first, with an olcRTC room last. If your server stops answering during a session, it moves to another of the same country. It says when it moves. In Proxy mode it does not notice a server that has only gone quiet. See [protocols](protocols.md#smart-connect).
 
+- **By the list's rules** is a card above the servers of a list made for Clash. It sends [each site through its own server](routing.md#by-the-lists-rules).
+
 If one protocol does not work, try another. **WebTunnel** looks like a visit to an ordinary website and can work where Reality or Hysteria2 is cut.
 
 ## Your plan and your provider

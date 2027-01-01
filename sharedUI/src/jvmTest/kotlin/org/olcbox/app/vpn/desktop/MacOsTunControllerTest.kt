@@ -230,6 +230,43 @@ class MacOsTunControllerTest {
         }
     }
 
+    // The helper holds the program's stdin: a line for it goes by the helper, with
+    // the process it is meant for, and only by a helper that says it can.
+    @Test fun aLineForTheProgramGoesThroughAHelperThatCanWriteIt() {
+        val child = ProcessBuilder("sleep", "30").start()
+        val said = Files.createTempFile("line-said", ".out")
+        fun started(protocol: Int) =
+            """{"ok":true,"state":"idle","logTail":"","protocol":$protocol,"hold":true,"line":${child.pid()},"program":"/x/engine"}"""
+        try {
+            withFakeDaemon(listOf(started(8), started(8))) { daemon ->
+                val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
+                runBlocking {
+                    controller.startLine(Path.of("/Users/a/bin/engine"), emptyList(), said)
+                    assertTrue(controller.takesLines)
+                    assertTrue(controller.say(child.pid(), "{\"command\":\"groups\"}"))
+                    assertFalse(controller.say(child.pid(), "x".repeat(4097)))
+                }
+                assertEquals(2, daemon.requests.size)
+                val asked = daemon.request(1)
+                assertEquals("\"line-say\"", asked["verb"].toString())
+                assertEquals("${child.pid()}", asked["pid"].toString())
+                assertEquals("\"{\\\"command\\\":\\\"groups\\\"}\"", asked["line"].toString())
+            }
+            withFakeDaemon(listOf(started(7))) { daemon ->
+                val controller = MacOsTunController({}, TunnelDaemonClient(daemon.path), { emptyList() })
+                runBlocking {
+                    controller.startLine(Path.of("/Users/a/bin/engine"), emptyList(), said)
+                    assertFalse(controller.takesLines)
+                    assertFalse(controller.say(child.pid(), "{}"))
+                }
+                assertEquals(listOf("line"), daemon.verbs)
+            }
+        } finally {
+            child.destroyForcibly()
+            Files.deleteIfExists(said)
+        }
+    }
+
     @Test fun aLineTheHelperWillNotRunIsAFailureThatSaysWhy() = withFakeDaemon(
         listOf("""{"ok":false,"error":"olcrtc-darwin-arm64 is not signed by this team","logTail":"","protocol":4}""")
     ) { daemon ->

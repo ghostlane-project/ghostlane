@@ -14,7 +14,9 @@ built from the files that hang on the releases' pages,
 `ghostlane-speed-results.json` (the table) and, where a release has it,
 `ghostlane-speed-series.json` ([the long measurement](#the-long-measurement), made by
 [`scripts/speed/series.py`](../scripts/speed/series.py) and
-[`series_page.py`](../scripts/speed/series_page.py)).
+[`series_page.py`](../scripts/speed/series_page.py)) and, where it has them,
+`ghostlane-speed-hours.json` ([every engine for hours](#hours), made by the workflow
+*Speed for hours* in `speed-hours.yml`, started by hand).
 [`site/scripts/speed.mjs`](../site/scripts/speed.mjs) collects them; the points of
 the charts are then at `/benchmarks/data/<version>/<protocol>.json` and the
 pictures of the releases at `/benchmarks-card/<version or latest>/`.
@@ -92,11 +94,12 @@ a short cable do not show:
 - **A server far away.** The same server over a line that is 40 ms there and back, carries
   300 Mbit/s and loses one packet of 200, each way (`netem` on a router of its own, a third
   network). Told is how long a page of 64 KB takes, connection and all, how much of the
-  line one download gets in eight seconds (which packets are lost is chance, and four say
-  little), and the engine's processor time for a gigabyte of it: at the speed of a home line
-  packets come one by one, and an engine cannot work on many at once as it does on the
-  cable. The systems of the servers send by BBR there, as most people set up theirs. A
-  computer without `netem` or BBR leaves these three out.
+  line one download gets in eleven seconds, and the engine's processor time for a gigabyte
+  of it: at the speed of a home line packets come one by one, and an engine cannot work on
+  many at once as it does on the cable. The systems of the servers send by BBR there, as
+  most people set up theirs. BBR stops for a moment every ten seconds, so a shorter time
+  would have that in it for one engine and not for another. A computer without `netem` or
+  BBR leaves these three out.
 
 What the engines carry is TLS 1.3, as nearly all of a person's traffic is: a
 real handshake, two short exchanges, and after them records of the right shape

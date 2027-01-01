@@ -13,7 +13,21 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * file the app names, and holds the program's stdin itself. It looks a moment
  * later whether the program still runs, and answers then.
  */
-internal class StandInHelper(override var blockStands: Boolean = true) : LineRunner {
+internal class StandInHelper(
+    override var blockStands: Boolean = true,
+    override val takesLines: Boolean = false,
+) : LineRunner {
+    /** What was handed to a program's stdin, with the process it was meant for. */
+    val saidTo = ConcurrentLinkedQueue<Pair<Long, String>>()
+
+    override suspend fun say(pid: Long, text: String): Boolean {
+        val process = ran.lastOrNull { it.pid() == pid && it.isAlive } ?: return false
+        saidTo += pid to text
+        process.outputStream.write((text + "\n").toByteArray())
+        process.outputStream.flush()
+        return true
+    }
+
     val ran = ConcurrentLinkedQueue<Process>()
 
     /** How many of the programs before it still ran when each was started: the helper has room for one. */

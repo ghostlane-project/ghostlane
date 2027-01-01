@@ -113,6 +113,13 @@ class HostEventsTest {
         assertEquals("eth0", events<HostEvent.Bound>().single().interfaceName)
         assertEquals(listOf("tun0" to true, "tun0" to false), events<HostEvent.Tunnel>().map { it.interfaceName to it.taken })
         assertEquals(HostFailure.Usage, events<HostEvent.Failed>().first().code)
+
+        assertEquals(listOf(true, false), events<HostEvent.SetsConverted>().map { it.ok })
+        val replies = events<HostEvent.Reply>()
+        assertEquals(listOf(1L, 2L, 3L, null), replies.map { it.id })
+        assertEquals("2", replies.first().result?.get("closed").toString())
+        assertNull(replies[1].result)
+        assertEquals("no balancer with `members` has this tag", replies[2].error)
     }
 
     @Test
@@ -132,6 +139,7 @@ class HostEventsTest {
             """{"event":"probe","ok":"yes","millis":null,"error":null}""",
             """{"event":"probe","ok":true,"millis":1.5,"error":null}""",
             """{"event":"bound","interface":null}""",
+            """{"event":"reply","id":1,"ok":true,"error":null,"result":[1]}""",
             """{"event":"ready","inbounds":[{"tag":"in"}]}""",
         )
         for (line in unreadable) {
@@ -159,6 +167,7 @@ class HostEventsTest {
     private fun kindOf(event: HostEvent): String = when (event) {
         is HostEvent.Version -> "version"
         is HostEvent.CheckConfig -> "check_config"
+        is HostEvent.SetsConverted -> "convert_sets"
         is HostEvent.Bound -> "bound"
         is HostEvent.Tunnel -> "tunnel"
         is HostEvent.Warning -> "warning"
@@ -166,6 +175,7 @@ class HostEventsTest {
         is HostEvent.Tunnel -> "tunnel"
         is HostEvent.SessionOpened -> "session_opened"
         is HostEvent.Log -> "log"
+        is HostEvent.Reply -> "reply"
         is HostEvent.Answer -> event.question.word
         is HostEvent.Failed -> "error"
         is HostEvent.Ended -> "ended"

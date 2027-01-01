@@ -80,6 +80,9 @@ internal sealed interface HostEvent {
     /** `check_config`: whether this build takes the session, and why not. */
     data class CheckConfig(val ok: Boolean, val diagnostics: List<Diagnostic>) : HostEvent
 
+    /** `convert_sets`: whether the sets named in the request are in its file, and why not. */
+    data class SetsConverted(val ok: Boolean, val error: String?) : HostEvent
+
     /** `bound`: the session's sockets leave by [interfaceName]. Before `ready`, and again when the way out moves. */
     data class Bound(val interfaceName: String) : HostEvent
 
@@ -104,6 +107,12 @@ internal sealed interface HostEvent {
     /** `log`: a line of the core, the room or the engine. */
     data class Log(val source: HostSource, val level: HostLevel, val line: String) : HostEvent
 
+    /**
+     * `reply`: what came of a command written to a run: [id] is the command's own, null where the
+     * line had none, and [result] is what was asked for, null where nothing was.
+     */
+    data class Reply(val id: Long?, val ok: Boolean, val error: String?, val result: JsonObject?) : HostEvent
+
     /** `probe`, `olc_check`, `olc_ping`: the answer of a one-shot. */
     data class Answer(val question: HostQuestion, val ok: Boolean, val millis: Long?, val error: String?) : HostEvent
 
@@ -124,8 +133,8 @@ internal sealed interface HostEvent {
 internal object HostEvents {
     /** Every kind the parser reads, as `event` names it. */
     val KINDS: List<String> = listOf(
-        "version", "check_config", "bound", "tunnel", "warning", "ready", "session_opened", "log",
-        "probe", "olc_check", "olc_ping", "error", "ended"
+        "version", "check_config", "convert_sets", "bound", "tunnel", "warning", "ready", "session_opened", "log",
+        "reply", "probe", "olc_check", "olc_ping", "error", "ended"
     )
 
     /** Every closed set of words, by the field that holds it, for the tests. */
@@ -166,12 +175,14 @@ internal object HostEvents {
                 boringssl = boolean("boringssl"), rooms = boolean("rooms"), target = string("target"),
             )
             "check_config" -> HostEvent.CheckConfig(boolean("ok"), array("diagnostics").map { diagnostic(it) })
+            "convert_sets" -> HostEvent.SetsConverted(boolean("ok"), stringOrNull("error"))
             "bound" -> HostEvent.Bound(string("interface"))
             "tunnel" -> HostEvent.Tunnel(string("interface"), boolean("taken"))
             "warning" -> HostEvent.Warning(word("source", HostSource.entries), stringOrNull("path"), string("message"))
             "ready" -> HostEvent.Ready(array("inbounds").map { inbound(it) })
             "session_opened" -> HostEvent.SessionOpened(string("room"), string("session_id"))
             "log" -> HostEvent.Log(word("source", HostSource.entries), word("level", HostLevel.entries), string("line"))
+            "reply" -> HostEvent.Reply(longOrNull("id"), boolean("ok"), stringOrNull("error"), objectOrNull("result"))
             "probe", "olc_check", "olc_ping" -> HostEvent.Answer(
                 question = HostQuestion.entries.first { it.word == kind },
                 ok = boolean("ok"), millis = longOrNull("millis"), error = stringOrNull("error"),
@@ -222,6 +233,12 @@ internal object HostEvents {
         fun <W : HostWord> word(name: String, words: List<W>): W =
             wordOrNull(name, words) ?: throw NotTheContract("`$name` is null")
 
+        fun objectOrNull(name: String): JsonObject? = when (val value = field(name)) {
+            is JsonNull -> null
+            is JsonObject -> value
+            else -> throw NotTheContract("`$name` is not an object")
+        }
+
         fun array(name: String): List<JsonObject> {
             val value = field(name) as? JsonArray ?: throw NotTheContract("`$name` is not a list")
             return value.map { it as? JsonObject ?: throw NotTheContract("an item of `$name` is not an object") }
@@ -254,7 +271,7 @@ internal object HostEvents {
         is HostEvent.Failed -> "failed: ${event.code.word}: ${event.message}"
         is HostEvent.Unknown -> "an event this app does not read: ${event.kind}"
         is HostEvent.Unreadable -> "a line that is not the engine's contract (${event.why})"
-        is HostEvent.Version, is HostEvent.CheckConfig, is HostEvent.Answer -> null
+        is HostEvent.Version, is HostEvent.CheckConfig, is HostEvent.SetsConverted, is HostEvent.Reply, is HostEvent.Answer -> null
     }
 
     /**

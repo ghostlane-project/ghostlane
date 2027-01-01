@@ -39,6 +39,8 @@ final class LineChild {
     /// end and treats EOF as the stop that is asked for (HostProcess in the
     /// app). The null device would end it before it ever served a line.
     private var stdin: Pipe?
+    /// A write to the child gave up half way, so the next one ends that line first.
+    private var torn = false
     private var said: [String] = []
     private let lock = NSLock()
 
@@ -108,7 +110,10 @@ final class LineChild {
                 }
             }
         }
-        locked { said = [] }
+        locked {
+            said = []
+            torn = false
+        }
         try task.run()
         locked {
             process = task
@@ -116,6 +121,47 @@ final class LineChild {
             stdin = input
         }
         return target.path
+    }
+
+    /// The longest line [say] hands on, in bytes, its break not counted.
+    static let longestLine = 4096
+
+    /// Why [text] is not one line to hand on, or nil when it is.
+    static func refusal(of text: String) -> String? {
+        if text.isEmpty { return "there is nothing to say to the line" }
+        if text.utf8.count > longestLine { return "a line's input is at most \(longestLine) bytes" }
+        if text.utf8.contains(where: { $0 == 10 || $0 == 13 }) { return "a line's input is one line" }
+        return nil
+    }
+
+    /// Writes [text] and a line break to the stdin of the program [pid], which
+    /// must be the one that runs: a command meant for the line before is not
+    /// for this one. It waits a second at most, because every other request
+    /// waits behind this one.
+    func say(_ text: String, to pid: Int32) throws {
+        if let why = Self.refusal(of: text) { throw DaemonError.message(why) }
+        try locked {
+            guard let process, process.isRunning, process.processIdentifier == pid, let stdin else {
+                throw DaemonError.message("that line's program is not running")
+            }
+            let end = stdin.fileHandleForWriting.fileDescriptor
+            _ = fcntl(end, F_SETFL, fcntl(end, F_GETFL) | O_NONBLOCK)
+            let bytes = Array(((torn ? "\n" : "") + text + "\n").utf8)
+            var written = 0
+            let deadline = Date().addingTimeInterval(1)
+            while written < bytes.count {
+                let step = bytes.withUnsafeBytes { write(end, $0.baseAddress! + written, bytes.count - written) }
+                if step > 0 {
+                    written += step
+                } else if step < 0 && (errno == EAGAIN || errno == EINTR) && Date() < deadline {
+                    usleep(10_000)
+                } else {
+                    if written > 0 { torn = true }
+                    throw DaemonError.message("the line's program did not take the line")
+                }
+            }
+            torn = false
+        }
     }
 
     func stop() {
@@ -204,9 +250,9 @@ final class LineChild {
         return target
     }
 
-    private func locked<T>(_ body: () -> T) -> T {
+    private func locked<T>(_ body: () throws -> T) rethrows -> T {
         lock.lock()
         defer { lock.unlock() }
-        return body()
+        return try body()
     }
 }

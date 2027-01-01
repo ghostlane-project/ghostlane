@@ -90,6 +90,10 @@ OPEN = 500  # connections held at once: a phone with a few busy apps has this ma
 PAGE = 1 << 16
 # The line between two towns, which the cable is not: what the servers of most people are behind.
 ROAD = {"rate": "300mbit", "delay": "20ms", "loss": "0.5%", "limit": "2500"}  # each way; the limit is the packets a router holds
+# Which packets that line loses is chance, and in four seconds it made a twelfth of the speed: one and the same engine had
+# 193 and 221 Mbit/s. And BBR stops for a fifth of a second every ten to see how near the other end is, which was within
+# eight seconds or not: 285 or 276. Eleven have it in them once, and every try comes out within a hundredth.
+ROAD_SECONDS = 11
 ROAD_NET, ROAD_ENDS = "ghostlane-road", (("gl-road-near", "10.78.1."), ("gl-road-far", "10.78.2."))
 CALL, CALL_EVERY = 160, 0.005  # bytes of a call's packet, and seconds from one to the next: enough of them for the slowest of a hundred
 LOST = 1000.0  # ms: a packet that never came counts as this late
@@ -1224,9 +1228,7 @@ def on_the_road(command, ports, cpus, seconds, log, line):
             load = Load(ports[0], "D", 1, tls)
             time.sleep(2)  # not counted: both ends find out how wide the line is
             at, moved, cpu = time.monotonic(), sum(load.moved), group.cpu_seconds()
-            # Twice as long as on the cable. Which packets the line loses is chance, and in four seconds it made a twelfth
-            # of the speed: one and the same engine had 193 and 221 Mbit/s.
-            time.sleep(2 * seconds)
+            time.sleep(ROAD_SECONDS)
             moved, cpu = sum(load.moved) - moved, group.cpu_seconds() - cpu
             result["far_mbit"] = moved * 8e-6 / (time.monotonic() - at)
             if moved:

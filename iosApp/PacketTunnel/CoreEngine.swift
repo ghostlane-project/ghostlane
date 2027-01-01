@@ -26,6 +26,12 @@ enum CoreEngine {
     /// monitor resets it on another.
     private static let lock = NSRecursiveLock()
 
+    /// Calls that use the handle without holding `lock` (`withCore`): a check of
+    /// a group blocks for as long as its servers take, and a stop must not wait
+    /// for that. Counted under `loans`, and `stop` waits for the count.
+    private static let loans = NSCondition()
+    nonisolated(unsafe) private static var lent = 0
+
     /// The tun a core serves: its descriptor, which stays the system's to
     /// close, and the largest packet of it.
     struct Tun {
@@ -135,11 +141,42 @@ enum CoreEngine {
         carried = traffic()
         handle = nil
         var error: OpaquePointer?
+        // Nobody can borrow it now. Whoever has is cut short, again and again:
+        // a check may not have begun when the first cancel arrives.
+        loans.lock()
+        while lent > 0 {
+            if xray_core_cancel_inflight_outbound_probes(core, &error) != XRAY_STATUS_OK { freeError(&error) }
+            _ = loans.wait(until: Date().addingTimeInterval(0.1))
+        }
+        loans.unlock()
         if xray_core_stop(core, &error) != XRAY_STATUS_OK {
             log.error("core stop: \(message(error), privacy: .public)")
             freeError(&error)
         }
         xray_core_free(core)
+    }
+
+    /// The running core for a call that may take long, or nil when none runs. The
+    /// handle is not freed before `body` returns; only the core's calls that may
+    /// run beside one another are made with it (snapshots, overrides, closing,
+    /// checks).
+    static func withCore<T>(_ body: (OpaquePointer) -> T) -> T? {
+        lock.lock()
+        guard let core = handle else {
+            lock.unlock()
+            return nil
+        }
+        loans.lock()
+        lent += 1
+        loans.unlock()
+        lock.unlock()
+        defer {
+            loans.lock()
+            lent -= 1
+            loans.broadcast()
+            loans.unlock()
+        }
+        return body(core)
     }
 
     /// The tunnel is over: the next core is given a tun of its own, or none.

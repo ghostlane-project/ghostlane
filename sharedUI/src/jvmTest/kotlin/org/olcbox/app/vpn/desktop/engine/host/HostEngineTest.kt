@@ -13,7 +13,11 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.RouteStep
+import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.ListedSets
@@ -24,6 +28,8 @@ import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreFixtures
 import org.olcbox.app.net.core.CoreInbound
 import org.olcbox.app.net.core.CoreLines
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.ProgramSupport
 import org.olcbox.app.vpn.DesktopSocksProxySettings
 import org.olcbox.app.vpn.LanCores
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
@@ -79,6 +85,7 @@ class HostEngineTest {
         runner: LineRunner? = null,
         beforeLaunch: suspend (String, String?) -> Unit = { _, _ -> },
         tunnel: EngineTunnel? = null,
+        groups: GroupsLaunch? = null,
     ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(link)),
         kind = "Vless",
@@ -93,6 +100,7 @@ class HostEngineTest {
         runner = runner,
         beforeLaunch = beforeLaunch,
         tunnel = tunnel,
+        groups = groups,
     )
 
     private val noName: ServerAddress = { host, _, _ -> error("asked for $host") }
@@ -109,6 +117,32 @@ class HostEngineTest {
     )
 
     private fun logText(): String = synchronized(log) { log.joinToString("\n") }
+
+    @Test
+    fun aSessionWithGroupsLooksNoServerUpAndPinsNone() = runTest {
+        val launch = GroupsLaunch(
+            url = "https://lists.example.org/abc",
+            label = "lists",
+            groups = ListGroups(
+                listOf(ServerGroup("Main", GroupKind.SELECT, listOf(GroupTarget.Server("NL")), "NL")),
+                emptyList(), emptyList(), GroupTarget.Group("Main")
+            ),
+            servers = mapOf("NL" to LinkParser.parse("trojan://made-up@nl.example.com:443#nl")!!),
+            choices = emptyMap(),
+        )
+        val login = SocksLogin("session-user", "session-pass")
+        val asked = request(reality, login = login, tunnel = EngineTunnel("Ghostlane-Tun"), groups = launch)
+        val line = HostSession.line(asked, noName) { null }
+
+        assertFalse(line.pinned)
+        assertEquals(1, line.groups?.servers)
+        assertTrue("nl.example.com" in line.core)
+        val input = launch.input(asked.routing, DirectDns.Servers(emptyList()), ProgramSupport.BY_PATH)
+        assertEquals(
+            CoreInbound.groups(input, CoreInbound.Plan(CoreInbound.System(10808, login))).config,
+            line.core
+        )
+    }
 
     @Test
     fun aLineIsTheBuildersConfigInASessionOfProtocolOne() = runTest {

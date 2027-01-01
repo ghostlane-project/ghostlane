@@ -10,7 +10,7 @@
   ],
   "guide/from-clash": [
    "From Clash or Mihomo to Ghostlane: what is taken",
-   "Bring your Clash subscription or config.yaml: which servers and rules the app takes, what works in another way and what is not there yet."
+   "Bring your Clash subscription or config.yaml: which servers, groups and rules the app takes, what works in another way and what is not there yet."
   ],
   "guide/main-screen": [
    "How to choose a server and measure latency",
@@ -212,7 +212,7 @@
   ],
   "guide/from-clash": [
    "Переход с Clash и Mihomo на Ghostlane",
-   "Как перенести подписку Clash или config.yaml: какие серверы и правила берёт приложение, что устроено иначе и чего пока нет."
+   "Как перенести подписку Clash или config.yaml: какие серверы, группы и правила берёт приложение, что устроено иначе и чего пока нет."
   ],
   "guide/main-screen": [
    "Как выбрать сервер и измерить задержку",
@@ -390,7 +390,7 @@
   ],
   "guide/from-clash": [
    "آمدن از Clash و Mihomo به Ghostlane",
-   "اشتراک Clash یا config.yaml را بیاورید: برنامه کدام سرورها و قاعده‌ها را برمی‌دارد و چه چیزی هنوز نیست."
+   "اشتراک Clash یا config.yaml را بیاورید: برنامه کدام سرورها، گروه‌ها و قاعده‌ها را برمی‌دارد و چه چیزی هنوز نیست."
   ],
   "guide/main-screen": [
    "چطور سرور انتخاب کنیم و تأخیر را بسنجیم",

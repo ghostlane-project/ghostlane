@@ -22,25 +22,38 @@ The same address goes on working in Clash. You can keep both apps, one of them c
 | In the Clash file | In Ghostlane |
 | --- | --- |
 | `proxies` | Servers of VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE, under the names they have. Cloudflare WARP's MASQUE is listed and does not connect |
-| `rules` | [Your provider's rules](routing.md#your-own-rules-and-your-providers), when the list comes from an `https://` address |
+| `proxy-groups` | Groups of servers: `select`, `url-test`, `fallback` and `load-balance`, groups inside groups too |
+| `rules` | Which group opens which site, in the order of the file |
+| `rule-providers` | Ready sets of rules by link, downloaded and kept fresh |
 | `geox-url` | The provider's own site and address lists |
 | `proxy-providers` | Not followed. Add its `url` as a list of its own |
 | `dns`, `tun`, `hosts` and the ports | Not used. The app sets these by itself |
 
-A rule sends a site to one of three places: through the tunnel, straight out, or nowhere. A rule that names a group goes where the group's first member does. `RULE-SET`, and rules by program, port or network, are left out; **Settings**, **Routing** says how many. [Where it applies](routing.md#where-it-applies) names what a room on a phone leaves out. The details are on [the providers' page](../providers/routing.md#rules-of-a-clash-config).
+Groups and rules come with a list from an `https://` address. The details are on [the providers' page](../providers/routing.md#rules-of-a-clash-config).
+
+## Your groups
+
+A list with groups gets a card of its own above its servers: **By the list's rules**. It shows each group and the server it uses now.
+
+- Press a group to choose another of its servers. It changes at once, with no reconnect, and is remembered.
+- A group that chooses by itself says **Auto** and the server it took. Choose one by hand and it stays there until you press **As the list decides**.
+- **Measure** asks every server of the group how fast it answers.
+- **What goes where** lists the sites your apps open, with the server each went through and the rule that decided. Press a site to send it another way.
+
+The servers stand below the card as in any list. Choose one of them and everything goes through it; press the card to go back to the groups. More on [which sites go through the VPN](routing.md#by-the-lists-rules).
 
 ## What works in another way
 
-- **One server at a time.** There are no groups that send one site to one server and another site to another. Everything that goes through the tunnel goes through the server you chose.
-- **`url-test` and `fallback` groups** are not needed: [Smart connect](protocols.md#smart-connect) checks the server before it connects, tries the others when it does not answer, and moves you when it dies. **Lowest latency** connects the server that answers fastest.
-- **Programs outside the VPN** are chosen in the app, not in a rule: [Apps outside the VPN](kill-switch.md#apps-outside-the-vpn).
+- **One server for everything** needs no group. Press the server; [Smart connect](protocols.md#smart-connect) then checks it, and moves you to another when it dies.
+- **Rules by program** work on Windows, Mac and Linux, and on Android 10 and newer by the name of the app's package. An iPhone tells no app what program a connection comes from. Whole programs are left outside the VPN in the app itself: [Apps outside the VPN](kill-switch.md#apps-outside-the-vpn).
 - **A dashboard and an outside controller** are not there. Traffic, the time connected and the log are in the app.
 
 ## What Ghostlane does not have yet
 
 - Snell, SSR, the first Hysteria, and SOCKS and HTTP proxies. Such servers of a file are left out of the list.
-- Different servers for different sites at once.
-- Ready rule sets by link (`rule-providers`).
+- Servers from a `proxy-providers` entry inside a group. Add its `url` as a list of its own.
+- `SUB-RULE`, and rules by the sender's address, by an AS number or by DSCP. They are left out, the rest of the list works.
+- A meeting room or Hysteria2 through a relay as a member of a group.
 
 If your list has only such servers, stay on Clash for now, or ask your provider for a line over one of the [protocols](protocols.md) above.
 

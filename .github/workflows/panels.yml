@@ -9,7 +9,8 @@ name: Panels
 # restores a cache. The panels' images are other people's: the job that runs
 # them holds no secret and keeps nothing of its machine. ProofKit is a service
 # with no image to start: another job, on another machine, reads a test
-# subscription of its own, and prints of it only what was wrong.
+# subscription of its own, and prints of it only what was wrong. A third holds
+# the app and the core to the Clash templates people use, as they are today.
 on:
   workflow_call:
     secrets:
@@ -29,6 +30,8 @@ on:
       - .github/workflows/panels.yml
       - sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/**
       - sharedUI/src/commonMain/kotlin/org/olcbox/app/net/**
+      - sharedUI/src/commonMain/kotlin/org/olcbox/app/data/sets/**
+      - sharedUI/src/jvmTest/kotlin/org/olcbox/app/data/datasource/ClashGroupsTemplatesTest.kt
       - sharedUI/src/jvmTest/kotlin/org/olcbox/app/data/datasource/LivePanelsTest.kt
 
 permissions:
@@ -72,11 +75,16 @@ jobs:
           scripts/rustup-again.sh toolchain install "$GHOSTLANE_CORE_TOOLCHAIN" --profile minimal --no-self-update
           (cd "$src" && cargo "+$GHOSTLANE_CORE_TOOLCHAIN" build --locked --release -p xray-cli)
           install -D -m 0755 "$src/target/release/xray-rust" "$RUNNER_TEMP/core/xray-rust"
+          # The converter of a list's rule sets, where the commit has one. Without rooms: none is joined here.
+          if grep -q convert-sets "$src/crates/ghostlane-engine/src/args.rs"; then
+            (cd "$src" && cargo "+$GHOSTLANE_CORE_TOOLCHAIN" build --locked --release -p ghostlane-engine --no-default-features)
+            install -m 0755 "$src/target/release/ghostlane-engine" "$RUNNER_TEMP/core/ghostlane-engine"
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: panels-core
-          path: ${{ runner.temp }}/core/xray-rust
+          path: ${{ runner.temp }}/core/
           if-no-files-found: error
           retention-days: 1
           overwrite: true
@@ -116,6 +124,11 @@ jobs:
         with:
           cache-disabled: true
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: panels-core
+          path: ${{ runner.temp }}/core
+
       # The lists are served over HTTPS by names of the lab's own: the app
       # believes some of a provider's words only from there. Its JVM is told to
       # trust the lab's authority beside the usual ones.
@@ -127,12 +140,11 @@ jobs:
           install -m 0600 "$JAVA_HOME/lib/security/cacerts" "$trust"
           keytool -importcert -noprompt -alias panels-lab -file "$RUNNER_TEMP/lab/certs/ca.pem" -keystore "$trust" -storepass changeit
           export JAVA_TOOL_OPTIONS="-Djavax.net.ssl.trustStore=$trust -Djavax.net.ssl.trustStorePassword=changeit"
+          if [ -f "$RUNNER_TEMP/core/ghostlane-engine" ]; then
+            chmod +x "$RUNNER_TEMP/core/ghostlane-engine"
+            export GHOSTLANE_SETS_ENGINE="$RUNNER_TEMP/core/ghostlane-engine"
+          fi
           ./gradlew :sharedUI:jvmTest --rerun --tests 'org.olcbox.app.data.datasource.LivePanelsTest' --stacktrace
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: panels-core
-          path: ${{ runner.temp }}/core
 
       # A panel whose newest release does not come up is judged in the one
       # before, with a warning; the daily run fails over it.
@@ -141,7 +153,7 @@ jobs:
           set -euo pipefail
           chmod +x "$RUNNER_TEMP/core/xray-rust"
           python3 scripts/panels/judge.py --lab "$RUNNER_TEMP/lab/lab.json" --seen "$SEEN" \
-            --client "$RUNNER_TEMP/core/xray-rust" --summary "$GITHUB_STEP_SUMMARY" --report report/lab.json \
+            --client "$RUNNER_TEMP/core/xray-rust" --summary "$GITHUB_STEP_SUMMARY" --report report/lab.json --keep "$RUNNER_TEMP/kept" \
             ${{ github.event_name == 'schedule' && '--newest' || '' }}
 
       # A row a panel for the gate's report: names, releases and counts.
@@ -152,6 +164,17 @@ jobs:
           path: report/lab.json
           if-no-files-found: warn
           retention-days: 7
+          overwrite: true
+
+      # To look into a server that gave no page. The keys are the lab's own and die with the run; never do this
+      # in the ProofKit job.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: panels-lab-no-page
+          path: ${{ runner.temp }}/kept
+          if-no-files-found: ignore
+          retention-days: 3
           overwrite: true
 
       - name: What the panels said
@@ -223,3 +246,81 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
           overwrite: true
+
+  templates:
+    name: Public Clash templates
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Other people's files, read and never run. One that cannot be had is a warning.
+      - name: The templates as they are today
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/templates"
+          while read -r name path; do
+            curl -sSf --retry 3 --retry-all-errors --max-time 60 --max-filesize 2000000 -o "$RUNNER_TEMP/templates/$name" \
+              "https://raw.githubusercontent.com/$path" || echo "::warning::the template $name could not be downloaded"
+          done <<'LIST'
+          marzban.yml Gozargah/Marzban/HEAD/app/templates/clash/default.yml
+          remnawave-mihomo.yaml remnawave/templates/HEAD/remnawave-default/subscription-templates/mihomo.yaml
+          remnawave-clash.yaml remnawave/templates/HEAD/remnawave-default/subscription-templates/clash.yaml
+          legiz-ru-bundle.yaml remnawave/templates/HEAD/by-legiz/subscription-templates/mihomo-ru-bundle.yaml
+          legiz-simple.yaml remnawave/templates/HEAD/by-legiz/subscription-templates/mihomo-simple-without-ru.yaml
+          davoyan.yaml Davoyan/mihomo-rule-sets/HEAD/remnawave-templates/ultimate-mihomo-ru.yaml
+          roscomvpn.yaml hydraponique/roscomvpn-routing/HEAD/MIHOMO/template_remnawave.yaml
+          roscomvpn-default.yaml hydraponique/roscomvpn-routing/HEAD/MIHOMO/default.yaml
+          hiddifypanel.yml hiddify/HiddifyPanel/HEAD/hiddifypanel/panel/user/templates/clash_config.yml
+          hiddify-meta-normal.yml hiddify/Hiddify-Manager/HEAD/services/deprecated/clash/meta_normal.yml
+          hiddify-meta-lite.yml hiddify/Hiddify-Manager/HEAD/services/deprecated/clash/meta_lite.yml
+          LIST
+
+      - uses: ./.github/actions/setup-jdk
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          cache-disabled: true
+
+      - name: The app reads them
+        run: |
+          set -euo pipefail
+          GHOSTLANE_CLASH_TEMPLATES="$RUNNER_TEMP/templates" GHOSTLANE_CLASH_CONFIGS="$RUNNER_TEMP/configs" \
+            ./gradlew :sharedUI:jvmTest --rerun --tests 'org.olcbox.app.data.datasource.ClashGroupsTemplatesTest' --stacktrace
+          cat "$RUNNER_TEMP/configs/report.txt"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: panels-core
+          path: ${{ runner.temp }}/core
+
+      - name: The core takes every config made of them
+        run: |
+          set -euo pipefail
+          chmod +x "$RUNNER_TEMP/core/xray-rust"
+          asked=0 refused=0
+          for config in "$RUNNER_TEMP"/configs/*/core.json; do
+            [ -f "$config" ] || continue
+            name="$(basename "$(dirname "$config")")"
+            asked=$((asked + 1))
+            if "$RUNNER_TEMP/core/xray-rust" config check -config "$config" > "$RUNNER_TEMP/check.log" 2>&1; then
+              echo "CORE $name: taken"
+            else
+              refused=$((refused + 1))
+              echo "::error::the core refuses the config made of $name"
+              head -c 3000 "$RUNNER_TEMP/check.log"
+            fi
+          done
+          echo "$asked configs, $refused refused"
+          [ "$asked" -gt 0 ] && [ "$refused" -eq 0 ]

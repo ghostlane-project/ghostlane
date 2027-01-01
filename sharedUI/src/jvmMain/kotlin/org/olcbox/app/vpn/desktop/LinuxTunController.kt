@@ -9,6 +9,7 @@ import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.vpn.ADMIN_RIGHTS_REFUSED_NO_PROXY
 import org.olcbox.app.vpn.AdminRightsRefused
 import org.olcbox.app.vpn.desktop.engine.EngineTunnel
+import java.io.File
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -843,6 +844,24 @@ internal class LinuxTunController(
 
         /** The nft table that keeps names in the tunnel. */
         const val NFT_TABLE = "ghostlane_app"
+
+        /**
+         * Whether this Linux can tell the app's own packets apart, asked before a session starts:
+         * the up script's `socket cgroupv2` match is of kernel 5.13, and it needs cgroup v2.
+         */
+        fun canMarkOwnPackets(release: String, mounts: String, selfCgroup: String): Boolean {
+            val (major, minor) = Regex("""^(\d+)\.(\d+)""").find(release)?.destructured ?: return false
+            if (major.toInt() < 5 || major.toInt() == 5 && minor.toInt() < 13) return false
+            return mounts.lineSequence().any { it.split(' ').getOrNull(2) == "cgroup2" } &&
+                selfCgroup.lineSequence().any { it.startsWith("0::") }
+        }
+
+        /** [canMarkOwnPackets] of this machine. */
+        fun machineCanMarkOwnPackets(): Boolean = canMarkOwnPackets(
+            System.getProperty("os.version").orEmpty(),
+            runCatching { File("/proc/mounts").readText() }.getOrDefault(""),
+            runCatching { File("/proc/self/cgroup").readText() }.getOrDefault("")
+        )
 
         /** The control group of the app and its engine, which may ask the network's resolver. */
         const val BESIDE_GROUP = "ghostlane-beside"

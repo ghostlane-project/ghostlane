@@ -139,7 +139,7 @@ internal object TunnelDaemonProtocol {
      * rule files (the verb that took them is gone), 3 points the system's resolver at the tun and holds the kill
      * switch's block, 4 runs a line's own program for the app, 5 runs hev, 6 holds
      * the traffic with every tunnel ([DaemonHold.keep]), 7 makes a utun of
-     * its own and hands it to the engine.
+     * its own and hands it to the engine, 8 writes a line to the running line's stdin.
      */
     const val PROTOCOL_FIRST = 1
     const val PROTOCOL_HOLD = 3
@@ -171,6 +171,12 @@ internal object TunnelDaemonProtocol {
      * `take` over the same socket hands its descriptor to the engine.
      */
     const val PROTOCOL_OWN = 7
+
+    /** `line-say`: one line to the stdin of the line the daemon runs. */
+    const val PROTOCOL_SAY = 8
+
+    /** The longest line `line-say` takes, in UTF-8 bytes (the daemon's `longestLine`). */
+    const val LONGEST_SAID_LINE = 4096
 
     /** A tunnel, of either kind. One line, as every request; the daemon reads only the fields named here. */
     fun tunRequest(tun: DaemonTun): String =
@@ -227,6 +233,15 @@ internal object TunnelDaemonProtocol {
                 put("program", program)
                 putJsonArray("arguments") { arguments.forEach { add(it) } }
                 put("output", output)
+            }
+        )
+
+    fun lineSayRequest(pid: Long, text: String): String =
+        line(
+            buildJsonObject {
+                put("verb", "line-say")
+                put("pid", pid)
+                put("line", text)
             }
         )
 

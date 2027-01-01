@@ -88,6 +88,18 @@ class LineSupervisionTest {
         }
     }
 
+    // Told before the running line is stopped: a line by rules would be refused after it.
+    @Test
+    fun rulesWhereAnotherProgramTakesConnectionsOverAreAFullRestart() {
+        for (mode in DesktopMode.entries) {
+            assertEquals(
+                if (mode == DesktopMode.WindowsTun) LineChange.RulesTakenOver else LineChange.BehindTun,
+                LineSupervision.changeOfLine(built(mode), mode, routing, socks, tunRunning = true, rulesTakenOver = true),
+                "$mode"
+            )
+        }
+    }
+
     // A connect that never carried traffic holds nothing, and neither does a
     // manager that was never connected.
     @Test

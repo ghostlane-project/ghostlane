@@ -33,6 +33,9 @@ object UdpBlockedFailover {
     fun needsUdp(location: LocationConfig): Boolean =
         location.transportKind() != TransportKind.Relay && spec(location)?.overUdp == true
 
+    /** Whether a session is to be asked: one by a list's rules has no one line to give up on. */
+    fun asks(location: LocationConfig, byRules: Boolean): Boolean = !byRules && needsUdp(location)
+
     private fun spec(location: LocationConfig): OutboundSpec? = location.rawLink?.let { LinkParser.parse(it) }
 
     /** A kind that is TCP by itself, or MASQUE over HTTP/2. */

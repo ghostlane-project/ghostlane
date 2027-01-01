@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.olcbox.app.net.core.GroupsControl
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 
@@ -113,6 +114,12 @@ interface VpnManager {
      */
     suspend fun probeTransport(locationConfig: LocationConfig): Boolean? = null
 
+    /** Whether a session here can go by a list's rules: its servers, groups and rules in one core. */
+    val takesGroups: Boolean get() = false
+
+    /** The running session's groups, to show and steer; null while there is none to ask. */
+    val groupsControl: StateFlow<GroupsControl?> get() = NO_GROUPS_CONTROL
+
     /** Whether [probeTransport] can answer here; smart connect runs only where it can. */
     val canProbeTransports: Boolean get() = false
 
@@ -158,3 +165,5 @@ interface VpnManager {
 /** [VpnManager.hold] of a platform that never holds. */
 private val NOT_HOLDING: StateFlow<TunnelHold?> = MutableStateFlow<TunnelHold?>(null).asStateFlow()
 private val NOT_ASKING: StateFlow<Boolean> = MutableStateFlow(false)
+
+private val NO_GROUPS_CONTROL: StateFlow<GroupsControl?> = MutableStateFlow<GroupsControl?>(null).asStateFlow()

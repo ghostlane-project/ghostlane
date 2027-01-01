@@ -69,3 +69,6 @@ fi
 
 # What owns the tun, decided from the configs the app writes.
 "$root/scripts/test-ios-tun-arrangement.sh"
+
+# The messages of a session with groups.
+"$root/scripts/test-ios-groups-messages.sh"

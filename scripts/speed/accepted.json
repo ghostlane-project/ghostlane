@@ -2,5 +2,10 @@
   "1.0.567": {
     "plain peak_mib": "0.2 MB more with eight downloads: each keeps the 64 KiB it opens its records in while the program reads, for half of the processor time",
     "masque page_ms": "a program is told that it is connected once the site has answered, and not before"
+  },
+  "1.0.568": {
+    "vmess peak_mib": "0.1 MB more with eight downloads, where a page beside them opens in half of the time and an upload is a sixth faster",
+    "olcrtc rest_mib": "0.06 MB more: the program is larger by groups of servers, rules by program and rule sets, and a part of it is read in at the start",
+    "olcrtc starting_mib": "the same 0.06 MB, read while it starts"
   }
 }

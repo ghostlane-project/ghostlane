@@ -5,8 +5,9 @@
 //   node scripts/speed.mjs
 //
 // For the newest forty v1.0.N tags it asks for ghostlane-speed-results.json
-// (the release's table) and ghostlane-speed-series.json (the long measurement,
-// second by second). SPEED_DATA=<folder> reads <folder>/1.0.N/<file> instead,
+// (the release's table), ghostlane-speed-series.json (the long measurement,
+// second by second) and ghostlane-speed-hours.json (every engine for hours,
+// minute by minute). SPEED_DATA=<folder> reads <folder>/1.0.N/<file> instead,
 // and its folders count as versions, tagged or not. A release without a file
 // has none; without any, the page and the links to it are left out.
 //
@@ -24,10 +25,14 @@ export const MAX_VERSIONS = 40;
 export const MAX_BESIDE = 12;
 /** What the first release with a table was measured beside. */
 const BEFORE_THE_FIRST = '1.0.557';
-export const FILES = { table: 'ghostlane-speed-results.json', series: 'ghostlane-speed-series.json' };
+export const FILES = { table: 'ghostlane-speed-results.json', series: 'ghostlane-speed-series.json', hours: 'ghostlane-speed-hours.json' };
 const REPO = 'https://github.com/ghostlane-project/ghostlane';
 /** What the method is, said by docs/speed.md and the scripts; speed.test.mjs holds them to it. */
-export const METHOD = { sites: 1.8, limit: 50, connections: 500, page: 64, apart: '1.0.564', away: 40, line: 300, loses: 200 };
+export const METHOD = { sites: 1.8, limit: 50, connections: 500, page: 64, apart: '1.0.564', away: 40, line: 300, loses: 200,
+  // what a minute of the hours is made of (scripts/speed/hours.py): pages, seconds of eight downloads and of an upload, new connections
+  minute: { pages: 20, down: 4, up: 2, opened: 50 } };
+/** Of the hours, the page draws one value for so many minutes. */
+export const EVERY = 5;
 const MIB = 1.048576;
 // the map's number, and what the release's table calls it
 const TABLE = {
@@ -194,6 +199,31 @@ export function readSeries(text, address) {
     protocols.push({ id: line.id, map, e });
   }
   return { run: RUN.test(file.run) ? file.run : null, engines: versionsOfEngines(file.engines), protocols };
+}
+
+// a row of the hours: minute, MB at the end of its silence, the most of the minute, ms of a page, what failed
+function minuteOf(row) {
+  if (!Array.isArray(row) || row.length !== 5) return false;
+  const [minute, rest, most, page, failed] = row;
+  return Number.isInteger(minute) && minute >= 0 && minute <= 24 * 60 && finite(rest) && rest > 0 && rest < 1e5
+    && [most, page].every((v) => v === null || finite(v)) && finite(failed);
+}
+
+/** Every engine for hours: {version, run, line, engines, hours: {engine: [rows]}}. */
+export function readHours(text, address) {
+  const file = json(text, address);
+  if (!VERSION.test(file.version) || !own(PROTOCOLS, file.line) || file.line === 'lists' || !object(file.hours)) {
+    throw new Error(`${address}: not a measurement of hours`);
+  }
+  const hours = {};
+  for (const engine of FOUR) {
+    const rows = (Array.isArray(file.hours[engine]) ? file.hours[engine] : []).filter(minuteOf);
+    // row 0 is the start, before any silence
+    if (rows.some((row) => row[0] > 0)) hours[engine] = rows;
+  }
+  return {
+    version: file.version, run: RUN.test(file.run) ? file.run : null, line: file.line, engines: versionsOfEngines(file.engines), hours,
+  };
 }
 
 // ------------------------------------------------------------- the numbers
@@ -382,6 +412,20 @@ export function peaks(series) {
   return out;
 }
 
+/**
+ * The hours as the page draws them: for each engine the middle of the memory at the end of the silence over every
+ * EVERY minutes, the first value at minute EVERY. Null without Ghostlane.
+ */
+export function hoursOf(measured) {
+  if (!measured?.hours.ghostlane) return null;
+  const { hours, ...about } = measured;
+  const minutes = Math.max(...Object.values(hours).flatMap((rows) => rows.map((row) => row[0])));
+  const points = Object.fromEntries(Object.entries(hours).map(([engine, rows]) => [engine,
+    Array.from({ length: Math.ceil(minutes / EVERY) }, (_, i) => round(median(rows
+      .filter(([minute]) => minute > i * EVERY && minute <= (i + 1) * EVERY).map((row) => row[1])), 3))]));
+  return { ...about, every: EVERY, minutes, points };
+}
+
 /** The commands of docs/speed.md, "Run it yourself". */
 export function commandsOf(text) {
   const block = /## Run it yourself[\s\S]*?```bash\n([\s\S]*?)```/.exec(text)?.[1];
@@ -389,7 +433,7 @@ export function commandsOf(text) {
 }
 
 /**
- * All the pages say, from the releases measured: [{version, table, series}],
+ * All the pages say, from the releases measured: [{version, table, series, hours}],
  * newest first. Without any measurement: {version: null}.
  */
 export function summary(releases, commands = []) {
@@ -425,7 +469,8 @@ export function summary(releases, commands = []) {
     series: long ? { version: long.version, engines: long.series.engines, protocols: long.series.protocols.map((p) => p.id), peaks: peaks(long.series) } : null,
     history: tables.slice(0, MAX_BESIDE).map((r) => historyOf(r.version, r.table)).reverse(),
     progress: progress(tables),
-    files: measured.flatMap((r) => Object.entries(FILES).filter(([kind]) => r[kind]).map(([, name]) => ({ version: r.version, name, url: addressOf(r.version, name) }))),
+    hours: hoursOf(releases.find((r) => r.hours?.hours.ghostlane)?.hours),
+    files: releases.flatMap((r) => Object.entries(FILES).filter(([kind]) => r[kind]).map(([, name]) => ({ version: r.version, name, url: addressOf(r.version, name) }))),
     commands,
   };
 }
@@ -446,7 +491,7 @@ export async function releases(versions, folder, options) {
       } else {
         text = await download(address, options);
       }
-      if (text !== null) found[kind] = (kind === 'table' ? readTable : readSeries)(text, address);
+      if (text !== null) found[kind] = { table: readTable, series: readSeries, hours: readHours }[kind](text, address);
     }
     out.push(found);
   }

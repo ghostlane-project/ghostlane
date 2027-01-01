@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionSettings
@@ -36,8 +37,26 @@ import org.olcbox.app.ui.components.ComputerConnect
 import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.components.VpnDisclosureScreen
 import org.olcbox.app.ui.components.kit.pkPageMargins
+import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
 import org.olcbox.app.ui.features.home.components.LogsSheet
+import org.olcbox.app.ui.features.home.rules.GroupRow
+import org.olcbox.app.ui.features.home.rules.GroupSheet
+import org.olcbox.app.ui.features.home.rules.GroupSheetActions
+import org.olcbox.app.ui.features.home.rules.GroupSheetState
+import org.olcbox.app.ui.features.home.rules.MemberRow
+import org.olcbox.app.ui.features.home.rules.RulesCard
+import org.olcbox.app.ui.features.home.rules.RulesCardState
+import org.olcbox.app.ui.features.home.rules.OwnSiteRow
+import org.olcbox.app.ui.features.home.rules.OwnSitesPage
+import org.olcbox.app.ui.features.home.rules.Pending
+import org.olcbox.app.ui.features.home.rules.SiteRow
+import org.olcbox.app.ui.features.home.rules.SiteSheet
+import org.olcbox.app.ui.features.home.rules.SiteSheetActions
+import org.olcbox.app.ui.features.home.rules.SiteSheetState
+import org.olcbox.app.ui.features.home.rules.SitesPage
+import org.olcbox.app.ui.features.home.rules.Why
+import org.olcbox.app.ui.features.home.rules.WayEnd
 import org.olcbox.app.ui.features.onboarding.OnboardingScreen
 import org.olcbox.app.update.AppUpdateAsset
 import org.olcbox.app.update.AppUpdateInfo
@@ -146,7 +165,66 @@ internal object Screens {
     val manyLists: List<SubscriptionShareItem> =
         List(20) { SubscriptionShareItem(url = "https://lists.example.org/sub/$it", name = "List $it", updateIntervalHours = 24, lastRefreshAtEpochMs = nowMillis(), locationCount = 3) }
 
+    private val groupRows = listOf(
+        GroupRow("YouTube", false, WayEnd.Server("\uD83C\uDDE9\uD83C\uDDEA Germany"), 43, false),
+        GroupRow("Games and everything that plays together", true, WayEnd.Server("A server with a long name, Frankfurt 2"), null, true),
+        GroupRow("Russian sites", false, WayEnd.Direct, null, false),
+        GroupRow("Ads", false, WayEnd.Block, null, false)
+    )
+
+    private val groupSheet = GroupSheetState(
+        name = "Games and everything that plays together",
+        offersList = true,
+        listDecides = true,
+        members = listOf(
+            MemberRow("A server with a long name, Frankfurt 2", GroupTarget.Server("a"), "VLESS Reality", silent = true, inUse = true),
+            MemberRow("Fastest", GroupTarget.Group("Fastest"), standsOn = WayEnd.Server("Finland"), auto = true, delayMs = 38),
+            MemberRow("DIRECT", GroupTarget.Direct())
+        )
+    )
+
+    private val siteRows = listOf(
+        SiteRow("rr3---sn-4g5e6nsz.a-very-long-name.example.com", "Games and everything that plays together",
+            WayEnd.Server("A server with a long name, Frankfurt 2"), 48_500_000, "org.example.browser", null, 3),
+        SiteRow("bank.example", null, WayEnd.Direct, 84_000, null, null, 2),
+        SiteRow("ads.example", "Ads", WayEnd.Block, 0, null, null, 1)
+    )
+
+    private val siteSheet = SiteSheetState(
+        site = "a-very-long-name.example.com",
+        choice = null,
+        asList = "Games and everything that plays together",
+        groups = listOf(MemberRow("Fastest", GroupTarget.Group("Fastest"), standsOn = WayEnd.Server("Finland"), auto = true, delayMs = 38)),
+        servers = listOf(MemberRow("A server with a long name, Frankfurt 2", GroupTarget.Server("a"), "VLESS Reality", silent = true))
+    )
+
     val all: Map<String, @Composable () -> Unit> = linkedMapOf(
+        "what-goes-where" to {
+            SitesPage(siteRows, true, { Why.Named("a-very-long-name.example.com") }, pending = Pending.SITES, {}, {}, {}, {}, ownSites = 3)
+        },
+        "your-sites" to {
+            OwnSitesPage(
+                sites = listOf(
+                    OwnSiteRow("a-very-long-name.example.com", GroupTarget.Server("A server with a long name, Frankfurt 2"), false),
+                    OwnSiteRow("203.0.113.0/24", GroupTarget.Server("Oslo"), true)
+                ),
+                pending = Pending.LIST, onBack = {}, onAdd = { null }, onSite = {}, onRemove = {}, onApply = {}
+            )
+        },
+        "site-sheet" to {
+            SiteSheet(siteSheet, SiteSheetActions(onChoose = {}, onApply = {}, running = true, pending = true), onDismiss = {})
+        },
+        "rules-card" to {
+            // On a screen's ground and in its column, as the card stands on the first screen.
+            Column(
+                Modifier.fillMaxSize().then(pkScreenBackground()).verticalScroll(rememberScrollState())
+                    .pkPageMargins(16.dp).padding(vertical = 16.dp)
+            ) {
+                RulesCard(RulesCardState(true, groupRows, connections = 24), {}, {}, onWhere = {})
+                RulesCard(RulesCardState(false, emptyList()), {}, {}, onWhere = null)
+            }
+        },
+        "group-sheet" to { GroupSheet(groupSheet, GroupSheetActions(onMeasure = {}, onChoose = {}), onDismiss = {}) },
         "onboarding" to { OnboardingScreen(onFinished = {}, onAddServerList = {}) },
         "onboarding-iphone" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, picksProtocol = false) },
         "onboarding-no-scan" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, canScanQr = false) },

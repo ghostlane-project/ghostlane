@@ -12,7 +12,8 @@ Fails, naming the file, when
     (the names are read from the app's own code);
   - a support page lacks the title of a settings row, as that language's strings.xml words it;
   - a message the app leads to the guide from has no anchor there, or the anchor stands above another message;
-  - a file outside docs/dev and .github names a folder of working papers.
+  - a file outside docs/dev and .github names a folder of working papers;
+  - a text for a store is longer than that store takes.
 
 Needs python 3 and nothing else. scripts/test_check_docs.py makes each rule fail.
 """
@@ -34,6 +35,10 @@ PAIRS = (("README.MD", "README.ru.md"), ("docs/support.md", "docs/support.ru.md"
 SITE_PAIRED = ("guide", "providers")
 # The Users section is in Persian too; the other sections are shown in English there.
 SITE_PERSIAN = ("guide",)
+
+# The texts someone pastes into a store's own form, and the most characters it takes there.
+STORE_TEXTS = (("docs/release-notes/app-store-whats-new.md", 4000), ("docs/release-notes/app-store-description.md", 4000),
+               ("docs/release-notes/play-whats-new.txt", 500))
 
 # The code that reads a server list's answer, and how it names a header there.
 HEADER_SOURCES = (
@@ -344,7 +349,18 @@ def check_working_papers(root):
     return problems
 
 
-CHECKS = (check_links, check_site_addresses, check_pairs, check_headers, check_settings, check_notices, check_working_papers)
+def check_store_texts(root):
+    """What is pasted into a store: the whole file, or what stands below its line of three dashes."""
+    problems = []
+    for rel, most in STORE_TEXTS:
+        size = len(read(root, rel).split("\n---\n", 1)[-1].strip())
+        if not 0 < size <= most:
+            problems.append("%s: the text for the store has %d characters, and the store takes %d" % (rel, size, most))
+    return problems
+
+
+CHECKS = (check_links, check_site_addresses, check_pairs, check_headers, check_settings, check_notices, check_working_papers,
+          check_store_texts)
 
 
 def main(argv):

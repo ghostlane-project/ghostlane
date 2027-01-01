@@ -1,6 +1,7 @@
 package org.olcbox.app.data.repository
 
 import kotlinx.coroutines.flow.StateFlow
+import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
@@ -10,6 +11,12 @@ import org.olcbox.app.data.model.RoutingSettings
 
 interface LocationsRepository {
     val changes: StateFlow<Long>
+    /** The groups of the list at [subscriptionUrl], or null for a list with none. */
+    suspend fun getListGroups(subscriptionUrl: String): ListGroups? = null
+
+    /** What the iPhone keeps of its sessions by rules (`GroupsRecords`); null keeps none. */
+    suspend fun sessionRecord(): String? = null
+    suspend fun keepSessionRecord(text: String?) = Unit
     suspend fun getBundle(): LocationBundleV4
     suspend fun saveBundle(bundle: LocationBundleV4)
     /**
@@ -103,6 +110,18 @@ interface LocationsRepository {
      */
     suspend fun peekActiveLocationId(): String?
     suspend fun setActiveLocationId(storageId: String?)
+
+    /**
+     * The person's pick of a server: [setActiveLocationId], and its list no longer goes by its
+     * rules. A session that moves by itself is not a pick and does not come here.
+     */
+    suspend fun chooseServer(storageId: String) = setActiveLocationId(storageId)
+
+    /**
+     * The person's pick of the rules of the list at [subscriptionUrl]. The active entry stays
+     * when it is of that list; else the list's first becomes it. Nothing for a list with no server.
+     */
+    suspend fun chooseRules(subscriptionUrl: String) = Unit
 
     /**
      * Makes [toStorageId] the active location in place of [fromStorageId], and

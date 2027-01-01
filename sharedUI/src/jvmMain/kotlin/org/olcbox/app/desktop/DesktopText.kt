@@ -44,6 +44,7 @@ import multiplatform_app.sharedui.generated.resources.status_connected
 import multiplatform_app.sharedui.generated.resources.status_connecting
 import multiplatform_app.sharedui.generated.resources.status_not_connected
 import multiplatform_app.sharedui.generated.resources.status_pick_server
+import multiplatform_app.sharedui.generated.resources.rules_title
 import multiplatform_app.sharedui.generated.resources.tray_keeps_running
 import multiplatform_app.sharedui.generated.resources.tray_open
 import multiplatform_app.sharedui.generated.resources.tray_quit
@@ -95,6 +96,7 @@ enum class DesktopText(internal val resource: StringResource) {
     Connecting(Res.string.status_connecting),
     NotConnected(Res.string.status_not_connected),
     PickServer(Res.string.status_pick_server),
+    ByRules(Res.string.rules_title),
     ServerListAdded(Res.string.server_list_added),
     ServersAddedFromFile(Res.string.servers_added_from_file),
     LocationQr(Res.string.location_qr),

@@ -76,7 +76,7 @@ sing-box://import-remote-profile?url=<address>
 | `.conf` مربوط به WireGuard یا AmneziaWG | برای هر `[Peer]` با `Endpoint` یک سرور. |
 | پیکربندی Xray (JSON) | یک پیکربندی یا آرایه‌ای از آن‌ها، مثل `/json/…` در 3x-ui یا Xray JSON در Remnawave. |
 | پیکربندی sing-box (JSON) | سرورها از آن بیرون کشیده می‌شوند. |
-| پیکربندی Clash (YAML) | سرورها، و اگر فهرست از نشانی `https://` آمده باشد، قوانین هم. |
+| پیکربندی Clash (YAML) | سرورها، و اگر فهرست از نشانی `https://` آمده باشد، [گروه‌ها و قوانین](routing.md#بر-اساس-قواعد-فهرست) هم. |
 
 از پیکربندی برنامهٔ دیگر فقط سرورها گرفته می‌شوند: VLESS، ‏VMess، ‏Trojan، ‏Shadowsocks، ‏Hysteria2، ‏TUIC، ‏AnyTLS، ‏WireGuard، ‏AmneziaWG و MASQUE. ‏DNS، ورودی‌ها و مسیریابی آن به کار نمی‌روند، و سروری که برنامه نتواند از آن استفاده کند بدون پیام کنار گذاشته می‌شود. JSON باید یک پیکربندی کامل با بخش `outbounds` باشد؛ یک outbound به‌تنهایی خوانده نمی‌شود. جزئیات در [صفحهٔ ارائه‌دهندگان](../../en/providers/list.md#what-is-taken-from-a-whole-config) (به انگلیسی) است.
 

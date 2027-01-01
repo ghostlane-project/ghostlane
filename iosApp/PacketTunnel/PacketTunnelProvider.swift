@@ -218,14 +218,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             switch arrangement {
             case .core(let socks):
                 let tun = try CoreEngine.Tun(fd: tunDescriptor(), mtu: TunPlatform.Tun.mtu)
-                let config = try startCore(coreConfig: coreConfig, resolvers: resolvers, container: container, tun: tun)
+                let config = try startCore(coreConfig: coreConfig, written: written, resolvers: resolvers, container: container, tun: tun)
                 tunUp(arrangement, fd: tun.fd)
                 keepLine(config: config, written: written ?? config, socks: socks, resolvers: resolvers, container: container)
             case .engineBehindHev(.core, let socks):
                 // The engine first, on its SOCKS port: hev forwards to that
                 // port, and a connection to a port nobody listens on fails
                 // rather than waits.
-                let config = try startCore(coreConfig: coreConfig, resolvers: resolvers, container: container)
+                let config = try startCore(coreConfig: coreConfig, written: written, resolvers: resolvers, container: container)
                 try startHev(socks: socks, arrangement: arrangement)
                 keepLine(config: config, written: written ?? config, socks: socks, resolvers: resolvers, container: container)
             case .engineBehindHev(.olcrtc, let socks):
@@ -328,7 +328,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Starts the core and returns the config it runs. `tun` is the tun it is
     /// to serve; a core that follows another has that one's.
     private func startCore(
-        coreConfig: String?, resolvers: [String], container: URL, tun: CoreEngine.Tun? = nil
+        coreConfig: String?, written: String?, resolvers: [String], container: URL, tun: CoreEngine.Tun? = nil
     ) throws -> String {
         guard let coreConfig, !coreConfig.isEmpty else { throw Self.failure("no core.json for a Rust core start") }
         mark("core")
@@ -341,6 +341,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             geodata: container.appendingPathComponent(CoreEngine.geodataFolder),
             tun: tun
         )
+        // Of the file as the app wrote it, before a server's address or a
+        // resolver was written in: that is the text the app knows.
+        GroupsSteering.begins(config: written ?? coreConfig)
+        GroupsSteering.restore(GroupsChoices.read(in: container))
         return config
     }
 
@@ -400,7 +404,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         do {
             var config: String?
             if line.arrangement.isCore {
-                config = try startCore(coreConfig: coreConfig, resolvers: was.resolvers, container: was.container)
+                config = try startCore(coreConfig: coreConfig, written: line.written, resolvers: was.resolvers, container: was.container)
             } else {
                 try startRoom(line.olcrtc, resolvers: was.resolvers)
             }
@@ -547,8 +551,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// The app can talk to a running tunnel through this. "reload": the files of
     /// another line are written, take them up (`replaceLine`). And the room list of the olcRTC location, when a subscription refresh in the
-    /// app changed it (see RoomKeeper), with the carrier it is for. Anything
-    /// else - a list without a carrier included - is answered with nothing.
+    /// app changed it (see RoomKeeper), with the carrier it is for. "groups":
+    /// the running session's groups are asked about or steered (`GroupsAsk`).
+    /// Anything else - a list without a carrier included - is answered with
+    /// nothing, which is how an app learns that this build cannot do it.
     override func handleAppMessage(
         _ messageData: Data,
         completionHandler: ((Data?) -> Void)?
@@ -562,6 +568,17 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             reloads.async { [self] in
                 answer?(Data(replaceLine().utf8))
             }
+            return
+        }
+        if let ask = GroupsAsk.read(message) {
+            guard let completionHandler else { return }
+            // Orders by another session's tags would steer the wrong groups.
+            if let running = GroupsSteering.session, GroupsAsk.isForAnother(message, running: running) {
+                completionHandler(Data(GroupsAsk.another(running: running).utf8))
+                return
+            }
+            let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup)
+            GroupsSteering.answer(ask, container: container, reply: completionHandler)
             return
         }
         guard message["type"] as? String == "olcrtc-rooms",

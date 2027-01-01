@@ -69,6 +69,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 KNOWN_GOOD, IMAGES = {}, {}
 
 
+def group(name, kind, *members):
+    """A group the app has to make of a Clash list; "*" stands for every server the app shows in that list."""
+    return {"name": name, "kind": kind, "members": list(members)}
+
+
+def clash(address, device, expect, servers, groups=None, **more):
+    """The panel's Clash list. With [groups] the app has to go by its rules, and they are its groups
+    ("any": the template is not ours to name); with None it has nothing to add to the list of servers."""
+    return {"id": "clash", "add": address, "device": device, "expect": expect, "servers": [t for t in servers if t not in NOT_CARRIED],
+            "others": [t for t in servers if t in NOT_CARRIED], "groups": groups, **more}
+
+
+# What the front serves beside the panels: the set of the lab's own Mihomo template.
+SET_PATH = "/lab/sites.txt"
+FILES = {SET_PATH: "+.githubusercontent.com\n+.set.panel.test\n"}
+
+
 class LabError(Exception):
     pass
 
@@ -299,6 +316,10 @@ def s_ui(lab):
     return {"version": version, "host": host, "port": 12096, "servers": [k[0] for k in kinds], "lists": [
         {"id": "customer", "add": f"{address}/lab", "device": lab.phone, "expect": lab.expect("S-UI")},
         {"id": "ended", "add": f"{address}/lab-ended", "device": lab.phone, "expect": {"failure": "Rejected 400"}},
+        # Its own template: a `select` of "Auto" and every server, an `url-test`, GEOIP,Private and MATCH.
+        # Of the kinds the app does not carry it writes Hysteria there and no naive (clashService.go).
+        clash(f"{address}/lab?format=clash", lab.phone, lab.expect("S-UI"), [k[0] for k in kinds if k[0] != "naive"], [
+            group("Proxy", "SELECT", "Auto", "*"), group("Auto", "FASTEST", "*")], whole=True),
     ]}
 
 
@@ -339,7 +360,7 @@ def three_x_ui(lab):
     api = Api("http://127.0.0.1:12053", host=host, headers={"Authorization": f"Bearer {key}"})
     says = lab.says("3x-ui")
     settings = api("POST", "/panel/api/setting/all")["obj"]
-    settings.update(subEnable=True, subPath="/sub/", subTitle=says["name"], subSupportUrl=says["support"], subProfileMode="custom", subProfileUrl=says["page"],
+    settings.update(subClashEnable=True, subClashPath="/clash/", subEnable=True, subPath="/sub/", subTitle=says["name"], subSupportUrl=says["support"], subProfileMode="custom", subProfileUrl=says["page"],
                     subAnnounce=says["announce"], subUpdates=type(settings.get("subUpdates", 1))(says["interval"]))
     api("POST", "/panel/api/setting/update", settings)
     private, public = x25519()
@@ -403,10 +424,52 @@ def three_x_ui(lab):
         {"id": "customer", "add": f"{address}/lab-0123456789", "device": lab.phone, "expect": lab.expect("3x-ui")},
         {"id": "second device", "add": f"{address}/lab-0123456789", "device": lab.second_phone, "expect": {"refused": "LimitReached"}},
         {"id": "ended", "add": f"{address}/lab-ended-0123456789", "device": lab.phone, "expect": lab.expect("3x-ui", expires=ended)},
+        # One `select` and MATCH: nothing to go by. Its Clash lists have no MASQUE.
+        clash(f"https://{host}:{FRONT_PORT}/clash/lab-0123456789", lab.phone, lab.expect("3x-ui"),
+              [k[0] for k in kinds if k[0] != "masque"]),
     ]}
 
 
 # ---- Remnawave (Xray on a node of its own) ---------------------------------------------------------------------------
+
+
+def remnawave_template(rules):
+    """Our Mihomo template. The panel adds its servers under `proxies` and to every group that does not refuse them."""
+    return f"""mode: rule
+proxies:
+proxy-groups:
+  - name: Lab
+    type: select
+    proxies: [Fastest, Spare, DIRECT]
+    remnawave: {{include-proxies: false}}
+  - name: Fastest
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+  - name: Spare
+    type: fallback
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+  - name: Sites
+    type: select
+    proxies: [Lab, DIRECT]
+    remnawave: {{include-proxies: false}}
+rule-providers:
+  lab-sites:
+    type: http
+    behavior: domain
+    format: text
+    url: "{rules}"
+    interval: 86400
+    path: ./lab-sites.txt
+rules:
+  - RULE-SET,lab-sites,Sites
+  - DOMAIN-SUFFIX,github.com,Sites
+  - GEOIP,private,DIRECT,no-resolve
+  - MATCH,Lab
+"""
 
 
 def remnawave(lab):
@@ -472,6 +535,12 @@ def remnawave(lab):
                                    "remark": tag, "address": host, "port": 23001 + n, **pinned})
     squad = api("GET", "/api/internal-squads")["response"]["internalSquads"][0]["uuid"]
     api("PATCH", "/api/internal-squads", {"uuid": squad, "inbounds": list(inbounds.values())})
+    # A second look: a Mihomo template of ours, which a squad of its own is given.
+    template = api("POST", "/api/subscription-templates", {"name": "Lab groups", "templateType": "MIHOMO"})["response"]["uuid"]
+    api("PATCH", "/api/subscription-templates", {"uuid": template, "encodedTemplateYaml": b64(
+        remnawave_template(f"https://{host}:{FRONT_PORT}{SET_PATH}"))})
+    external = api("POST", "/api/external-squads", {"name": "Lab groups"})["response"]["uuid"]
+    api("PATCH", "/api/external-squads", {"uuid": external, "templates": [{"templateUuid": template, "templateType": "MIHOMO"}]})
     says = lab.says("Remnawave")
     settings = api("GET", "/api/subscription-settings")["response"]
     api("PATCH", "/api/subscription-settings", {
@@ -480,8 +549,9 @@ def remnawave(lab):
             "profile-title": f"rwEncodeBase64:{says['name']}", "support-url": says["support"], "profile-web-page-url": says["page"],
             "profile-update-interval": str(says["interval"]), "announce": f"rwEncodeBase64:{says['announce']}"}})
     short = {}
-    for name, expiry in (("lab", lab.expires), ("lab-ended", int(time.time()) + 20)):
+    for name, expiry in (("lab", lab.expires), ("lab-ended", int(time.time()) + 20), ("lab-groups", lab.expires)):
         short[name] = api("POST", "/api/users", {
+            **({"externalSquadUuid": external} if name == "lab-groups" else {}),
             "username": name, "trafficLimitBytes": lab.total, "expireAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(expiry)),
             "hwidDeviceLimit": 1, "activeInternalSquads": [squad]})["response"]["shortUuid"]
     until("Remnawave's node is up", 90, lambda: api("GET", "/api/nodes")["response"][0].get("isConnected"))
@@ -494,6 +564,12 @@ def remnawave(lab):
         {"id": "customer", "add": f"{address}/{short['lab']}", "device": lab.phone, "expect": lab.expect("Remnawave")},
         {"id": "second device", "add": f"{address}/{short['lab']}", "device": lab.second_phone, "expect": {"refused": "LimitReached"}},
         {"id": "ended", "add": f"{address}/{short['lab-ended']}", "device": lab.phone, "expect": {"refused": "Ended"}},
+        # Its Mihomo template says `mode: global`: nothing to go by.
+        clash(f"{address}/{short['lab']}/mihomo", lab.phone, lab.expect("Remnawave"), [k[0] for k in kinds]),
+        {**clash(f"{address}/{short['lab-groups']}/mihomo", lab.phone, lab.expect("Remnawave"), [k[0] for k in kinds], [
+            group("Lab", "SELECT", "Fastest", "Spare", "DIRECT"), group("Fastest", "FASTEST", "*"),
+            group("Spare", "FIRST_ALIVE", "*"), group("Sites", "SELECT", "Lab", "DIRECT")], whole=True, sets=1),
+         "id": "clash groups"},
     ]}
 
 
@@ -574,6 +650,10 @@ def rospanel(lab):
         {"id": "second device", "add": address("lab"), "device": lab.second_phone, "expect": {"refused": "LimitReached"}},
         {"id": "ended", "add": address("lab-ended"), "device": lab.phone,
          "expect": {**expect, "expires": ended, "page": people["lab-ended"]["sub_url"]}},
+        # Out of the box the panel fills a third party's Mihomo template (0001_init.sql, sub_routing_mihomo):
+        # its groups are not ours to name. It writes no HTTPUpgrade for Clash.
+        clash(f"{address('lab')}?format=clash", lab.phone, expect,
+              [n for n, scheme in named.items() if scheme in CARRIED_SCHEMES and n != "vless-httpupgrade"], "any"),
         # The file names no server: the app shows the host.
         {"id": "wireguard file", "add": f"{address('lab')}/wg/{wireguard}.conf", "device": lab.phone, "expect": {}, "servers": [host]},
     ]}
@@ -655,6 +735,10 @@ def marzban(lab):
         expect = lab.expect("Marzban", expires=expiry, page=address)
         del expect["announce"]
         lists.append({"id": "customer" if name == "lab" else "ended", "add": address, "device": lab.phone, "expect": expect})
+        if name == "lab":
+            # templates/clash/default.yml says `mode: Global`; clash.py writes no XHTTP.
+            lists.append(clash(f"{address}/clash-meta", lab.phone, {**expect, "page": f"{address}/clash-meta"},
+                               [k[0] for k in kinds if "xhttp" not in k[0]]))
     return {"version": version, "host": host, "port": 12800, "servers": [k[0] for k in kinds], "dial": "^(?!tls-)", "lists": lists}
 
 
@@ -674,6 +758,13 @@ def front(work):
         protocol_version = "HTTP/1.1"
 
         def do_GET(self):
+            if self.path in FILES:
+                body = FILES[self.path].encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                return self.wfile.write(body)
             name = (self.headers.get("Host") or "").split(":")[0]
             if name not in routes:
                 return self.send_error(421)
@@ -728,12 +819,14 @@ def peek(entry, item, ca):
     """The list as it comes, for the log: which lines there are, and which headers. And how many of its lines are of a
     scheme the app does not open: a panel may write one server in several forms, as S-UI does for naive."""
     u = urllib.parse.urlsplit(item["add"])
-    status, headers, lines = listed(Api(f"{u.scheme}://{u.netloc}", ca=ca), u.path, item["device"])
+    path = f"{u.path}?{u.query}" if u.query else u.path
+    status, headers, lines = listed(Api(f"{u.scheme}://{u.netloc}", ca=ca), path, item["device"])
     print(f"\n== {entry['panel']} {entry['version']}, {item['id']}: {status}")
     for k, v in headers.items():
         if k.lower() not in ("date", "server", "content-length", "vary", "connection"):
             print(f"   {k}: {v[:200]}")
-    for line in lines[:30]:
+    # A Clash list is a document: its groups and rules stand after the servers.
+    for line in lines[:200 if item["id"].startswith("clash") else 30]:
         print("   |", line[:330])
     if item["id"] == "customer":
         entry["leftOutLines"] = sum("://" in line and line.split("://")[0] not in CARRIED_SCHEMES for line in lines)
@@ -810,9 +903,12 @@ def up(args):
     subprocess.Popen([sys.executable, os.path.abspath(__file__), "--front", "--work", work], stdout=log, stderr=log, start_new_session=True)
     until("the front listens", 15, lambda: socket.create_connection(("127.0.0.1", FRONT_PORT), 2).close() or True)
     for entry in entries:
+        # Folded in the job's log: the table is what is read first.
+        print(f"::group::{entry['panel']} {entry['version']}: its lists as they come")
         for item in entry["lists"]:
             with contextlib.suppress(OSError, http.client.HTTPException):
                 peek(entry, item, lab.path("ca.pem"))
+        print("::endgroup::", flush=True)
     with open(os.path.join(work, "lab.json"), "w") as f:
         json.dump({"panels": entries}, f, indent=1, ensure_ascii=False)
     for e in entries:

@@ -168,7 +168,7 @@ func asked(_ verb: String, caller: uid_t?, console: uid_t?, owner: uid_t?) -> St
     CallerPolicy.refusal(verb: verb, caller: caller, console: console, owner: owner) ?? "ok"
 }
 let consoleUser: uid_t = 501, other: uid_t = 502
-for verb in ["tun", "stop", "release", "line", "line-stop"] {
+for verb in ["tun", "stop", "release", "line", "line-stop", "line-say"] {
     expect("\(verb): the console user, nothing standing", asked(verb, caller: consoleUser, console: consoleUser, owner: nil), "^ok$")
     expect("\(verb): the console user, what stands is theirs", asked(verb, caller: consoleUser, console: consoleUser, owner: consoleUser), "^ok$")
     expect("\(verb): root, whoever is at the console", asked(verb, caller: 0, console: consoleUser, owner: other), "^ok$")
@@ -196,7 +196,20 @@ expect("it is a failure", said("{\"verb\":\"stop\"}", from: other), "\"ok\":fals
 expect("another user's release of the block", said("{\"verb\":\"release\"}", from: other), "\"error\":\"refused: only the user at the console")
 expect("another user's tun", said("{\"verb\":\"tun\"}", from: other), "\"error\":\"refused: only the user at the console")
 expect("a status is answered", said("{\"verb\":\"status\"}", from: other), "\"ok\":true")
-expect("in the seventh protocol", said("{\"verb\":\"status\"}", from: other), "\"protocol\":7")
+expect("in the eighth protocol", said("{\"verb\":\"status\"}", from: other), "\"protocol\":8")
+expect("a line for a program nobody started", said("{\"verb\":\"line-say\",\"pid\":1,\"line\":\"x\"}", from: consoleUser),
+       "\"error\":\"the line is not this user's\"")
+
+print("\n== what is handed to a line's stdin: one line, at most 4 KiB")
+func refused(_ text: String) -> String { LineChild.refusal(of: text) ?? "ok" }
+expect("a command", refused("{\"id\":1,\"command\":\"groups\"}"), "^ok$")
+expect("4096 bytes", refused(String(repeating: "x", count: 4096)), "^ok$")
+expect("4097 bytes", refused(String(repeating: "x", count: 4097)), "at most 4096 bytes")
+expect("the bytes count, not the characters", refused(String(repeating: "é", count: 2049)), "at most 4096 bytes")
+for (what, text) in [("a line feed", "a\nb"), ("a return", "a\rb"), ("both", "a\r\nb")] {
+    expect("\(what) inside", refused(text), "one line$")
+}
+expect("nothing", refused(""), "nothing to say")
 
 print("\n== the hold: which kind is asked for, and what it lets out")
 func hold(_ object: [String: Any]) -> HoldRequest? {

@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.withTimeoutOrNull
+import org.olcbox.app.net.core.GroupsCore
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.OutboundSpec
@@ -204,7 +207,9 @@ internal class LineRequest(
      */
     val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> },
     /** The system's tunnel the line's core serves beside [port], which then demands [login]; null where another program does. */
-    val tunnel: EngineTunnel? = null
+    val tunnel: EngineTunnel? = null,
+    /** Set when the session goes by its list's rules: the line is then the list's servers, and [spec] is not read. */
+    val groups: GroupsLaunch? = null
 )
 
 /**
@@ -224,6 +229,12 @@ internal interface LineRunner {
      * and read from it as the output of the process this returns.
      */
     suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process
+
+    /** Whether [say] reaches the line that [startLine] last started. Not with an older helper. */
+    val takesLines: Boolean get() = false
+
+    /** Writes [text] and a line break to the stdin of the line whose process is [pid]; false when it did not. */
+    suspend fun say(pid: Long, text: String): Boolean = false
 }
 
 /** The front before a room: it listens on [port], demands [login] and hands on to the room's own port. */
@@ -249,6 +260,10 @@ internal class LineStarted(
     val server: String? = null,
     /** The address of the second server the line's answers come from; null for a line with one server. */
     val download: String? = null,
+    /** What was written for a session with groups; null for a line of one server. */
+    val groups: GroupsSession? = null,
+    /** The running core's calls for such a session; null where this app cannot ask it (the Mac's helper runs it). */
+    val core: GroupsCore? = null,
 )
 
 internal interface LineEngine {

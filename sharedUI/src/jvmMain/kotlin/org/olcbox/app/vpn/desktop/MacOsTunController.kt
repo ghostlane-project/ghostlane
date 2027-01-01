@@ -91,6 +91,15 @@ internal class MacOsTunController(
     /** What the helper last said it can do ([helperNow]): run a line's own program, and hold the traffic. */
     @Volatile private var runsLines = false
 
+    /** Whether the helper that runs the line can be handed a line for its stdin, as it said when it started it. */
+    @Volatile override var takesLines = false
+        private set
+
+    /** Hands [text] to the stdin of the line [pid] that the helper runs. */
+    override suspend fun say(pid: Long, text: String): Boolean =
+        takesLines && text.encodeToByteArray().size <= TunnelDaemonProtocol.LONGEST_SAID_LINE &&
+            client.lineSay(pid, text) is DaemonReply.Ok
+
     /** Where the helper's copy of a line's program lies, which is the name a tun knows it by. */
     fun lineProgram(binary: Path): String = "${TunnelDaemonProtocol.LINES_DIR}/${binary.fileName}"
 
@@ -122,6 +131,8 @@ internal class MacOsTunController(
         return when (reply) {
             is DaemonReply.Ok -> {
                 if (reply.line <= 0) error("the tunnel helper started no program for the line")
+                // The daemon that started it says, not the one that was asked about before.
+                takesLines = reply.protocol >= TunnelDaemonProtocol.PROTOCOL_SAY
                 val handle = ProcessHandle.of(reply.line).orElse(null)
                 HelperLine(reply.line, FollowedFile(said, alive = { handle?.isAlive == true }), handle)
             }
@@ -184,11 +195,16 @@ internal class MacOsTunController(
         killSwitch: Boolean = false,
         /** The tunnel the line's engine was told of ([engineTunnel]). */
         tunnel: EngineTunnel? = null,
+        /** The session goes by its list's rules: there is no one server to keep out of the tunnel. */
+        manyServers: Boolean = false,
     ): Boolean {
         // What the daemon speaks decides what it is handed. One that does not
         // answer is told so by the start below, in its own words.
         val helper = (client.status() as? DaemonReply.Ok)?.protocol
 
+        // Without an interface to bind to, the engine's own packets are kept out of the tunnel by
+        // the server's address, which many servers do not have: refused rather than looped.
+        if (manyServers && wayOut() == null) error(MANY_SERVERS_NO_WAY_OUT)
         val keptOut = serverHost?.takeIf { wayOut() == null }
         val addresses = keptOut?.let { host -> serverAddress?.let(::listOf) ?: resolve(host) }.orEmpty()
         if (keptOut != null && addresses.isEmpty()) {
@@ -597,3 +613,7 @@ internal class MacTunDaemonClient(
         private const val REPLY_LIMIT = 64 * 1024
     }
 }
+
+/** Why a Mac's tunnel does not take a session with many servers when it cannot tell the way out. */
+internal const val MANY_SERVERS_NO_WAY_OUT =
+    "the Mac's way to the internet cannot be told, so the tunnel cannot take a list's rules: choose a server instead"

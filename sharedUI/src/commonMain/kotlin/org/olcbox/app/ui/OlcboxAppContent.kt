@@ -1,5 +1,7 @@
 package org.olcbox.app.ui
 
+import org.olcbox.app.ui.features.home.rules.OwnSitesScreen
+import org.olcbox.app.ui.features.home.rules.SitesScreen
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
@@ -136,9 +138,26 @@ fun OlcboxAppContent(
                         onNavigate(AppScreen.LocationSettings(null))
                     },
                     onOpenExternalUrl = onOpenExternalUrl,
-                    covered = covered
+                    covered = covered,
+                    onOpenSites = { onNavigate(AppScreen.Sites(it)) },
+                    onOpenOwnSites = { onNavigate(AppScreen.OwnSites(it)) }
                 )
             }
+
+            is AppScreen.Sites -> SitesScreen(
+                viewModel = homeViewModel,
+                address = screen.address,
+                onBack = { onNavigate(AppScreen.Home) },
+                onOwnSites = { onNavigate(AppScreen.OwnSites(screen.address, fromSites = true)) }
+            )
+
+            is AppScreen.OwnSites -> OwnSitesScreen(
+                viewModel = homeViewModel,
+                address = screen.address,
+                onBack = {
+                    onNavigate(if (screen.fromSites) AppScreen.Sites(screen.address) else AppScreen.Home)
+                }
+            )
 
             is AppScreen.LocationSettings -> {
                 // Defense-in-depth: even if something routes here, the per-location

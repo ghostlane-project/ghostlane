@@ -7,6 +7,7 @@ import com.sun.jna.Native
 import com.sun.jna.NativeLong
 import com.sun.jna.Pointer
 import com.sun.jna.ptr.LongByReference
+import com.sun.jna.ptr.NativeLongByReference
 import com.sun.jna.ptr.PointerByReference
 import org.ghostlane.olcrtc.LogWriter
 import org.ghostlane.olcrtc.OlcrtcRuntime
@@ -21,14 +22,19 @@ import org.olcbox.app.vpn.FlowQuestion
 import org.olcbox.app.vpn.CoreTunnel
 import org.olcbox.app.vpn.olc.RustCarriers
 import org.olcbox.app.vpn.service.RustCoreBackend
+import org.olcbox.app.vpn.service.RustGroupsBackend
 import org.olcbox.app.vpn.service.RustOlcParams
 import org.olcbox.app.vpn.service.RustTunnel
 import org.olcbox.app.vpn.service.RustTunnelTraffic
 import org.olcbox.app.vpn.service.engine.RustGeodataBackend
 import org.olcbox.app.vpn.service.engine.RustProbeBackend
 import org.olcbox.app.vpn.service.engine.RustProbeCore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.withLock
 
 /**
@@ -44,7 +50,7 @@ import kotlin.concurrent.withLock
  * freed by that probe ([startProbeCore]). A session's handle can be told the one directory its
  * core reads geodata files from ([startCoreWithGeodata]), before its config is loaded.
  */
-object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
+object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend, RustGroupsBackend {
 
     /** xray-ffi's C ABI (crates/xray-ffi/include/xray_ffi.h), the part the engine uses. */
     interface XrayFfi : Library {
@@ -75,6 +81,26 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
             failOpen: Int,
             error: PointerByReference
         ): Int
+        fun xray_core_set_program_callback(
+            core: Pointer,
+            cb: ProgramCallback,
+            release: AdmissionRelease,
+            user: Pointer?,
+            error: PointerByReference
+        ): Int
+        fun xray_core_outbound_selection_snapshot_json(
+            core: Pointer, buffer: ByteArray?, len: NativeLong, written: NativeLongByReference, error: PointerByReference
+        ): Int
+        fun xray_core_connection_snapshot_json(
+            core: Pointer, buffer: ByteArray?, len: NativeLong, written: NativeLongByReference, error: PointerByReference
+        ): Int
+        fun xray_core_set_outbound_selector_override(core: Pointer, group: String, outbound: String, error: PointerByReference): Int
+        fun xray_core_clear_outbound_selector_override(core: Pointer, group: String, error: PointerByReference): Int
+        fun xray_core_close_balancer_connections(core: Pointer, tag: String, closed: LongByReference, error: PointerByReference): Int
+        fun xray_core_close_connection(core: Pointer, id: Long, error: PointerByReference): Int
+        fun xray_core_check_balancer(core: Pointer, tag: String, error: PointerByReference): Int
+        fun xray_core_cancel_inflight_outbound_probes(core: Pointer, error: PointerByReference): Int
+        fun xray_sets_convert(request: ByteArray, len: NativeLong, error: PointerByReference): Int
         fun xray_error_message(error: Pointer): String?
         fun xray_error_free(error: Pointer)
     }
@@ -102,12 +128,23 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
         fun invoke(user: Pointer?)
     }
 
+    /** `size_t (*)(const XrayProgramFlow *flow, char *names, size_t len, void *user_data)`: the bytes written. */
+    interface ProgramCallback : Callback {
+        fun invoke(flow: Pointer?, names: Pointer?, len: NativeLong, user: Pointer?): NativeLong
+    }
+
     /** XrayTunFdPacketFormat's raw IP: what Android's tun reads and writes. */
     private const val RAW_IP = 0
 
     /** How long the core waits for an answer about a flow; without one the flow is refused. */
     private const val ADMISSION_TIMEOUT_MS = 1_000
     private const val ADMISSION_FAIL_CLOSED = 0
+
+    /** How often a stop asks a check under way to end. */
+    private const val CANCEL_EVERY_MS = 100L
+
+    /** The largest snapshot read: far past what 200 groups or the core's connections come to. */
+    private const val MAX_DOCUMENT = 16 * 1024 * 1024
 
     /**
      * Test hook: the carrier every olcRTC room is started on, in place of the location's.
@@ -140,6 +177,12 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
      */
     private val tunnelLock = ReentrantLock()
 
+    /**
+     * Held to read by what only looks at or steers the session's handle, and to write by what frees
+     * it: a check of a group blocks for as long as its servers take to answer.
+     */
+    private val shared = ReentrantReadWriteLock()
+
     /** The session's handle. */
     @Volatile
     private var handle: Pointer? = null
@@ -155,6 +198,7 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
     // the handle is freed, on any thread). A released one stays until the next is made: the
     // release's own call must not be collected while it runs.
     private val admissions: MutableSet<Admission> = ConcurrentHashMap.newKeySet()
+    private val programs: MutableSet<Programs> = ConcurrentHashMap.newKeySet()
 
     // The native side holds the session handle's callbacks for the handle's life: kept here, never collected.
     private var callbacks: Callbacks? = null
@@ -208,6 +252,38 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
             source = flow.getByteArray(16, 16),
             destination = flow.getByteArray(32, 16)
         )
+    }
+
+    /** The callback of one handle that says whose a connection is. */
+    private class Programs(namesOf: (FlowQuestion) -> List<String>) {
+        @Volatile
+        var released = false
+
+        val callback = object : ProgramCallback {
+            override fun invoke(flow: Pointer?, names: Pointer?, len: NativeLong, user: Pointer?): NativeLong {
+                if (flow == null || names == null) return NativeLong(0)
+                // XrayProgramFlow: protocol, family, the two ports, two reserved bytes, the two addresses.
+                val question = FlowOwner.question(
+                    protocol = flow.getByte(0).toInt() and 0xFF,
+                    family = flow.getByte(1).toInt() and 0xFF,
+                    sourcePort = flow.getShort(2).toInt() and 0xFFFF,
+                    destinationPort = flow.getShort(4).toInt() and 0xFFFF,
+                    source = flow.getByteArray(8, 16),
+                    destination = flow.getByteArray(24, 16)
+                ) ?: return NativeLong(0)
+                // Nothing may unwind into the core: a question that fails has no answer.
+                val bytes = runCatching { namesOf(question).joinToString("\n").toByteArray(Charsets.UTF_8) }
+                    .getOrNull() ?: return NativeLong(0)
+                if (bytes.isEmpty() || bytes.size > len.toLong()) return NativeLong(0)
+                names.write(0, bytes, 0, bytes.size)
+                return NativeLong(bytes.size.toLong())
+            }
+        }
+        val release = object : AdmissionRelease {
+            override fun invoke(user: Pointer?) {
+                released = true
+            }
+        }
     }
 
     /** One probe's handle: freed by its probe, never by the session's start or stop. */
@@ -274,13 +350,31 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
         }
     }
 
+    /** Installs [namesOf] as the handle's answer to whose a connection is; before the config is loaded. */
+    private fun tellPrograms(core: Pointer, namesOf: (FlowQuestion) -> List<String>, error: PointerByReference) {
+        programs.removeAll { it.released }
+        val asked = Programs(namesOf)
+        programs += asked
+        Native.setCallbackThreadInitializer(asked.callback, CallbackThreadInitializer(true, false, "ghostlane-programs"))
+        if (ffi.xray_core_set_program_callback(core, asked.callback, asked.release, null, error) != 0) {
+            programs -= asked
+            throw failure("programs", error)
+        }
+    }
+
     /**
      * A new core handle running [configJson], with [cbs] installed first and, with [geodataDir],
      * that directory as the only one the core reads geodata files from; with [tunnel] it serves
      * the system's tunnel, which it is handed later. Freed again when any step fails. Whoever
      * calls keeps [cbs] reachable for the handle's life.
      */
-    private fun open(configJson: String, cbs: Callbacks, geodataDir: String? = null, tunnel: RustTunnel? = null): Pointer {
+    private fun open(
+        configJson: String,
+        cbs: Callbacks,
+        geodataDir: String? = null,
+        tunnel: RustTunnel? = null,
+        namesOf: ((FlowQuestion) -> List<String>)? = null
+    ): Pointer {
         val error = PointerByReference()
         val core = ffi.xray_core_new(error) ?: throw failure("xray_core_new", error)
         // Before the config is loaded, as iOS: every socket the core opens is protected
@@ -306,6 +400,14 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
         if (admission != null) {
             try {
                 admit(core, admission, error)
+            } catch (e: Throwable) {
+                ffi.xray_core_free(core)
+                throw e
+            }
+        }
+        if (namesOf != null) {
+            try {
+                tellPrograms(core, namesOf, error)
             } catch (e: Throwable) {
                 ffi.xray_core_free(core)
                 throw e
@@ -348,27 +450,113 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend {
         tunnel: RustTunnel?
     ) = startSession(configJson, geodataDir, protect, log, tunnel)
 
+    override fun startGroupsCore(
+        configJson: String,
+        geodataDir: String?,
+        protect: (Int) -> Boolean,
+        log: (level: Int, line: String) -> Unit,
+        tunnel: RustTunnel?,
+        programs: ((FlowQuestion) -> List<String>)?
+    ) = startSession(configJson, geodataDir, protect, log, tunnel, programs)
+
     private fun startSession(
         configJson: String,
         geodataDir: String?,
         protect: (Int) -> Boolean,
         log: (Int, String) -> Unit,
-        tunnel: RustTunnel?
+        tunnel: RustTunnel?,
+        namesOf: ((FlowQuestion) -> List<String>)? = null
     ) = synchronized(lock) {
         stopCore()
         val cbs = Callbacks(protect, log)
         callbacks = cbs
-        handle = open(configJson, cbs, geodataDir, tunnel)
+        handle = open(configJson, cbs, geodataDir, tunnel, namesOf)
     }
 
     override fun stopCore() = synchronized(lock) {
-        tunnelLock.withLock {
-            val core = handle ?: return@synchronized
-            handle = null
-            tunnelServed = false
-            lastTraffic = null
-            close(core)
+        val core = handle ?: return@synchronized
+        // A check of a group holds the handle until its servers have answered: it is ended first.
+        while (!shared.writeLock().tryLock(CANCEL_EVERY_MS, TimeUnit.MILLISECONDS)) {
+            val error = PointerByReference()
+            if (ffi.xray_core_cancel_inflight_outbound_probes(core, error) != 0) freeError(error)
         }
+        try {
+            tunnelLock.withLock {
+                handle = null
+                tunnelServed = false
+                lastTraffic = null
+                close(core)
+            }
+        } finally {
+            shared.writeLock().unlock()
+        }
+    }
+
+    /** [call] on the session's handle while it cannot be freed; null with no core running. */
+    private suspend fun <T> onSession(call: (Pointer, PointerByReference) -> T?): T? = withContext(Dispatchers.IO) {
+        shared.readLock().withLock {
+            val core = handle ?: return@withLock null
+            val error = PointerByReference()
+            try {
+                call(core, error)
+            } finally {
+                freeError(error)
+            }
+        }
+    }
+
+    /** A snapshot by the C ABI's two calls: the length first, then the document. */
+    private fun snapshot(
+        call: (ByteArray?, NativeLong, NativeLongByReference, PointerByReference) -> Int,
+        error: PointerByReference
+    ): String? {
+        var buffer: ByteArray? = null
+        val written = NativeLongByReference()
+        // It may have grown between the two calls.
+        repeat(3) {
+            val status = call(buffer, NativeLong(buffer?.size?.toLong() ?: 0), written, error)
+            val length = written.value.toInt()
+            val held = buffer
+            if (status == 0 && held != null && length < held.size) return String(held, 0, length, Charsets.UTF_8)
+            freeError(error)
+            if (length <= 0 || length > MAX_DOCUMENT) return null
+            buffer = ByteArray(length + 1 + length / 8)
+        }
+        return null
+    }
+
+    override fun convertSets(request: String): Boolean {
+        val bytes = request.toByteArray(Charsets.UTF_8)
+        val error = PointerByReference()
+        val status = ffi.xray_sets_convert(bytes, NativeLong(bytes.size.toLong()), error)
+        freeError(error)
+        return status == 0
+    }
+
+    override suspend fun selection(): String? = onSession { core, error ->
+        snapshot({ b, l, w, e -> ffi.xray_core_outbound_selection_snapshot_json(core, b, l, w, e) }, error)
+    }
+
+    override suspend fun connections(): String? = onSession { core, error ->
+        snapshot({ b, l, w, e -> ffi.xray_core_connection_snapshot_json(core, b, l, w, e) }, error)
+    }
+
+    override suspend fun select(group: String, member: String?) {
+        onSession { core, error ->
+            val status = if (member == null) ffi.xray_core_clear_outbound_selector_override(core, group, error)
+            else ffi.xray_core_set_outbound_selector_override(core, group, member, error)
+            // What went by the group before would go on by the old choice.
+            if (status == 0) ffi.xray_core_close_balancer_connections(core, group, LongByReference(), error)
+            Unit
+        }
+    }
+
+    override suspend fun check(group: String) {
+        onSession { core, error -> ffi.xray_core_check_balancer(core, group, error) }
+    }
+
+    override suspend fun close(connection: Long) {
+        onSession { core, error -> ffi.xray_core_close_connection(core, connection, error) }
     }
 
     override fun serveTunnel(fd: Int, mtu: Int) = synchronized(lock) {

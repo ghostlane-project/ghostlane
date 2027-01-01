@@ -10,6 +10,9 @@ import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportProbe
+import org.olcbox.app.net.core.GroupsCore
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.vpn.service.NotificationText
 import org.olcbox.app.vpn.AndroidConnectionMode
 import org.olcbox.app.vpn.FlowQuestion
@@ -145,5 +148,11 @@ internal interface EngineHost {
     suspend fun stopTransportAndWait()
     suspend fun deviceHwid(): String?
     suspend fun storedBundle(): LocationBundleV4
+    /** What the session is started from when it goes by its list's rules; null when by a server. */
+    suspend fun groupsLaunch(): GroupsLaunch?
+    /** The names of the apps behind a connection of the core's; empty where Android does not say. */
+    fun appsOf(question: FlowQuestion): List<String>
+    /** What the screens steer the running session with; all null when it has no groups any more. */
+    fun publishGroups(launch: GroupsLaunch?, session: GroupsSession?, core: GroupsCore?)
     fun requestTransportRecovery(reason: String, fullRestart: Boolean)
 }

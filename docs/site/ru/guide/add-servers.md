@@ -76,7 +76,7 @@ sing-box://import-remote-profile?url=<address>
 | `.conf` WireGuard или AmneziaWG | По серверу на каждый `[Peer]` с `Endpoint`. |
 | Конфиг Xray (JSON) | Один конфиг или массив, например `/json/…` от 3x-ui или Xray JSON от Remnawave. |
 | Конфиг sing-box (JSON) | Из него берутся серверы. |
-| Конфиг Clash (YAML) | Серверы, а если список пришёл с адреса `https://`, то и правила. |
+| Конфиг Clash (YAML) | Серверы, а если список пришёл с адреса `https://`, то и [группы с правилами](routing.md#по-правилам-списка). |
 
 Из конфига другого приложения берутся только серверы: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, WireGuard, AmneziaWG и MASQUE. Его DNS, входы и маршрутизация не используются, а сервер, который приложению не подходит, пропускается без сообщения. JSON должен быть целым конфигом с разделом `outbounds`: один outbound сам по себе не читается. Подробности на [странице для провайдеров](../providers/list.md#что-берётся-из-целого-конфига).
 
