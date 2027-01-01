@@ -146,11 +146,7 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
     func path(_ interface: String?, kind: RoomHandover.PathKind) {
         let now = ProcessInfo.processInfo.systemUptime
         queue.async { [self] in
-            // ai-generated: keep the ordinary debounce for every other carrier and path.
-            let eligible = parameters.map {
-                RoomList.sameCarrier($0.carrierName, "jitsi") && $0.transportName.lowercased() == "datachannel"
-            } ?? false
-            handover.path(interface, now: now, kind: kind, eligible: eligible)
+            handover.path(interface, now: now, kind: kind)
             // Looked at when the wait is over, and not at the watchdog's next tick.
             queue.asyncAfter(deadline: .now() + handover.delay) { [self] in moveRoomIfDue() }
         }

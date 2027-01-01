@@ -33,9 +33,9 @@ extension runs for hours. So on iPhone the extension does this itself.
 
 ## Moving from Wi-Fi to cellular
 
-For Jitsi DataChannel, the extension takes a shorter path when the active room
-was on Wi-Fi, iOS reports that Wi-Fi path as unsatisfied, and cellular alone
-then carries the default route. It waits 400 ms for that route to settle.
+The extension takes a shorter path when the active room was on Wi-Fi, iOS
+reports that Wi-Fi path as unsatisfied, and cellular alone then carries the
+default route. It waits 400 ms for that route to settle.
 Returning to the original interface during that wait cancels the move.
 The extension then waits up to 500 ms for the old engine to stop. The old
 room can finish leaving in the background while the new session starts.

@@ -256,8 +256,8 @@ enum OlcrtcEngine {
         // A previous tunnel that died without tearing down would otherwise hold
         // the port and make this look like a bind failure.
         if runtime.isRunning() {
-            // ai-generated: the runtime releases the cancelled generation at the deadline.
-            // A nil budget preserves normal shutdown, watchdog and startup behavior.
+            // At the deadline the runtime lets go of the old engine, which ends by
+            // itself. Without a budget it has as long as at any other stop.
             let started = ProcessInfo.processInfo.systemUptime
             var completed = true
             do {
