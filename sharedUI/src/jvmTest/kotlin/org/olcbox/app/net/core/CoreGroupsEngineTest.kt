@@ -225,6 +225,17 @@ class CoreGroupsEngineTest {
             assertTrue(address.startsWith("198.18.") || address.startsWith("198.19."), "an address of the core's own range: $address")
         }
 
+        // A list whose rest goes directly: the line login and "through the tunnel" still have a server.
+        val past = GroupsInput(
+            ListGroups(groups, rules, rest = GroupTarget.Direct()), servers, listOf("127.0.0.1"), ProgramSupport.NONE, 10,
+            custom = CustomRules.of(emptyList(), listOf("via.example.com")), resolverPort = dns, rulesResolver = "tcp://10.53.53.53"
+        )
+        running(past) { port ->
+            assertEquals("a", get(port, "video.example.com", login = lineLogin), "the line login goes by the first group")
+            assertEquals("a", get(port, "via.example.com"), "and so does what the person sends through the tunnel")
+            assertEquals("direct", get(port, "direct-rest.example.com", page), "the rest goes where the list says")
+        }
+
         running(input(rules, choices = mapOf("Main" to "c", "Video" to "a"))) { port ->
             assertEquals("c", get(port, "other.example.com"), "a choice changes the member")
             assertEquals("a", get(port, "video.example.com"))

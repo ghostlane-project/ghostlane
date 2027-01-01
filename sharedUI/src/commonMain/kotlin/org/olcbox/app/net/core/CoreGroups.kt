@@ -280,6 +280,12 @@ private class Plan(private val input: GroupsInput) {
         val servers: List<Dialled>,
         val rules: List<CoreRule>,
         val rest: GroupTarget,
+        /**
+         * Where what has to go through a server goes: the line login, the
+         * person's "through the tunnel" and the rules' resolver. The rest,
+         * where that leads to a server.
+         */
+        val line: GroupTarget,
         val names: Map<Dialled, String>
     )
 
@@ -311,6 +317,20 @@ private class Plan(private val input: GroupsInput) {
         val rest = input.groups.rest.takeIf(::there)
             ?: input.groups.groups.firstOrNull { it.name in usable }?.let { GroupTarget.Group(it.name) }
             ?: GroupTarget.Direct()
+        // A rest that is DIRECT or REJECT, by itself or as a group of nothing else, would leave a check
+        // of the line proving nothing and "through the tunnel" going past it.
+        val serving = HashMap<String, Boolean>()
+        fun serves(target: GroupTarget): Boolean = when (target) {
+            is GroupTarget.Server -> true
+            is GroupTarget.Group -> serving[target.name]
+                ?: usable.getValue(target.name).members.any(::serves).also { serving[target.name] = it }
+            is GroupTarget.Direct, is GroupTarget.Block -> false
+        }
+        val line = rest.takeIf(::serves)
+            ?: input.groups.groups.sortedBy { it.hidden }.map { GroupTarget.Group(it.name) }.firstOrNull { there(it) && serves(it) }
+            // No group has one: a rule that names a server itself, if there is any.
+            ?: kept.firstNotNullOfOrNull { it.to as? GroupTarget.Server }
+            ?: rest
         val reachedGroups = LinkedHashSet<String>()
         val wanted = mutableListOf<GroupTarget.Server>()
         fun visit(target: GroupTarget) {
@@ -321,6 +341,7 @@ private class Plan(private val input: GroupsInput) {
             }
         }
         visit(rest)
+        visit(line)
         kept.forEach { visit(it.to) }
         val groups = input.groups.groups.mapNotNull { usable[it.name] }.filter { it.group.name in reachedGroups }.distinctBy { it.group.name }
         // What is in use first, so that a limit does not cut it.
@@ -331,7 +352,7 @@ private class Plan(private val input: GroupsInput) {
             val made = dialled.getValue(server.name)
             names.getOrPut(byKey.getOrPut(made.key) { made }) { server.name }
         }
-        return Walked(Reached(groups, names.keys.toList(), kept, rest, names), usable.size)
+        return Walked(Reached(groups, names.keys.toList(), kept, rest, line, names), usable.size)
     }
 
     fun key(name: String): String = dialled.getValue(name).key
@@ -361,6 +382,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
     val namesPrograms: Boolean = input.outsideApps.isNotEmpty() || rules.any { it.process.isNotEmpty() }
 
     private val rest = way(reached.rest)
+    private val line = way(reached.line)
 
     private fun way(target: GroupTarget): Way = when (target) {
         is GroupTarget.Server -> Way(serverTags.getValue(plan.key(target.name)), balancer = false)
@@ -432,7 +454,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
             put("domainStrategy", "IPOnDemand")
             putJsonArray("balancers") { reached.groups.forEach { addBalancer(it) } }
             putJsonArray("rules") {
-                if (lineLogin != null) rule(rest) { putJsonArray("user") { add(lineLogin.username) } }
+                if (lineLogin != null) rule(line) { putJsonArray("user") { add(lineLogin.username) } }
                 rule(Way(CoreGroups.DNS_OUT, balancer = false)) {
                     putJsonArray("inboundTag") {
                         add(CoreInbound.TAG)
@@ -440,9 +462,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
                     }
                     put("network", "tcp,udp"); put("port", 53)
                 }
-                // A blocked rest would leave the rules by address with nobody to ask.
-                val asked = if (rest.tag == CoreRouting.BLOCK) Way(CoreGroups.DIRECT, balancer = false) else rest
-                rule(asked) { putJsonArray("inboundTag") { add(CoreGroups.DNS_RULES) } }
+                rule(line) { putJsonArray("inboundTag") { add(CoreGroups.DNS_RULES) } }
                 val direct = Way(CoreGroups.DIRECT, balancer = false)
                 if (input.outsideApps.isNotEmpty()) {
                     rule(direct) { putJsonArray("process") { input.outsideApps.forEach { add(it) } } }
@@ -452,8 +472,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
                 val custom = input.custom
                 list(CoreRule(GroupTarget.Direct(), domain = custom.direct.domains.map { "domain:$it" }), direct)
                 list(CoreRule(GroupTarget.Direct(), ip = custom.direct.cidrs, resolve = false), direct)
-                list(CoreRule(GroupTarget.Direct(), domain = custom.tunnel.domains.map { "domain:$it" }), rest)
-                list(CoreRule(GroupTarget.Direct(), ip = custom.tunnel.cidrs, resolve = false), rest)
+                list(CoreRule(GroupTarget.Direct(), domain = custom.tunnel.domains.map { "domain:$it" }), line)
+                list(CoreRule(GroupTarget.Direct(), ip = custom.tunnel.cidrs, resolve = false), line)
                 for (listed in rules) list(listed, way(listed.to))
                 rule(rest) { put("network", "tcp,udp") }
             }

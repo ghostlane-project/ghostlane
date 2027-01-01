@@ -184,6 +184,31 @@ class CoreGroupsTest {
         assertEquals("return", blocked.json().list("outbounds").last().getValue("settings").jsonObject.list("rules").last()["action"].text())
     }
 
+    @Test fun aRestPastTheServersSendsTheTunnelsOwnThroughTheFirstGroupWithOne() {
+        val unused = choose("Hidden", server("Unused")).copy(hidden = true)
+        val none = choose("No VPN", GroupTarget.Direct(), GroupTarget.Block())
+        val video = choose("Video", server("Amsterdam"))
+        val groups = listOf(unused, none, video)
+        val rules = listOf(GroupRule(group("No VPN"), names = listOf("full:a.example.com")))
+        val custom = CustomRules.of(emptyList(), listOf("via.example.com", "203.0.113.128/25"))
+        for (rest in listOf(GroupTarget.Direct(), GroupTarget.Block(), group("No VPN"))) {
+            val session = build(input(list(rules, groups = groups, rest = rest), custom = custom))
+            val written = session.json().list("routing", "rules")
+            assertEquals("Video", session.target(written[0]), "the line login, rest $rest")
+            assertEquals("Video", session.target(written[2]), "the rules' resolver")
+            val own = session.listRules()
+            assertEquals(listOf("Video", "Video"), own.take(2).map { session.target(it) }, "through the tunnel")
+            assertEquals(rest.name, session.target(own.last()), "the rest goes where the list says")
+            assertEquals(1, session.servers)
+        }
+        // Only where no other group has a server is a hidden one taken.
+        val last = build(input(list(rules, groups = listOf(unused, none), rest = GroupTarget.Direct())))
+        assertEquals("Hidden", last.target(last.json().list("routing", "rules")[0]))
+        // A rest with a server is the line itself.
+        val through = build(input(list(groups = groups, rest = group("Video"))))
+        assertEquals("Video", through.target(through.json().list("routing", "rules")[0]))
+    }
+
     @Test fun whatAPlatformCannotTellIsLeftOut() {
         val rules = listOf(
             GroupRule(group("Fast"), programs = listOf("name:app", "path-regexp:^/opt/x$")),
