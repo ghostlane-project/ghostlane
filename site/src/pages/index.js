@@ -35,8 +35,8 @@ const WORDS = {
       ['MeetingRoom', 'Hides in a video call', 'olcRTC carries the tunnel inside a call on a meeting service.'],
       ['Bolt', 'Smart connect', 'When one protocol or server is blocked, the app takes another.'],
       ['SwapVert', 'Your rules', 'Send one country’s sites direct, or only blocked sites through the tunnel.'],
-      ['Shield', 'Kill switch', 'Holds traffic back while the VPN is down, on Android, iPhone, Mac and Linux.'],
-      ['Apps', 'Everywhere you are', 'Phones, computers, Android TV, servers and routers.'],
+      ['Shield', 'Kill switch', 'Holds traffic back while the VPN is down, on Android, iPhone, Mac, Windows and Linux.'],
+      ['Apps', 'One app for every protocol', 'VLESS Reality, XHTTP, WebTunnel, Hysteria2, TUIC, AnyTLS, Trojan, Shadowsocks, VMess, WireGuard, AmneziaWG, MASQUE and olcRTC.'],
     ],
     who: 'Start here',
     doors: [
@@ -90,8 +90,8 @@ const WORDS = {
       ['MeetingRoom', 'Прячется в видеозвонке', 'olcRTC ведёт туннель внутри звонка в сервисе встреч.'],
       ['Bolt', 'Умное подключение', 'Если протокол или сервер заблокирован, приложение берёт другой.'],
       ['SwapVert', 'Ваши правила', 'Сайты одной страны напрямую или только заблокированное через туннель.'],
-      ['Shield', 'Блокировка без VPN', 'Не пускает трафик мимо, пока VPN не работает: Android, iPhone, Mac и Linux.'],
-      ['Apps', 'Везде, где вы', 'Телефоны, компьютеры, Android TV, серверы и роутеры.'],
+      ['Shield', 'Блокировка без VPN', 'Не пускает трафик мимо, пока VPN не работает: Android, iPhone, Mac, Windows и Linux.'],
+      ['Apps', 'Все протоколы в одном', 'VLESS Reality, XHTTP, WebTunnel, Hysteria2, TUIC, AnyTLS, Trojan, Shadowsocks, VMess, WireGuard, AmneziaWG, MASQUE и olcRTC.'],
     ],
     who: 'С чего начать',
     doors: [
@@ -145,8 +145,8 @@ const WORDS = {
       ['MeetingRoom', 'داخل یک تماس تصویری پنهان می‌شود', 'olcRTC تونل را داخل تماسی در یک سرویس جلسه می‌برد.'],
       ['Bolt', 'اتصال هوشمند', 'وقتی پروتکل یا سروری مسدود است، برنامه دیگری را برمی‌دارد.'],
       ['SwapVert', 'قوانین خودتان', 'سایت‌های یک کشور مستقیم، یا فقط سایت‌های مسدود از تونل.'],
-      ['Shield', 'قطع اینترنت بدون VPN', 'وقتی VPN قطع است جلوی ترافیک را می‌گیرد، در اندروید، آیفون، مک و لینوکس.'],
-      ['Apps', 'هر جا که هستید', 'گوشی، رایانه، Android TV، سرور و روتر.'],
+      ['Shield', 'قطع اینترنت بدون VPN', 'وقتی VPN قطع است جلوی ترافیک را می‌گیرد، در اندروید، آیفون، مک، ویندوز و لینوکس.'],
+      ['Apps', 'همهٔ پروتکل‌ها در یک برنامه', 'VLESS Reality، XHTTP، WebTunnel، Hysteria2، TUIC، AnyTLS، Trojan، Shadowsocks، VMess، WireGuard، AmneziaWG، MASQUE و olcRTC.'],
     ],
     who: 'از اینجا شروع کنید',
     doors: [

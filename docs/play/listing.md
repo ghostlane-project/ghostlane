@@ -40,10 +40,11 @@ app connects over the standard transports too, and you move between them as the
 network around you changes:
 
 • WebTunnel, which looks like a visit to an ordinary website
-• VLESS with Reality
-• VLESS over TLS, including through a CDN
-• Hysteria2, with Salamander obfuscation
-• XHTTP
+• VLESS with Reality, and VLESS over TLS, including through a CDN
+• XHTTP, WebSocket and gRPC
+• Hysteria2, with Salamander obfuscation, and TUIC
+• AnyTLS, Trojan, Shadowsocks and VMess
+• WireGuard, AmneziaWG and MASQUE
 
 One app, because the moment you need the fallback is the worst possible moment
 to be installing another one.
@@ -59,7 +60,14 @@ Connecting routes the whole device through the exit you picked, using Android's
 own VpnService. Apps you choose can stay outside the tunnel. The status screen
 shows how long the session has been up and how much has gone through it.
 
-MEASURING
+MEASURED IN THE OPEN
+
+The engine under the app is written in Rust. With every release its memory, its
+speed and its processor time are measured on Linux beside other open engines.
+The results, the script that makes them and what they do not show are at
+ghostlane-project.github.io/benchmarks
+
+MEASURING YOUR SERVERS
 
 Latency is measured where it can honestly be measured: through the tunnel for
 the connection you are on, and by ICMP or a TCP connect for a server you are not

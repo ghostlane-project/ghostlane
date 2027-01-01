@@ -96,8 +96,9 @@
 - **Туннель внутри видеозвонка.** olcRTC ведёт трафик через комнату сервиса встреч, и в сети виден обычный звонок. Сколько в комнате свободных мест, видно до входа.
 - **Hysteria2 через сервис встреч.** Приложение просит у сервиса сервер-ретранслятор и через него доходит до вашего сервера. Соединение идёт к сервису встреч, а [на сервере ничего не меняется](https://ghostlane-project.github.io/ru/guide/protocols/#hysteria2-через-ретранслятор).
 - **Туннель, похожий на сайт.** WebTunnel, Reality и XHTTP со стороны выглядят как заход на обычную страницу.
+- **Любой протокол вашего сервера.** Hysteria2, TUIC, AnyTLS, Trojan, Shadowsocks и VMess, а с 1.0.567 ещё WireGuard, AmneziaWG до версии 3.1 и MASQUE. Список или файл `.conf`, сделанный для другого приложения, [открывается как есть](https://ghostlane-project.github.io/ru/guide/add-servers/).
 - **Само находит рабочий сервер.** Если один способ не прошёл, [умное подключение](https://ghostlane-project.github.io/ru/guide/main-screen/) пробует следующий, потом другой сервер вашего списка, и говорит об этом.
-- **Быстрое.** Ядро написано на Rust. Таблица со скоростью и памятью каждого протокола лежит на странице [каждого выпуска](https://github.com/ghostlane-project/ghostlane/releases), а скрипт, которым её меряют, открыт: [docs/speed.md](docs/speed.md). [Посмотреть замеры](#замеры-открыты).
+- **Быстрое.** Ядро написано на Rust. То, что отправляют ваши приложения, оно берёт прямо у системы и само несёт на сервер, без второй программы посередине. Таблица со скоростью и памятью каждого протокола лежит на странице [каждого выпуска](https://github.com/ghostlane-project/ghostlane/releases), а скрипт, которым её меряют, открыт: [docs/speed.md](docs/speed.md). [Посмотреть замеры](#замеры-открыты).
 - **Ничего мимо туннеля.** [Блокировка без VPN](https://ghostlane-project.github.io/ru/guide/kill-switch/) (kill switch) есть на iPhone, Mac, Windows и Linux, на Android её держит сама система. Перед выпуском сборки для Android, Windows, Mac и Linux проверяются на утечки, DNS в том числе.
 - **Ваши правила.** [Какие сайты](https://ghostlane-project.github.io/ru/guide/routing/) идут через VPN, а какие напрямую; на Android и Windows ещё и какие приложения.
 - **Тёмная и светлая тема**, кнопка в Пункте управления iPhone, «Команды» и Siri, плитка в шторке Android. Русский, английский, китайский и персидский языки.
@@ -108,7 +109,7 @@
 
 - **Начать**: [установить](https://ghostlane-project.github.io/ru/guide/install/), [добавить серверы](https://ghostlane-project.github.io/ru/guide/add-servers/), [главный экран](https://ghostlane-project.github.io/ru/guide/main-screen/), [обновления](https://ghostlane-project.github.io/ru/guide/update/)
 - **Настроить**: [какие сайты идут через VPN](https://ghostlane-project.github.io/ru/guide/routing/), [блокировка без VPN](https://ghostlane-project.github.io/ru/guide/kill-switch/), [раздать VPN дома](https://ghostlane-project.github.io/ru/guide/sharing/), [все настройки](https://ghostlane-project.github.io/ru/guide/settings/)
-- **Разобраться**: [если не работает](https://ghostlane-project.github.io/ru/guide/troubleshooting/), [протоколы](https://ghostlane-project.github.io/ru/guide/protocols/), [что есть на какой системе](https://ghostlane-project.github.io/ru/guide/features/), [что нового](https://ghostlane-project.github.io/ru/whats-new/)
+- **Разобраться**: [если не работает](https://ghostlane-project.github.io/ru/guide/troubleshooting/), [протоколы](https://ghostlane-project.github.io/ru/guide/protocols/), [что есть на какой системе](https://ghostlane-project.github.io/ru/guide/features/), [бенчмарки](https://ghostlane-project.github.io/ru/benchmarks/), [что нового](https://ghostlane-project.github.io/ru/whats-new/)
 
 ## Скачать
 
