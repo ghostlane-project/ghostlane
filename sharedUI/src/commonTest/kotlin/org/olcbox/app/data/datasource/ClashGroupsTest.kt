@@ -369,7 +369,8 @@ class ClashGroupsTest {
         assertEquals(listOf("US 1", "US 2"), members["Only US"])
         // Name by name, whichever pattern finds it.
         assertEquals(listOf("US 1", "🇳🇱 Amsterdam"), members["Two"])
-        assertEquals(listOf("No VPN", "🇩🇪 Berlin", "🇳🇱 Amsterdam"), members["Not US"])
+        // "No VPN" has a VPN in it, and goes too.
+        assertEquals(listOf("🇩🇪 Berlin", "🇳🇱 Amsterdam"), members["Not US"])
         assertEquals(listOf("US 1", "🇩🇪 Berlin", "🇳🇱 Amsterdam"), members["No ss"])
         assertEquals(listOf("US 2", "Nowhere", "🇩🇪 Berlin"), members["Listed"])
         assertEquals(listOf(GroupTarget.Block()), read.group("Held")!!.members)

@@ -36,6 +36,7 @@ class ClashGroupsTemplatesTest {
         val out = StringBuilder()
         val proxies = servers.joinToString("") { "  - {name: \"$it\", type: trojan, server: a.example.com, port: 443, password: made-up}\n" }
         var placed = false
+        var item: String? = null
         for (line in template.lines()) {
             val indent = line.takeWhile { it == ' ' }
             val names = servers.joinToString("\n") { "$indent- \"$it\"" }
@@ -53,17 +54,19 @@ class ClashGroupsTemplatesTest {
                 }
                 "clash_config_names" in line || "proxy_remarks" in line -> out.appendLine(names)
                 trimmed.startsWith("{{") && "OnProxyIssue" !in line -> Unit
-                // Where a panel adds to a list of its own.
-                indent.isNotEmpty() && trimmed.startsWith("#") && "LEAVE THIS LINE" in line -> out.appendLine(names)
+                // Where a panel adds to a list of its own: beside the items it has, whatever the comment's place.
+                indent.isNotEmpty() && trimmed.startsWith("#") && "LEAVE THIS LINE" in line ->
+                    out.appendLine(servers.joinToString("\n") { "${item ?: indent}- \"$it\"" })
                 // A group the panel fills.
                 indent.isNotEmpty() && trimmed.startsWith("proxies:") && "LEAVE THIS LINE" in line -> {
                     out.appendLine("$indent" + "proxies:")
                     out.appendLine(servers.joinToString("\n") { "$indent  - \"$it\"" })
                 }
                 // HiddifyPanel's variables stand for its groups; the rest is a country's code.
-                else -> out.appendLine(
-                    line.replace(Regex("\\{\\{(On\\w+)}}"), "$1").replace(Regex("\\{\\{[^}]*}}"), "x")
-                )
+                else -> {
+                    if (trimmed.startsWith("- ")) item = indent else if (trimmed.endsWith(":")) item = null
+                    out.appendLine(line.replace(Regex("\\{\\{(On\\w+)}}"), "$1").replace(Regex("\\{\\{[^}]*}}"), "x"))
+                }
             }
         }
         if (!placed) out.append("proxies:\n").append(proxies)
