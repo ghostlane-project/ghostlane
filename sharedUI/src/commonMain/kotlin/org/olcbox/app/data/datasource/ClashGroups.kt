@@ -187,6 +187,8 @@ private class GroupsReading(private val config: JsonObject, private val servers:
         // What an untouched `select` starts on; where that passes, its rules pass.
         val start = if (default in written) default else written.firstOrNull()
         var passes = false
+        // A member that was to lead somewhere and is not taken.
+        var lost = false
         val taken = LinkedHashMap<String, GroupTarget>()
         var depth = 1
         for (member in written) {
@@ -215,8 +217,12 @@ private class GroupsReading(private val config: JsonObject, private val servers:
                     if (target == null) leave("member")
                 }
             }
-            if (target == null) continue
+            if (target == null) {
+                if (!isPass(member)) lost = true
+                continue
+            }
             if (members >= ListGroupsLimits.ALL_MEMBERS || taken.size >= ListGroupsLimits.MEMBERS) {
+                lost = true
                 leave("limit")
                 continue
             }
@@ -224,11 +230,16 @@ private class GroupsReading(private val config: JsonObject, private val servers:
             taken[member] = target
         }
         if (passes && group.kind == GroupKind.SELECT) return Read.Passes
-        if (taken.isEmpty()) {
+        // Nothing but DIRECT and REJECT left of a group that had more would send its sites past the
+        // tunnel: dropped, as one with no member is.
+        if (taken.isEmpty() || lost && taken.values.none(::leads)) {
             leave("group")
             return Read.Dropped
         }
-        val first = default.takeIf { group.kind == GroupKind.SELECT && it in taken } ?: taken.keys.first()
+        val meant = default.takeIf { group.kind == GroupKind.SELECT && it in written } ?: written.first()
+        val first = meant.takeIf { it in taken }
+            ?: taken.entries.firstOrNull { leads(it.value) }?.key
+            ?: taken.keys.first()
         val icon = group.body.word("icon")
         return Read.Built(
             ServerGroup(
@@ -242,6 +253,13 @@ private class GroupsReading(private val config: JsonObject, private val servers:
             ),
             depth
         )
+    }
+
+    /** Whether a server can be reached from [target]; a group asked about has been read. */
+    private fun leads(target: GroupTarget): Boolean = when (target) {
+        is GroupTarget.Server -> true
+        is GroupTarget.Group -> (read[target.name] as? Read.Built)?.group?.members?.any(::leads) == true
+        is GroupTarget.Direct, is GroupTarget.Block -> false
     }
 
     /** A proxy of the config that sends straight out or nowhere, or one of Clash's own names for that. */

@@ -63,9 +63,23 @@ data class ServerGroup(
      * elsewhere and stays: the member may come back.
      */
     fun chosen(choice: String?): GroupTarget? =
-        members.firstOrNull { it.name == choice }
-            ?: members.firstOrNull { it.name == first }
-            ?: members.firstOrNull()
+        start(members, choice) { it is GroupTarget.Server || it is GroupTarget.Group }
+}
+
+/**
+ * The member a group starts on, of those that are [left]. A group does not start on DIRECT or
+ * REJECT because what should have been first is gone: then one that [leads] to a server is taken,
+ * where there is one. DIRECT and REJECT never go, so what is gone always was a server or a group.
+ */
+fun ServerGroup.start(
+    left: List<GroupTarget>,
+    choice: String?,
+    leads: (GroupTarget) -> Boolean
+): GroupTarget? {
+    left.firstOrNull { it.name == choice }?.let { return it }
+    val author = left.firstOrNull { it.name == first }
+    if (author != null && choice == null) return author
+    return author?.takeIf(leads) ?: left.firstOrNull(leads) ?: left.firstOrNull()
 }
 
 /** How a group that chooses by itself asks its members; the defaults are Clash's. */

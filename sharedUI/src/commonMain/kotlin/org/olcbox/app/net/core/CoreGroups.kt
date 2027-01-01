@@ -20,6 +20,7 @@ import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.OwnSite
 import org.olcbox.app.data.model.ServerGroup
+import org.olcbox.app.data.model.start
 import org.olcbox.app.net.CustomRules
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.RoutingRule
@@ -421,7 +422,9 @@ private class Plan(private val input: GroupsInput) {
          */
         val line: GroupTarget,
         val names: Map<Dialled, String>,
-        val notes: List<String>
+        val notes: List<String>,
+        /** Whether a server can be reached from a target. */
+        val leads: (GroupTarget) -> Boolean
     )
 
     fun reached(): Reached {
@@ -502,14 +505,16 @@ private class Plan(private val input: GroupsInput) {
         kept.forEach { visit(it.to) }
         val groups = input.groups.groups.mapNotNull { usable[it.name] }.filter { it.group.name in reachedGroups }.distinctBy { it.group.name }
         // What is in use first, so that a limit does not cut it.
-        val chosen = groups.mapNotNull { it.group.chosen(input.choices[it.group.name]) as? GroupTarget.Server }
+        val chosen = groups.mapNotNull {
+            it.group.start(it.members, input.choices[it.group.name], ::serves) as? GroupTarget.Server
+        }
         val names = LinkedHashMap<Dialled, String>()
         val byKey = HashMap<String, Dialled>()
         for (server in chosen.filter { it.name in allowed } + wanted) {
             val made = dialled.getValue(server.name)
             names.getOrPut(byKey.getOrPut(made.key) { made }) { server.name }
         }
-        return Walked(Reached(groups, names.keys.toList(), kept, keptOwn, written, line, names, notes), usable.size)
+        return Walked(Reached(groups, names.keys.toList(), kept, keptOwn, written, line, names, notes, ::serves), usable.size)
     }
 
     fun key(name: String): String = dialled.getValue(name).key
@@ -685,8 +690,9 @@ internal class GroupsWriting(private val input: GroupsInput) {
         val tagged = usable.members.associate { it.name to way(it).tag }.filterValues { it in members }
         fun tagOf(name: String?) = name?.let { tagged[it] }
         val select = group.kind == GroupKind.SELECT
-        // The author's start where it is still here, else what the core takes by itself: the first.
-        val author = (tagOf(group.first) ?: members.firstOrNull()).takeIf { select }
+        // Where the group starts with no choice of the person's.
+        val opening = tagOf(group.start(usable.members, null, reached.leads)?.name)
+        val author = (opening ?: members.firstOrNull()).takeIf { select }
         // A group that chooses by itself has no place in the config for the person's choice: the
         // core is told it once it runs ([GroupsSession.tell]).
         if (!select) tagOf(input.choices[group.name])?.let { writtenChoices[groupTags.getValue(group.name)] = it }
@@ -708,12 +714,12 @@ internal class GroupsWriting(private val input: GroupsInput) {
                     }
                 )
                 putJsonObject("settings") {
-                    if (group.kind == GroupKind.SELECT) {
-                        // The person's choice where it is still here, else the author's start.
-                        val wanted = listOf(input.choices[group.name], group.first)
-                            .firstNotNullOfOrNull { name -> usable.members.firstOrNull { it.name == name } }
+                    if (select) {
+                        val wanted = group.start(usable.members, input.choices[group.name], reached.leads)
                         wanted?.let { way(it).tag }?.takeIf { it in members }?.let { put("first", it) }
                     } else {
+                        // The core starts on the first member; said only where that is not it.
+                        opening?.takeIf { it != members.firstOrNull() }?.let { put("first", it) }
                         val check = group.check
                         put("url", check.url.takeIf(::isCheckAddress) ?: GroupCheck.DEFAULT_URL)
                         put("interval", "${check.interval}s")

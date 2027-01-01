@@ -154,6 +154,25 @@ class CoreGroupsTest {
         assertNull(build(input(list())).groups.single { it.name == "Fast" }.author)
     }
 
+    @Test fun aGroupDoesNotStartOnDirectForWantOfItsStart() {
+        val written = arrayOf(server("Left the list"), GroupTarget.Direct(), server("Amsterdam"))
+        for (kind in listOf(GroupKind.SELECT, GroupKind.FIRST_ALIVE)) {
+            val one = choose("G", *written, kind = kind)
+            val session = build(input(list(groups = listOf(one), rest = group("G"))))
+            val first = session.balancer("G").getValue("strategy").jsonObject.getValue("settings").jsonObject["first"].text()
+            assertEquals("Amsterdam", session.tags[first], "$kind")
+        }
+        val all = choose("G", server("Berlin"), GroupTarget.Direct(), server("Amsterdam"))
+        fun first(choice: String?) = build(
+            input(list(groups = listOf(all), rest = group("G")), choices = choice?.let { mapOf("G" to it) }.orEmpty())
+        ).let { session ->
+            session.tags[session.balancer("G").getValue("strategy").jsonObject.getValue("settings").jsonObject["first"].text()]
+        }
+        // The person's own DIRECT holds, and a choice that is gone gives way to the author's start.
+        assertEquals("DIRECT", first("DIRECT"))
+        assertEquals("Berlin", first("gone"))
+    }
+
     @Test fun theOrderOfRules() {
         val rules = listOf(
             GroupRule(group("Fast"), names = listOf("domain:video.example.com")),

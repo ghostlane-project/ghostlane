@@ -415,6 +415,29 @@ class ClashGroupsTest {
         assertTrue((read.leftOut["limit"] ?: 0) > 0)
     }
 
+    @Test fun aGroupWhoseStartIsGoneDoesNotStartOnDirect() {
+        fun groups(members: String, kind: String = "select", more: String = "") = readClashGroups(
+            config(
+                """
+                proxy-groups:
+                - {name: AUTO, type: url-test, use: [provider1]}
+                - {name: PROXY, type: $kind, proxies: [$members]}
+                - {name: Other, type: select, proxies: [US 1]}
+                """.trimIndent(),
+                listOf("MATCH,PROXY"), more
+            ),
+            names.toSet()
+        )?.group("PROXY")
+        for (kind in listOf("select", "fallback")) {
+            assertEquals(names.first(), groups("AUTO, DIRECT, ${names.first()}", kind)?.first, kind)
+        }
+        // Nothing left that leads anywhere: the group goes, as an empty one does.
+        assertNull(groups("AUTO, DIRECT, REJECT"))
+        // One the author wrote of DIRECT and REJECT alone stays.
+        assertEquals("DIRECT", groups("DIRECT, REJECT")?.first)
+        assertEquals("DIRECT", groups("DIRECT, ${names.first()}")?.first)
+    }
+
     @Test fun whatIsRestWithoutMatch() {
         assertEquals(direct, rules("DOMAIN,a.example.com,DIRECT").rest)
         assertEquals(GroupTarget.Group("Auto"), rules("DOMAIN,a.example.com,Auto").rest)
