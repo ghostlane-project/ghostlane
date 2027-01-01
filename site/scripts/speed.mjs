@@ -166,7 +166,7 @@ function readCell(cell) {
   return { now: cell.now, best: rival(cell.best), before: rival(cell.before) };
 }
 
-/** The long measurement: {engines, protocols: [{id, map, e: {engine: [tries]}}]}. */
+/** The long measurement: {run, engines, protocols: [{id, map, e: {engine: [tries]}}]}. */
 export function readSeries(text, address) {
   const file = json(text, address);
   if (!Array.isArray(file.lines)) throw new Error(`${address}: not a long measurement`);
@@ -186,7 +186,7 @@ export function readSeries(text, address) {
     }
     protocols.push({ id: line.id, map, e });
   }
-  return { engines: versionsOfEngines(file.engines), protocols };
+  return { run: RUN.test(file.run) ? file.run : null, engines: versionsOfEngines(file.engines), protocols };
 }
 
 // ------------------------------------------------------------- the numbers

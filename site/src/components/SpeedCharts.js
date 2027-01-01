@@ -139,6 +139,13 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
   const end = (run) => (kind === 'start' ? `${Math.round(length) + 1}` : `${Math.round(length)} ${words.units.s}`);
   const near = (list, value) => list.reduce((best, p) => (!best || Math.abs(p[0] - value) < Math.abs(best[0] - value) ? p : best), null);
   const rows = at ? sets.map(([engine, tries]) => [engine, near(tries[at.run] ?? [], at.x)]).filter(([, p]) => p) : [];
+  const moment = at && (kind === 'start' ? `${words.units.start} ${Math.round(at.x) + 1}` : `${Math.round(at.x)} ${words.units.s}`);
+  // with nothing pointed at: what the whole chart comes to, of memory its highest point
+  const sum = unit === 'mb' ? 'most' : 'middle';
+  const sums = sets.map(([engine, tries]) => {
+    const found = tries.flat().map((p) => p[1]).sort((a, b) => a - b);
+    return [engine, found[sum === 'most' ? found.length - 1 : found.length >> 1]];
+  }).filter(([, value]) => value !== undefined);
   const move = (event) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const f = ((event.clientX - rect.left - left) / (W - left - right)) * (runs * length + (runs - 1) * gap);
@@ -196,15 +203,11 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
           {at && <line className="bm-cursor" x1={x(at.x, at.run)} x2={x(at.x, at.run)} y1={top} y2={height - bottom} />}
         </svg>
       )}
-      <div className="bm-tip" aria-live="polite">
-        {at && rows.length > 0 && (
-          <>
-            <b>{kind === 'start' ? `${words.units.start} ${Math.round(at.x) + 1}` : `${Math.round(at.x)} ${words.units.s}`}</b>
-            {rows.map(([engine, p]) => (
-              <span key={engine}><i style={{ background: colorOf(engine) }} />{engine === 'previous' ? previous : TITLES[engine]} {number(p[1], lang)}</span>
-            ))}
-          </>
-        )}
+      <div className="bm-tip" aria-live={at ? 'polite' : 'off'}>
+        <b>{at ? moment : words.units[sum]}</b>
+        {(at ? rows.map(([engine, p]) => [engine, p[1]]) : sums).map(([engine, value]) => (
+          <span key={engine}><i style={{ background: colorOf(engine) }} />{engine === 'previous' ? previous : TITLES[engine]} {number(value, lang)}</span>
+        ))}
       </div>
     </div>
   );

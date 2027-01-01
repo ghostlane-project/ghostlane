@@ -38,6 +38,7 @@ const rows = [[0.5, 20, 0.3, 2], [1, 20, null, 2]];
 const oneTry = (mib) => ({ s: [10, 11], d: rows, u: rows, m: rows, p: [[1, 9]], g: [[1, mib], [2, mib * 2]], o: [[0, 0, 1], [1, 500, mib * 3]] });
 const SERIES = {
   version: '1.0.901',
+  run: 'https://github.com/ghostlane-project/ghostlane/actions/runs/2',
   engines: { ghostlane: '1.0.901', xray: '26.1.1', previous: '1.0.900', evil: '1' },
   lines: [
     { id: 'grpc', name: '<img>', machine: '<img>', map: {
@@ -115,6 +116,7 @@ test('nothing of a file reaches the site but numbers and known names', () => {
   assert.deepEqual(table.engines, { xray: '26.1.1' });
   const series = readSeries(JSON.stringify(SERIES), 'here');
   assert.deepEqual(series.protocols.map((p) => p.id), ['grpc']);
+  assert.match(series.run, /\/runs\/2$/);
   assert.deepEqual(Object.keys(series.protocols[0].map).sort(), ['down', 'mem', 'page']);
   assert.equal(series.protocols[0].map.page.best, null);
   assert.deepEqual(Object.keys(series.protocols[0].e), ['ghostlane', 'xray']);
@@ -122,6 +124,7 @@ test('nothing of a file reaches the site but numbers and known names', () => {
   bad.run = 'https://evil.example/';
   bad.parts[0].lines.reality.xray.tries[0].many_gbit = '<script>';
   assert.equal(readTable(JSON.stringify(bad), 'here').run, null);
+  assert.equal(readSeries(JSON.stringify({ ...SERIES, run: bad.run }), 'here').run, null);
   for (const found of [table, series, readTable(JSON.stringify(bad), 'here')]) assert.ok(!/<|evil/.test(JSON.stringify(found)));
   assert.throws(() => readTable('<html>', 'https://x/y'), /https:\/\/x\/y: not a measurement/);
   assert.throws(() => readSeries('{}', 'here'), /here: not a long measurement/);
