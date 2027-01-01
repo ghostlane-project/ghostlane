@@ -58,6 +58,8 @@ class Tree(unittest.TestCase):
         self.write("docs/site/ru/providers/headers.md", GUIDE)
         for rel in ("docs/routers.md", "docs/routers.ru.md", "docs/cli.md", "docs/cli.ru.md"):
             self.write(rel, "# Shipped\n")
+        for rel, _ in docs.STORE_TEXTS:
+            self.write(rel, "# How it is written\n\n---\n\nNews.\n")
         self.write("docs/a.md", "# A\n\n## Two words, `code`\n\n## Twice\n\n## Twice\n\n## Где что\n")
         self.write("docs/pic.png", "x")
         self.write("docs/site/en/whats-new/1.0.2.md", "# 1.0.2\n")
@@ -255,6 +257,18 @@ class Tree(unittest.TestCase):
         self.write("docs/dev/a.md", "docs/superpowers\n")
         self.write(".github/workflows/a.yml", "# docs/spikes\n")
         self.assertEqual([], self.problems(docs.check_working_papers))
+
+    def test_a_store_text_over_its_limit_fails(self):
+        for rel, most in docs.STORE_TEXTS:
+            self.write(rel, "x" * 5000 + "\n---\n" + "й" * most + "\n")
+            self.assertEqual([], self.problems(docs.check_store_texts), rel)
+            self.write(rel, "How it is written\n---\n" + "й" * most + "!\n")
+            self.one(docs.check_store_texts, "has %d characters" % (most + 1))
+            self.write(rel, "News.\n")
+
+    def test_an_empty_store_text_fails(self):
+        self.write(docs.STORE_TEXTS[0][0], "How it is written\n---\n\n")
+        self.one(docs.check_store_texts, "has 0 characters")
 
 
 if __name__ == "__main__":
