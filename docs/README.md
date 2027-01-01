@@ -27,6 +27,7 @@ The documentation is a site: **<https://ghostlane-project.github.io/>** ([по-�
 - [Parity ledger](rust-parity/README.md): every feature and the test that proves it.
 - [How the speed table is made](speed.md): the measurement on each release page and on the site's [Benchmarks page](https://ghostlane-project.github.io/benchmarks/), and how to repeat it.
 - [Google Play listing text](play/listing.md): what the store page says.
+- [App Store description](release-notes/app-store-description.md): the same for the App Store.
 
 ## The project
 
