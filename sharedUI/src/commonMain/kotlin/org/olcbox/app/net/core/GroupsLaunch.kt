@@ -70,6 +70,9 @@ class GroupsLaunch(
             }
         }
 
+    /** Whether any server of the list is known by a hostname, which is to be looked up. */
+    fun namesServers(): Boolean = servers.values.any { CoreLines.hostnames(it).isNotEmpty() }
+
     fun with(sets: ListSetsReady) = GroupsLaunch(url, label, groups, servers, choices, sets, sites)
 
     /**

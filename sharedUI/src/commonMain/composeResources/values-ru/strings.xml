@@ -488,6 +488,7 @@
     <string name="show_password">Показать пароль</string>
     <string name="show_system_apps">Показывать системные</string>
     <string name="session_moved_to">Сервер перестал отвечать. Переключились на %1$s</string>
+    <string name="rules_need_newer_linux">Этот Linux слишком старый для правил списка (нужно ядро 5.13 или новее и cgroup v2): выберите один сервер или режим прокси</string>
     <string name="udp_blocked_switched">%1$s в этой сети не работает. Переключено на %2$s.</string>
     <string name="connect_failed_because">Не удалось подключиться: %1$s</string>
     <string name="smart_blocked_checking">%1$s здесь заблокирован, проверяем %2$s…</string>

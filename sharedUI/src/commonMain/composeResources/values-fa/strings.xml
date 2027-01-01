@@ -486,6 +486,7 @@
     <string name="show_password">نمایش گذرواژه</string>
     <string name="show_system_apps">نمایش برنامه‌های سیستمی</string>
     <string name="session_moved_to">این سرور دیگر پاسخ نمی‌دهد. به %1$s منتقل شد</string>
+    <string name="rules_need_newer_linux">این لینوکس برای قانون‌های فهرست قدیمی است (کرنل 5.13 یا جدیدتر و cgroup v2 لازم است): یک سرور یا حالت پروکسی را انتخاب کنید</string>
     <string name="udp_blocked_switched">%1$s در این شبکه کار نمی‌کند. به %2$s تغییر کرد.</string>
     <string name="connect_failed_because">اتصال برقرار نشد: %1$s</string>
     <string name="smart_blocked_checking">%1$s اینجا مسدود است، در حال بررسی %2$s…</string>

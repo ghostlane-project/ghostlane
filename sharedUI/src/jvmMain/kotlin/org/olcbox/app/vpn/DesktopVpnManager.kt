@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.connect_failed_because
+import multiplatform_app.sharedui.generated.resources.rules_need_newer_linux
 import multiplatform_app.sharedui.generated.resources.session_moved_to
 import org.jetbrains.compose.resources.getString
 import org.olcbox.app.data.model.LocationBundleV4
@@ -617,6 +618,10 @@ class DesktopVpnManager private constructor(
     private suspend fun groupsWithSets(bundle: LocationBundleV4): GroupsLaunch? =
         locationsRepository.groupsLaunch(bundle)?.let { it.with(listSets.ready(it.url, it.groups)) }
 
+    private suspend fun refuseNamedServers(groups: GroupsLaunch?) {
+        if (groups != null && groups.namesServers()) error(getString(Res.string.rules_need_newer_linux))
+    }
+
     private fun groupsControl(launch: GroupsLaunch, session: GroupsSession, core: GroupsCore): GroupsControl =
         SessionGroupsControl(session, core, keep = { group, member ->
             locationsRepository.changeSubscriptionSettings { it.withGroupChoice(launch.url, group, member) }
@@ -972,6 +977,11 @@ class DesktopVpnManager private constructor(
             // By its list's rules the session is the list's servers, groups and rules, not [location].
             val groups = groupsWithSets(saved)
             groups?.let { addLog("Going by the rules of the list: ${it.label}") }
+            // Refused before anything is started: a server's name asked for in the tunnel would
+            // wait for the tunnel it is to raise.
+            if (desktopMode == DesktopMode.LinuxTun && !LinuxTunController.machineCanMarkOwnPackets()) {
+                refuseNamedServers(groups)
+            }
             val verboseLogs = routingSettings.verboseDebugLogs
             val isOlcrtc = location.kind == org.olcbox.app.net.LocationKind.Olcrtc
             // A room listens on the port of the settings. Held by another program, that port would
@@ -1207,6 +1217,9 @@ class DesktopVpnManager private constructor(
                         requestGeneration
                     )
             }
+
+            // The tunnel's own word, where it differs from what was asked of the machine.
+            if (desktopMode == DesktopMode.LinuxTun && linuxTunController.namesStayInTunnel) refuseNamedServers(groups)
 
             if (isOlcrtc) {
                 val olcRtcProcess = process ?: error("olcRTC process is missing")
@@ -1823,7 +1836,7 @@ class DesktopVpnManager private constructor(
         // A program that takes this app's connections over is let past the tunnel by the server's
         // address, and a session with many has no one address.
         if (groups != null && takeoverKnown && DesktopMode.current() == DesktopMode.WindowsTun) {
-            error(MANY_SERVERS_TAKEN_OVER)
+            throw RulesTakenOver()
         }
         markLineStart()
         val started = engine.line.start(
@@ -2948,6 +2961,11 @@ class DesktopVpnManager private constructor(
             // As a full start reads it: the list's plan is part of what the
             // session was built with, so a changed plan is a change of routing.
             val routingSettings = locationsRepository.getBundle().tunnelRouting(active, ready = providerSets::ready)
+            val groups = groupsWithSets(locationsRepository.getBundle())
+            // Such a session is not started behind a tunnel: the full start says why.
+            if (groups != null && current.desktopMode == DesktopMode.LinuxTun &&
+                linuxTunController.namesStayInTunnel && groups.namesServers()
+            ) return false
             val change = LineSupervision.changeOfLine(
                 session = session.built,
                 mode = DesktopMode.current(),
@@ -2956,7 +2974,8 @@ class DesktopVpnManager private constructor(
                 tunRunning = tunRunning(current.desktopMode),
                 outsideApps = outsideAppsFor(location, current.desktopMode),
                 roomTakenOver = takenOver != null && location.kind == LocationKind.Olcrtc,
-                lineHasCore = hasCore(location)
+                lineHasCore = hasCore(location),
+                rulesTakenOver = groups != null && takeoverKnown
             )
             // Whoever moved the generation while that was read is waiting for
             // this mutex, and decides for itself.
@@ -2965,7 +2984,6 @@ class DesktopVpnManager private constructor(
                 change.whyFullRestart()?.let(::addLog)
                 return false
             }
-            val groups = groupsWithSets(locationsRepository.getBundle())
             val next = lineBehindTun(current, active, location, routingSettings, groups)
             if (requestGeneration != generation) return false
 
@@ -3127,6 +3145,9 @@ class DesktopVpnManager private constructor(
         LineChange.NoCoreForTheTun ->
             "This tunnel is served by the engine's core, which this line does not have, so the session is " +
                 "restarted in full"
+        LineChange.RulesTakenOver ->
+            "Another program takes over this app's connections, and past it the tunnel cannot take a list's " +
+                "rules, so the session is restarted in full"
         LineChange.RoomBeforeTheTun ->
             "Another program takes over this app's connections, and past it a room can only be joined with the " +
                 "tunnel down, so the session is restarted in full"
@@ -3448,9 +3469,24 @@ class DesktopVpnManager private constructor(
             // this. This coroutine's own cancellation has to go on up.
             currentCoroutineContext().ensureActive()
             return false
+        } catch (e: RulesTakenOver) {
+            // Every later try would meet it again. On a coroutine of its own: the stop
+            // cancels the restart this attempt is a step of.
+            scope.launch { endRefusedLine(line, requestGeneration, e.message.orEmpty()) }
+            return false
         } catch (e: Exception) {
             addLog("The line did not come up: ${e.message}")
             return false
+        }
+    }
+
+    private suspend fun endRefusedLine(line: SessionLine, requestGeneration: Long, why: String) = mutex.withLock {
+        if (requestGeneration != generation || sessionLine !== line) return@withLock
+        addLog("The session ends: $why")
+        stopDesktopMode(finalStatus = false)
+        if (requestGeneration == generation) {
+            giveUpWindowsHold()
+            setStatus(VpnStatus.Error(why))
         }
     }
 
@@ -4523,5 +4559,8 @@ internal fun macOsModeFor(daemon: MacOsTunnelDaemon.Registration): DesktopMode =
     if (daemon == MacOsTunnelDaemon.Registration.Enabled) DesktopMode.MacTun else DesktopMode.SystemProxy
 
 /** Why a Windows tunnel does not take a list's rules beside a program that takes connections over. */
+/** A line by a list's rules that no try will start: another program takes over the connections. */
+private class RulesTakenOver : IllegalStateException(MANY_SERVERS_TAKEN_OVER)
+
 internal const val MANY_SERVERS_TAKEN_OVER =
     "another program takes over this app's connections, and past it the tunnel cannot take a list's rules: choose a server instead"

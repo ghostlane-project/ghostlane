@@ -104,7 +104,14 @@ internal enum class LineChange {
      * that program dials for the room enters a tunnel that is up, so the room
      * is joined first and the tunnel follows it, as at every start in a room.
      */
-    RoomBeforeTheTun
+    RoomBeforeTheTun,
+
+    /**
+     * A session by a list's rules in the Windows tunnel, where another program takes this app's
+     * connections over: no line of it can be started behind the tunnel, which is known before the
+     * running one is stopped.
+     */
+    RulesTakenOver
 }
 
 /**
@@ -207,7 +214,9 @@ internal object LineSupervision {
         /** The line is a room, and another program takes this app's connections over. */
         roomTakenOver: Boolean = false,
         /** The line has the engine's core in it, or in front of it, to serve a tunnel with. */
-        lineHasCore: Boolean = true
+        lineHasCore: Boolean = true,
+        /** The line goes by a list's rules, and another program takes this app's connections over. */
+        rulesTakenOver: Boolean = false
     ): LineChange {
         if (session == null) return LineChange.NoSession
         return when {
@@ -218,6 +227,7 @@ internal object LineSupervision {
             !tunRunning -> LineChange.TunNotRunning
             session.tunnel != null && !lineHasCore -> LineChange.NoCoreForTheTun
             !session.letsEveryLineOut -> LineChange.TunBuiltForOneLine
+            rulesTakenOver && mode == DesktopMode.WindowsTun -> LineChange.RulesTakenOver
             roomTakenOver && mode == DesktopMode.WindowsTun -> LineChange.RoomBeforeTheTun
             else -> LineChange.BehindTun
         }

@@ -129,4 +129,18 @@ class LinuxTunControllerTest {
         assertEquals("udp", LinuxTunController.Udp.Associate.word)
         assertEquals("tcp", LinuxTunController.Udp.InTcp.word)
     }
+
+    @Test
+    fun anOldLinuxCannotMarkTheAppsOwnPackets() {
+        val mounts = "cgroup2 /sys/fs/cgroup cgroup2 rw 0 0\n"
+        val group = "0::/user.slice/app.scope\n"
+        fun can(release: String, of: String = mounts, own: String = group) =
+            LinuxTunController.canMarkOwnPackets(release, of, own)
+        assertEquals(true, can("5.13.0-52-generic"))
+        assertEquals(true, can("6.12.0-116.el10.x86_64"))
+        assertEquals(false, can("5.12.19"))
+        assertEquals(false, can("4.19.0"))
+        assertEquals(false, can("6.1.0", of = "cgroup /sys/fs/cgroup/memory cgroup rw 0 0\n"))
+        assertEquals(false, can("6.1.0", own = "4:memory:/user.slice\n"))
+    }
 }

@@ -486,6 +486,7 @@
     <string name="show_password">Show password</string>
     <string name="show_system_apps">Show system apps</string>
     <string name="session_moved_to">This server stopped answering. Moved to %1$s</string>
+    <string name="rules_need_newer_linux">This Linux is too old for the list's rules (kernel 5.13 or newer and cgroup v2 are needed): choose one server or the proxy mode</string>
     <string name="udp_blocked_switched">%1$s does not work on this network. Switched to %2$s.</string>
     <string name="connect_failed_because">Could not connect: %1$s</string>
     <string name="smart_blocked_checking">%1$s is blocked here, checking %2$s…</string>

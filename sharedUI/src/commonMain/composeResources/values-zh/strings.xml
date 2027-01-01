@@ -485,6 +485,7 @@
     <string name="show_password">显示密码</string>
     <string name="show_system_apps">显示系统应用</string>
     <string name="session_moved_to">此服务器不再响应，已切换到 %1$s</string>
+    <string name="rules_need_newer_linux">此 Linux 版本过旧，无法使用列表规则（需要内核 5.13 或更高版本和 cgroup v2）：请选择单个服务器或代理模式</string>
     <string name="udp_blocked_switched">%1$s 在此网络中无法使用。已切换到 %2$s。</string>
     <string name="connect_failed_because">连接失败：%1$s</string>
     <string name="smart_blocked_checking">%1$s 在这里被封锁，正在检查 %2$s…</string>
