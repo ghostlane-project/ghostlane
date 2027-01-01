@@ -115,7 +115,8 @@ class ProviderSetsKeeper internal constructor(
         withContext(dispatcher) {
             working.withLock {
                 for (name in store.names()) {
-                    if (name.substringBeforeLast('.') !in wanted) store.delete(name)
+                    // The groups of lists stand in the same folder, and have a keeper of their own.
+                    if (ListGroupsKeeper.SUFFIX !in name && name.substringBeforeLast('.') !in wanted) store.delete(name)
                 }
                 failures.keys.retainAll(wanted.keys)
                 for ((key, sets) in wanted) {

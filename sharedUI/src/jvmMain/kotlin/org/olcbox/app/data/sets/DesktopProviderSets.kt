@@ -8,18 +8,20 @@ import java.nio.file.StandardCopyOption
 
 /** Where this computer keeps the sets of its lists' routing profiles. */
 object DesktopProviderSets {
-    private val keeper by lazy {
-        ProviderSetsKeeper(
-            FileProviderSetsStore(
-                dir = DesktopPaths.appDataDir().resolve("provider-sets").toFile(),
-                coreDir = DesktopPaths.appDataDir().resolve(HostGeodata.DIRECTORY).toFile(),
-                replace = ::replace
-            )
+    private val store by lazy {
+        FileProviderSetsStore(
+            dir = DesktopPaths.appDataDir().resolve("provider-sets").toFile(),
+            coreDir = DesktopPaths.appDataDir().resolve(HostGeodata.DIRECTORY).toFile(),
+            replace = ::replace
         )
     }
+    private val keeper by lazy { ProviderSetsKeeper(store) }
 
     /** The one keeper of the process: two of them would download the same files beside each other. */
     fun keeper(): ProviderSetsKeeper = keeper
+
+    /** The groups of the lists, in the same folder. */
+    fun listGroups(): ListGroupsKeeper = ListGroupsKeeper(store)
 
     /** Windows' own rename refuses to replace a file. */
     internal fun replace(from: File, to: File): Boolean {

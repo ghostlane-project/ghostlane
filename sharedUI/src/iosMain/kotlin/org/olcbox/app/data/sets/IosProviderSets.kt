@@ -29,6 +29,9 @@ object IosProviderSets {
     /** The one keeper of the process: two of them would download the same files beside each other. */
     fun keeper(): ProviderSetsKeeper = keeper
 
+    /** The groups of the lists, in the same folder. */
+    fun listGroups(): ListGroupsKeeper = ListGroupsKeeper(IosProviderSetsStore())
+
     /**
      * Puts Re:filter's list where the tunnel's core reads it, for the
      * blocked-only mode; false when it could not be put there. The one that is

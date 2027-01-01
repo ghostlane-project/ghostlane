@@ -1,6 +1,7 @@
 package org.olcbox.app.data.repository
 
 import kotlinx.coroutines.flow.StateFlow
+import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
@@ -10,6 +11,8 @@ import org.olcbox.app.data.model.RoutingSettings
 
 interface LocationsRepository {
     val changes: StateFlow<Long>
+    /** The groups of the list at [subscriptionUrl], or null for a list with none. */
+    suspend fun getListGroups(subscriptionUrl: String): ListGroups? = null
     suspend fun getBundle(): LocationBundleV4
     suspend fun saveBundle(bundle: LocationBundleV4)
     /**

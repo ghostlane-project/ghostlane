@@ -751,7 +751,14 @@ data class LocationEntry(
     val rawLink: String? = null,
     /** [LocationConfig.caption]; left out of what is stored where there is none. */
     @SerialName("caption")
-    val caption: String? = null
+    val caption: String? = null,
+    /**
+     * What the Clash config the server came in calls it: the config's groups
+     * name their members so ([ListGroups]). Null for any other list. Not shown,
+     * and no part of the line a tunnel is built from.
+     */
+    @SerialName("list_name")
+    val listName: String? = null
 ) {
     val location: LocationConfig
         get() {
@@ -811,7 +818,8 @@ data class LocationEntry(
                 ?.takeUnless { it.isEmpty() },
             kind = config.kind,
             rawLink = config.rawLink,
-            caption = config.caption.ifEmpty { null }
+            caption = config.caption.ifEmpty { null },
+            listName = listName
         )
     }
 

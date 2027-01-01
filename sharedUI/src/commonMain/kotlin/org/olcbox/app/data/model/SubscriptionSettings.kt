@@ -70,6 +70,15 @@ data class PinnedLocation(
     )
 }
 
+/** The member chosen in a group of a list: the list by its address, the others by their names in it. */
+@Serializable
+data class GroupChoice(
+    @SerialName("subscription_url")
+    val subscriptionUrl: String,
+    val group: String,
+    val member: String
+)
+
 @Serializable
 data class SubscriptionSettings(
     /** Choose once before connecting; keep the native core for each transport. */
@@ -166,7 +175,15 @@ data class SubscriptionSettings(
      * address. A provider's profile applies unless the list is here.
      */
     @SerialName("provider_routing_off_urls")
-    val providerRoutingOffUrls: Set<String> = emptySet()
+    val providerRoutingOffUrls: Set<String> = emptySet(),
+
+    /**
+     * The members the person chose in their lists' groups, the newest last. One
+     * whose member is gone stays: it may come back, and until it does the group
+     * starts where its author wrote.
+     */
+    @SerialName("group_choices")
+    val groupChoices: List<GroupChoice> = emptyList()
 ) {
     fun normalized(): SubscriptionSettings = copy(
         updateIntervalHours = updateIntervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS),
@@ -174,6 +191,14 @@ data class SubscriptionSettings(
         foldedSubscriptionUrls = foldedSubscriptionUrls.addresses(),
         providerRoutingOffUrls = providerRoutingOffUrls.addresses(),
         transportFilter = transportFilter?.trim()?.takeIf(String::isNotEmpty),
+        groupChoices = groupChoices
+            .map { it.copy(subscriptionUrl = ListAddress.of(it.subscriptionUrl.trim()).address) }
+            .filter { it.subscriptionUrl.isNotEmpty() && it.group.isNotEmpty() && it.member.isNotEmpty() }
+            // One choice to a group of a list, the last one written.
+            .associateBy { it.subscriptionUrl to it.group }
+            .values
+            .toList()
+            .takeLast(MAX_GROUP_CHOICES),
         pinnedLocations = pinnedLocations
             .map { it.normalized() }
             .filter { it.name.isNotEmpty() }
@@ -256,7 +281,32 @@ data class SubscriptionSettings(
             lowestSubscriptionUrls = lowestSubscriptionUrls - url,
             foldedSubscriptionUrls = foldedSubscriptionUrls - url,
             providerRoutingOffUrls = providerRoutingOffUrls - url,
+            groupChoices = groupChoices.filterNot { it.subscriptionUrl.trim() == url },
             pinnedLocations = pinnedLocations.filterNot { it.subscriptionUrl.trim() == url }
+        ).normalized()
+    }
+
+    /** The members chosen in the groups of the list at [subscriptionUrl], by group. */
+    fun groupChoicesOf(subscriptionUrl: String): Map<String, String> {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        return groupChoices.filter { it.subscriptionUrl == url }.associate { it.group to it.member }
+    }
+
+    /** With [member] chosen in [group] of the list at [subscriptionUrl]; with none, the group as its author wrote it. */
+    fun withGroupChoice(subscriptionUrl: String, group: String, member: String?): SubscriptionSettings {
+        val url = ListAddress.of(subscriptionUrl.trim()).address
+        val rest = groupChoices.filterNot { it.subscriptionUrl == url && it.group == group }
+        val chosen = if (member == null) rest else rest + GroupChoice(url, group, member)
+        return copy(groupChoices = chosen).normalized()
+    }
+
+    /** The choices of the list at [from] under [to], where its host says the list lives now. */
+    fun withGroupChoicesMoved(from: String, to: String): SubscriptionSettings {
+        val old = ListAddress.of(from.trim()).address
+        val new = ListAddress.of(to.trim()).address
+        if (old == new || groupChoices.none { it.subscriptionUrl == old }) return this
+        return copy(
+            groupChoices = groupChoices.map { if (it.subscriptionUrl == old) it.copy(subscriptionUrl = new) else it }
         ).normalized()
     }
 
@@ -286,6 +336,9 @@ data class SubscriptionSettings(
          * whole point is that there are few — and a bound on what is written.
          */
         const val MAX_PINNED = 48
+
+        /** Several lists' worth of groups, each chosen in: past it the oldest choice goes. */
+        const val MAX_GROUP_CHOICES = 1_000
 
         /** Offered in the picker; anything else is reachable by neither. */
         val INTERVAL_CHOICES = listOf(1, 3, 6, 12, 24, 48, 168)

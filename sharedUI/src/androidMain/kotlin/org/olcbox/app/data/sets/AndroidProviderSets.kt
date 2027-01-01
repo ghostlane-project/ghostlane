@@ -12,11 +12,14 @@ object AndroidProviderSets {
 
     /** The one keeper of the process: two of them would download the same files beside each other. */
     @Synchronized
-    fun keeper(context: Context): ProviderSetsKeeper = keeper ?: ProviderSetsKeeper(
-        FileProviderSetsStore(
-            // Downloaded again where it is missing, so it is kept out of backups.
-            dir = File(context.noBackupFilesDir, "provider-sets"),
-            coreDir = File(context.filesDir, CORE_DIR)
-        )
-    ).also { keeper = it }
+    fun keeper(context: Context): ProviderSetsKeeper = keeper ?: ProviderSetsKeeper(store(context)).also { keeper = it }
+
+    /** The groups of the lists, in the same folder. */
+    fun listGroups(context: Context): ListGroupsKeeper = ListGroupsKeeper(store(context))
+
+    private fun store(context: Context) = FileProviderSetsStore(
+        // Downloaded again where it is missing, so it is kept out of backups.
+        dir = File(context.noBackupFilesDir, "provider-sets"),
+        coreDir = File(context.filesDir, CORE_DIR)
+    )
 }

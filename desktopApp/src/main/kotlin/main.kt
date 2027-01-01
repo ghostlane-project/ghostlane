@@ -178,7 +178,7 @@ private class DesktopAppDependencies(ownsMachine: Boolean) {
     private val locationsDataSource = JvmLocationsDataSourceImpl()
     val configImporter = JvmConfigImporter()
 
-    val locationsRepository = LocationsRepositoryImpl(locationsDataSource)
+    val locationsRepository = LocationsRepositoryImpl(locationsDataSource, listGroups = DesktopProviderSets.listGroups())
     val updateService = AppUpdateService()
     val updateSettingsStore = JvmUpdateSettingsStore()
     val updateInstaller = JvmUpdateInstaller()

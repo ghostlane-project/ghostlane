@@ -27,19 +27,23 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  * `configs.rs`); `vectors/configs.json` holds both.
  */
 object ServerConfigs {
-    /** The links of the servers in [text], or null when it is not a list of configs. */
-    fun linksOf(text: String): List<String>? {
+    /**
+     * The links of the servers in [text], or null when it is not a list of configs. For a
+     * Clash config [names] gets what the config calls the server of each link: its
+     * groups name their members so.
+     */
+    fun linksOf(text: String, names: MutableMap<String, String>? = null): List<String>? {
         val body = text.trim()
         // Told apart first: its lines are never links, and one is a private key.
         WgQuick.links(body)?.let { return it }
         val framed = (body.startsWith("{") && body.endsWith("}")) || (body.startsWith("[") && body.endsWith("]"))
-        if (!framed) return YamlTree.entry(body, "proxies")?.let(::clashLinks)
+        if (!framed) return YamlTree.entry(body, "proxies")?.let { clashLinks(it, names) }
         val root = runCatching { Json.parseToJsonElement(body) }.getOrNull() ?: return null
         val configs = (root as? JsonArray ?: listOf(root))
             .filterIsInstance<JsonObject>()
             .filter(::isConfig)
         // Clash reads its config written as JSON too.
-        if (configs.isEmpty()) return (root as? JsonObject)?.get("proxies")?.let(::clashLinks)
+        if (configs.isEmpty()) return (root as? JsonObject)?.get("proxies")?.let { clashLinks(it, names) }
         return linksOf(configs.map(::readConfig))
     }
 
@@ -479,10 +483,16 @@ object ServerConfigs {
     // Clash, as Mihomo reads it
 
     /** The links of a Clash config's `proxies`, or null when they are no list. */
-    private fun clashLinks(proxies: JsonElement): List<String>? = (proxies as? JsonArray)
+    private fun clashLinks(proxies: JsonElement, names: MutableMap<String, String>?): List<String>? = (proxies as? JsonArray)
         ?.filterIsInstance<JsonObject>()
-        ?.flatMap(::clashFound)
-        ?.map { it.link(it.name) }
+        ?.flatMap { proxy ->
+            val called = proxy.text("name")
+            clashFound(proxy).map { server ->
+                server.link(server.name).also { link ->
+                    if (names != null && called.isNotEmpty() && link !in names) names[link] = called
+                }
+            }
+        }
 
     private fun clashFound(proxy: JsonObject): List<Listed> = when {
         saysNoLink(proxy) -> emptyList()

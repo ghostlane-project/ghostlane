@@ -42,10 +42,12 @@ import org.olcbox.app.data.device.platformRoutingRegion
 import org.olcbox.app.data.identity.DeviceIdentityProvider
 import org.olcbox.app.data.identity.PersistentDeviceIdentityProvider
 import org.olcbox.app.data.model.DeviceRefusal
+import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.sets.ListGroupsKeeper
 import org.olcbox.app.data.model.startingRoutingMode
 import org.olcbox.app.data.model.RatingRecord
 import org.olcbox.app.data.model.RoutingSettings
@@ -131,7 +133,9 @@ class LocationsRepositoryImpl(
     private val hiddenLinks: HiddenLinks? = HiddenLinks.default(),
     private val partnerLinkResolver: PartnerLinkResolver? = HttpPartnerLinkResolver(httpClient),
     /** The region a new install takes its starting mode from; see [platformRoutingRegion]. */
-    private val routingRegion: () -> String? = ::platformRoutingRegion
+    private val routingRegion: () -> String? = ::platformRoutingRegion,
+    /** Where the groups of lists are kept; with none they are not read. */
+    private val listGroups: ListGroupsKeeper? = null
 ) : LocationsRepository {
     private data class ImportSource(
         val content: String,
@@ -142,7 +146,9 @@ class LocationsRepositoryImpl(
         val profile: SubscriptionProfile? = null,
         /** The fragment the list asks for its links ([listFragment]). */
         val fragment: String? = null,
-        val requestMode: SubscriptionRequestMode = SubscriptionRequestMode.Identity
+        val requestMode: SubscriptionRequestMode = SubscriptionRequestMode.Identity,
+        /** Came over https: only such an answer has a say in routing. */
+        val secure: Boolean = false
     )
 
     private data class DownloadedSubscription(
@@ -301,9 +307,26 @@ class LocationsRepositoryImpl(
     }
 
     private suspend fun saveBundleUnlocked(bundle: LocationBundleV4) {
-        dataSource.saveLocationBundle(bundle.normalized())
+        val stored = bundle.normalized()
+        dataSource.saveLocationBundle(stored)
+        dropGroupsOfGoneLists(stored)
         _changes.value = _changes.value + 1
     }
+
+    /** The lists as last looked over, so that a save which removes none reads no folder. */
+    private var listsWithGroups: Set<String>? = null
+
+    private suspend fun dropGroupsOfGoneLists(bundle: LocationBundleV4) {
+        val keeper = listGroups ?: return
+        // A list its host refused is still here, and is served again with its groups.
+        val lists = bundle.locations.mapNotNullTo(mutableSetOf()) { it.subscriptionUrl } +
+            bundle.refusedLists.map { it.subscriptionUrl }
+        if (lists == listsWithGroups) return
+        keeper.retain(lists)
+        listsWithGroups = lists
+    }
+
+    override suspend fun getListGroups(subscriptionUrl: String): ListGroups? = listGroups?.of(subscriptionUrl)
 
     override suspend fun exportBundle(): String {
         return json.encodeToString(LocationBundleV4.serializer(), getBundle())
@@ -339,6 +362,8 @@ class LocationsRepositoryImpl(
                         imported = resolved.parsed.bundle.normalized(),
                         replaceMatchingStorageIds = resolved.parsed.mode == ImportMode.Restore
                     )
+                    // Before the save, which tells the screens to look.
+                    resolved.source.subscriptionUrl?.let { listGroups?.put(it, resolved.parsed.groups) }
                     // A list refused before and served now leaves the refused
                     // ones as it is saved (LocationBundleV4.normalized).
                     saveBundleUnlocked(merged)
@@ -539,6 +564,8 @@ class LocationsRepositoryImpl(
         var refusals = 0
         var refusedSelection = false
         val failures = mutableListOf<SubscriptionRefreshFailure>()
+        var settings = bundle.settings
+        val groups = mutableListOf<Pair<String, ListGroups?>>()
 
         fun preservePreviousEntries(entries: List<LocationEntry>) {
             entries.forEach { entry ->
@@ -695,6 +722,8 @@ class LocationsRepositoryImpl(
             }
             refreshedLocations += reassigned
             successfulRefreshes += 1
+            settings = settings.withGroupChoicesMoved(url, listUrl)
+            groups += listUrl to served.parsed.groups
         }
 
         // A refusal updates nothing, and changes the list all the same: its
@@ -709,8 +738,10 @@ class LocationsRepositoryImpl(
             activeLocationId = activeAfter,
             locations = refreshedLocations,
             refusedLists = refusedLists,
-            selectionWithdrawn = bundle.selectionWithdrawn || refusedSelection
+            selectionWithdrawn = bundle.selectionWithdrawn || refusedSelection,
+            settings = settings
         ).normalized()
+        listGroups?.let { keeper -> for ((url, read) in groups) keeper.put(url, read) }
         saveBundleUnlocked(merged)
         return SubscriptionRefreshReport(
             updatedCount = successfulRefreshes,
@@ -797,7 +828,7 @@ class LocationsRepositoryImpl(
                 location = location,
                 subscriptionUrl = current?.subscriptionUrl,
                 metadata = current?.metadata
-            )
+            ).copy(listName = current?.listName)
             val locations = bundle.locations
                 .filterNot { it.storageId == entry.storageId } + entry
 
@@ -1235,6 +1266,12 @@ class LocationsRepositoryImpl(
                 restore && found.mode == ImportMode.Restore -> found
                 else -> found.asAdded()
             }
+        }?.let { found ->
+            // As with its rules, a list that came over plain http has no say in where traffic goes.
+            if (listGroups == null || !source.secure) return@let found
+            val names = found.bundle.locations.mapNotNullTo(mutableSetOf()) { it.listName }
+            // A stranger's text: whatever it does to the reader, the servers still come in.
+            if (names.isEmpty()) found else found.copy(groups = runCatching { clashGroups(source.content, names) }.getOrNull())
         } ?: return null
 
         // Stamped here rather than only on refresh.
@@ -1411,7 +1448,8 @@ class LocationsRepositoryImpl(
             updateIntervalHours = updateIntervalHours(value),
             profile = if (downloaded.secure) profile.withRoutingOf(content) else profile,
             fragment = listFragment(value),
-            requestMode = requestMode
+            requestMode = requestMode,
+            secure = downloaded.secure
         )
     }
 

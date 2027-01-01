@@ -251,7 +251,7 @@ private class IosAppDependencies(
     lineProbeBridge: IosLineProbeBridge
 ) {
     private val locationsDataSource = IosLocationsDataSourceImpl()
-    val locationsRepository = LocationsRepositoryImpl(locationsDataSource)
+    val locationsRepository = LocationsRepositoryImpl(locationsDataSource, listGroups = IosProviderSets.listGroups())
     private val providerSets = IosProviderSets.keeper()
     val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge, lineProbeBridge, providerSets)
     // No AppUpdateService here on purpose — see the comment in IosApp.

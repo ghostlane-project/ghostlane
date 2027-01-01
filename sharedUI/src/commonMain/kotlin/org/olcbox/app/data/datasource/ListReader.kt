@@ -9,6 +9,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.ListGroupsLimits
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
@@ -35,7 +37,9 @@ internal data class ParsedImport(
     /** The list named more than [MAX_LIST_SERVERS] servers. */
     val leftOut: Boolean = false,
     /** Lines with a link that brought no server. */
-    val refusedLines: RefusedLines = RefusedLines()
+    val refusedLines: RefusedLines = RefusedLines(),
+    /** What a fetched Clash config says of its groups; null for anything else. */
+    val groups: ListGroups? = null
 )
 
 internal enum class ImportMode {
@@ -180,9 +184,10 @@ internal object ListReader {
 
         // A list that is whole configs of another client (Xray's JSON, sing-box's):
         // its servers as links.
-        ServerConfigs.linksOf(text)?.let { links ->
+        val names = HashMap<String, String>()
+        ServerConfigs.linksOf(text, names)?.let { links ->
             val joined = links.joinToString("\n")
-            return parseSingBoxText(joined, StorageIds(), subscriptionUrl, fragment)?.let { fromLines(it, joined) }
+            return parseSingBoxText(joined, StorageIds(), subscriptionUrl, fragment, names)?.let { fromLines(it, joined) }
         }
 
         if (!text.startsWith("{") || !text.endsWith("}")) return null
@@ -276,7 +281,9 @@ internal object ListReader {
         text: String,
         ids: StorageIds,
         subscriptionUrl: String? = null,
-        fragment: String? = null
+        fragment: String? = null,
+        /** What a Clash config calls the server of a link ([LocationEntry.listName]). */
+        listNames: Map<String, String> = emptyMap()
     ): LocationBundleV4? {
         // The WireGuard servers already read, so that one written in two forms is one row.
         val servers = HashSet<Any>()
@@ -292,8 +299,12 @@ internal object ListReader {
             // at an address no server has (PlaceholderRefusal). Where the answer
             // is no refusal by its headers, the line is no server either.
             .filterNot { line -> line.startsWith("socks") && isPlaceholderLine(line) }
-            .map { line -> if (fragment == null) line else withFragment(line, fragment) }
-            .mapNotNull { line ->
+            // The name goes with the line as the config made it, before the list's fragment changes it.
+            .map { line ->
+                val called = listNames[line]?.takeIf { it.length <= ListGroupsLimits.NAME }
+                (if (fragment == null) line else withFragment(line, fragment)) to called
+            }
+            .mapNotNull { (line, listName) ->
                 val spec = LinkParser.parse(line) ?: return@mapNotNull null
                 val server = (spec as? OutboundSpec.WireGuard)?.sameServerAs()
                 if (server != null && !servers.add(server)) return@mapNotNull null
@@ -305,7 +316,7 @@ internal object ListReader {
                     location = location,
                     subscriptionUrl = subscriptionUrl,
                     metadata = null
-                )
+                ).copy(listName = listName)
             }
             // One past the limit, to know that there was more.
             .take(MAX_LIST_SERVERS + 1)
