@@ -4,7 +4,7 @@
 //
 //   node scripts/speed.mjs
 //
-// For the newest twelve v1.0.N tags it asks for ghostlane-speed-results.json
+// For the newest forty v1.0.N tags it asks for ghostlane-speed-results.json
 // (the release's table) and ghostlane-speed-series.json (the long measurement,
 // second by second). SPEED_DATA=<folder> reads <folder>/1.0.N/<file> instead,
 // and its folders count as versions, tagged or not. A release without a file
@@ -16,10 +16,14 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ENGINES, FOUR, LEVEL, NUMBERS, PROTOCOLS, highest, state } from '../src/speed-shared.mjs';
+import { ENGINES, FOUR, LEVEL, NUMBERS, PROTOCOLS, change, highest, state } from '../src/speed-shared.mjs';
 import { THEMES, card } from './speed-cards.mjs';
 
-export const MAX_VERSIONS = 12;
+export const MAX_VERSIONS = 40;
+/** The charts beside the other engines show so many of the newest releases; the progress of our own goes back to the first. */
+export const MAX_BESIDE = 12;
+/** What the first release with a table was measured beside. */
+const BEFORE_THE_FIRST = '1.0.557';
 export const FILES = { table: 'ghostlane-speed-results.json', series: 'ghostlane-speed-series.json' };
 const REPO = 'https://github.com/ghostlane-project/ghostlane';
 /** What the method is, said by docs/speed.md and the scripts; speed.test.mjs holds them to it. */
@@ -36,6 +40,9 @@ const ALSO = { rest: 'rest_mib', starting: 'starting_mib' };
 const LISTS_TABLE = { mem: 'rest_mib', starting: 'starting_mib', start: 'start_ms' };
 // the numbers that a release keeps in the history
 const HISTORY = ['many', 'down', 'up', 'down_cpu', 'mem', 'open', 'page'];
+// the numbers a release is held to the one before it in; the start is not among them: an engine that starts where a
+// large program has just ended has two milliseconds more, and the new release always stood in the same place
+const STEP = ['down', 'up', 'many', 'page', 'down_cpu', 'up_cpu', 'many_cpu', 'mem', 'open'];
 const VERSION = /^1\.0\.\d{1,5}$/;
 const RUN = /^https:\/\/github\.com\/ghostlane-project\/ghostlane\/actions\/runs\/\d{1,20}$/;
 const ENGINE_VERSION = /^\d[0-9A-Za-z.-]{0,30}$/;
@@ -142,7 +149,9 @@ export function readTable(text, address) {
       }
     }
   }
-  return { run: RUN.test(file.run) ? file.run : null, engines: versionsOfEngines(file.engines), lines };
+  return {
+    run: RUN.test(file.run) ? file.run : null, before: VERSION.test(file.before) ? file.before : null, engines: versionsOfEngines(file.engines), lines,
+  };
 }
 
 // the rows of a try's series: how long each is, and which values may be missing
@@ -291,6 +300,64 @@ export function historyOf(version, table) {
   return { version, lines };
 }
 
+/**
+ * What a release changed: its numbers beside those of the release before it, on
+ * the same machine in the same run. {version, before, lines: {line: {number:
+ * [now, before, how many times better, 'better' | 'same' | 'worse']}}}, or null.
+ */
+export function stepOf(version, before, table) {
+  const lines = {};
+  for (const line of Object.keys(PROTOCOLS)) {
+    const engines = table.lines[line];
+    for (const name of line === 'lists' ? Object.keys(LISTS_TABLE) : STEP) {
+      const of = (engine) => (engines?.[engine] ?? []).map((one) => one[name]).filter((v) => v !== undefined);
+      const [ours, theirs] = [of('ghostlane'), of('previous')];
+      const [now, was] = [median(ours), median(theirs)];
+      if (!now || !was) continue;
+      const more = (NUMBERS[name] ?? -1) > 0;
+      const ratio = more ? now / was : was / now;
+      (lines[line] ??= {})[name] = [round(now), round(was), round(ratio, 3), change(ratio, share(ours, theirs, more))];
+    }
+  }
+  return Object.keys(lines).length ? { version, before, lines } : null;
+}
+
+/**
+ * The steps, oldest first, and where each number has come by them: how many
+ * times better it is than in the release before the first step. The steps are
+ * multiplied, as every one is measured against the release the last one ended
+ * with; what did not change for certain counts as the same. `all` is the middle
+ * of the protocols that every step has.
+ */
+export function progress(releasesMeasured) {
+  const steps = [];
+  for (const release of [...releasesMeasured].reverse()) {
+    const step = stepOf(release.version, release.table.before ?? steps.at(-1)?.version ?? BEFORE_THE_FIRST, release.table);
+    if (step) steps.push(step);
+  }
+  if (!steps.length) return null;
+  const since = {};
+  for (const line of Object.keys(PROTOCOLS)) {
+    for (const name of line === 'lists' ? Object.keys(LISTS_TABLE) : STEP) {
+      let at = null;
+      const way = steps.map(({ lines }) => {
+        const [, , ratio, state_] = lines[line]?.[name] ?? [];
+        if (ratio === undefined) return at;
+        at = (at ?? 1) * (state_ === 'same' ? 1 : ratio);
+        return at;
+      });
+      if (at !== null) (since[line] ??= {})[name] = way.map((v) => round(v, 3));
+    }
+  }
+  const whole = Object.keys(since).filter((line) => line !== 'lists' && steps.every((step) => step.lines[line]));
+  const all = {};
+  for (const name of STEP) {
+    const known = whole.filter((line) => since[line][name]?.every((v) => v !== null));
+    if (known.length) all[name] = steps.map((_, i) => round(median(known.map((line) => since[line][name][i])), 3));
+  }
+  return { first: steps[0].before, steps, since, all, protocols: whole.length };
+}
+
 /** The highest memory of every engine, for each protocol: over the long load, and with connections open. */
 export function peaks(series) {
   const out = {};
@@ -318,7 +385,8 @@ export function commandsOf(text) {
 export function summary(releases, commands = []) {
   const measured = releases.filter((r) => r.table || r.series);
   if (!measured.length) return { version: null };
-  const tabled = measured.find((r) => r.table && Object.keys(r.table.lines).length);
+  const tables = measured.filter((r) => r.table && Object.keys(r.table.lines).length);
+  const tabled = tables[0];
   const long = measured.find((r) => r.series && r.series.protocols.length);
   // the count and the map: of the newest release measured, the long measurement first
   const newest = measured[0];
@@ -343,7 +411,8 @@ export function summary(releases, commands = []) {
       tries: Math.max(0, ...Object.values(tabled.table.lines).flatMap((l) => Object.values(l).map((t) => t.length))),
     } : null,
     series: long ? { version: long.version, engines: long.series.engines, protocols: long.series.protocols.map((p) => p.id), peaks: peaks(long.series) } : null,
-    history: measured.filter((r) => r.table && Object.keys(r.table.lines).length).map((r) => historyOf(r.version, r.table)).reverse(),
+    history: tables.slice(0, MAX_BESIDE).map((r) => historyOf(r.version, r.table)).reverse(),
+    progress: progress(tables),
     files: measured.flatMap((r) => Object.entries(FILES).filter(([kind]) => r[kind]).map(([, name]) => ({ version: r.version, name, url: addressOf(r.version, name) }))),
     commands,
   };

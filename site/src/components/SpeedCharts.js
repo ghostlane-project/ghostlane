@@ -280,7 +280,17 @@ export function ProtocolCharts({ version, protocols, picked, onProtocol, words, 
 // ------------------------------------------------------- release by release
 
 /** One number, release by release: how many times Ghostlane is better than the best other of the same run. */
-export function HistoryChart({ title, label, points: all, apart, lang }) {
+export function HistoryChart({ title, label, points, apart, lang }) {
+  const say = (p) => `${p.version}: Ghostlane ${number(p.ours, lang)}, ${TITLES[p.engine]} ${number(p.best, lang)} (${times(p.ratio, lang)})`;
+  return <RatioChart title={title} label={label} points={points} split={points.findIndex((p) => !upTo(p.version, apart))} say={say} lang={lang} />;
+}
+
+/**
+ * One number release by release: {version, ratio}, and no ratio where a release
+ * has none. The middle line is ×1, and twice as good is as far above it as half
+ * as good is below. `split` is the first point after a change of the method.
+ */
+export function RatioChart({ title, label, points: all, split = -1, say, lang }) {
   const measured = all.filter((p) => p.ratio);
   const [shown, setShown] = useState(null);
   const W = 320;
@@ -295,8 +305,6 @@ export function HistoryChart({ title, label, points: all, apart, lang }) {
   const low = Math.min(-0.4, ...found) * 1.15;
   const x = (i) => (all.length === 1 ? (left + W - right) / 2 : left + (i * (W - left - right)) / (all.length - 1));
   const y = (v) => top + ((high - v) / (high - low)) * (H - top - bottom);
-  const split = all.findIndex((p) => !upTo(p.version, apart));
-  const say = (p) => `${p.version}: Ghostlane ${number(p.ours, lang)}, ${TITLES[p.engine]} ${number(p.best, lang)} (${times(p.ratio, lang)})`;
   const current = measured.find((p) => p.version === shown) ?? measured[measured.length - 1];
   let path = '';
   logs.forEach((v, i) => {

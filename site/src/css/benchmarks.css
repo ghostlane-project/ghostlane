@@ -69,12 +69,14 @@ html[data-theme='light'] {
 .bm-map thead th:first-child { position: sticky; inset-inline-start: 0; background: var(--gl-ground); text-align: start; }
 .bm-map td button, .bm-map td span { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; border-radius: 6px; font: inherit; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .bm-map td button { border: 1px solid transparent; background: var(--gl-raised); color: var(--gl-text); cursor: pointer; }
-.bm-map td button.bm-ahead { background: color-mix(in srgb, var(--gl-e-ghostlane) calc(var(--bm-strong) * .6), var(--gl-raised)); border-color: var(--gl-e-ghostlane); font-weight: 600; }
-.bm-map td button.bm-behind { background: var(--gl-card); border: 2px solid var(--gl-warn); }
+.bm-map td .bm-ahead { background: color-mix(in srgb, var(--gl-e-ghostlane) calc(var(--bm-strong) * .6), var(--gl-raised)); border: 1px solid var(--gl-e-ghostlane); font-weight: 600; }
+.bm-map td .bm-same { color: var(--gl-dim); }
+.bm-map td .bm-behind { background: var(--gl-card); border: 2px solid var(--gl-warn); }
 .bm-map td button:hover { border-color: var(--gl-text); }
 .bm-every th, .bm-every td { padding: .25rem .5rem; border-bottom: 1px solid var(--gl-line); text-align: end; font-size: .85rem; font-variant-numeric: tabular-nums; }
 .bm-every tbody th { text-align: start; font-weight: 400; min-width: 12rem; }
 .bm .gl-question > .bm-scroll { padding: 0 1rem; }
+.bm .gl-question > ul { padding-inline: 2.25rem 1.25rem; }
 
 .bm-pick { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .bm-pick select { min-height: 44px; max-width: 100%; padding: 0 .75rem; font: inherit; color: var(--gl-text); background: var(--gl-card); border: 1px solid var(--gl-line-strong); border-radius: 12px; }
@@ -111,6 +113,11 @@ html[data-theme='light'] {
 @media (max-width: 800px) {
   .bm-two, .bm-three, .bm-grid, .gl-speed { grid-template-columns: minmax(0, 1fr); }
   .bm-map tbody th { width: 7.5rem; min-width: 7.5rem; font-size: .8rem; }
+  /* Two in a row, and the words under a line say what its axis would in letters too small to read. */
+  .bm .bm-sparks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .bm-sparks .bm-figurebox { padding: .75rem; }
+  .bm-sparks figcaption { font-size: .85rem; line-height: 1.3; }
+  .bm .bm-sparks svg text { display: none; }
 }
 
 /* One more word in the menu: on a narrow computer screen its words stand closer still. */

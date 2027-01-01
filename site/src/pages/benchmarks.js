@@ -8,7 +8,7 @@ import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import speed from '../data/speed.json';
 import { FOUR, LEVEL, PROTOCOLS, TITLES, number, times, upTo } from '../speed-shared.mjs';
-import { HistoryChart, Legend, LoadChart, ProtocolCharts } from '../components/SpeedCharts';
+import { HistoryChart, Legend, LoadChart, ProtocolCharts, RatioChart } from '../components/SpeedCharts';
 
 const REPO = 'https://github.com/ghostlane-project/ghostlane';
 
@@ -127,7 +127,17 @@ const WORDS = {
     loading: 'Loading the points…',
     failed: 'The points did not load. Reload the page.',
     units: { middle: 'Middle', most: 'Highest', s: 's', start: 'start', gbit: 'Gbit/s', ms: 'ms', mb: 'MB', cpu: 's for 1 GB' },
-    history: 'Version by version',
+    progress: 'What changed in Ghostlane itself',
+    progressLead: 'Each release is measured beside the one before it, on the same machine in the same run. What differs between them is our own work, for better or for worse.',
+    progressMiddle: (v, n) => `Since ${v}: the middle of ${n} protocols.`,
+    progressHow: 'A difference counts when at least nine pairs of tries out of ten show it. Above the middle line a number is better than in the first release measured. Versions that are missing here did not come out for every system.',
+    progressAll: 'All protocols, the middle one',
+    listsStep: { start: 'Start with the large list, ms', starting: 'Memory while the large list loads, MB', mem: 'Memory with the large list, MB' },
+    progressLeads: { down_cpu: 'less processor time for a download', many: 'faster in eight downloads at once' },
+    since: (v) => `since ${v}`,
+    step: (v, before, c) => `${v} after ${before}: better ${c.better}, the same ${c.same}, worse ${c.worse}`,
+    stepCaption: (v) => `What ${v} changed, by protocol and number`,
+    history: 'Version by version, beside the best other engine',
     historyLead: 'Each release beside the best other engine of the same run, since the machines differ from run to run. Above the middle line Ghostlane is ahead. The tip has the numbers themselves.',
     historyBreak: (v) => `Up to ${v} the server stood on the same network as the engine, so do not hold a number of then against one of now.`,
     level1: 'level',
@@ -221,7 +231,17 @@ const WORDS = {
     loading: 'Загружаю точки…',
     failed: 'Точки не загрузились. Обновите страницу.',
     units: { middle: 'Середина', most: 'Самое большое', s: 'с', start: 'запуск', gbit: 'Гбит/с', ms: 'мс', mb: 'МБ', cpu: 'с на 1 ГБ' },
-    history: 'Версия за версией',
+    progress: 'Что менялось в самой Ghostlane',
+    progressLead: 'Каждый выпуск измеряется рядом с предыдущим, на той же машине и в том же прогоне. Разница между ними это наша собственная работа, к лучшему или к худшему.',
+    progressMiddle: (v, n) => `С версии ${v}: середина по ${n} протоколам.`,
+    progressHow: 'Разница засчитывается, если её показали хотя бы девять пар попыток из десяти. Выше средней линии число лучше, чем в первом измеренном выпуске. Версий, которых здесь нет, для всех систем не было.',
+    progressAll: 'Все протоколы, середина',
+    listsStep: { start: 'Запуск с большим списком, мс', starting: 'Память, пока большой список загружается, МБ', mem: 'Память с большим списком, МБ' },
+    progressLeads: { down_cpu: 'меньше времени процессора на загрузку', many: 'быстрее восемь загрузок сразу' },
+    since: (v) => `с ${v}`,
+    step: (v, before, c) => `${v} после ${before}: лучше ${c.better}, так же ${c.same}, хуже ${c.worse}`,
+    stepCaption: (v) => `Что изменил выпуск ${v}, по протоколам и цифрам`,
+    history: 'Версия за версией, рядом с самым сильным другим движком',
     historyLead: 'Каждый выпуск рядом с самым сильным другим движком того же прогона, потому что машины от прогона к прогону разные. Выше средней линии Ghostlane впереди. Сами числа в подсказке.',
     historyBreak: (v) => `До ${v} включительно сервер стоял в той же сети, что и движок, поэтому числа тех выпусков не сравнивайте с нынешними.`,
     level1: 'наравне',
@@ -315,7 +335,17 @@ const WORDS = {
     loading: 'در حال دریافت نقطه‌ها…',
     failed: 'نقطه‌ها دریافت نشدند. صفحه را دوباره بارگذاری کنید.',
     units: { middle: 'میانه', most: 'بیشترین', s: 's', start: 'اجرای', gbit: 'Gbit/s', ms: 'ms', mb: 'MB', cpu: 's/GB' },
-    history: 'نسخه به نسخه',
+    progress: 'در خود Ghostlane چه تغییر کرد',
+    progressLead: 'هر انتشار در کنار انتشار پیش از خود، روی همان ماشین و در همان اجرا اندازه‌گیری می‌شود. تفاوت آن‌ها کار خود ماست، چه بهتر شده باشد چه بدتر.',
+    progressMiddle: (v, n) => `از ${v}: میانهٔ ${n} پروتکل.`,
+    progressHow: 'تفاوت وقتی به حساب می‌آید که دست‌کم نُه جفت از هر ده جفت اجرا آن را نشان دهد. بالای خط میانی یعنی عدد از نخستین انتشار اندازه‌گیری‌شده بهتر است. نسخه‌هایی که اینجا نیستند برای همهٔ سیستم‌ها منتشر نشده‌اند.',
+    progressAll: 'همهٔ پروتکل‌ها، میانه',
+    listsStep: { start: 'راه‌اندازی با فهرست بزرگ، ms', starting: 'حافظه هنگام بارگذاری فهرست بزرگ، مگابایت', mem: 'حافظه با فهرست بزرگ، مگابایت' },
+    progressLeads: { down_cpu: 'زمان پردازندهٔ کمتر برای یک دانلود', many: 'سریع‌تر در هشت دانلود هم‌زمان' },
+    since: (v) => `از ${v}`,
+    step: (v, before, c) => `${v} پس از ${before}: بهتر ${c.better}، یکسان ${c.same}، بدتر ${c.worse}`,
+    stepCaption: (v) => `آنچه ${v} تغییر داد، به تفکیک پروتکل و عدد`,
+    history: 'نسخه به نسخه، در کنار قوی‌ترین موتور دیگر',
     historyLead: 'هر انتشار در کنار قوی‌ترین موتور دیگرِ همان اجرا آمده، چون ماشین‌ها از اجرایی به اجرای دیگر فرق دارند. بالای خط میانی یعنی Ghostlane جلوتر است. خود اعداد در راهنمای شناور هستند.',
     historyBreak: (v) => `تا ${v} سرور در همان شبکهٔ موتور بود، پس اعداد آن زمان را با اعداد امروز مقایسه نکنید.`,
     level1: 'برابر',
@@ -523,6 +553,127 @@ function ByRelease({ history, apart, words, lang }) {
   );
 }
 
+const STEP = ['many', 'down', 'up', 'page', 'down_cpu', 'up_cpu', 'many_cpu', 'mem', 'open'];
+const LISTS_STEP = ['start', 'starting', 'mem'];
+
+/** What one release changed: how many times better each number became, `=` where nothing did for certain. */
+function StepMap({ step, words, lang }) {
+  const rows = Object.keys(PROTOCOLS).filter((id) => id !== 'lists' && step.lines[id]);
+  const lists = LISTS_STEP.filter((name) => step.lines.lists?.[name]);
+  const told = ([now, was]) => `${number(was, lang)} → ${number(now, lang)}`;
+  return (
+    <>
+      <div className="bm-scroll" tabIndex={0} role="region" aria-label={words.stepCaption(step.version)}>
+        <table className="bm-map">
+          <caption className="bm-sr">{words.stepCaption(step.version)}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{words.protocol}</th>
+              {STEP.map((name) => <th key={name} scope="col">{words.numbers[name]}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((id) => (
+              <tr key={id}>
+                <th scope="row">{nameOf(id, words)}</th>
+                {STEP.map((name) => {
+                  const cell = step.lines[id][name];
+                  if (!cell) return <td key={name}><span>–</span></td>;
+                  const [, , ratio, change] = cell;
+                  const strong = Math.min(1, 0.22 + 0.28 * Math.log2(Math.max(1, ratio)));
+                  return (
+                    <td key={name} title={told(cell)}>
+                      <span
+                        className={{ better: 'bm-ahead', worse: 'bm-behind', same: 'bm-same' }[change]}
+                        style={change === 'better' ? { '--bm-strong': `${Math.round(strong * 100)}%` } : undefined}
+                      >
+                        <bdi dir="ltr">{change === 'same' ? '=' : `${change === 'worse' ? '▼ ' : ''}${times(ratio, lang)}`}</bdi>
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {lists.length > 0 && (
+        <ul>
+          {lists.map((name) => (
+            <li key={name}>
+              {words.listsStep[name]}: <bdi dir="ltr">{told(step.lines.lists[name])} ({step.lines.lists[name][3] === 'same' ? '=' : times(step.lines.lists[name][2], lang)})</bdi>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** Where every number of ours has come since the first release measured, and what each release did to it. */
+function Progress({ progress, connections, words, lang }) {
+  const { first, steps, since, all } = progress;
+  const protocols = Object.keys(PROTOCOLS).filter((id) => id !== 'lists' && since[id]);
+  const [chosen, setChosen] = useState('all');
+  const versions = [first, ...steps.map((step) => step.version)];
+  const chart = (line, name, way, title) => {
+    // a protocol that came later starts from the release before its first step
+    const points = versions.map((version, i) => {
+      const ratio = (i ? way[i - 1] : null) ?? ((way[i] ?? null) === null ? null : 1);
+      const [now, was] = (i && steps[i - 1].lines[line]?.[name]) || [];
+      const own = now === undefined ? '' : ` ${number(was, lang)} → ${number(now, lang)},`;
+      return { version, ratio, said: i ? `${version}:${own} ${times(ratio ?? 1, lang)} ${words.since(first)}` : version };
+    });
+    return <RatioChart key={`${line} ${name}`} title={title} label={words.historyOf(line ? nameOf(line, words) : words.progressAll, title)} points={points} say={(p) => p.said} lang={lang} />;
+  };
+  const leads = ['page', 'open', 'down_cpu', 'many'].filter((name) => all[name]?.at(-1) > LEVEL);
+  const counts = (step) => {
+    const out = { better: 0, same: 0, worse: 0 };
+    for (const numbers of Object.values(step.lines)) for (const cell of Object.values(numbers)) out[cell[3]] += 1;
+    return out;
+  };
+  return (
+    <>
+      {leads.length > 0 && (
+        <>
+          <ul className="bm-leads">
+            {leads.map((name) => {
+              const said = words.progressLeads[name] ?? words.leads[name];
+              return (
+                <li key={name}>
+                  <strong dir="ltr">{times(all[name].at(-1), lang)}</strong>
+                  <p>{typeof said === 'function' ? said(connections) : said}</p>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="bm-dim">{words.progressMiddle(first, progress.protocols)}</p>
+        </>
+      )}
+      <p className="bm-pick">
+        <label htmlFor="bm-progress">{words.protocol}</label>
+        <select id="bm-progress" value={chosen} onChange={(e) => setChosen(e.target.value)}>
+          <option value="all">{words.progressAll}</option>
+          {protocols.map((id) => <option key={id} value={id}>{nameOf(id, words)}</option>)}
+        </select>
+      </p>
+      <div className="bm-grid bm-sparks">
+        {STEP.filter((name) => (chosen === 'all' ? all : since[chosen])[name]).map((name) => (chosen === 'all'
+          ? chart(null, name, all[name], words.numbers[name])
+          : chart(chosen, name, since[chosen][name], words.numbers[name])))}
+        {chosen === 'all' && LISTS_STEP.filter((name) => since.lists?.[name]).map((name) => chart('lists', name, since.lists[name], words.listsStep[name]))}
+      </div>
+      <p className="bm-dim">{words.progressHow}</p>
+      {[...steps].reverse().map((step, i) => (
+        <details key={step.version} className="gl-question" open={i === 0}>
+          <summary>{words.step(step.version, step.before, counts(step))}</summary>
+          <StepMap step={step} words={words} lang={lang} />
+        </details>
+      ))}
+    </>
+  );
+}
+
 export default function Benchmarks() {
   const { i18n: { currentLocale } } = useDocusaurusContext();
   const lang = WORDS[currentLocale] ? currentLocale : 'en';
@@ -643,6 +794,14 @@ export default function Benchmarks() {
             />
           )}
         </section>
+
+        {speed.progress && (
+          <section className="container" id="progress">
+            <h2>{words.progress}</h2>
+            <p>{words.progressLead}</p>
+            <Progress progress={speed.progress} connections={method.connections} words={words} lang={lang} />
+          </section>
+        )}
 
         {speed.history.length > 0 && (
           <section className="container">

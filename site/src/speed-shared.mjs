@@ -41,10 +41,18 @@ export const NUMBERS = {
 /** A ratio up to this is called level. */
 export const LEVEL = 1.03;
 
+/** `share` is how often a try of ours beats one of theirs. Ahead takes three of four; behind, less than half. */
 export function state(ratio, share) {
   if (ratio > LEVEL && share > 0.75) return 'ahead';
-  if (ratio < 0.97 && share < 0.25) return 'behind';
+  if (ratio < 0.97 && share < 0.5) return 'behind';
   return 'level';
+}
+
+/** What a release changed in a number. Nine pairs of ten for either side: a step stays in every release after it. */
+export function change(ratio, share) {
+  if (ratio > LEVEL && share >= 0.9) return 'better';
+  if (ratio < 0.97 && share <= 0.1) return 'worse';
+  return 'same';
 }
 
 // Persian technical writing keeps the digits of the charts and the tables.

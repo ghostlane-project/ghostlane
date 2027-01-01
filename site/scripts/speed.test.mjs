@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  commandsOf, count, download, homeOf, METHOD, readSeries, readTable, releases, share, summary, tableMap, versionsOf, write,
+  commandsOf, count, download, homeOf, METHOD, progress, readSeries, readTable, releases, share, stepOf, summary, tableMap, versionsOf, write,
 } from './speed.mjs';
 import { THEMES, card } from './speed-cards.mjs';
-import { number, state, times } from '../src/speed-shared.mjs';
+import { change, number, state, times } from '../src/speed-shared.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 
@@ -72,11 +72,12 @@ const read = (dir, name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'ut
 
 // --------------------------------------------------------------------- tests
 
-test('ahead and behind: more than 3 % and three of four pairs', () => {
+test('ahead: more than 3 % and three of four pairs; behind: more than 3 % and more often beaten than not', () => {
   assert.equal(state(1.04, 0.8), 'ahead');
   assert.equal(state(1.02, 1), 'level');
   assert.equal(state(1.5, 0.75), 'level');
   assert.equal(state(0.9, 0.1), 'behind');
+  assert.equal(state(0.9, 0.49), 'behind');
   assert.equal(state(0.9, 0.5), 'level');
   assert.equal(share([2, 2], [1, 2], true), 0.75);
   assert.equal(share([2, 2], [1, 2], false), 0.25);
@@ -91,11 +92,11 @@ test('numbers are written as the language writes them, Persian with the digits o
   assert.equal(times(11.5), '×12');
 });
 
-test('the newest twelve versions, from the tags and the folder', () => {
-  const folder = scratch(Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`1.0.${i + 1}/x`, ''])));
+test('the newest forty versions, from the tags and the folder', () => {
+  const folder = scratch(Object.fromEntries(Array.from({ length: 44 }, (_, i) => [`1.0.${i + 1}/x`, ''])));
   const found = versionsOf(folder, folder);
-  assert.equal(found.length, 12);
-  assert.deepEqual(found.slice(0, 3), ['1.0.14', '1.0.13', '1.0.12']);
+  assert.equal(found.length, 40);
+  assert.deepEqual(found.slice(0, 3), ['1.0.44', '1.0.43', '1.0.42']);
 });
 
 test('a missing file is no error; another failure is tried three times and names the address', async () => {
@@ -140,6 +141,36 @@ test('the map of a table, by the same rule, memory in MB', () => {
   assert.equal(lists.start.best[3], 'behind');
   assert.equal(lists.mem.best[3], 'ahead');
   assert.deepEqual(count(map).behind, 1);
+});
+
+// a release whose one protocol does `many` beside the release before, which did `was`
+const released = (many, was, more = {}) => ({
+  ...TABLE, ...more, parts: [{ lines: { reality: { ghostlane: engine(many, 5, 1), previous: engine(was, 5, 1), xray: engine(10, 10, 2) } } }],
+});
+const measured = (version, file) => ({ version, table: readTable(JSON.stringify(file), 'here') });
+
+test('what a release changed is held against the one before it, and a small or doubtful step is none', () => {
+  const step = stepOf('1.0.2', '1.0.1', measured('1.0.2', released(20, 10)).table);
+  assert.deepEqual(step.lines.reality.many, [20, 10, 2, 'better']);
+  assert.deepEqual(step.lines.reality.mem, [5.243, 5.243, 1, 'same']);
+  assert.ok(!step.lines.reality.start, 'the start depends on who ran just before');
+  assert.equal(stepOf('1.0.2', '1.0.1', readTable(JSON.stringify(TABLE), 'here')), null, 'no release before in that run');
+  assert.equal(change(1.5, 0.8), 'same');
+  assert.equal(change(1.02, 1), 'same');
+  assert.equal(change(1.04, 0.9), 'better');
+  assert.equal(change(0.5, 0.1), 'worse');
+});
+
+test('steps are multiplied from the first release on, and a better one does not hide a worse', () => {
+  const found = progress([
+    measured('1.0.905', released(30, 20, { before: '1.0.903' })), measured('1.0.902', released(10, 20)), measured('1.0.901', released(20.2, 20)),
+  ]);
+  assert.equal(found.first, '1.0.557');
+  assert.deepEqual(found.steps.map((s) => [s.version, s.before]), [['1.0.901', '1.0.557'], ['1.0.902', '1.0.901'], ['1.0.905', '1.0.903']]);
+  assert.deepEqual(found.since.reality.many, [1, 0.5, 0.75]);
+  assert.deepEqual(found.all.many, [1, 0.5, 0.75]);
+  assert.equal(found.protocols, 1);
+  assert.equal(progress([measured('1.0.900', TABLE)]), null);
 });
 
 test('the count comes from the newest release, and another\'s start with the list is still said', async () => {
