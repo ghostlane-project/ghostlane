@@ -110,8 +110,10 @@ const WORDS = {
     furtherLead: (m) => `This server is ${m.away} ms away, there and back, over a line of ${m.line} Mbit/s that loses one packet of ${m.loses}. The call runs beside eight downloads, without that line.`,
     less: 'less is better',
     more: 'more is better',
-    every: 'Every protocol',
+    every: 'Every protocol beside the other engines',
     everyLead: 'How many times better Ghostlane is than the best of the other three in each number. A number in a cell opens its charts. ▼ marks where another is ahead.',
+    everyFar: (rate) => `The line to the far server carries ${rate} Mbit/s and loses packets. No engine is faster than the line, so ×1 is what to expect there.`,
+    everyOwn: 'How a release compares with the one before it stands below:',
     mapCaption: (v) => `Map of protocols and numbers, Ghostlane ${v}`,
     ahead: 'ahead',
     level: 'level',
@@ -121,6 +123,11 @@ const WORDS = {
       down: 'One download', up: 'Upload', many: 'Eight downloads', page: 'Page beside', start: 'Start',
       down_cpu: 'Processor: down', up_cpu: 'Processor: up', many_cpu: 'Processor: eight', mem: 'Memory under load', open: 'Memory, {n} connections', many_wait: 'Longest pause',
       call: 'Call beside', far_page: 'Far page', far: 'Far download', far_cpu: 'Processor: far download', open_cpu: 'Processor: new connections',
+    },
+    groups: { speed: 'Speed', beside: 'Beside eight downloads', far: 'Far server', cpu: 'Processor time', memory: 'Memory', start: 'Start' },
+    short: {
+      many: 'eight down', down: 'one down', up: 'upload', page: 'page', call: 'call', many_wait: 'longest pause', far_page: 'page', far: 'down',
+      many_cpu: 'eight down', down_cpu: 'one down', up_cpu: 'upload', far_cpu: 'far', open_cpu: 'new ones', mem: 'under load', open: '{n} open', start: 'first byte',
     },
     long: {
       down: 'One download, Gbit/s', up: 'Upload, Gbit/s', many: 'Eight downloads at once, Gbit/s', page: 'A page beside eight downloads, ms', start: 'Start to the first byte, ms',
@@ -220,8 +227,10 @@ const WORDS = {
     furtherLead: (m) => `Этот сервер в ${m.away} мс, туда и обратно, и линия до него на ${m.line} Мбит/с теряет один пакет из ${m.loses}. Звонок идёт рядом с восемью загрузками, без этой линии.`,
     less: 'меньше лучше',
     more: 'больше лучше',
-    every: 'Каждый протокол',
+    every: 'Каждый протокол рядом с другими движками',
     everyLead: 'Во сколько раз Ghostlane лучше самого сильного из трёх других в каждой цифре. Число в клетке открывает графики. Знак ▼ там, где впереди другой.',
+    everyFar: (rate) => `Линия до далёкого сервера даёт ${rate} Мбит/с и теряет пакеты. Быстрее самой линии не может ни один движок, поэтому ×1 там обычное дело.`,
+    everyOwn: 'Сравнение выпуска с предыдущим стоит ниже:',
     mapCaption: (v) => `Карта протоколов и цифр, Ghostlane ${v}`,
     ahead: 'впереди',
     level: 'наравне',
@@ -231,6 +240,11 @@ const WORDS = {
       down: 'Одна загрузка', up: 'Отправка', many: 'Восемь загрузок', page: 'Страница', start: 'Запуск',
       down_cpu: 'Процессор: загрузка', up_cpu: 'Процессор: отправка', many_cpu: 'Процессор: восемь', mem: 'Память под нагрузкой', open: 'Память, {n} соединений', many_wait: 'Самая долгая пауза',
       call: 'Звонок', far_page: 'Страница издалека', far: 'Загрузка издалека', far_cpu: 'Процессор: загрузка издалека', open_cpu: 'Процессор: новые соединения',
+    },
+    groups: { speed: 'Скорость', beside: 'Рядом с восемью загрузками', far: 'Далёкий сервер', cpu: 'Время процессора', memory: 'Память', start: 'Запуск' },
+    short: {
+      many: 'восемь загрузок', down: 'одна загрузка', up: 'отправка', page: 'страница', call: 'звонок', many_wait: 'пауза', far_page: 'страница', far: 'загрузка',
+      many_cpu: 'восемь загрузок', down_cpu: 'одна загрузка', up_cpu: 'отправка', far_cpu: 'издалека', open_cpu: 'новые соедин.', mem: 'под нагрузкой', open: '{n} соедин.', start: 'первый байт',
     },
     long: {
       down: 'Одна загрузка, Гбит/с', up: 'Отправка, Гбит/с', many: 'Восемь загрузок сразу, Гбит/с', page: 'Страница рядом с восемью загрузками, мс', start: 'От запуска до первого байта, мс',
@@ -330,8 +344,10 @@ const WORDS = {
     furtherLead: (m) => `این سرور رفت و برگشت ${m.away} میلی‌ثانیه فاصله دارد و خط ${m.line} Mbit/s تا آن از هر ${m.loses} بسته یکی را گم می‌کند. تماس در کنار هشت دانلود و بدون این خط است.`,
     less: 'کمتر بهتر است',
     more: 'بیشتر بهتر است',
-    every: 'همهٔ پروتکل‌ها',
+    every: 'همهٔ پروتکل‌ها در کنار موتورهای دیگر',
     everyLead: 'Ghostlane در هر عدد چند برابر بهتر از قوی‌ترینِ سه موتور دیگر است. زدن روی عدد، نمودارهای آن را باز می‌کند. نشان ▼ یعنی دیگری جلوتر است.',
+    everyFar: (rate) => `خط تا سرور دور ${rate} Mbit/s ظرفیت دارد و گاهی بسته گم می‌کند. هیچ موتوری از خودِ خط سریع‌تر نیست، پس ×1 در آنجا طبیعی است.`,
+    everyOwn: 'مقایسهٔ هر انتشار با انتشار پیش از آن در پایین‌تر آمده است:',
     mapCaption: (v) => `نقشهٔ پروتکل‌ها و اعداد، Ghostlane ${v}`,
     ahead: 'جلوتر',
     level: 'برابر',
@@ -341,6 +357,11 @@ const WORDS = {
       down: 'یک دانلود', up: 'آپلود', many: 'هشت دانلود', page: 'صفحه', start: 'راه‌اندازی',
       down_cpu: 'پردازنده: دانلود', up_cpu: 'پردازنده: آپلود', many_cpu: 'پردازنده: هشت‌تایی', mem: 'حافظه زیر بار', open: 'حافظه، {n} اتصال', many_wait: 'طولانی‌ترین مکث',
       call: 'تماس', far_page: 'صفحه از دور', far: 'دانلود از دور', far_cpu: 'پردازنده: دانلود از دور', open_cpu: 'پردازنده: اتصال‌های تازه',
+    },
+    groups: { speed: 'سرعت', beside: 'در کنار هشت دانلود', far: 'سرور دور', cpu: 'زمان پردازنده', memory: 'حافظه', start: 'راه‌اندازی' },
+    short: {
+      many: 'هشت دانلود', down: 'یک دانلود', up: 'آپلود', page: 'صفحه', call: 'تماس', many_wait: 'مکث', far_page: 'صفحه', far: 'دانلود',
+      many_cpu: 'هشت دانلود', down_cpu: 'یک دانلود', up_cpu: 'آپلود', far_cpu: 'از دور', open_cpu: 'اتصال‌های تازه', mem: 'زیر بار', open: '{n} اتصال', start: 'نخستین بایت',
     },
     long: {
       down: 'یک دانلود، Gbit/s', up: 'آپلود، Gbit/s', many: 'هشت دانلود هم‌زمان، Gbit/s', page: 'صفحه در کنار هشت دانلود، ms', start: 'از راه‌اندازی تا نخستین بایت، ms',
@@ -404,7 +425,7 @@ const WORDS = {
 
 // The numbers of the method stand in the data, never in the words.
 for (const words of Object.values(WORDS)) {
-  for (const key of ['numbers', 'long']) {
+  for (const key of ['numbers', 'short', 'long']) {
     for (const name of Object.keys(words[key])) words[key][name] = words[key][name].replace('{n}', speed.method?.connections);
   }
 }
@@ -453,20 +474,49 @@ function Figure({ title, values, lang }) {
   );
 }
 
+/** The numbers of a wide table, in the order they are read, under what they have in common. */
+const GROUPS = {
+  speed: ['many', 'down', 'up'],
+  beside: ['page', 'call', 'many_wait'],
+  far: ['far_page', 'far'],
+  cpu: ['many_cpu', 'down_cpu', 'up_cpu', 'far_cpu', 'open_cpu'],
+  memory: ['mem', 'open'],
+  start: ['start'],
+};
+
+/** The groups with the numbers that `has` says are there. */
+const grouped = (has) => Object.entries(GROUPS).map(([group, names]) => [group, names.filter(has)]).filter(([, names]) => names.length > 0);
+
+/** The two rows above a wide table: what the numbers are about, and the numbers. */
+function MapHead({ groups, words }) {
+  return (
+    <>
+      <colgroup />
+      {groups.map(([group, names]) => <colgroup key={group} span={names.length} />)}
+      <thead>
+        <tr>
+          <th scope="col" rowSpan={2}>{words.protocol}</th>
+          {groups.map(([group, names]) => <th key={group} scope="colgroup" colSpan={names.length}>{words.groups[group]}</th>)}
+        </tr>
+        <tr>
+          {groups.flatMap(([group, names]) => names.map((name, at) => (
+            <th key={name} scope="col" className={at === 0 ? 'bm-first' : undefined}>{words.short[name]}</th>
+          )))}
+        </tr>
+      </thead>
+    </>
+  );
+}
+
 /** A number of protocols by numbers: how many times better than the best of the others. */
 function ProtocolMap({ rows, version, words, lang, onPick }) {
-  const columns = ['down', 'up', 'many', 'page', 'call', 'far_page', 'far', 'start', 'far_cpu', 'down_cpu', 'up_cpu', 'many_cpu', 'open_cpu', 'mem', 'open', 'many_wait']
-    .filter((c) => rows.some((r) => r.cells[c]));
+  const groups = grouped((c) => rows.some((r) => r.cells[c]));
+  const columns = groups.flatMap(([, names]) => names);
   return (
-    <div className="bm-scroll" tabIndex={0} role="region" aria-label={words.mapCaption(version)}>
+    <div className="bm-scroll bm-wide" tabIndex={0} role="region" aria-label={words.mapCaption(version)}>
       <table className="bm-map">
         <caption className="bm-sr">{words.mapCaption(version)}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{words.protocol}</th>
-            {columns.map((c) => <th key={c} scope="col">{words.numbers[c]}</th>)}
-          </tr>
-        </thead>
+        <MapHead groups={groups} words={words} />
         <tbody>
           {rows.map((row) => (
             <tr key={row.id}>
@@ -583,7 +633,8 @@ const LISTS_STEP = ['start', 'starting', 'mem'];
 /** What one release changed: how many times better each number became, `=` where nothing did for certain. */
 function StepMap({ step, words, lang }) {
   const rows = Object.keys(PROTOCOLS).filter((id) => id !== 'lists' && step.lines[id]);
-  const numbers = STEPS.filter((name) => rows.some((id) => step.lines[id][name]));
+  const groups = grouped((name) => STEPS.includes(name) && rows.some((id) => step.lines[id][name]));
+  const numbers = groups.flatMap(([, names]) => names);
   const lists = LISTS_STEP.filter((name) => step.lines.lists?.[name]);
   const told = ([now, was]) => `${number(was, lang)} → ${number(now, lang)}`;
   return (
@@ -591,12 +642,7 @@ function StepMap({ step, words, lang }) {
       <div className="bm-scroll" tabIndex={0} role="region" aria-label={words.stepCaption(step.version)}>
         <table className="bm-map">
           <caption className="bm-sr">{words.stepCaption(step.version)}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{words.protocol}</th>
-              {numbers.map((name) => <th key={name} scope="col">{words.numbers[name]}</th>)}
-            </tr>
-          </thead>
+          <MapHead groups={groups} words={words} />
           <tbody>
             {rows.map((id) => (
               <tr key={id}>
@@ -826,6 +872,8 @@ export default function Benchmarks() {
         <section className="container">
           <h2>{words.every}</h2>
           <p>{words.everyLead}</p>
+          {speed.progress && <p>{words.everyOwn} <a href="#progress">{words.progress}</a>.</p>}
+          {speed.map.some((row) => row.cells.far) && <p className="bm-dim">{words.everyFar(method.line)}</p>}
           <ProtocolMap rows={speed.map} version={speed.version} words={words} lang={lang} onPick={pick} />
           {series && hydrated && (
             <ProtocolCharts
