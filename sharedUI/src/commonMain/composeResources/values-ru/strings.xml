@@ -745,4 +745,35 @@
     <string name="command_connecting">Ещё подключается</string>
     <string name="command_open_first">Сначала откройте Ghostlane и подключитесь один раз</string>
     <string name="command_unlock_first">Сначала разблокируйте iPhone</string>
+    <string name="rules_title">По правилам списка</string>
+    <string name="rules_subtitle">Каждому сайту свой сервер</string>
+    <string name="rules_on">Включено</string>
+    <string name="rules_or_one_server">Или один сервер для всего</string>
+    <string name="rules_auto">Авто</string>
+    <string name="rules_directly">Напрямую</string>
+    <string name="rules_blocked">Не пускать</string>
+    <string name="rules_several">Несколько серверов</string>
+    <string name="rules_what_goes_where">Что куда идёт</string>
+    <string name="rules_more">Ещё %1$d</string>
+    <string name="rules_reconnecting">Переподключение по правилам списка</string>
+    <string name="group_which_server">Через какой сервер открывать</string>
+    <string name="group_measure">Измерить</string>
+    <string name="group_as_list">Как решит список</string>
+    <string name="group_in_use">сейчас</string>
+    <string name="group_no_answer">нет ответа</string>
+    <string name="group_changes_at_once">Меняется сразу. Переподключаться не нужно.</string>
+    <string name="group_directly">Напрямую, без VPN</string>
+    <string name="group_block">Не пускать</string>
+    <plurals name="rules_connections">
+        <item quantity="one">%1$d соединение</item>
+        <item quantity="few">%1$d соединения</item>
+        <item quantity="many">%1$d соединений</item>
+        <item quantity="other">%1$d соединения</item>
+    </plurals>
+    <plurals name="rules_servers_at_work">
+        <item quantity="one">работает %1$d сервер</item>
+        <item quantity="few">работают %1$d сервера</item>
+        <item quantity="many">работают %1$d серверов</item>
+        <item quantity="other">работают %1$d сервера</item>
+    </plurals>
 </resources>

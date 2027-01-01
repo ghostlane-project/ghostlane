@@ -111,6 +111,7 @@ import org.olcbox.app.ui.features.home.components.BoardFilterChips
 import org.olcbox.app.ui.features.home.components.BoardModel
 import org.olcbox.app.ui.features.home.components.RelayNotice
 import org.olcbox.app.ui.features.home.components.RoomBoard
+import org.olcbox.app.ui.features.home.rules.RulesCardState
 import org.olcbox.app.ui.features.locations.PingsState
 import org.olcbox.app.ui.icons.PkIcons
 
@@ -191,7 +192,9 @@ data class HomeBoard(
     /** What the search field holds. Not kept across launches. */
     val query: String = "",
     /** Whether this device can read a QR code. */
-    val canScanQr: Boolean = false
+    val canScanQr: Boolean = false,
+    /** The lists that can go by their own rules, by address. */
+    val rules: Map<String, RulesCardState> = emptyMap()
 )
 
 /** One place for every callback, so the signature below stays readable. */
@@ -230,7 +233,13 @@ data class HomeCallbacks(
     /** Clears the search and the chip, for a board they leave empty. */
     val onShowAll: () -> Unit = {},
     /** A press on a full room, which does not choose it. */
-    val onFullRoom: () -> Unit = {}
+    val onFullRoom: () -> Unit = {},
+    /** The person's pick of a list's rules, by the list's URL. */
+    val onRulesChosen: (String) -> Unit = {},
+    /** A press on a group of the chosen list. */
+    val onRulesGroup: (String) -> Unit = {},
+    /** "What goes where"; null where there is no such page. */
+    val onRulesWhere: (() -> Unit)? = null
 )
 
 /**
@@ -726,6 +735,10 @@ private fun HomeRoomBoard(board: HomeBoard, callbacks: HomeCallbacks) {
         onGetSubscriptionClick = callbacks.onGetSubscriptionClick,
         onShowAll = callbacks.onShowAll,
         onFullRoom = callbacks.onFullRoom,
-        canScanQr = board.canScanQr
+        canScanQr = board.canScanQr,
+        rules = board.rules,
+        onRulesChosen = callbacks.onRulesChosen,
+        onRulesGroup = callbacks.onRulesGroup,
+        onRulesWhere = callbacks.onRulesWhere
     )
 }

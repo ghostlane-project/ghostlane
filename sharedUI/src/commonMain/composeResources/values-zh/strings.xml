@@ -718,4 +718,29 @@
     <string name="command_connecting">仍在连接</string>
     <string name="command_open_first">请先打开 Ghostlane 并连接一次</string>
     <string name="command_unlock_first">请先解锁 iPhone</string>
+    <string name="rules_title">按列表规则</string>
+    <string name="rules_subtitle">每个网站使用各自的服务器</string>
+    <string name="rules_on">已启用</string>
+    <string name="rules_or_one_server">或者全部使用一个服务器</string>
+    <string name="rules_auto">自动</string>
+    <string name="rules_directly">直连</string>
+    <string name="rules_blocked">不放行</string>
+    <string name="rules_several">多个服务器</string>
+    <string name="rules_what_goes_where">流量走向</string>
+    <string name="rules_more">还有 %1$d 个</string>
+    <string name="rules_reconnecting">正在按列表规则重新连接</string>
+    <string name="group_which_server">通过哪个服务器打开</string>
+    <string name="group_measure">测速</string>
+    <string name="group_as_list">由列表决定</string>
+    <string name="group_in_use">当前</string>
+    <string name="group_no_answer">无响应</string>
+    <string name="group_changes_at_once">立即生效，无需重新连接。</string>
+    <string name="group_directly">直连，不经过 VPN</string>
+    <string name="group_block">不放行</string>
+    <plurals name="rules_connections">
+        <item quantity="other">%1$d 个连接</item>
+    </plurals>
+    <plurals name="rules_servers_at_work">
+        <item quantity="other">%1$d 个服务器在用</item>
+    </plurals>
 </resources>

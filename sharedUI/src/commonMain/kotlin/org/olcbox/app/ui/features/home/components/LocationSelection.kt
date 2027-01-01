@@ -93,6 +93,10 @@ import org.olcbox.app.data.model.PinnedLocation
 import org.olcbox.app.data.model.RefusedList
 import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.model.shownName
+import org.olcbox.app.net.ListAddress
+import org.olcbox.app.ui.features.home.rules.RulesCard
+import org.olcbox.app.ui.features.home.rules.RulesCardState
+import multiplatform_app.sharedui.generated.resources.rules_or_one_server
 import org.olcbox.app.ui.features.home.LocalSellerButtons
 import org.olcbox.app.ui.features.home.RenewalBlock
 import org.olcbox.app.ui.features.home.RenewalKind
@@ -545,7 +549,13 @@ fun RoomBoard(
     /** A press on a full room, which does not choose it. */
     onFullRoom: () -> Unit = {},
     /** Whether this device can read a QR code, which is what the empty board offers. */
-    canScanQr: Boolean = false
+    canScanQr: Boolean = false,
+    /** The lists that can go by their own rules, by address: each gets a card over its servers. */
+    rules: Map<String, RulesCardState> = emptyMap(),
+    onRulesChosen: (subscriptionUrl: String) -> Unit = {},
+    onRulesGroup: (String) -> Unit = {},
+    /** "What goes where"; null where there is no such page. */
+    onRulesWhere: (() -> Unit)? = null
 ) {
     if (model.isEmpty) {
         RelaySetupCard(
@@ -600,6 +610,9 @@ fun RoomBoard(
             // enabled preference looked like several live VPN connections.
             val lowestSelected = lowestEnabled &&
                 group.locations.any { it.storageId == selectedLocationId }
+            // Not under a search, which looks for a server.
+            val rulesCard = groupUrl?.takeIf { !model.searching && rules.isNotEmpty() }
+                ?.let { rules[ListAddress.of(it).address] }
             val isPinging = pingsState is PingsState.Loading &&
                 pingsState.pendingLocationIds.any { it in ids }
 
@@ -635,7 +648,8 @@ fun RoomBoard(
                     ),
                     collapsed = isCollapsed,
                     collapsible = foldable,
-                    holdsSelection = headMarksSelection(group.locations, rows, selectedLocationId, lowestSelected),
+                    holdsSelection = headMarksSelection(group.locations, rows, selectedLocationId, lowestSelected) ||
+                        (isCollapsed && rulesCard?.chosen == true),
                     onToggle = { if (!groupUrl.isNullOrBlank()) onFoldToggle(groupUrl) }
                 ) {
                     // Every control the group has, on the title's line: an i in a
@@ -730,6 +744,20 @@ fun RoomBoard(
                     SellerBlockUnderList(
                         block = renewalBlock(subscription, nowMillis(), providerTextShown(), LocalSellerButtons.current),
                         onOpenUrl = onOpenUrl
+                    )
+                }
+
+                if (rulesCard != null && !isCollapsed && !groupUrl.isNullOrBlank()) {
+                    RulesCard(
+                        state = rulesCard,
+                        onChoose = { onRulesChosen(groupUrl) },
+                        onGroup = onRulesGroup,
+                        onWhere = onRulesWhere
+                    )
+                    Text(
+                        text = stringResource(Res.string.rules_or_one_server),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalPkPalette.current.textDim
                     )
                 }
 

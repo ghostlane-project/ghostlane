@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionSettings
@@ -36,8 +37,17 @@ import org.olcbox.app.ui.components.ComputerConnect
 import org.olcbox.app.ui.components.ComputerFirstConnect
 import org.olcbox.app.ui.components.VpnDisclosureScreen
 import org.olcbox.app.ui.components.kit.pkPageMargins
+import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
 import org.olcbox.app.ui.features.home.components.LogsSheet
+import org.olcbox.app.ui.features.home.rules.GroupRow
+import org.olcbox.app.ui.features.home.rules.GroupSheet
+import org.olcbox.app.ui.features.home.rules.GroupSheetActions
+import org.olcbox.app.ui.features.home.rules.GroupSheetState
+import org.olcbox.app.ui.features.home.rules.MemberRow
+import org.olcbox.app.ui.features.home.rules.RulesCard
+import org.olcbox.app.ui.features.home.rules.RulesCardState
+import org.olcbox.app.ui.features.home.rules.WayEnd
 import org.olcbox.app.ui.features.onboarding.OnboardingScreen
 import org.olcbox.app.update.AppUpdateAsset
 import org.olcbox.app.update.AppUpdateInfo
@@ -146,7 +156,36 @@ internal object Screens {
     val manyLists: List<SubscriptionShareItem> =
         List(20) { SubscriptionShareItem(url = "https://lists.example.org/sub/$it", name = "List $it", updateIntervalHours = 24, lastRefreshAtEpochMs = nowMillis(), locationCount = 3) }
 
+    private val groupRows = listOf(
+        GroupRow("YouTube", false, WayEnd.Server("\uD83C\uDDE9\uD83C\uDDEA Germany"), 43, false),
+        GroupRow("Games and everything that plays together", true, WayEnd.Server("A server with a long name, Frankfurt 2"), null, true),
+        GroupRow("Russian sites", false, WayEnd.Direct, null, false),
+        GroupRow("Ads", false, WayEnd.Block, null, false)
+    )
+
+    private val groupSheet = GroupSheetState(
+        name = "Games and everything that plays together",
+        offersList = true,
+        listDecides = true,
+        members = listOf(
+            MemberRow("A server with a long name, Frankfurt 2", GroupTarget.Server("a"), "VLESS Reality", silent = true, inUse = true),
+            MemberRow("Fastest", GroupTarget.Group("Fastest"), standsOn = WayEnd.Server("Finland"), auto = true, delayMs = 38),
+            MemberRow("DIRECT", GroupTarget.Direct())
+        )
+    )
+
     val all: Map<String, @Composable () -> Unit> = linkedMapOf(
+        "rules-card" to {
+            // On a screen's ground and in its column, as the card stands on the first screen.
+            Column(
+                Modifier.fillMaxSize().then(pkScreenBackground()).verticalScroll(rememberScrollState())
+                    .pkPageMargins(16.dp).padding(vertical = 16.dp)
+            ) {
+                RulesCard(RulesCardState(true, groupRows, connections = 24), {}, {}, onWhere = {})
+                RulesCard(RulesCardState(false, emptyList()), {}, {}, onWhere = null)
+            }
+        },
+        "group-sheet" to { GroupSheet(groupSheet, GroupSheetActions(onMeasure = {}, onChoose = {}), onDismiss = {}) },
         "onboarding" to { OnboardingScreen(onFinished = {}, onAddServerList = {}) },
         "onboarding-iphone" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, picksProtocol = false) },
         "onboarding-no-scan" to { OnboardingScreen(onFinished = {}, onAddServerList = {}, canScanQr = false) },

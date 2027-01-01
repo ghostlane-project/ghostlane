@@ -727,4 +727,31 @@
     <string name="command_connecting">هنوز در حال اتصال است</string>
     <string name="command_open_first">ابتدا Ghostlane را باز کنید و یک بار متصل شوید</string>
     <string name="command_unlock_first">ابتدا قفل iPhone را باز کنید</string>
+    <string name="rules_title">بر اساس قواعد فهرست</string>
+    <string name="rules_subtitle">هر سایت سرور خودش را دارد</string>
+    <string name="rules_on">روشن</string>
+    <string name="rules_or_one_server">یا یک سرور برای همه چیز</string>
+    <string name="rules_auto">خودکار</string>
+    <string name="rules_directly">مستقیم</string>
+    <string name="rules_blocked">راه نمی‌دهد</string>
+    <string name="rules_several">چند سرور</string>
+    <string name="rules_what_goes_where">چه چیزی کجا می‌رود</string>
+    <string name="rules_more">%1$d مورد دیگر</string>
+    <string name="rules_reconnecting">اتصال دوباره بر اساس قواعد فهرست</string>
+    <string name="group_which_server">با کدام سرور باز شود</string>
+    <string name="group_measure">اندازه‌گیری</string>
+    <string name="group_as_list">هرچه فهرست تعیین کند</string>
+    <string name="group_in_use">اکنون</string>
+    <string name="group_no_answer">بی‌پاسخ</string>
+    <string name="group_changes_at_once">بلافاصله تغییر می‌کند. نیازی به اتصال دوباره نیست.</string>
+    <string name="group_directly">مستقیم، بدون VPN</string>
+    <string name="group_block">راه داده نشود</string>
+    <plurals name="rules_connections">
+        <item quantity="one">%1$d اتصال</item>
+        <item quantity="other">%1$d اتصال</item>
+    </plurals>
+    <plurals name="rules_servers_at_work">
+        <item quantity="one">%1$d سرور فعال</item>
+        <item quantity="other">%1$d سرور فعال</item>
+    </plurals>
 </resources>

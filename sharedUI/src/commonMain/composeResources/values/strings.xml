@@ -727,4 +727,31 @@
     <string name="command_connecting">Still connecting</string>
     <string name="command_open_first">Open Ghostlane and connect once first</string>
     <string name="command_unlock_first">Unlock the iPhone first</string>
+    <string name="rules_title">By the list's rules</string>
+    <string name="rules_subtitle">Each site has its own server</string>
+    <string name="rules_on">On</string>
+    <string name="rules_or_one_server">Or one server for everything</string>
+    <string name="rules_auto">Auto</string>
+    <string name="rules_directly">Directly</string>
+    <string name="rules_blocked">Not let through</string>
+    <string name="rules_several">Several servers</string>
+    <string name="rules_what_goes_where">What goes where</string>
+    <string name="rules_more">%1$d more</string>
+    <string name="rules_reconnecting">Reconnecting by the list's rules</string>
+    <string name="group_which_server">Which server opens it</string>
+    <string name="group_measure">Measure</string>
+    <string name="group_as_list">As the list decides</string>
+    <string name="group_in_use">now</string>
+    <string name="group_no_answer">no answer</string>
+    <string name="group_changes_at_once">It changes at once. No need to reconnect.</string>
+    <string name="group_directly">Directly, without the VPN</string>
+    <string name="group_block">Do not let it through</string>
+    <plurals name="rules_connections">
+        <item quantity="one">%1$d connection</item>
+        <item quantity="other">%1$d connections</item>
+    </plurals>
+    <plurals name="rules_servers_at_work">
+        <item quantity="one">%1$d server at work</item>
+        <item quantity="other">%1$d servers at work</item>
+    </plurals>
 </resources>
