@@ -181,6 +181,15 @@ class RulesScreensTest {
         assertEquals(0, session.tunnel.starts)
     }
 
+    @Test fun theBadgeSaysOnOnlyWhileASessionRuns() {
+        for ((up, word) in listOf(true to "ON", false to "CHOSEN")) {
+            val session = session(up = up)
+            measuredOn(Phone("iphone", 393, 852), { App(session) }) {
+                onNodeWithText(word, useUnmergedTree = true).assertExistsHere()
+            }
+        }
+    }
+
     @Test fun moreThanEightGroupsShowEightAndTheRestOnAPress() {
         val session = session(moreGroups = 5)
         measuredOn(Phone("iphone", 393, 852), { App(session) }) {
@@ -231,7 +240,7 @@ class RulesScreensTest {
                         Modifier.fillMaxSize().then(pkScreenBackground()).verticalScroll(rememberScrollState())
                             .pkPageMargins(16.dp).padding(vertical = 16.dp)
                     ) {
-                        RulesCard(RulesCardState(true, view.rows(), connections = 24), {}, {}, onWhere = {})
+                        RulesCard(RulesCardState(true, view.rows(), connections = 24, running = true), {}, {}, onWhere = {})
                     }
                 }
                 for ((name, group) in listOf("youtube" to up.fixture.youtube, "games" to up.fixture.games)) {

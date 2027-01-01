@@ -721,7 +721,11 @@ fun HomeScreen(
             selectedLocationId = selectedId.takeUnless { byRules },
             rules = rulesViews.mapValues { (address, view) ->
                 val chosen = address == rulesAddress
-                RulesCardState(chosen = chosen, rows = if (chosen) view.rows() else emptyList())
+                RulesCardState(
+                    chosen = chosen,
+                    rows = if (chosen) view.rows() else emptyList(),
+                    running = state.isVpnConnected
+                )
             },
             isConnected = state.isVpnConnected,
             pingsState = pingsState,

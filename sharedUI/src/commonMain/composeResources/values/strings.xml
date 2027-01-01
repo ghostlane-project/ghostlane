@@ -730,6 +730,7 @@
     <string name="rules_title">By the list's rules</string>
     <string name="rules_subtitle">Each site has its own server</string>
     <string name="rules_on">On</string>
+    <string name="rules_chosen">Chosen</string>
     <string name="rules_or_one_server">Or one server for everything</string>
     <string name="rules_auto">Auto</string>
     <string name="rules_directly">Directly</string>

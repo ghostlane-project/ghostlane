@@ -730,6 +730,7 @@
     <string name="rules_title">بر اساس قواعد فهرست</string>
     <string name="rules_subtitle">هر سایت سرور خودش را دارد</string>
     <string name="rules_on">روشن</string>
+    <string name="rules_chosen">انتخاب‌شده</string>
     <string name="rules_or_one_server">یا یک سرور برای همه چیز</string>
     <string name="rules_auto">خودکار</string>
     <string name="rules_directly">مستقیم</string>

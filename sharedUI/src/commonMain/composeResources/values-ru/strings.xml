@@ -748,6 +748,7 @@
     <string name="rules_title">По правилам списка</string>
     <string name="rules_subtitle">Каждому сайту свой сервер</string>
     <string name="rules_on">Включено</string>
+    <string name="rules_chosen">Выбрано</string>
     <string name="rules_or_one_server">Или один сервер для всего</string>
     <string name="rules_auto">Авто</string>
     <string name="rules_directly">Напрямую</string>

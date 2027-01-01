@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +39,7 @@ import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.group_no_answer
 import multiplatform_app.sharedui.generated.resources.rules_auto
 import multiplatform_app.sharedui.generated.resources.rules_blocked
+import multiplatform_app.sharedui.generated.resources.rules_chosen
 import multiplatform_app.sharedui.generated.resources.rules_connections
 import multiplatform_app.sharedui.generated.resources.rules_directly
 import multiplatform_app.sharedui.generated.resources.rules_more
@@ -65,7 +67,9 @@ data class RulesCardState(
     val chosen: Boolean,
     val rows: List<GroupRow>,
     /** Open connections of the running session; null where there is none to count. */
-    val connections: Int? = null
+    val connections: Int? = null,
+    /** A session is up: the card then says the rules are at work, and not only picked. */
+    val running: Boolean = false
 )
 
 /** How many groups stand in the card before the rest are asked for. */
@@ -88,9 +92,9 @@ fun RulesCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                if (state.chosen) palette.accent.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surfaceContainer
-            )
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            // Over the card's own surface: on the page's bare ground the tint is grey in the light look.
+            .background(if (state.chosen) palette.accent.copy(alpha = 0.06f) else Color.Transparent)
             .border(1.dp, if (state.chosen) palette.accent else MaterialTheme.colorScheme.outlineVariant, shape)
     ) {
         Row(
@@ -138,7 +142,9 @@ fun RulesCard(
                 end = if (!state.chosen) null else {
                     {
                         Text(
-                            text = stringResource(Res.string.rules_on).uppercase(),
+                            text = stringResource(
+                                if (state.running) Res.string.rules_on else Res.string.rules_chosen
+                            ).uppercase(),
                             style = pkMono(10, 0.8),
                             color = palette.accent,
                             modifier = Modifier
@@ -179,7 +185,7 @@ fun RulesCard(
 }
 
 @Composable
-private fun Hairline(color: androidx.compose.ui.graphics.Color) {
+private fun Hairline(color: Color) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(color))
 }
 

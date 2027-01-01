@@ -721,6 +721,7 @@
     <string name="rules_title">按列表规则</string>
     <string name="rules_subtitle">每个网站使用各自的服务器</string>
     <string name="rules_on">已启用</string>
+    <string name="rules_chosen">已选择</string>
     <string name="rules_or_one_server">或者全部使用一个服务器</string>
     <string name="rules_auto">自动</string>
     <string name="rules_directly">直连</string>
