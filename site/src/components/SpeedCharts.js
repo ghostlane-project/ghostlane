@@ -114,6 +114,7 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
   const { of, unit, dots, log: always, logFrom } = KINDS[kind];
   const sets = engines.filter((e) => data[e]).map((engine) => [engine, data[engine].map((t) => of(t).filter((p) => p[1] !== null))]);
   const all = sets.flatMap(([, tries]) => tries.flat());
+  // the room is held before the chart is drawn, so that a scroll to it lands
   if (!all.length) return <div ref={box} className="bm-chart" />;
   const values = all.map((p) => p[1]);
   const most = Math.max(...values);
@@ -159,9 +160,9 @@ function TimeChart({ data, kind, engines, title, words, lang, previous, height =
     if (to < 0 && run > 0) { run -= 1; to = length; }
     setAt({ run, x: Math.max(0, Math.min(length, to)) });
   };
-  const label = `${title}, ${words.units[unit]}`;
+  const label = `${title}${words.comma}${words.units[unit]}`;
   return (
-    <div ref={box} className="bm-chart" dir="ltr">
+    <div ref={box} className="bm-chart" dir="ltr" style={{ minHeight: height }}>
       {width > 0 && (
         <svg
           width={W}
@@ -216,7 +217,7 @@ export function LoadChart({ version, protocol, kind, title, words, lang }) {
   const { data, failed } = usePoints(version, protocol, seen);
   return (
     <figure ref={box} className="bm-figurebox">
-      <figcaption>{title}, {words.units.mb}</figcaption>
+      <figcaption>{title}{words.comma}{words.units.mb}</figcaption>
       {!data && <p className="bm-dim">{failed ? words.failed : words.loading}</p>}
       {data && <TimeChart key={protocol} data={data} kind={NAMES[kind]} engines={FOUR} title={title} words={words} lang={lang} />}
     </figure>
@@ -306,7 +307,7 @@ export function HistoryChart({ title, label, points: all, apart, lang }) {
           <line className="bm-level" x1={left} x2={W - right} y1={y(0)} y2={y(0)} />
           <text x={left - 6} y={y(0) + 4} textAnchor="end">×1</text>
           <text x={left - 6} y={top + 8} textAnchor="end">{times(2 ** high, lang)}</text>
-          <text x={left - 6} y={H - bottom} textAnchor="end">{times(2 ** low, lang)}</text>
+          {y(low) - y(0) > 16 && <text x={left - 6} y={H - bottom} textAnchor="end">{times(2 ** low, lang)}</text>}
           {split > 0 && <line className="bm-break" x1={(x(split - 1) + x(split)) / 2} x2={(x(split - 1) + x(split)) / 2} y1={top} y2={H - bottom} />}
           <path d={path} fill="none" stroke={colorOf('ghostlane')} strokeWidth="2" />
           {all.map((p, i) => p.ratio && (

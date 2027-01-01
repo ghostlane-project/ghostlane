@@ -16,7 +16,7 @@ html[data-theme='light'] {
 }
 
 /* The page /benchmarks/ */
-.bm-headline { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; max-width: 24ch; text-wrap: balance; }
+.bm-headline { font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; max-width: 32ch; text-wrap: balance; }
 .bm h2 { margin-top: 0; }
 .bm h3 { margin-top: 1.75rem; }
 .bm section p { max-width: 46rem; }
@@ -49,6 +49,10 @@ html[data-theme='light'] {
 
 .bm-figure strong { display: block; font-family: var(--ifm-heading-font-family); font-size: clamp(2.5rem, 6vw, 3.5rem); line-height: 1.1; }
 .bm-figure ul { color: var(--gl-dim); font-size: .9rem; }
+/* The figures are written left to right and stand under their title. */
+/*rtl:begin:ignore*/
+[dir='rtl'] .bm-figure strong, [dir='rtl'] .bm-figure ul, [dir='rtl'] .gl-speed strong { text-align: right; }
+/*rtl:end:ignore*/
 
 .bm-scroll { overflow-x: auto; max-width: 100%; margin-bottom: 1.5rem; }
 .bm .bm-map, .bm .bm-every { display: table; width: 100%; border-collapse: separate; border-spacing: 3px; margin: 0; }
@@ -101,4 +105,16 @@ html[data-theme='light'] {
 @media (max-width: 800px) {
   .bm-two, .bm-three, .bm-grid, .gl-speed { grid-template-columns: minmax(0, 1fr); }
   .bm-map tbody th { width: 7.5rem; min-width: 7.5rem; font-size: .8rem; }
+}
+
+/* One more word in the menu: on a narrow computer screen its words stand closer still. */
+@media (min-width: 997px) and (max-width: 1359px) {
+  .navbar__link { font-size: .9rem; }
+  .navbar__items .navbar__link { padding-inline: .3rem; }
+  .navbar__search-input { width: 6rem; }
+}
+@media (min-width: 997px) and (max-width: 1039px) {
+  .navbar__link { font-size: .85rem; }
+  .navbar__items .navbar__link { padding-inline: .2rem; }
+  .navbar__brand { margin-right: .25rem; }
 }

@@ -71,6 +71,7 @@ const WORDS = {
     title: 'Benchmarks: Ghostlane beside other engines',
     description: 'Open measurements of memory, memory under load and speed of the Ghostlane engine beside sing-box, Xray-core and mihomo, with the scripts to repeat them.',
     kicker: 'Benchmarks',
+    comma: ', ',
     headline: (c, from) => `In ${from}: ahead in ${c.ahead} comparisons of ${c.total}, level in ${c.level}, behind in ${c.behind || 'none'}`,
     from: { series: (v) => `the long measurement of ${v}`, table: (v) => `the release table of ${v}` },
     tableToo: (v, n) => `The release’s own table for ${v} has cells where another engine is ahead: ${n}.`,
@@ -86,6 +87,7 @@ const WORDS = {
     limit: (mb) => `${mb} MB: about as much as iOS leaves a VPN’s tunnel before it ends it`,
     notPhone: 'Measured on Linux with the same list for every engine, not on an iPhone.',
     load: 'Memory under load',
+    whole: 'Memory over the whole run',
     loadLead: 'Memory over the whole run: rest, one download, one upload, eight downloads at once, rest again.',
     open: (n) => `Memory while ${n} connections are open`,
     peakOver: (name) => `Highest point over the load, ${name}`,
@@ -131,7 +133,7 @@ const WORDS = {
     largeList: 'Memory with the large list',
     others: 'Where others are ahead',
     none: 'Nobody was ahead in this measurement.',
-    otherLine: (line, what, engine, theirs, ours, v) => `${line}, ${what}: ${engine} ${theirs}, Ghostlane ${ours} (measured for ${v}).`,
+    otherLine: (line, what, engine, theirs, ours, v) => `${line}. ${what}: ${engine} ${theirs}, Ghostlane ${ours} (measured for ${v}).`,
     all: (v) => `Every number of the release’s table, ${v}`,
     allLead: 'Every number of the table is here, those where another engine is ahead too. No row is hidden.',
     not: 'What this does not show',
@@ -161,6 +163,7 @@ const WORDS = {
     title: 'Бенчмарки: Ghostlane рядом с другими движками',
     description: 'Открытые замеры памяти, памяти под нагрузкой и скорости движка Ghostlane рядом с sing-box, Xray-core и mihomo, со скриптами, чтобы повторить.',
     kicker: 'Бенчмарки',
+    comma: ', ',
     headline: (c, from) => `${from}: впереди в ${c.ahead} ${plural(c.ahead, 'сравнении', 'сравнениях')} из ${c.total}, наравне в ${c.level}, позади ${c.behind ? `в ${c.behind}` : 'ни в одном'}`,
     from: { series: (v) => `В долгом замере ${v}`, table: (v) => `В таблице выпуска ${v}` },
     tableToo: (v, n) => `В собственной таблице выпуска ${v} есть клетки, где впереди другой движок: ${n}.`,
@@ -176,6 +179,7 @@ const WORDS = {
     limit: (mb) => `${mb} МБ: примерно столько iOS оставляет туннелю VPN, прежде чем завершить его`,
     notPhone: 'Измерено на Linux с одним и тем же списком для всех движков, не на iPhone.',
     load: 'Память под нагрузкой',
+    whole: 'Память за весь прогон',
     loadLead: 'Память за весь прогон: покой, одна загрузка, отправка, восемь загрузок сразу, снова покой.',
     open: (n) => `Память, пока открыты ${n} соединений`,
     peakOver: (name) => `Самая высокая точка под нагрузкой, ${name}`,
@@ -221,7 +225,7 @@ const WORDS = {
     largeList: 'Память с большим списком',
     others: 'Где впереди другие',
     none: 'В этом замере впереди не был никто.',
-    otherLine: (line, what, engine, theirs, ours, v) => `${line}, ${what}: ${engine} ${theirs}, Ghostlane ${ours} (замер для ${v}).`,
+    otherLine: (line, what, engine, theirs, ours, v) => `${line}. ${what}: ${engine} ${theirs}, Ghostlane ${ours} (замер для ${v}).`,
     all: (v) => `Все цифры таблицы выпуска ${v}`,
     allLead: 'Здесь каждая цифра таблицы, в том числе там, где впереди другой движок. Ни одна строка не скрыта.',
     not: 'Чего эти замеры не показывают',
@@ -251,6 +255,7 @@ const WORDS = {
     title: 'بنچمارک‌ها: Ghostlane در کنار موتورهای دیگر',
     description: 'اندازه‌گیری‌های باز حافظه، حافظه زیر بار و سرعت موتور Ghostlane در کنار sing-box، ‏Xray-core و mihomo، همراه اسکریپت‌ها برای تکرار.',
     kicker: 'بنچمارک‌ها',
+    comma: '، ',
     headline: (c, from) => `${from}: جلوتر در ${c.ahead} مقایسه از ${c.total}، برابر در ${c.level} مقایسه و ${c.behind ? `عقب‌تر در ${c.behind}` : 'در هیچ‌کدام عقب‌تر نیست'}`,
     from: { series: (v) => `در اندازه‌گیری طولانی ${v}`, table: (v) => `در جدول انتشار ${v}` },
     tableToo: (v, n) => `جدول خودِ انتشار ${v} خانه‌هایی دارد که موتور دیگری در آن‌ها جلوتر است: ${n}.`,
@@ -266,6 +271,7 @@ const WORDS = {
     limit: (mb) => `${mb} مگابایت: تقریباً همان‌قدر که iOS به تونل VPN می‌دهد و پس از آن می‌بنددش`,
     notPhone: 'روی Linux و با همان یک فهرست برای همهٔ موتورها اندازه‌گیری شده، نه روی آیفون.',
     load: 'حافظه زیر بار',
+    whole: 'حافظه در تمام اجرا',
     loadLead: 'حافظه در تمام اجرا: استراحت، یک دانلود، یک آپلود، هشت دانلود هم‌زمان و دوباره استراحت.',
     open: (n) => `حافظه وقتی ${n} اتصال باز است`,
     peakOver: (name) => `بالاترین نقطه زیر بار، ${name}`,
@@ -311,7 +317,7 @@ const WORDS = {
     largeList: 'حافظه با فهرست بزرگ',
     others: 'جاهایی که دیگران جلوترند',
     none: 'در این اندازه‌گیری هیچ‌کس جلوتر نبود.',
-    otherLine: (line, what, engine, theirs, ours, v) => `${line}، ${what}: ‏${engine} ${theirs}، ‏Ghostlane ${ours} (اندازه‌گیری برای ${v}).`,
+    otherLine: (line, what, engine, theirs, ours, v) => `${line}. ${what}: ‏${engine} ${theirs}، ‏Ghostlane ${ours} (اندازه‌گیری برای ${v}).`,
     all: (v) => `همهٔ اعداد جدول انتشار ${v}`,
     allLead: 'همهٔ اعداد جدول اینجاست، حتی آن‌هایی که موتور دیگری جلوتر است. هیچ ردیفی پنهان نشده.',
     not: 'آنچه این اندازه‌گیری‌ها نشان نمی‌دهند',
@@ -347,6 +353,11 @@ for (const words of Object.values(WORDS)) {
 }
 
 const nameOf = (id, words) => (PROTOCOLS[id].note ? `${PROTOCOLS[id].name}, ${words.notes[PROTOCOLS[id].note]}` : PROTOCOLS[id].name);
+
+// what a number is called with its unit: with the large list it is another number
+const longOf = (line, name, words) => (line === 'lists'
+  ? words.long[{ mem: 'listsMem', start: 'listsStart', starting: 'listsStarting' }[name]] ?? words.long[name]
+  : words.long[name]);
 
 /** Horizontal bars of the four engines; `limit` draws a line across them. */
 function Bars({ title, values, lang, limit }) {
@@ -435,10 +446,6 @@ const ALL = ['many', 'down', 'up', 'page', 'down_cpu', 'up_cpu', 'many_cpu', 're
 /** Every number of a release's table, for every protocol. */
 function EveryNumber({ table, words, lang }) {
   const engines = ['ghostlane', 'singbox', 'xray', 'mihomo', 'previous'];
-  const label = (line, name) => {
-    if (line === 'lists') return words.long[{ mem: 'listsMem', start: 'listsStart', starting: 'listsStarting' }[name]] ?? words.long[name];
-    return words.long[name];
-  };
   return (
     <>
       {Object.keys(PROTOCOLS).filter((line) => table.values[line]).map((line) => {
@@ -458,7 +465,7 @@ function EveryNumber({ table, words, lang }) {
                 <tbody>
                   {rows.map((name) => (
                     <tr key={name}>
-                      <th scope="row">{label(line, name)}</th>
+                      <th scope="row">{longOf(line, name, words)}</th>
                       {here.map((e) => <td key={e}><bdi dir="ltr">{number(table.values[line][name][e], lang)}</bdi></td>)}
                     </tr>
                   ))}
@@ -576,7 +583,7 @@ export default function Benchmarks() {
             </div>
             <Legend engines={FOUR} />
             <div className="bm-two">
-              <LoadChart version={series.version} protocol={loadProtocol} kind="g" title={words.loadLead} words={words} lang={lang} />
+              <LoadChart version={series.version} protocol={loadProtocol} kind="g" title={words.whole} words={words} lang={lang} />
               <LoadChart version={series.version} protocol={loadProtocol} kind="o" title={words.open(method.connections)} words={words} lang={lang} />
             </div>
           </section>
@@ -631,7 +638,7 @@ export default function Benchmarks() {
             <ul>
               {speed.behind.map((b) => (
                 <li key={`${b.version} ${b.line} ${b.number}`}>
-                  {words.otherLine(nameOf(b.line, words), words.numbers[b.number].toLowerCase(), TITLES[b.engine], number(b.theirs, lang), number(b.ours, lang), b.version)}
+                  {words.otherLine(nameOf(b.line, words), longOf(b.line, b.number, words), TITLES[b.engine], number(b.theirs, lang), number(b.ours, lang), b.version)}
                 </li>
               ))}
             </ul>
