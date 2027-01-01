@@ -399,7 +399,14 @@ private fun SiteLine(row: SiteRow, why: Why, onSite: (String) -> Unit) {
                 nameLines = 2,
                 name = { Text(text = pkTied(by), style = pkMono(11, 0.2), color = palette.textMuted) },
                 end = if (row.end == WayEnd.Block) null else {
-                    { Text(text = formatByteSize(row.received), style = pkMono(11, 0.2), color = palette.textMuted) }
+                    {
+                        // Figure then unit in Persian too: on its own the line would turn them round.
+                        Text(
+                            text = "\u2066${formatByteSize(row.received)}\u2069",
+                            style = pkMono(11, 0.2),
+                            color = palette.textMuted
+                        )
+                    }
                 }
             )
         }

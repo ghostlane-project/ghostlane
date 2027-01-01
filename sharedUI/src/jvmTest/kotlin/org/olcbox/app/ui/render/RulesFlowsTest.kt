@@ -329,6 +329,19 @@ class RulesFlowsTest {
         }
     }
 
+    /** In Persian the figures of a size stay in front of their unit. */
+    @Test fun sizesAreSetLeftToRightAmongPersianWords() {
+        val session = session("fa")
+        measuredOn(Phone("tall", 393, 2000, language = "fa"), { App(session, AppScreen.Sites(session.fixture.address)) }) {
+            waitForIdle()
+            assertTrue(laidTexts().any { it.text == "\u20662.9 MB\u2069" })
+        }
+        measuredOn(Phone("iphone", 393, 852, language = "fa"), { App(session) }) {
+            waitForIdle()
+            waitUntil(timeoutMillis = 10_000) { laidTexts().any { "\u2066↓" in it.text } }
+        }
+    }
+
     // Pictures.
 
     private fun list(session: Session): RulesList = session.models.home.rules.lists.value!!.values.single()

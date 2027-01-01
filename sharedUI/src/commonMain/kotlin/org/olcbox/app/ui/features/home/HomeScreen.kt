@@ -664,6 +664,9 @@ fun HomeScreen(
                     bytesLine = sessionTraffic.totals
                         // Arrow, figure and unit hold together when the line wraps.
                         ?.let { "↓ ${formatByteSize(it.bytesIn)}".tied() + "   " + "↑ ${formatByteSize(it.bytesOut)}".tied() }
+                        // By the list's rules the line starts with words, which in Persian would
+                        // turn the figures that follow round: they are set apart, left to right.
+                        ?.let { if (byRules) "\u2066$it\u2069" else it }
                         .orEmpty(),
                     pingLine = channelLatency?.millis?.let { boardWords.pingMs.fill(it).tied() },
                     requiresSetup = requiresSetup,
