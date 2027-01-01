@@ -22,8 +22,8 @@ The parts, as the release uses them:
 Measuring needs root: it makes cgroups and a second network and changes the three system settings in SYSTEM; all of it
 it takes back. The programs it starts run as whoever called sudo. The second network stands for another computer: the
 servers are in it, and what the engines are to reach, and a cable between the two is the only way there. For every
-line of lines.py it starts one official server over there and then, try after try, each engine in turn, the order
-moving on by one each time. An engine has one processor thread to itself, and the work on its packets is on it too;
+line of lines.py it starts one official server over there and then, try after try, each engine in turn (`in_turn`). An
+engine has one processor thread to itself, and the work on its packets is on it too;
 what loads it runs on the thread beside it, the servers on another core. A try is the engine started twice. First: its
 start, the first answer through it, a rest, and 500 connections held open. Then, fresh again: one download, one
 upload, and eight downloads at once with a small page fetched again and again beside them, each for the same few
@@ -94,6 +94,7 @@ ROAD_NET, ROAD_ENDS = "ghostlane-road", (("gl-road-near", "10.78.1."), ("gl-road
 CALL, CALL_EVERY = 160, 0.005  # bytes of a call's packet, and seconds from one to the next: enough of them for the slowest of a hundred
 LOST = 1000.0  # ms: a packet that never came counts as this late
 MANY_NEW = 32  # connections that are opened at the same time
+FORGET = "net.ipv4.tcp_max_tw_buckets"  # how many closed connections the system remembers
 REPO = "ghostlane-project/ghostlane"
 RELEASE_KEY = os.path.join(HERE, "..", "..", "cli", "packaging", "cli-release.pub.pem")
 # a full TLS 1.3 record as it is on the wire: its head, 16 KB, the kind of what is in it and the tag
@@ -341,6 +342,7 @@ def make_other_computer(engine_cpu, server_cpus):
     for name in ("net.ipv4.tcp_rmem", "net.ipv4.tcp_wmem"):
         value = subprocess.run(["sysctl", "-n", name], check=True, capture_output=True, text=True).stdout
         subprocess.run(there + ["sysctl", "-qw", "%s=%s" % (name, " ".join(value.split()))], check=True)
+    subprocess.run(there + ["sysctl", "-qw", FORGET + "=0"], check=True)
     Road.usual = subprocess.run(there + ["sysctl", "-n", "net.ipv4.tcp_congestion_control"], check=True, capture_output=True, text=True).stdout.strip()
     Road.there = make_road(server_cpus)
     payload_by()
@@ -891,24 +893,25 @@ def beside(*words, seconds):
 
 
 def opened(port, seconds):
-    """How many connections were opened in so many seconds, each asked something and closed once it answered."""
+    """How many connections were opened in so many seconds, each asked something and closed once it answered. Among
+    thousands a system loses one now and then: more than one of a hundred is the engine's."""
     counts, failed, until = [0] * MANY_NEW, [], time.monotonic() + seconds
 
     def one(i):
-        try:
-            while time.monotonic() < until:
-                with through(port, 10, "?", tls=False) as conn:
+        while time.monotonic() < until:
+            try:
+                with through(port, 3, "?", tls=False) as conn:
                     read_exactly(conn, 5)
                 counts[i] += 1
-        except OSError as e:
-            failed.append(str(e))
+            except OSError as e:
+                failed.append(str(e))
 
     threads = [threading.Thread(target=one, args=(i,), daemon=True) for i in range(MANY_NEW)]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join(seconds + 15)
-    if failed or not all(counts):
+    if not sum(counts) or len(failed) * 100 > sum(counts):
         raise RuntimeError("new connections: " + (failed or ["none"])[0])
     return sum(counts)
 
@@ -1220,9 +1223,12 @@ def on_the_road(command, ports, cpus, seconds, log, line):
             result = {"far_page_ms": statistics.median(page_times(ports[0], seconds, tls))}
             load = Load(ports[0], "D", 1, tls)
             time.sleep(1)  # not counted: both ends find out how wide the line is
-            at, moved = time.monotonic(), sum(load.moved)
+            at, moved, cpu = time.monotonic(), sum(load.moved), group.cpu_seconds()
             time.sleep(seconds)
-            result["far_mbit"] = (sum(load.moved) - moved) * 8e-6 / (time.monotonic() - at)
+            moved, cpu = sum(load.moved) - moved, group.cpu_seconds() - cpu
+            result["far_mbit"] = moved * 8e-6 / (time.monotonic() - at)
+            if moved:
+                result["far_cpu"] = cpu / moved * 1e9
             load.stop()
             if load.failed:
                 raise RuntimeError("on the road: " + load.failed[0])
@@ -1282,10 +1288,12 @@ def fit():
 
 
 # What the measuring changes in the system and takes back. The first two: the buffer Hysteria's documentation asks for. The
-# last: what a person's pipes may hold together, 64 MB. An engine hands a stream to the kernel through one, and here the
+# third: what a person's pipes may hold together, 64 MB. An engine hands a stream to the kernel through one, and here the
 # server's pipes would be counted with the engine's: after 500 connections nothing would be left for an engine but tiny ones.
+# The last: the system keeps the port of a closed connection for a minute. With thousands of new ones a second it has none
+# left, and whichever engine comes then pays for the long search: here it forgets them at once.
 SYSTEM = {"net.core.rmem_max": lambda now: max(now, 7500000), "net.core.wmem_max": lambda now: max(now, 7500000),
-          "fs.pipe-user-pages-soft": lambda now: 0}
+          "fs.pipe-user-pages-soft": lambda now: 0, FORGET: lambda now: 0}
 
 
 def measure(args):
@@ -1355,6 +1363,14 @@ def ceiling(ports, seconds):
     return found
 
 
+def in_turn(names, number):
+    """Who goes in try `number`: each is the first in its turn, and every other time the rest goes the other way round. An
+    engine that starts where a large program has just ended needs two milliseconds more, and no one always gets that."""
+    first = number % len(names)
+    order = names[first:] + names[:first]
+    return order if number % 2 == 0 else order[:1] + order[:0:-1]
+
+
 def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, server_cpus, folder):
     results = {"machine": machine(), "tries": args.tries, "seconds": args.seconds, "ceiling": ceiling(ports, args.seconds), "lines": {}}
     lists = os.path.join(os.path.abspath(args.engines), speed_lines.LISTS)
@@ -1375,8 +1391,7 @@ def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, 
             continue
         try:
             for number in range(args.tries):
-                first = number % len(clients)
-                for name in clients[first:] + clients[:first]:
+                for name in in_turn(clients, number):
                     entry = table[name]
                     if entry["error"]:
                         continue
@@ -1424,7 +1439,7 @@ def run(args):
         args.ghostlane = release(base + "/ghostlane", version)
         args.previous = args.only = None
         if args.quick:
-            args.lines, args.tries = next(iter(speed_lines.LINES)), 3
+            args.lines, args.tries, args.further = next(iter(speed_lines.LINES)), 3, 1
         give(base)
         measure(args)
     except KeyboardInterrupt:

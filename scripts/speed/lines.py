@@ -140,7 +140,7 @@ def server_inbound(line, port, keys):
     elif line == "vmess":
         kind, settings = "vmess", {"clients": [{"id": keys["uuid"]}]}
     elif line == "shadowsocks":
-        kind, settings = "shadowsocks", {"method": SS_METHOD, "password": keys["ss_key"], "network": "tcp"}
+        kind, settings = "shadowsocks", {"method": SS_METHOD, "password": keys["ss_key"], "network": "tcp,udp"}
     else:
         client = {"id": keys["uuid"]}
         if line == "reality":

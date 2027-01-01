@@ -48,6 +48,7 @@ NUMBERS = {
     "open_cpu": ("Processor time for 1,000 new connections, seconds", 2, False),
     "far_page_ms": ("A 64 KB page from a server 40 ms away, ms", 0, False),
     "far_mbit": ("One download from there, Mbit/s of the line's 300", 0, True),
+    "far_cpu": ("Processor time for 1 GB of it, seconds", 2, False),
 }
 
 # the first table's rows: the line, the number, and another name for it where it has one there
@@ -59,6 +60,7 @@ FIRST_TABLE = (
     (FIRST, "call_ms", None),
     (FIRST, "far_page_ms", None),
     (FIRST, "far_mbit", None),
+    (FIRST, "far_cpu", None),
     (FIRST, "down_cpu", None),
     (FIRST, "open_cpu", None),
     (FIRST, "rest_mib", None),
@@ -73,7 +75,7 @@ FIRST_TABLE = (
     (VPN, "down_cpu", "VPN mode: processor time for 1 GB down, seconds"),
     (VPN, "peak_mib", "VPN mode: memory with eight downloads, MB"),
 )
-FOLDED = ("down_gbit", "up_gbit", "page_ms", "call_ms", "far_page_ms", "far_mbit", "down_cpu", "up_cpu", "many_cpu", "open_cpu", "rest_mib", "peak_mib", "open_mib", "start_ms")
+FOLDED = ("down_gbit", "up_gbit", "page_ms", "call_ms", "far_page_ms", "far_mbit", "far_cpu", "down_cpu", "up_cpu", "many_cpu", "open_cpu", "rest_mib", "peak_mib", "open_mib", "start_ms")
 # the table of Ghostlane's own transports, a column for each: the number, its heading, digits and what it is multiplied by
 OWN_TABLE = (("down_gbit", "One download, Mbit/s", 0, 1000), ("up_gbit", "Upload, Mbit/s", 0, 1000), ("many_gbit", "Eight downloads, Mbit/s", 0, 1000),
              ("down_cpu", "Processor time for 1 GB down, seconds", 2, 1), ("up_cpu", "Processor time for 1 GB up, seconds", 2, 1),
