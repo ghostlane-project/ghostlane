@@ -41,7 +41,7 @@ BRINGING YOUR OWN SERVERS
 
 Add a server list by pasting its link, scanning its QR code, or importing a file. A list made for another app works as it is: its servers, the captions under them, its settings and its rules. The app refreshes the list on a schedule you choose and remembers the server you last used.
 
-Connecting routes the whole device through the server you picked, using Apple's own packet tunnel. Sites you choose can stay outside it. The status screen shows how long the session has been up and how much has gone through it.
+Connecting routes the whole device through the server you picked, using Apple's own packet tunnel. A list can also bring groups of servers, one for video, one for everything else: each site then goes through the server of its group, and the app shows which one and why. Sites you choose can stay outside it. The status screen shows how long the session has been up and how much has gone through it.
 
 MEASURED IN THE OPEN
 
