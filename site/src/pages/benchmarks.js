@@ -377,7 +377,7 @@ function Figure({ title, values, lang }) {
 }
 
 /** A number of protocols by numbers: how many times better than the best of the others. */
-function Map({ rows, version, words, lang, onPick }) {
+function ProtocolMap({ rows, version, words, lang, onPick }) {
   const columns = ['down', 'up', 'many', 'page', 'start', 'down_cpu', 'up_cpu', 'many_cpu', 'mem', 'open', 'many_wait']
     .filter((c) => rows.some((r) => r.cells[c]));
   return (
@@ -465,7 +465,7 @@ function EveryNumber({ table, words, lang }) {
 
 const HISTORY = ['many', 'down', 'up', 'down_cpu', 'mem', 'open', 'lists', 'page'];
 
-function History({ history, apart, words, lang }) {
+function ByRelease({ history, apart, words, lang }) {
   const protocols = Object.keys(PROTOCOLS).filter((id) => id !== 'lists' && id !== 'reality' && history.some((h) => h.lines[id]?.many));
   const [chosen, setChosen] = useState(protocols.includes('hysteria2') ? 'hysteria2' : protocols[0]);
   const group = (id) => (
@@ -588,7 +588,7 @@ export default function Benchmarks() {
         <section className="container">
           <h2>{words.every}</h2>
           <p>{words.everyLead}</p>
-          <Map rows={speed.map} version={speed.version} words={words} lang={lang} onPick={pick} />
+          <ProtocolMap rows={speed.map} version={speed.version} words={words} lang={lang} onPick={pick} />
           {series && hydrated && (
             <ProtocolCharts
               version={series.version}
@@ -607,7 +607,7 @@ export default function Benchmarks() {
             <h2>{words.history}</h2>
             <p>{words.historyLead}</p>
             {speed.history.some((h) => upTo(h.version, method.apart)) && <p className="bm-dim">{words.historyBreak(method.apart)}</p>}
-            <History history={speed.history} apart={method.apart} words={words} lang={lang} />
+            <ByRelease history={speed.history} apart={method.apart} words={words} lang={lang} />
           </section>
         )}
 
