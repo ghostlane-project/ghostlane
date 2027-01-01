@@ -99,4 +99,4 @@ The servers are taken out of a whole config, under the names the config gives th
 - The rest comes with the server: `extra` of XHTTP, a header disguise, the mode of gRPC, a certificate pin (`pinnedPeerCertSha256`, Clash's `fingerprint`) and `skip-cert-verify`. An outbound that only cuts the first packet (`freedom` with `fragment`, named in `dialerProxy`) becomes the server's own [`fragment`](links.md#the-first-packet-in-pieces).
 - VLESS encryption is read from an Xray config and from a Clash one, as it is from a [link](../guide/protocols.md).
 - Of a Clash config the servers under `proxies` are read, anchors and merges (`<<`) included. Servers a `proxy-providers` entry points to are a list of their own: add its address.
-- The `rules` of a Clash config fetched over `https://` become the list's routing: [Rules of a Clash config](routing.md#rules-of-a-clash-config).
+- The `proxy-groups`, `rules` and `rule-providers` of a Clash config fetched over `https://` send each site through the server of its group: [Rules of a Clash config](routing.md#rules-of-a-clash-config).
