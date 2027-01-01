@@ -249,5 +249,35 @@ enum RoomListTests {
         edge.path("pdp_ip1", now: 102)
         check(!edge.isDue(now: 101 + wait), "the wait starts over with another interface")
         check(edge.isDue(now: 102 + wait), "the last one stayed")
+
+        // ai-generated: observed Wi-Fi loss, repeated events, cancellation and fallback paths.
+        var fast = RoomHandover()
+        fast.path("wifi", now: 0, kind: .wifi, eligible: true)
+        fast.opened()
+        fast.path(nil, now: 1, kind: .wifiLost, eligible: true)
+        fast.path(nil, now: 1.05, kind: .wifiLost, eligible: true)
+        check(!fast.isDue(now: 1.1), "offline")
+        var other = fast
+        other.path("cell", now: 1.15, kind: .cellular)
+        check(other.delay == wait && other.stopBudgetMillis == nil, "other carriers")
+        fast.path("cell", now: 1.15, kind: .cellular, eligible: true)
+        fast.path("cell", now: 1.31, kind: .cellular, eligible: true)
+        check(!fast.isDue(now: 1.54) && fast.isDue(now: 1.56), "short debounced handover")
+        check(fast.stopBudgetMillis == 500, "bounded stop on path loss")
+        var bounce = fast
+        bounce.path("wifi", now: 1.4, kind: .wifi, eligible: true)
+        check(!bounce.isDue(now: 2) && bounce.stopBudgetMillis == nil, "Wi-Fi recovered")
+        bounce.path("cell", now: 3, kind: .cellular, eligible: true)
+        check(!bounce.isDue(now: 4) && bounce.isDue(now: 4.5), "no hard loss")
+        var ambiguous = fast
+        ambiguous.path("cell", now: 1.4, kind: .other, eligible: true)
+        check(!ambiguous.isDue(now: 1.6) && ambiguous.stopBudgetMillis == nil, "ambiguous route")
+        var changed = fast
+        changed.path("cell2", now: 1.4, kind: .cellular, eligible: true)
+        check(!changed.isDue(now: 1.6) && changed.stopBudgetMillis == nil, "new interface")
+        fast.opened()
+        check(!fast.isDue(now: 3) && fast.stopBudgetMillis == nil, "only once")
+        fast.path("wifi", now: 4, kind: .wifi, eligible: true)
+        check(!fast.isDue(now: 5) && fast.isDue(now: 5.5), "ordinary return to Wi-Fi")
     }
 }

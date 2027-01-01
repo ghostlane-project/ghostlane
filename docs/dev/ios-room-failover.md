@@ -31,6 +31,21 @@ extension runs for hours. So on iPhone the extension does this itself.
 - The request for the list goes through the tunnel, not pinned to the physical interface.
 - Logs name a room by the first eight hex digits of its SHA-256, never by its id.
 
+## Moving from Wi-Fi to cellular
+
+For Jitsi DataChannel, the extension takes a shorter path when the active room
+was on Wi-Fi, iOS reports that Wi-Fi path as unsatisfied, and cellular alone
+then carries the default route. It waits 400 ms for that route to settle.
+Returning to the original interface during that wait cancels the move.
+The extension then waits up to 500 ms for the old engine to stop. The old
+room can finish leaving in the background while the new session starts.
+These limits do not include the time to open the new session.
+
+Other transitions keep the 1.5 s settling time and the 5 s stop timeout.
+The network diagnostics record the choice of timing and how long the previous
+stop took. A server that reserves the old room until disconnect may reject
+the first new attempt. The existing restart logic still applies.
+
 ## Limit
 
 If every room in the list is dead, nothing here can fetch a new list without a tunnel. The
@@ -39,5 +54,5 @@ person connects another server.
 ## Tests
 
 `scripts/test-ios-room-list.sh` (on any swift.org toolchain) covers `RoomList`,
-`RoomMemory`'s rules and `DeviceHeaders` against the Kotlin it copies. PR checks run it
+`RoomMemory`'s rules, `RoomHandover` timing and `DeviceHeaders` against the Kotlin it copies. PR checks run it
 when the extension or the shared Kotlin changes.

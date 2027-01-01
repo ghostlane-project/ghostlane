@@ -160,12 +160,13 @@ enum OlcrtcEngine {
     /// changed networks. `onAnotherNetwork`: the resolvers read at the start
     /// are another network's. They are asked last then, and still asked, since
     /// the new network's own cannot be read behind the tun.
-    static func relaunch(rooms: RoomList.Parsed, onAnotherNetwork: Bool = false) throws {
+    static func relaunch(rooms: RoomList.Parsed, onAnotherNetwork: Bool = false, stopBudget: Int64? = nil) throws {
         currentLock.lock()
         let current = current
         currentLock.unlock()
         guard let current else { throw failure(nil, "olcRTC was never started") }
-        try launch(current.parameters, resolvers: current.resolvers, rooms: rooms, publicResolverFirst: onAnotherNetwork)
+        try launch(current.parameters, resolvers: current.resolvers, rooms: rooms,
+                   publicResolverFirst: onAnotherNetwork, stopBudget: stopBudget)
     }
 
     /// Hands the running engine a room list. It is read at the engine's next
@@ -206,7 +207,8 @@ enum OlcrtcEngine {
         _ parameters: Parameters,
         resolvers: [String],
         rooms: RoomList.Parsed,
-        publicResolverFirst: Bool = false
+        publicResolverFirst: Bool = false,
+        stopBudget: Int64? = nil
     ) throws {
         runtime.setDebug(verbose)
         // Before anything dials: inside the extension the default route is our
@@ -254,7 +256,19 @@ enum OlcrtcEngine {
         // A previous tunnel that died without tearing down would otherwise hold
         // the port and make this look like a bind failure.
         if runtime.isRunning() {
-            try? runtime.stop(stopTimeoutMillis)
+            // ai-generated: the runtime releases the cancelled generation at the deadline.
+            // A nil budget preserves normal shutdown, watchdog and startup behavior.
+            let started = ProcessInfo.processInfo.systemUptime
+            var completed = true
+            do {
+                try runtime.stop(stopBudget ?? stopTimeoutMillis)
+            } catch {
+                completed = false
+            }
+            if publicResolverFirst {
+                let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                NetworkDiagnostics.record("olcrtc previous stop ms=\(elapsed) completed=\(completed)")
+            }
         }
 
         do {

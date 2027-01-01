@@ -143,12 +143,16 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
     /// From the provider's path monitor: the interface the system routes
     /// through now, nil while it routes nowhere. The monitor starts before the
     /// engine does, so what it says is kept whether a room runs or not.
-    func path(_ interface: String?) {
+    func path(_ interface: String?, kind: RoomHandover.PathKind) {
         let now = ProcessInfo.processInfo.systemUptime
         queue.async { [self] in
-            handover.path(interface, now: now)
+            // ai-generated: keep the ordinary debounce for every other carrier and path.
+            let eligible = parameters.map {
+                RoomList.sameCarrier($0.carrierName, "jitsi") && $0.transportName.lowercased() == "datachannel"
+            } ?? false
+            handover.path(interface, now: now, kind: kind, eligible: eligible)
             // Looked at when the wait is over, and not at the watchdog's next tick.
-            queue.asyncAfter(deadline: .now() + RoomHandover.settleTime) { [self] in moveRoomIfDue() }
+            queue.asyncAfter(deadline: .now() + handover.delay) { [self] in moveRoomIfDue() }
         }
     }
 
@@ -340,13 +344,15 @@ final class RoomKeeper: NSObject, SessionListener, @unchecked Sendable {
     private func moveRoomIfDue() {
         guard running, watchdog != nil, let rooms, handover.isDue(now: ProcessInfo.processInfo.systemUptime) else { return }
         // Read before the launch: a change while it runs is a change from this one.
+        let budget = handover.stopBudgetMillis
         handover.opened()
         movedNetworks = true
         sessions = 0
         firstSessionRefreshes = true
         OlcrtcEngine.note("the phone is on another network - the room is opened again")
         do {
-            try OlcrtcEngine.relaunch(rooms: rooms, onAnotherNetwork: true)
+            NetworkDiagnostics.record("olcrtc handover begin fast=\(budget != nil)")
+            try OlcrtcEngine.relaunch(rooms: rooms, onAnotherNetwork: true, stopBudget: budget)
             NetworkDiagnostics.record("olcrtc room moved to the new network")
         } catch {
             OlcrtcEngine.note("the room did not open on the new network: \(error.localizedDescription)")

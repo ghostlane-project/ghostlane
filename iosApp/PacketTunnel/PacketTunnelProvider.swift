@@ -486,7 +486,20 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             let current = path.availableInterfaces.first?.name
             // Every change: a gap in the network that ends on the interface
             // named during the gap is no change of `current`.
-            RoomKeeper.shared.path(path.status == .satisfied ? current : nil)
+            // ai-generated: only accelerate an observed Wi-Fi outage followed by exclusive cellular.
+            let wifi = path.usesInterfaceType(.wifi)
+            let cellular = path.usesInterfaceType(.cellular)
+            let kind: RoomHandover.PathKind
+            if path.status == .unsatisfied && wifi {
+                kind = .wifiLost
+            } else if path.status == .satisfied && wifi && !cellular && path.availableInterfaces.first?.type == .wifi {
+                kind = .wifi
+            } else if path.status == .satisfied && cellular && !wifi && path.availableInterfaces.first?.type == .cellular {
+                kind = .cellular
+            } else {
+                kind = .other
+            }
+            RoomKeeper.shared.path(path.status == .satisfied ? current : nil, kind: kind)
             LineKeeper.shared.path(usable: path.status == .satisfied)
             guard current != lastInterface else { return }
             lastInterface = current
