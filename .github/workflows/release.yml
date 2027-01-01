@@ -3403,6 +3403,19 @@ jobs:
           gh release edit "$OLCBOX_NIGHTLY_TAG" --draft=false --prerelease
 
 
+  # The long measurement behind the site's page of benchmarks, of the files just
+  # published (speed-series.yml). Nobody waits for it: the release is what it is
+  # without it, and its file comes to the release's page an hour or two later.
+  speed-series:
+    needs: [release_version, publish-nightly]
+    if: ${{ !cancelled() && needs.publish-nightly.result == 'success' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/speed-series.yml
+    with:
+      version: ${{ needs.release_version.outputs.version }}
+      attach: true
+
   # The CLI's Docker image: the released tarballs' binaries (stage.sh) on
   # distroless, every platform, pushed to ghcr.io once the release is out.
   publish-cli-docker:

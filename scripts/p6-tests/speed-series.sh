@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The file of the long measurement (scripts/speed/series_page.py), out of made-up results: its shape, who is ahead
-# by the rule, and that nothing a result says but its numbers gets into the names.
+# by the rule, and that nothing a result says but its numbers gets into the names. And what series.py measures, the lines
+# it is asked for and the rows it writes, are those series_page.py reads.
 #
 #   scripts/p6-tests/speed-series.sh
 set -euo pipefail
@@ -56,4 +57,35 @@ assert set(one["e"]["0"][0]) == {"s", "d", "u", "m", "p", "g", "o"}
 assert one["e"]["0"][0]["d"][0][:2] == [0.5, 20.0], one["e"]["0"][0]["d"][0]
 assert "against the strongest other: 11 cells" in said and "0 behind" in said, said
 print("ok: series_page.py")
+
+sys.path.insert(0, os.path.join(root, "scripts/speed"))
+import time  # noqa: E402
+
+import series  # noqa: E402
+import series_page  # noqa: E402
+
+assert series.lines("") == list(series_page.LINES) and series.lines(" relay,vpn ") == ["vpn", "relay"]
+try:
+    series.lines("vpn,nope")
+    raise AssertionError("a line that is none is taken")
+except SystemExit as said:
+    assert "nope" in str(said)
+
+
+class Group:
+    cpu_seconds = staticmethod(time.process_time)
+    own_mib = staticmethod(lambda: 3.0)
+
+
+class Load(series.Watched):
+    def __init__(self):
+        self.last, self.waited, self.moved = [time.monotonic(), None], [0.02, 0.0], [10 ** 9, 0]
+
+
+zero = time.monotonic()
+rows = series.watch(Group, Load(), 0.25, zero)
+assert 2 <= len(rows) <= 4 and all(len(row) == 5 for row in rows), rows
+assert rows[0][3] == 3.0 and rows[0][4] >= 20.0, "a wait that is not over counts: %s" % rows[0]
+assert series_page.joined(rows, 2)[0][1] == 0.0, "nothing moved"
+print("ok: series.py")
 PY

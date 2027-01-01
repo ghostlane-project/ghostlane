@@ -1,0 +1,176 @@
+name: Speed in motion
+
+# The long measurement behind the site's page of benchmarks (docs/speed.md): every engine under load for minutes, looked at
+# ten times a second. The release calls it when it is out and has the file on its page an hour or two later; by hand it
+# measures a release that is out, in a fork as well. Measured are the released files, as anybody downloads them.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The release to measure
+        type: string
+        required: true
+      attach:
+        description: Whether the file goes on that release's page
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release to measure, such as 1.0.567 (the latest one when left empty)
+        type: string
+        required: false
+      lines:
+        description: Only these lines of scripts/speed/lines.py, comma-separated, such as relay (every one when left empty)
+        type: string
+        required: false
+      attach:
+        description: Put the file on that release's page
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      before: ${{ steps.plan.outputs.before }}
+      lines: ${{ steps.plan.outputs.lines }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: What is measured
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          LINES: ${{ inputs.lines }}
+        run: |
+          set -euo pipefail
+          {
+            echo "version=$(python3 -I scripts/speed/speed.py latest ${VERSION:+--version "$VERSION"})"
+            echo "before=$(python3 -I scripts/speed/speed.py latest ${VERSION:+--version "$VERSION"} --before)"
+            echo "lines=$(python3 -I scripts/speed/series.py lines "$LINES")"
+          } >> "$GITHUB_OUTPUT"
+
+  measure:
+    name: ${{ matrix.line }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      # The organisation's other jobs need machines too.
+      max-parallel: 9
+      matrix:
+        line: ${{ fromJSON(needs.plan.outputs.lines) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 -I scripts/speed/speed.py fetch engines
+          python3 -I scripts/speed/speed.py release now --version "$VERSION"
+          python3 -I scripts/speed/speed.py release before --version "$VERSION" --before
+      # The relay of the line "relay". The package starts a server of its own, which nothing here uses.
+      - name: The relay
+        if: matrix.line == 'relay'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends coturn
+          sudo systemctl disable --now coturn
+      # The server of the line "amneziawg". Its project publishes the source; Go holds that to its public list of sums.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        if: matrix.line == 'amneziawg'
+        with:
+          go-version: '1.26.5'
+          cache: false
+      - name: AmneziaWG's server
+        if: matrix.line == 'amneziawg'
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOBIN="$RUNNER_TEMP/bin" go install -trimpath github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261221
+          sudo install "$RUNNER_TEMP/bin/amneziawg-go" /usr/local/bin/
+      - name: Measure
+        env:
+          LINE: ${{ matrix.line }}
+        run: |
+          set -euo pipefail
+          previous=()
+          if [ -d before ]; then previous=(--previous before/ghostlane-engine); fi
+          sudo python3 -I scripts/speed/series.py measure --engines engines \
+            --ghostlane "$(find now -name ghostlane-engine -type f)" "${previous[@]}" \
+            --lines "$LINE" --tries 2 --out results.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: series-numbers-${{ matrix.line }}
+          path: results.json
+      # The settings every program got, and what it said.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: series-settings-${{ matrix.line }}
+          path: |
+            speed-work/*.json
+            speed-work/*.log
+
+  file:
+    name: The file
+    needs: [plan, measure]
+    # A line that failed is left out, as in the table; the file is made when the first one is there.
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: series-numbers-*
+          path: numbers
+      # One part alone is unpacked without a folder of its own.
+      - run: if [ -f numbers/results.json ]; then mkdir numbers/only && mv numbers/*.json numbers/only/; fi
+      - name: The file
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          BEFORE: ${{ needs.plan.outputs.before }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 -I scripts/speed/series_page.py --version "$VERSION" ${BEFORE:+--previous "$BEFORE"} --run "$RUN" \
+            --out ghostlane-speed-series.json numbers/*/results.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: speed-series
+          path: ghostlane-speed-series.json
+
+  attach:
+    name: On the release's page
+    needs: [plan, file]
+    if: ${{ !cancelled() && needs.file.result == 'success' && inputs.attach && !inputs.lines }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: speed-series
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: gh release upload "v$VERSION" ghostlane-speed-series.json --clobber

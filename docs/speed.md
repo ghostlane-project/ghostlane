@@ -12,8 +12,9 @@ memory with a large list of sites and under load, speed and processor time, ever
 protocol as a map and as charts over time, and one release after another. It is
 built from the files that hang on the releases' pages,
 `ghostlane-speed-results.json` (the table) and, where a release has it,
-`ghostlane-speed-series.json` (the long measurement, second by second, made by
-[`scripts/speed/series_page.py`](../scripts/speed/series_page.py)).
+`ghostlane-speed-series.json` ([the long measurement](#the-long-measurement), made by
+[`scripts/speed/series.py`](../scripts/speed/series.py) and
+[`series_page.py`](../scripts/speed/series_page.py)).
 [`site/scripts/speed.mjs`](../site/scripts/speed.mjs) collects them; the points of
 the charts are then at `/benchmarks/data/<version>/<protocol>.json` and the
 pictures of the releases at `/benchmarks-card/<version or latest>/`.
@@ -126,6 +127,29 @@ A dash says that the engine does not have the protocol or did not start.
 
 On GitHub every protocol is measured on a machine of its own, so compare across
 a row and not down a column.
+
+## The long measurement
+
+The table is made of four seconds here and four there. Whether an engine keeps its pace, how its memory
+grows and how long a download stands still takes longer to see, so once a release is out every engine is
+loaded for minutes, and looked at ten times a second: half a minute of one download, half a minute of one
+upload, a minute of eight downloads with the small page beside them, 500 connections that open, stay and
+go, and thirty starts. Twice for every engine, on the same servers and networks as the table. The points
+are what the charts of the [benchmarks page](https://ghostlane-project.github.io/benchmarks/) show.
+
+On your computer, after `speed.py` has made its folder with the engines:
+
+```bash
+cd ghostlane-speed
+sudo python3 -I ../ghostlane/scripts/speed/series.py measure --engines engines \
+  --ghostlane ghostlane/ghostlane-engine --lines reality --tries 1 --out results.json
+python3 -I ../ghostlane/scripts/speed/series_page.py --version 1.0.N --out series.json results.json
+```
+
+In a fork it is the workflow *Speed in motion*.
+
+Ahead and behind are said there by one rule for all: the middle value is more than three per cent better
+or worse, and it stays so in more than three of four pairs of points. What is between is level.
 
 ## What it is not
 

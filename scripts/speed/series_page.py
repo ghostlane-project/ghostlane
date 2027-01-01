@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The file of the long measurement that hangs on a release's page: ghostlane-speed-series.json.
 
-  series_page.py --version 1.0.N [--previous 1.0.M] --out <file> <results.json>...
+  series_page.py --version 1.0.N [--previous 1.0.M] [--run <url>] --out <file> <results.json>...
 
 Reads the raw results of the long measurement (every engine for minutes, sampled every tenth of a second: for each
 line and engine its tries, each with "starts" and a "series") and writes one object for every protocol: its points,
@@ -159,7 +159,7 @@ def read(files):
     return found, machines
 
 
-def build(version, previous, engines, files):
+def build(version, previous, engines, files, run=None):
     found, machines = read(files)
     out = []
     for line in LINES:
@@ -173,7 +173,7 @@ def build(version, previous, engines, files):
     versions.update({e: engines[e]["version"] for e in ENGINES[1:] if e != "previous"})
     if previous:
         versions["previous"] = previous
-    return {"version": version, "engines": versions, "lines": out}
+    return dict({"version": version, "engines": versions, "lines": out}, **({"run": run} if run else {}))
 
 
 def count(protocols, against="best"):
@@ -199,13 +199,14 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", required=True)
     parser.add_argument("--previous", help="the version of the release before, where it was measured beside this one")
+    parser.add_argument("--run", help="where it was measured: the address of the run, for the page")
     parser.add_argument("--engines", default=os.path.join(HERE, "engines.json"))
     parser.add_argument("--out", required=True)
     parser.add_argument("results", nargs="+")
     args = parser.parse_args(argv)
     with open(args.engines) as f:
         engines = json.load(f)
-    data = build(args.version, args.previous, engines, args.results)
+    data = build(args.version, args.previous, engines, args.results, args.run)
     if not data["lines"]:
         sys.exit("no numbers for Ghostlane in any of the results")
     with open(args.out, "w") as f:
