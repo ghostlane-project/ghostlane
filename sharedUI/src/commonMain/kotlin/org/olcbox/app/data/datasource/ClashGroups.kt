@@ -74,6 +74,8 @@ private typealias All = List<Atom>
 /** A group of the config, as it is written. */
 private class RawGroup(val name: String, val kind: GroupKind, val body: JsonObject)
 
+private class FiltersSpent : RuntimeException()
+
 /** What a group's name stands for once it is read. */
 private sealed interface Read {
     class Built(val group: ServerGroup, val depth: Int) : Read
@@ -287,7 +289,14 @@ private class GroupsReading(private val config: JsonObject, private val servers:
      * `include-all` adds, less what the group excludes. Null for a filter that
      * cannot be run here: the wrong servers are worse than no group.
      */
-    private fun writtenMembers(group: RawGroup): List<String>? {
+    private fun writtenMembers(group: RawGroup): List<String>? = try {
+        filtered(group)
+    } catch (_: FiltersSpent) {
+        leave("filter")
+        null
+    }
+
+    private fun filtered(group: RawGroup): List<String>? {
         val body = group.body
         val all = body.flag("include-all")
         val listed = body.names("proxies").toMutableList()
@@ -313,12 +322,27 @@ private class GroupsReading(private val config: JsonObject, private val servers:
     }
 
     // Anywhere in the name, as Clash looks; not `matches`, which Kotlin has for the whole of it.
-    private fun Regex.finds(name: String): Boolean = name.length <= ListGroupsLimits.NAME && containsMatchIn(name)
+    private fun Regex.finds(name: String): Boolean =
+        name.length <= ListGroupsLimits.NAME && containsMatchIn(Counted(name))
+
+    /** What the filters of one list may still read: a stranger's patterns do not run for ever. */
+    private var reads = ListGroupsLimits.FILTER_READS
+
+    private inner class Counted(private val text: String) : CharSequence {
+        override val length: Int get() = text.length
+        override fun get(index: Int): Char {
+            if (--reads < 0) throw FiltersSpent()
+            return text[index]
+        }
+
+        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.subSequence(startIndex, endIndex)
+        override fun toString(): String = text
+    }
 
     /** A `filter`'s patterns, several separated by a backtick; null when one cannot be run. */
     private fun patterns(written: String): List<Regex>? {
         if (written.isEmpty()) return emptyList()
-        if (written.length > ListGroupsLimits.PATTERN) return null
+        if (written.length > ListGroupsLimits.PATTERN || reads < 0) return null
         val parts = written.split('`').filter { it.isNotEmpty() }
         if (parts.any { !cheapToRun(it) }) return null
         return parts.map { runCatching { Regex(it) }.getOrNull() ?: return null }
@@ -877,7 +901,7 @@ private fun cheapToRun(written: String): Boolean {
     var unbounded = 0
     var optional = 0
     var before = ' '
-    for (c in pattern) {
+    for ((at, c) in pattern.withIndex()) {
         if (escape) {
             escape = false
             closed = false
@@ -891,12 +915,23 @@ private fun cheapToRun(written: String): Boolean {
             '[' -> inClass = true
             ']' -> inClass = false
             '*', '+' -> if (!inClass) unbounded++
+            // `{2,}` and `{0,99}` are repetitions too: of as many ways as their ends are apart.
+            '{' -> if (!inClass && repeats(pattern, at)) unbounded++
             // After `(` it opens a special group, after a repetition it makes it lazy: neither is optional.
             '?' -> if (!inClass && before !in "(*+?}") optional++
         }
         before = c
     }
     return unbounded <= ListGroupsLimits.FILTER_REPEATS && optional <= ListGroupsLimits.FILTER_OPTIONALS
+}
+
+private val TIMES = Regex("\\{([0-9]{1,4}),([0-9]{0,4})\\}")
+
+/** Whether the `{` at [at] of [pattern] may take more than one number of times. */
+private fun repeats(pattern: String, at: Int): Boolean {
+    val times = TIMES.matchAt(pattern, at) ?: return false
+    val (from, to) = times.destructured
+    return to.isEmpty() || to.toInt() != from.toInt()
 }
 
 /**

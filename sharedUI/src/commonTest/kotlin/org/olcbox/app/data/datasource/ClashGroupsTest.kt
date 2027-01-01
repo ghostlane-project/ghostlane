@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.TimeSource
 
 /** The groups, rules and sets of a Clash config ([clashGroups]). */
 class ClashGroupsTest {
@@ -436,6 +437,31 @@ class ClashGroupsTest {
         // One the author wrote of DIRECT and REJECT alone stays.
         assertEquals("DIRECT", groups("DIRECT, REJECT")?.first)
         assertEquals("DIRECT", groups("DIRECT, ${names.first()}")?.first)
+    }
+
+    @Test fun aFilterCannotKeepTheReaderComputing() {
+        val long = "a".repeat(200)
+        fun read(vararg filters: String): ListGroups = assertNotNull(
+            readClashGroups(
+                "proxies:\n" + (0 until 20).joinToString("\n") { proxy("$long$it".takeLast(200)) } + "\n" +
+                    "proxy-groups:\n" + filters.mapIndexed { at, filter ->
+                        "  - {name: G$at, type: select, include-all: true, filter: '$filter'}"
+                    }.joinToString("\n") + "\n  - {name: Plain, type: select, proxies: [DIRECT]}\nrules:\n  - MATCH,Plain\n",
+                (0 until 20).map { "$long$it".takeLast(200) }.toSet()
+            )
+        )
+        val started = TimeSource.Monotonic.markNow()
+        // Every `{n,m}` counts as a repetition, so the finding's pattern is not run at all.
+        val many = read(".{0,99}".repeat(100) + "z")
+        assertNull(many.group("G0"))
+        // Three are allowed, and still too much here: the list's budget ends them, and the later filters.
+        val spent = read(".{0,99}.{0,99}.{0,99}z", "a")
+        assertNull(spent.group("G0"))
+        assertNull(spent.group("G1"))
+        assertEquals(2, spent.leftOut["filter"])
+        assertTrue(started.elapsedNow().inWholeMilliseconds < 5_000, "${started.elapsedNow()}")
+        assertNotNull(read("a{2,}.{0,5}.*").group("G0"))
+        assertNull(read("a{2,}.{0,5}.*b+").group("G0"))
     }
 
     @Test fun whatIsRestWithoutMatch() {

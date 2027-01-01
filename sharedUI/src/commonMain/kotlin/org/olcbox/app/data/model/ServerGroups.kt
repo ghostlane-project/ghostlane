@@ -252,7 +252,10 @@ object ListGroupsLimits {
     const val MAX_CHECK_MILLIS = 60_000
 
     /** Unbounded repetitions in a filter of names: each one more multiplies what a crafted one costs to run. */
-    const val FILTER_REPEATS = 4
+    const val FILTER_REPEATS = 3
+
+    /** Characters the filters of one list may read in all: millions of times what a real one needs. */
+    const val FILTER_READS = 5_000_000
 
     /** Optional parts in such a filter: each doubles the ways it can be tried. */
     const val FILTER_OPTIONALS = 12
