@@ -40,7 +40,7 @@ enum GroupsSteering {
             return document { xray_core_connection_snapshot_json(core, $0, $1, $2, &error) }
                 .flatMap { GroupsAsk.bounded($0) }
         case .select(let group, let member):
-            let status = group.withCString { tag in
+            let status = group.withCString { tag -> XrayStatus in
                 guard let member else { return xray_core_clear_outbound_selector_override(core, tag, &error) }
                 return member.withCString { xray_core_set_outbound_selector_override(core, tag, $0, &error) }
             }
