@@ -62,3 +62,6 @@ site/versions.json
 site/sidebars.generated.json
 site/src/data/site.json
 site/i18n/*/docusaurus-plugin-content-docs/
+site/src/data/speed.json
+site/static/benchmarks/
+site/static/benchmarks-card/

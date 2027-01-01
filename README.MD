@@ -80,13 +80,29 @@ It does not connect? [Here is what to check](https://ghostlane-project.github.io
   </a>
 </p>
 
+## Measured in the open
+
+<p align="center">
+  <a href="https://ghostlane-project.github.io/benchmarks/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://ghostlane-project.github.io/benchmarks-card/latest/card-en-dark.svg">
+      <img src="https://ghostlane-project.github.io/benchmarks-card/latest/card-en-light.svg" width="100%" alt="Four engines side by side: memory with a large list of sites, memory with eight downloads, speed of eight downloads, processor time for 1 GB.">
+    </picture>
+  </a>
+</p>
+
+Every release is measured beside sing-box, Xray-core and mihomo, and the newest one is in the picture. Memory comes first: an iPhone gives a VPN about 50 MB and ends one that takes more, and large lists of sites are what fills it. Then speed, which is processor time and battery on a phone.
+
+The **[Benchmarks page](https://ghostlane-project.github.io/benchmarks/)** has the charts, every protocol and release after release. It also shows the numbers where another engine is ahead, and what is not measured. The script is open: [repeat it yourself](docs/speed.md#run-it-yourself) on a Linux computer in five minutes, or in a fork of this repository with one press.
+
 ## Why Ghostlane
 
 - **A tunnel inside a video call.** olcRTC carries your traffic through a room of a meeting service, and what the network sees is a call. You see how many seats a room has left before you join.
 - **Hysteria2 through a meeting service.** The app asks the service for a relay server and reaches your own server through it. Your connection goes to the meeting service, and [nothing changes on the server](https://ghostlane-project.github.io/guide/protocols/#hysteria2-through-a-relay).
 - **A tunnel that looks like a website.** WebTunnel, Reality and XHTTP look like a visit to an ordinary page.
+- **Whatever your server speaks.** Hysteria2, TUIC, AnyTLS, Trojan, Shadowsocks and VMess, and since 1.0.567 WireGuard, AmneziaWG up to version 3.1 and MASQUE as well. A list or a `.conf` made for another app [opens as it is](https://ghostlane-project.github.io/guide/add-servers/#what-a-list-may-hold).
 - **Smart connect finds the server that works.** When one way does not get through, the app tries the next one, then another server of your list, and [tells you](https://ghostlane-project.github.io/guide/main-screen/).
-- **One tap to connect, and fast.** The core is written in Rust. The page of [every release](https://github.com/ghostlane-project/ghostlane/releases) has a table of each protocol's speed and memory, and the script that measures it is open: [docs/speed.md](docs/speed.md).
+- **One tap to connect, and fast.** The core is written in Rust. It takes what your apps send straight from the system and carries it to your server, with no second program in between. The page of [every release](https://github.com/ghostlane-project/ghostlane/releases) has a table of each protocol's speed and memory, and the script that measures it is open: [docs/speed.md](docs/speed.md). [See it measured](#measured-in-the-open).
 - **Nothing beside the tunnel.** The [kill switch](https://ghostlane-project.github.io/guide/kill-switch/) is on iPhone, Mac, Windows and Linux; on Android the system's always-on VPN does it. Before a release, the Android, Windows, Mac and Linux builds are checked for leaks, DNS among them.
 - **Your rules.** [Which sites](https://ghostlane-project.github.io/guide/routing/) go through the VPN and which go direct; on Android and Windows, which apps too.
 - **A dark and a light look**, a button in the iPhone's Control Centre, Shortcuts and Siri, a tile on Android. English, Russian, Chinese and Persian.
@@ -97,7 +113,7 @@ Everything the app does is on the site: **[ghostlane-project.github.io](https://
 
 - **Begin**: [install](https://ghostlane-project.github.io/guide/install/), [add servers](https://ghostlane-project.github.io/guide/add-servers/), [the main screen](https://ghostlane-project.github.io/guide/main-screen/), [updates](https://ghostlane-project.github.io/guide/update/)
 - **Set up**: [which sites use the VPN](https://ghostlane-project.github.io/guide/routing/), [the kill switch](https://ghostlane-project.github.io/guide/kill-switch/), [share the VPN at home](https://ghostlane-project.github.io/guide/sharing/), [every setting](https://ghostlane-project.github.io/guide/settings/)
-- **Look up**: [if it does not work](https://ghostlane-project.github.io/guide/troubleshooting/), [protocols](https://ghostlane-project.github.io/guide/protocols/), [what works on which system](https://ghostlane-project.github.io/guide/features/), [what's new](https://ghostlane-project.github.io/whats-new/)
+- **Look up**: [if it does not work](https://ghostlane-project.github.io/guide/troubleshooting/), [protocols](https://ghostlane-project.github.io/guide/protocols/), [what works on which system](https://ghostlane-project.github.io/guide/features/), [benchmarks](https://ghostlane-project.github.io/benchmarks/), [what's new](https://ghostlane-project.github.io/whats-new/)
 
 ## Download
 

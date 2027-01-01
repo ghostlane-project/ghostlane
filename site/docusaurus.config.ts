@@ -94,7 +94,9 @@ const config: Config = {
         ...versionOptions,
       },
       blog: false,
-      theme: { customCss: './src/css/custom.css' },
+      theme: { customCss: ['./src/css/custom.css', './src/css/benchmarks.css'] },
+      // Without a measurement of any release there is no page about them (scripts/speed.mjs).
+      pages: { exclude: ['**/_*.{js,jsx,ts,tsx,md,mdx}', '**/_*/**', '**/*.test.{js,jsx,ts,tsx}', '**/__tests__/**', ...(links.benchmarks ? [] : ['**/benchmarks.js'])] },
       sitemap: { lastmod: null, changefreq: null, priority: null },
     } satisfies Preset.Options,
   ]],
@@ -119,6 +121,7 @@ const config: Config = {
       logo: { alt: '', src: 'img/icon.png', width: 28, height: 28 },
       items: [
         { type: 'docSidebar', sidebarId: 'guide', label: 'Users', position: 'left' },
+        ...(links.benchmarks ? [{ to: links.benchmarks, label: 'Benchmarks', position: 'left' as const }] : []),
         // A menu entry for a section the newest release does not have would stop the build.
         ...(links.routers ? [{ type: 'docSidebar', sidebarId: 'routers', label: 'Routers', position: 'left' as const }] : []),
         { type: 'docSidebar', sidebarId: 'providers', label: 'Providers', position: 'left' },
@@ -131,7 +134,7 @@ const config: Config = {
     footer: {
       links: [
         ...[
-          ['Users', links.guide], ['Routers', links.routers], ['Providers', links.providers], ['Developers', links.dev],
+          ['Users', links.guide], ['Benchmarks', links.benchmarks], ['Routers', links.routers], ['Providers', links.providers], ['Developers', links.dev],
           ["What's new", links['whats-new']], ['Privacy', links.privacy],
         ].filter(([, to]) => to).map(([label, to]) => ({ label: label as string, to })),
         { label: 'GitHub', href: GITHUB },

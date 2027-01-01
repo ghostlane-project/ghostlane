@@ -49,8 +49,8 @@
    "One table of the features on each system, the command line included."
   ],
   "guide/protocols": [
-   "Supported protocols: VLESS Reality, Hysteria2, XHTTP",
-   "Which protocols and transports the app connects over, WebTunnel and olcRTC included, and how Smart connect switches."
+   "Protocols: VLESS Reality, Hysteria2, WireGuard, AmneziaWG",
+   "Every protocol the app connects over, from VLESS Reality and XHTTP to TUIC, AnyTLS, MASQUE and olcRTC, and how Smart connect switches."
   ],
   "guide/privacy": [
    "Privacy of the Ghostlane app",
@@ -251,8 +251,8 @@
    "Одна таблица возможностей на каждой системе, включая командную строку."
   ],
   "guide/protocols": [
-   "Протоколы: VLESS Reality, Hysteria2, XHTTP, WebTunnel",
-   "Какие протоколы и транспорты поддерживает приложение, включая olcRTC, и как переключает «Умное подключение»."
+   "Протоколы: VLESS Reality, Hysteria2, WireGuard, AmneziaWG",
+   "Все протоколы приложения: VLESS Reality, XHTTP, TUIC, AnyTLS, MASQUE, WebTunnel, olcRTC, и как их переключает «Умное подключение»."
   ],
   "guide/privacy": [
    "Конфиденциальность приложения Ghostlane",
@@ -429,7 +429,7 @@
    "یک جدول از کارهایی که برنامه روی هر سیستم می‌کند، از جمله خط فرمان."
   ],
   "guide/protocols": [
-   "پروتکل‌ها: VLESS Reality، Hysteria2، XHTTP، WebTunnel",
+   "پروتکل‌ها: VLESS Reality، Hysteria2، WireGuard، AmneziaWG",
    "برنامه با کدام پروتکل‌ها و انتقال‌ها وصل می‌شود، از جمله olcRTC، و اتصال هوشمند چطور جابه‌جا می‌کند."
   ],
   "guide/privacy": [

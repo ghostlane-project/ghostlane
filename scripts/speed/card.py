@@ -28,6 +28,7 @@ VPN = speed_lines.VPN
 LEVEL = 0.03  # two numbers this close are called equal
 DASH = "–"
 REPO = "ghostlane-project/ghostlane"
+SITE = "https://ghostlane-project.github.io"  # where the documentation site draws the picture of every release
 
 # what is measured: its name on the page, digits, whether more is better
 NUMBERS = {
@@ -157,8 +158,27 @@ def carried(results, line, number="many_gbit"):
     return any(middle(results, line, engine, number) is not None for engine in COLUMNS)
 
 
-def card(version, run_url, results, engines, most=None):
-    """The section. `most` is what the load moved with no engine between: one download, one upload, eight downloads."""
+def picture(version, results):
+    """The site's picture of this release, with the page behind it. It is drawn only when the site is published after
+    the release, so the words under it and its own, for whoever does not see it, hold without it."""
+    said = [(LISTS, "rest_mib", "memory with the large list %.1f MB"), (FIRST, "peak_mib", "memory with eight downloads %.1f MB"),
+            (FIRST, "many_gbit", "eight downloads %.1f Gbit/s")]
+    known = [words % value for value, words in ((middle(results, line, COLUMNS[0], number), words) for line, number, words in said) if value is not None]
+    base = "%s/benchmarks-card/%s/card-en" % (SITE, version)
+    return ['<a href="%s/benchmarks/">' % SITE,
+            "<picture>",
+            '<source media="(prefers-color-scheme: dark)" srcset="%s-dark.svg">' % base,
+            '<img alt="Ghostlane %s: %s" src="%s-light.svg">' % (version, ", ".join(known), base),
+            "</picture>",
+            "</a>",
+            "",
+            "The [Benchmarks page](%s/benchmarks/) has the measurements as charts, release by release, and how to repeat them." % SITE,
+            ""]
+
+
+def card(version, run_url, results, engines, most=None, pictured=False):
+    """The section. `most` is what the load moved with no engine between: one download, one upload, eight downloads.
+    `pictured` is for a release's page."""
     short = ["Ghostlane"] + [engines[e]["title"] for e in COLUMNS[1:]]
     names = ["Ghostlane %s" % version] + ["%s %s" % (engines[e]["title"], engines[e]["version"]) for e in COLUMNS[1:]]
     measured = [line for line in [*speed_lines.LINES, VPN, speed_lines.PLAIN] if carried(results, line)]
@@ -169,6 +189,8 @@ def card(version, run_url, results, engines, most=None):
         if any(value is not None for value in values):
             first.append([name or NUMBERS[number][0]] + cells(values, *NUMBERS[number][1:]))
     parts = ["## How fast it is", ""]
+    if pictured and run_url:
+        parts += picture(version, results)
     if headline(results):
         parts += [headline(results), ""]
     parts += ["Engines are compared here, the part of an app that carries the traffic. Ghostlane has one of its own, written in Rust, and it is the "
@@ -243,8 +265,8 @@ def ceiling(files):
     return None
 
 
-def whole(version, run_url, files, engines):
-    return card(version, run_url, read(files), engines, ceiling(files))
+def whole(version, run_url, files, engines, pictured=False):
+    return card(version, run_url, read(files), engines, ceiling(files), pictured)
 
 
 def main():
@@ -254,7 +276,7 @@ def main():
     if not some and middle(read(files), FIRST, COLUMNS[0], "many_gbit") is None:
         sys.exit("no numbers for Ghostlane on %s: no table" % speed_lines.LINES[FIRST][0])
     with open(os.path.join(HERE, "engines.json")) as f:
-        text = whole(version, run_url, files, json.load(f))
+        text = whole(version, run_url, files, json.load(f), pictured=not some)
     print(text, end="")
 
 

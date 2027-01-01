@@ -1,8 +1,8 @@
 # ghostlane: Ghostlane for Linux servers
 
 The headless Ghostlane: a program and a systemd service that connect the lines
-of your server list (olcRTC rooms, VLESS Reality, Hysteria2 and XHTTP) with
-failover between them, as a local proxy or for the whole machine. For servers,
+of your server list (olcRTC rooms, VLESS Reality, XHTTP, Hysteria2, TUIC,
+AnyTLS, WireGuard, AmneziaWG and MASQUE) with failover between them, as a local proxy or for the whole machine. For servers,
 routers and anything without a screen.
 
 ```sh

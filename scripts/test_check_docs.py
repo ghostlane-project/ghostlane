@@ -145,6 +145,21 @@ class Tree(unittest.TestCase):
         self.write("site/src/pages/add.js", "export default () => null;\n")
         self.assertEqual([], self.problems(docs.check_site_addresses))
 
+    def test_the_page_of_the_measurements_and_its_pictures(self):
+        site = "https://ghostlane-project.github.io/"
+        self.write("docs/b.md", "%sbenchmarks/ %sfa/benchmarks/#repeat %sbenchmarks-card/latest/card-ru-dark.svg" % (site, site, site))
+        self.assertEqual(2, len(self.problems(docs.check_site_addresses)))
+        self.write("site/src/pages/benchmarks.js", "export default () => null;\n")
+        self.assertEqual([], self.problems(docs.check_site_addresses))
+        self.write("docs/b.md", "%sbenchmarks/#gone %sbenchmarks-card/latest/card-de-dark.svg" % (site, site))
+        self.assertEqual(2, len(self.problems(docs.check_site_addresses)))
+
+    def test_the_parts_of_that_page_are_there(self):
+        text = (pathlib.Path(docs.__file__).parent.parent / "site/src/pages/benchmarks.js").read_text(encoding="utf-8")
+        charts = (pathlib.Path(docs.__file__).parent.parent / "site/src/components/SpeedCharts.js").read_text(encoding="utf-8")
+        for part in docs.SITE_PROGRAMS["benchmarks"][1]:
+            self.assertIn('id="%s"' % part, text + charts)
+
     def test_an_address_of_no_page_fails_in_a_document(self):
         self.write("docs/b.md", "[x](https://ghostlane-project.github.io/ru/guide/gone/)\n")
         self.one(docs.check_site_addresses, "docs/b.md: the site has no page ru/guide/gone/")

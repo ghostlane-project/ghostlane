@@ -19,7 +19,7 @@ body:
     id: platform
     attributes:
       label: Platform
-      options: [Android, iOS, macOS, Windows, Linux]
+      options: [Android, Android TV, iOS, macOS, Windows, Linux, "Router or server (the ghostlane command)"]
     validations:
       required: true
   - type: dropdown
@@ -30,8 +30,14 @@ body:
         - olcRTC (a room)
         - VLESS + Reality
         - VLESS over TLS
-        - Hysteria2
         - XHTTP
+        - WebTunnel
+        - Hysteria2
+        - TUIC
+        - AnyTLS
+        - Trojan, Shadowsocks or VMess
+        - WireGuard or AmneziaWG
+        - MASQUE
         - Not sure
     validations:
       required: true

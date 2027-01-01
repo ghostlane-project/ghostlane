@@ -2,8 +2,8 @@
 
 One program, one service. It connects the lines of your subscription: an
 olcRTC room (a tunnel inside a video call: Jitsi, SaluteJazz, VK Calls, MTS
-Link, DION, Kontur Talk, VK Teams, Bitrix24, Telemost), VLESS Reality, Hysteria2 or XHTTP,
-with failover between them, and routes the machine through the tunnel.
+Link, DION, Kontur Talk, VK Teams, Bitrix24, Telemost), VLESS Reality, XHTTP, Hysteria2,
+TUIC, AnyTLS, WireGuard, AmneziaWG or MASQUE, with failover between them, and routes the machine through the tunnel.
 
     ghostlane                           # a menu: paste your provider's link, pick a server, connect
     ghostlane add -                     # asks for the link: your subscription (plain or encrypted), or one olcrtc:// / vless:// / hy2:// line

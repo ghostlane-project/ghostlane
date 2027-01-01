@@ -6,6 +6,7 @@ import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import site from '../data/site.json';
+import { TITLES, number, times } from '../speed-shared.mjs';
 
 const RELEASES = 'https://github.com/ghostlane-project/ghostlane/releases';
 const FILE = `${RELEASES}/latest/download/`;
@@ -34,8 +35,8 @@ const WORDS = {
       ['MeetingRoom', 'Hides in a video call', 'olcRTC carries the tunnel inside a call on a meeting service.'],
       ['Bolt', 'Smart connect', 'When one protocol or server is blocked, the app takes another.'],
       ['SwapVert', 'Your rules', 'Send one country’s sites direct, or only blocked sites through the tunnel.'],
-      ['Shield', 'Kill switch', 'Holds traffic back while the VPN is down, on Android, iPhone, Mac and Linux.'],
-      ['Apps', 'Everywhere you are', 'Phones, computers, Android TV, servers and routers.'],
+      ['Shield', 'Kill switch', 'Holds traffic back while the VPN is down, on Android, iPhone, Mac, Windows and Linux.'],
+      ['Apps', 'One app for every protocol', 'VLESS Reality, XHTTP, WebTunnel, Hysteria2, TUIC, AnyTLS, Trojan, Shadowsocks, VMess, WireGuard, AmneziaWG, MASQUE and olcRTC.'],
     ],
     who: 'Start here',
     doors: [
@@ -44,6 +45,16 @@ const WORDS = {
       ['providers', 'Providers', 'The button on your page, what the app reads from your list, and limits.'],
       ['dev', 'Developers', 'Build the app from source, and how its parts fit together.'],
     ],
+    speed: {
+      head: 'Measured',
+      lists: (m) => `MB of memory with a list of ${m.sites} million sites`,
+      open: (m) => `MB of memory with ${m.connections} connections open`,
+      lead: 'faster in one download than the best of three other engines',
+      middle: (n) => `the middle of ${n} protocols`,
+      best: (engine, value) => `the best of the other engines: ${value}, ${engine}`,
+      where: (v) => `Ghostlane ${v}, its engine on Linux.`,
+      more: 'All the benchmarks',
+    },
     faq: 'Questions and answers',
     questions: [
       ['Where do I get servers?', 'From a provider. The app has no servers of its own.', '/guide/add-servers/', 'Add your servers'],
@@ -79,8 +90,8 @@ const WORDS = {
       ['MeetingRoom', 'Прячется в видеозвонке', 'olcRTC ведёт туннель внутри звонка в сервисе встреч.'],
       ['Bolt', 'Умное подключение', 'Если протокол или сервер заблокирован, приложение берёт другой.'],
       ['SwapVert', 'Ваши правила', 'Сайты одной страны напрямую или только заблокированное через туннель.'],
-      ['Shield', 'Блокировка без VPN', 'Не пускает трафик мимо, пока VPN не работает: Android, iPhone, Mac и Linux.'],
-      ['Apps', 'Везде, где вы', 'Телефоны, компьютеры, Android TV, серверы и роутеры.'],
+      ['Shield', 'Блокировка без VPN', 'Не пускает трафик мимо, пока VPN не работает: Android, iPhone, Mac, Windows и Linux.'],
+      ['Apps', 'Все протоколы в одном', 'VLESS Reality, XHTTP, WebTunnel, Hysteria2, TUIC, AnyTLS, Trojan, Shadowsocks, VMess, WireGuard, AmneziaWG, MASQUE и olcRTC.'],
     ],
     who: 'С чего начать',
     doors: [
@@ -89,6 +100,16 @@ const WORDS = {
       ['providers', 'Продавцам', 'Кнопка на вашей странице, что приложение читает из списка, лимиты.'],
       ['dev', 'Разработчикам', 'Как собрать приложение из исходного кода. Страницы на английском.'],
     ],
+    speed: {
+      head: 'Замеры',
+      lists: (m) => `МБ памяти со списком из ${number(m.sites, 'ru')} миллиона сайтов`,
+      open: (m) => `МБ памяти при ${m.connections} открытых соединениях`,
+      lead: 'быстрее одна загрузка, чем у лучшего из трёх других движков',
+      middle: (n) => `середина по ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'протоколу' : 'протоколам'}`,
+      best: (engine, value) => `лучший из других движков: ${value}, ${engine}`,
+      where: (v) => `Ghostlane ${v}, его движок на Linux.`,
+      more: 'Все замеры',
+    },
     faq: 'Вопросы и ответы',
     questions: [
       ['Где взять серверы?', 'У провайдера. Своих серверов у приложения нет.', '/guide/add-servers/', 'Добавить серверы'],
@@ -124,8 +145,8 @@ const WORDS = {
       ['MeetingRoom', 'داخل یک تماس تصویری پنهان می‌شود', 'olcRTC تونل را داخل تماسی در یک سرویس جلسه می‌برد.'],
       ['Bolt', 'اتصال هوشمند', 'وقتی پروتکل یا سروری مسدود است، برنامه دیگری را برمی‌دارد.'],
       ['SwapVert', 'قوانین خودتان', 'سایت‌های یک کشور مستقیم، یا فقط سایت‌های مسدود از تونل.'],
-      ['Shield', 'قطع اینترنت بدون VPN', 'وقتی VPN قطع است جلوی ترافیک را می‌گیرد، در اندروید، آیفون، مک و لینوکس.'],
-      ['Apps', 'هر جا که هستید', 'گوشی، رایانه، Android TV، سرور و روتر.'],
+      ['Shield', 'قطع اینترنت بدون VPN', 'وقتی VPN قطع است جلوی ترافیک را می‌گیرد، در اندروید، آیفون، مک، ویندوز و لینوکس.'],
+      ['Apps', 'همهٔ پروتکل‌ها در یک برنامه', 'VLESS Reality، XHTTP، WebTunnel، Hysteria2، TUIC، AnyTLS، Trojan، Shadowsocks، VMess، WireGuard، AmneziaWG، MASQUE و olcRTC.'],
     ],
     who: 'از اینجا شروع کنید',
     doors: [
@@ -134,6 +155,16 @@ const WORDS = {
       ['providers', 'ارائه‌دهندگان', 'دکمهٔ صفحهٔ شما، آنچه برنامه از فهرست می‌خواند و محدودیت‌ها. صفحه‌ها انگلیسی‌اند.'],
       ['dev', 'توسعه‌دهندگان', 'ساختن برنامه از کد منبع. صفحه‌ها انگلیسی‌اند.'],
     ],
+    speed: {
+      head: 'اندازه‌گیری‌ها',
+      lists: (m) => `مگابایت حافظه با فهرست ${m.sites} میلیون سایت`,
+      open: (m) => `مگابایت حافظه با ${m.connections} اتصال باز`,
+      lead: 'سریع‌تر در یک دانلود، نسبت به بهترینِ سه موتور دیگر',
+      middle: (n) => `میانهٔ ${n} پروتکل`,
+      best: (engine, value) => `بهترین موتور دیگر: ${value}، ‏${engine}`,
+      where: (v) => `Ghostlane ${v}، موتور آن روی Linux.`,
+      more: 'همهٔ بنچمارک‌ها',
+    },
     faq: 'پرسش و پاسخ',
     questions: [
       ['سرور را از کجا بیاورم؟', 'از یک ارائه‌دهنده. برنامه سرور خودش را ندارد.', '/guide/add-servers/', 'افزودن سرورها'],
@@ -231,6 +262,29 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        {site.links.benchmarks && site.speed && (
+          <section className="container">
+            <h2 className="gl-label">{words.speed.head}</h2>
+            <ul className="gl-speed">
+              {Object.entries(site.speed.figures).filter(([, figure]) => figure).map(([name, figure]) => (
+                <li key={name}>
+                  <strong dir="ltr">{number(figure.ours, currentLocale)}</strong>
+                  <p>{words.speed[name](site.speed.method)}</p>
+                  <p>{words.speed.best(TITLES[figure.engine], number(figure.best, currentLocale))}</p>
+                </li>
+              ))}
+              {site.speed.lead && (
+                <li>
+                  <strong dir="ltr">{times(site.speed.lead.down, currentLocale)}</strong>
+                  <p>{words.speed.lead}</p>
+                  <p>{words.speed.middle(site.speed.lead.protocols)}</p>
+                </li>
+              )}
+            </ul>
+            <p>{words.speed.where(site.speed.version)} <Link to={site.links.benchmarks}>{words.speed.more}</Link></p>
+          </section>
+        )}
 
         <section className="container">
           <h2 className="gl-label">{words.gets}</h2>
