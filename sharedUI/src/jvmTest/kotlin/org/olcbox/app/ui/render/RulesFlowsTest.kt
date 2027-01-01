@@ -310,7 +310,7 @@ class RulesFlowsTest {
         SitesPage(
             rows = SiteLog().take(session.fixture.flowing()),
             running = true,
-            why = { why(it, list.groups, emptyList()) },
+            why = { why(it, list.groups, emptyList(), sameList = pending != Pending.LIST) },
             pending = pending,
             onBack = {},
             onOwnSites = {},
@@ -372,7 +372,7 @@ class RulesFlowsTest {
                 save("flows-$tone", phone) { Flows(up) }
                 save("flows-empty-$tone", phone) { App(down, AppScreen.Sites(down.fixture.address)) }
                 save("own-$tone", phone) { Own(up) }
-                save("pending-list-home-$tone", phone) { App(changed) }
+                save("pending-list-home-$tone", phone.copy(heightDp = 1100)) { App(changed) }
                 save("pending-list-flows-$tone", phone) { Flows(changed, pending = Pending.LIST) }
                 save("home-lost-$tone", phone) { App(lost) }
                 save("own-empty-$tone", phone) { App(down, AppScreen.OwnSites(down.fixture.address)) }
