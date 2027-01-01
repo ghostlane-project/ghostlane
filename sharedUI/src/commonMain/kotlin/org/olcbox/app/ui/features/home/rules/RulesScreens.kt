@@ -22,7 +22,7 @@ private class PageOfList(
     val view: RulesView,
     val own: List<OwnSite>,
     val running: Boolean,
-    val pending: Boolean
+    val pending: RulesPending
 )
 
 /** Follows the running session while the page is seen, and never else. */
@@ -74,7 +74,7 @@ private fun SheetOfSite(
             onChoose = { viewModel.setOwnSite(address, site, it) },
             onApply = viewModel::applyRules,
             running = page.running,
-            pending = page.pending
+            pending = page.pending.shown != null
         ),
         onDismiss = onDismiss
     )
@@ -93,8 +93,8 @@ fun SitesScreen(viewModel: HomeScreenViewModel, address: String, onBack: () -> U
     SitesPage(
         rows = shown,
         running = page.running,
-        why = { why(it, page.list.groups, page.own) },
-        pending = page.pending,
+        why = { why(it, page.list.groups, page.own, sameList = !page.pending.list) },
+        pending = page.pending.shown,
         onBack = onBack,
         onOwnSites = onOwnSites,
         onSite = { open = it },
@@ -115,7 +115,7 @@ fun OwnSitesScreen(viewModel: HomeScreenViewModel, address: String, onBack: () -
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     OwnSitesPage(
         sites = page.own.map { OwnSiteRow(it.site, it.to, gone = !page.view.has(it.to)) },
-        pending = page.pending,
+        pending = page.pending.shown,
         onBack = onBack,
         onAdd = { typed ->
             val (site, refusal) = typedSite(typed, page.own)

@@ -99,6 +99,13 @@ class SitesViewTest {
         assertEquals(Why.Own, said("www.youtube.com", 0, listOf(OwnSite("x", "youtube.com", to))))
     }
 
+    @Test fun noRuleIsNamedOfAListThatChangedSinceTheSessionWasWritten() {
+        val groups = ListGroups(rules = listOf(GroupRule(GroupTarget.Direct(), names = listOf("domain:example.com"))))
+        val row = SiteLog().take(listOf(flow(1, "a.example.com", rule = 0))).single()
+        assertEquals(Why.Named("example.com"), why(row, groups, emptyList()))
+        assertEquals(Why.Listed, why(row, groups, emptyList(), sameList = false))
+    }
+
     @Test fun theNarrowestOfTheirOwnSitesTakesAHost() {
         val own = listOf(
             OwnSite("x", "example.com", GroupTarget.Direct()),

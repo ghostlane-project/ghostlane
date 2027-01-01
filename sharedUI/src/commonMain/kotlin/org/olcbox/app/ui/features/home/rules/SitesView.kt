@@ -163,10 +163,13 @@ fun registrable(host: String): String = when (val rule = RoutingRule.parse(host)
 }
 
 /** Why [row] went the way it did: by what of the list's rule fits it, as far as the app can tell. */
-fun why(row: SiteRow, groups: ListGroups, own: List<OwnSite>): Why {
+fun why(row: SiteRow, groups: ListGroups, own: List<OwnSite>, sameList: Boolean = true): Why {
     ownFor(row.site, own)?.let { return Why.Own }
     if (isLocal(row.site)) return Why.Local
-    val rule = row.rule?.let { groups.rules.getOrNull(it) } ?: return Why.Rest
+    val number = row.rule ?: return Why.Rest
+    // The session counts the rules of the list it was written from, not of one that changed since.
+    if (!sameList) return Why.Listed
+    val rule = groups.rules.getOrNull(number) ?: return Why.Rest
     val host = row.site.lowercase().removeSuffix(".")
     fun after(prefix: String, entry: String) = entry.removePrefix(prefix).takeIf { entry.startsWith(prefix) }?.lowercase()
     if (address(row.site) == null) {

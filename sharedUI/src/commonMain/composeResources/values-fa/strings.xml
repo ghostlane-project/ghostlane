@@ -794,11 +794,13 @@
     <string name="own_local">شبکه محلی همیشه مستقیم است.</string>
     <string name="own_full">این فهرست %1$d سایت دارد و بیشتر جا ندارد.</string>
     <string name="own_empty">سایت‌های خودتان اینجا می‌آیند، هرکدام با راهش: یک سرور، مستقیم، یا بسته. یکی را بالا اضافه کنید یا در «چه چیزی کجا می‌رود» روی سایتی بزنید.</string>
-    <string name="own_gone">%1$s دیگر در فهرست نیست، پس این سایت طبق فهرست می‌رود.</string>
+    <string name="own_gone">%1$s دیگر در فهرست نیست. تا وقتی دوباره انتخاب کنید، این سایت از سرور دیگری می‌رود.</string>
     <string name="own_remove">حذف %1$s</string>
     <plurals name="flows_new">
         <item quantity="one">%1$d مورد تازه</item>
         <item quantity="other">%1$d مورد تازه</item>
     </plurals>
     <string name="flows_search_hint">سایت</string>
+    <string name="rules_list_changed">فهرست از زمان وصل شدن شما تغییر کرده است. اتصال‌ها از نو باز می‌شوند.</string>
+    <string name="rules_own_lost">سرور یک سایت از دست رفته</string>
 </resources>

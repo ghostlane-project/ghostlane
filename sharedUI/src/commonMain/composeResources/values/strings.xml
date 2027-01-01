@@ -794,11 +794,13 @@
     <string name="own_local">The local network always goes directly.</string>
     <string name="own_full">This list holds %1$d sites, the most there is room for.</string>
     <string name="own_empty">Your own sites will be here, each with its way: a server, directly, or not let through. Add one above, or press a site in “What goes where”.</string>
-    <string name="own_gone">%1$s is not in the list any more, so this site goes as the list says.</string>
+    <string name="own_gone">%1$s is not in the list any more. Until you choose again, this site goes through another server.</string>
     <string name="own_remove">Remove %1$s</string>
     <plurals name="flows_new">
         <item quantity="one">%1$d new</item>
         <item quantity="other">%1$d new</item>
     </plurals>
     <string name="flows_search_hint">Site</string>
+    <string name="rules_list_changed">The list has changed since you connected. Connections open anew.</string>
+    <string name="rules_own_lost">A site lost its server</string>
 </resources>

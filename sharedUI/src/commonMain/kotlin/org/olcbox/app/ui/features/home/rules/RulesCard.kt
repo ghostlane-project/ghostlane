@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.group_no_answer
 import multiplatform_app.sharedui.generated.resources.own_title
-import multiplatform_app.sharedui.generated.resources.rules_pending
+import multiplatform_app.sharedui.generated.resources.rules_own_lost
 import multiplatform_app.sharedui.generated.resources.rules_auto
 import multiplatform_app.sharedui.generated.resources.rules_blocked
 import multiplatform_app.sharedui.generated.resources.rules_chosen
@@ -75,7 +75,9 @@ data class RulesCardState(
     /** How many sites of their own the person keeps in this list. */
     val sites: Int = 0,
     /** The running session was started before those were changed. */
-    val pending: Boolean = false,
+    val pending: Pending? = null,
+    /** A site of the person's own has lost its server or group. */
+    val lost: Boolean = false,
     /** "What goes where" can be opened: not while a session runs that cannot be asked. */
     val where: Boolean = true
 )
@@ -197,18 +199,19 @@ fun RulesCard(
             CardLink(
                 text = stringResource(Res.string.own_title),
                 note = state.sites.takeIf { it > 0 }?.toString(),
+                warning = if (state.lost) stringResource(Res.string.rules_own_lost) else null,
                 chevron = true,
                 onClick = onOwn
             )
         }
-        if (state.pending) {
+        if (state.pending != null) {
             Hairline(line)
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = stringResource(Res.string.rules_pending),
+                    text = pendingWords(state.pending),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textDim
                 )
@@ -286,7 +289,13 @@ private fun GroupLine(row: GroupRow, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CardLink(text: String, onClick: () -> Unit, note: String? = null, chevron: Boolean = false) {
+private fun CardLink(
+    text: String,
+    onClick: () -> Unit,
+    note: String? = null,
+    chevron: Boolean = false,
+    warning: String? = null
+) {
     val palette = LocalPkPalette.current
     Row(
         modifier = Modifier
@@ -306,11 +315,16 @@ private fun CardLink(text: String, onClick: () -> Unit, note: String? = null, ch
             nameLines = 2,
             lineGap = 3.dp,
             name = {
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.link
-                )
+                Column {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.link
+                    )
+                    if (warning != null) {
+                        Text(text = warning, style = MaterialTheme.typography.bodySmall, color = palette.accent2)
+                    }
+                }
             },
             end = note?.let {
                 { Text(text = it, style = pkMono(11, 0.4), color = palette.link) }

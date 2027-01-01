@@ -736,7 +736,8 @@ fun HomeScreen(
                     rows = if (chosen) view.rows() else emptyList(),
                     running = state.isVpnConnected,
                     sites = if (chosen) subscriptionSettings.ownSitesOf(address).size else 0,
-                    pending = chosen && rulesPending,
+                    pending = rulesPending.shown.takeIf { chosen },
+                    lost = chosen && subscriptionSettings.ownSitesOf(address).any { !view.has(it.to) },
                     where = !state.isVpnConnected || rulesControl != null,
                     connections = rulesConnections?.count { !it.ended }?.takeIf { chosen && state.isVpnConnected }
                 )
@@ -937,7 +938,11 @@ fun HomeScreen(
             state = sheet,
             actions = GroupSheetActions(
                 onMeasure = { viewModel.rules.test(sheet.name) }.takeIf { steered },
-                onChoose = { viewModel.chooseMember(rulesAddress, sheet.name, it) },
+                onChoose = {
+                    viewModel.chooseMember(rulesAddress, sheet.name, it) {
+                        scope.launch { snackbarHostState.showSnackbar(getString(Res.string.rules_reconnecting)) }
+                    }
+                },
                 testing = sheet.name in rulesTesting,
                 atOnce = steered || !state.isVpnConnected
             ),

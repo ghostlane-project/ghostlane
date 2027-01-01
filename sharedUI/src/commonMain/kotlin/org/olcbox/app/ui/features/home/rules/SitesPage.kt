@@ -61,6 +61,7 @@ import multiplatform_app.sharedui.generated.resources.flows_title
 import multiplatform_app.sharedui.generated.resources.flows_vpn
 import multiplatform_app.sharedui.generated.resources.own_title
 import multiplatform_app.sharedui.generated.resources.rules_apply
+import multiplatform_app.sharedui.generated.resources.rules_list_changed
 import multiplatform_app.sharedui.generated.resources.rules_pending
 import multiplatform_app.sharedui.generated.resources.search_nothing
 import multiplatform_app.sharedui.generated.resources.why_address
@@ -98,7 +99,7 @@ import org.olcbox.app.util.formatByteSize
 @Composable
 internal fun RulesPage(
     title: String,
-    pending: Boolean,
+    pending: Pending?,
     onBack: () -> Unit,
     onApply: () -> Unit,
     content: @Composable (Modifier) -> Unit
@@ -114,7 +115,7 @@ internal fun RulesPage(
                 )
             },
             bottomBar = {
-                if (pending) {
+                if (pending != null) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -125,7 +126,7 @@ internal fun RulesPage(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = stringResource(Res.string.rules_pending),
+                            text = pendingWords(pending),
                             style = MaterialTheme.typography.bodySmall,
                             color = LocalPkPalette.current.textDim
                         )
@@ -138,6 +139,15 @@ internal fun RulesPage(
         }
     }
 }
+
+/** What is said over "Apply". */
+@Composable
+internal fun pendingWords(pending: Pending): String = stringResource(
+    when (pending) {
+        Pending.SITES -> Res.string.rules_pending
+        Pending.LIST -> Res.string.rules_list_changed
+    }
+)
 
 @Composable
 internal fun ApplyButton(onApply: () -> Unit) {
@@ -175,7 +185,7 @@ fun SitesPage(
     /** A session runs and its connections are asked for. */
     running: Boolean,
     why: (SiteRow) -> Why,
-    pending: Boolean,
+    pending: Pending?,
     onBack: () -> Unit,
     onOwnSites: () -> Unit,
     onSite: (String) -> Unit,

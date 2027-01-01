@@ -26,6 +26,7 @@ import org.olcbox.app.net.core.FlowState
 import org.olcbox.app.net.core.GroupState
 import org.olcbox.app.net.core.GroupsControl
 import org.olcbox.app.net.core.MemberState
+import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.vpn.TrafficCounters
 import org.olcbox.app.vpn.VpnManager
 import org.olcbox.app.vpn.VpnStatus
@@ -40,7 +41,9 @@ internal class RulesFixture(
     /** More servers than the four of the picture, all of them members of the first group. */
     private val moreServers: Int = 0,
     /** More groups than the six of the picture. */
-    private val moreGroups: Int = 0
+    private val moreGroups: Int = 0,
+    /** The list also names a set, which nothing has downloaded yet. */
+    private val withSet: Boolean = false
 ) {
     private val ru = language == "ru"
     val germany = if (ru) "🇩🇪 Германия" else "🇩🇪 Germany"
@@ -74,14 +77,25 @@ internal class RulesFixture(
             group(rest, "fallback", listOf(finland, germany, netherlands)),
             group(fastest, "url-test", listOf(finland, germany, netherlands, states), ", hidden: true")
         ) + List(moreGroups) { group("Group ${it + 1}", "select", listOf(germany, finland)) }
-        return "proxies:\n" + proxies.joinToString("\n") + "\nproxy-groups:\n" + groups.joinToString("\n") +
+        val providers = if (!withSet) "" else "\nrule-providers:\n  blocked: {type: http, behavior: domain, " +
+            "format: text, url: \"https://sets.example.org/blocked.txt\", interval: 86400}"
+        return "proxies:\n" + proxies.joinToString("\n") + "\nproxy-groups:\n" + groups.joinToString("\n") + providers +
             "\nrules:\n  - DOMAIN,direct.example.com,DIRECT\n" +
+            (if (withSet) "  - RULE-SET,blocked,${youtube}\n" else "") +
             "  - DOMAIN-SUFFIX,youtube.com,${youtube}\n  - DOMAIN-SUFFIX,googlevideo.com,${youtube}\n" +
             "  - DOMAIN-SUFFIX,telegram.org,$telegram\n  - DOMAIN-KEYWORD,banner,${ads}\n  - MATCH,${rest}\n"
     }
 
     var answer = yaml()
         private set
+
+    /** What a session started now would be written from. */
+    fun builtNow(): BuiltFrom = runBlocking { repository.groupsLaunch(repository.getBundle())!!.built }
+
+    /** The list as its host serves it next: its servers, with no group and no rule. */
+    fun dropGroups() {
+        answer = answer.substringBefore("proxy-groups:")
+    }
 
     /** The list as its host serves it next: the server [from] under another name. */
     fun rename(from: String, to: String) {
@@ -166,11 +180,15 @@ internal class FakeControl(initial: List<GroupState>) : GroupsControl {
         private set
 
     override fun connections(): Flow<List<FlowState>> = flows.onStart { askedForConnections++ }
-    override val built = BuiltFrom.UNKNOWN
-    override val missing: Set<String> = emptySet()
+    override var built = BuiltFrom.UNKNOWN
+    override var missing: Set<String> = emptySet()
+
+    /** What [choose] answers: false is a session written before the list had what was chosen. */
+    var takes = true
 
     override suspend fun choose(group: String, member: String?): Boolean {
         chosen += group to member
+        if (!takes) return false
         if (member != null) state.update { all -> all.map { if (it.name == group) it.copy(member = member) else it } }
         return true
     }
@@ -205,8 +223,12 @@ internal class RulesTunnel(
     override val countsTraffic: Boolean get() = true
     override suspend fun readTraffic() = TrafficCounters(2_600_000_000L, 516_000_000L)
     override fun needsPermission(): Boolean = false
+    /** What a start does to the session, where a test says. */
+    var onStart: () -> Unit = {}
+
     override fun startVpn() {
         starts++
+        onStart()
     }
     override fun stopVpn() {}
     override suspend fun ping(locationConfig: LocationConfig): Long? = null

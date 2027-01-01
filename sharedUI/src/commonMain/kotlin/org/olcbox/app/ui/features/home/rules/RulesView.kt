@@ -8,6 +8,20 @@ import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.net.core.GroupState
 import org.olcbox.app.net.core.MemberState
 
+/** How what is stored differs from what the running session was written from. */
+@Immutable
+data class RulesPending(val list: Boolean = false, val sites: Boolean = false) {
+    /** What the screens say: the person's own change first, which is what they are waiting for. */
+    val shown: Pending?
+        get() = when {
+            sites -> Pending.SITES
+            list -> Pending.LIST
+            else -> null
+        }
+}
+
+enum class Pending { SITES, LIST }
+
 /** A list that has groups, as the first screen needs it. */
 @Immutable
 data class RulesList(
@@ -98,9 +112,15 @@ class RulesView(
     private fun chosenByPerson(group: ServerGroup): GroupTarget? =
         choices[group.name]?.let { name -> members(group).firstOrNull { it.name == name } }
 
+    /** The person's choice where the running session can have it: one it was written without is not in use. */
+    private fun chosenAndRunning(group: ServerGroup): GroupTarget? = chosenByPerson(group)?.takeIf { chosen ->
+        val state = live?.get(group.name)
+        state == null || state.members.any { it.name == chosen.name }
+    }
+
     /** The member new connections of [group] go by; null where they are spread. */
     private fun memberOf(group: ServerGroup): GroupTarget? {
-        chosenByPerson(group)?.let { return it }
+        chosenAndRunning(group)?.let { return it }
         val members = members(group)
         val state = live?.get(group.name)
         if (state != null) return members.firstOrNull { it.name == state.member }

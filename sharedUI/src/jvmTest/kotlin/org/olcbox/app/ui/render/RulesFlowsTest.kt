@@ -30,6 +30,7 @@ import org.olcbox.app.net.core.FlowState
 import org.olcbox.app.ui.OlcboxAppContent
 import org.olcbox.app.ui.features.home.rules.OwnSiteRow
 import org.olcbox.app.ui.features.home.rules.OwnSitesPage
+import org.olcbox.app.ui.features.home.rules.Pending
 import org.olcbox.app.ui.features.home.rules.RulesList
 import org.olcbox.app.ui.features.home.rules.RulesView
 import org.olcbox.app.ui.features.home.rules.SiteLog
@@ -60,6 +61,7 @@ class RulesFlowsTest {
 
     private fun session(language: String = "en", up: Boolean = true): Session {
         val fixture = RulesFixture(language)
+        if (up) fixture.control.built = fixture.builtNow()
         val tunnel = RulesTunnel(up, fixture.control.takeIf { up })
         val models = app.models(fixture.source, tunnel, repository = fixture.repository)
         runBlocking {
@@ -168,6 +170,37 @@ class RulesFlowsTest {
         }
     }
 
+    @Test fun aChangedListIsSaidOnTheCardAndOnThePages() {
+        val session = session()
+        // The running session was written from another list than the one stored now.
+        session.tunnel.groupsControl.value = FakeControl(session.fixture.running()).also {
+            it.built = session.fixture.builtNow().copy(list = "before")
+            it.flows.value = session.fixture.flowing()
+        }
+        val said = "The list has changed since you connected. Connections open anew."
+        for (start in listOf(AppScreen.Home, AppScreen.Sites(session.fixture.address), AppScreen.OwnSites(session.fixture.address))) {
+            measuredOn(phone, { App(session, start) }) {
+                waitForIdle()
+                waitUntil("said on $start", 10_000) {
+                    onAllNodesWithText(said, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                }
+                if (start is AppScreen.Sites) {
+                    // The session's rule numbers are of another list: no rule is named by them.
+                    assertTrue(laidTexts().none { it.text.startsWith("The list names") })
+                }
+            }
+        }
+    }
+
+    @Test fun theCardSaysWhenASiteHasLostItsServer() {
+        val session = session(up = false)
+        session.models.home.setOwnSite(session.fixture.address, "example.org", GroupTarget.Server("Oslo"))
+        measuredOn(phone, { App(session) }) {
+            waitForIdle()
+            onNodeWithText("A site lost its server", useUnmergedTree = true).fetchSemanticsNode()
+        }
+    }
+
     @Test fun aSiteIsTypedInAndRemovedAgain() {
         val session = session(up = false)
         measuredOn(phone, { App(session, AppScreen.OwnSites(session.fixture.address)) }) {
@@ -272,7 +305,7 @@ class RulesFlowsTest {
     private fun list(session: Session): RulesList = session.models.home.rules.lists.value!!.values.single()
 
     @Composable
-    private fun Flows(session: Session, pending: Boolean = false) {
+    private fun Flows(session: Session, pending: Pending? = null) {
         val list = list(session)
         SitesPage(
             rows = SiteLog().take(session.fixture.flowing()),
@@ -297,7 +330,7 @@ class RulesFlowsTest {
                 OwnSiteRow("ads.example", GroupTarget.Block(), false),
                 OwnSiteRow("203.0.113.0/24", GroupTarget.Server("Oslo"), true)
             ),
-            pending = true,
+            pending = Pending.SITES,
             onBack = {},
             onAdd = { null },
             onSite = {},
@@ -325,18 +358,30 @@ class RulesFlowsTest {
             val up = session(language)
             val down = session(language, up = false)
             val window = Phone("desktop", 1000, 760, language = language)
+            val changed = session(language).also { session ->
+                session.tunnel.groupsControl.value = FakeControl(session.fixture.running()).also {
+                    it.built = session.fixture.builtNow().copy(list = "before")
+                    it.flows.value = session.fixture.flowing()
+                }
+            }
+            val lost = session(language).also {
+                it.models.home.setOwnSite(it.fixture.address, "example.org", GroupTarget.Server("Oslo"))
+            }
             for (look in listOf(Look.Dark, Look.Light)) inLook(look) {
                 val tone = look.name.lowercase()
                 save("flows-$tone", phone) { Flows(up) }
                 save("flows-empty-$tone", phone) { App(down, AppScreen.Sites(down.fixture.address)) }
                 save("own-$tone", phone) { Own(up) }
+                save("pending-list-home-$tone", phone) { App(changed) }
+                save("pending-list-flows-$tone", phone) { Flows(changed, pending = Pending.LIST) }
+                save("home-lost-$tone", phone) { App(lost) }
                 save("own-empty-$tone", phone) { App(down, AppScreen.OwnSites(down.fixture.address)) }
                 save("site-$tone", phone) {
                     Flows(up)
                     Box(Modifier.fillMaxSize().background(Color(0xB8030409)), Alignment.BottomCenter) { Site(up) }
                 }
             }
-            save("flows-window", window) { Flows(up, pending = true) }
+            save("flows-window", window) { Flows(up, pending = Pending.SITES) }
             save("own-window", window) { Own(up) }
         }
     }

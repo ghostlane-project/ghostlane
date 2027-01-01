@@ -49,6 +49,7 @@ import org.olcbox.app.ui.features.home.rules.RulesCard
 import org.olcbox.app.ui.features.home.rules.RulesCardState
 import org.olcbox.app.ui.features.home.rules.OwnSiteRow
 import org.olcbox.app.ui.features.home.rules.OwnSitesPage
+import org.olcbox.app.ui.features.home.rules.Pending
 import org.olcbox.app.ui.features.home.rules.SiteRow
 import org.olcbox.app.ui.features.home.rules.SiteSheet
 import org.olcbox.app.ui.features.home.rules.SiteSheetActions
@@ -199,7 +200,7 @@ internal object Screens {
 
     val all: Map<String, @Composable () -> Unit> = linkedMapOf(
         "what-goes-where" to {
-            SitesPage(siteRows, true, { Why.Named("a-very-long-name.example.com") }, pending = true, {}, {}, {}, {}, ownSites = 3)
+            SitesPage(siteRows, true, { Why.Named("a-very-long-name.example.com") }, pending = Pending.SITES, {}, {}, {}, {}, ownSites = 3)
         },
         "your-sites" to {
             OwnSitesPage(
@@ -207,7 +208,7 @@ internal object Screens {
                     OwnSiteRow("a-very-long-name.example.com", GroupTarget.Server("A server with a long name, Frankfurt 2"), false),
                     OwnSiteRow("203.0.113.0/24", GroupTarget.Server("Oslo"), true)
                 ),
-                pending = true, onBack = {}, onAdd = { null }, onSite = {}, onRemove = {}, onApply = {}
+                pending = Pending.LIST, onBack = {}, onAdd = { null }, onSite = {}, onRemove = {}, onApply = {}
             )
         },
         "site-sheet" to {

@@ -78,7 +78,7 @@ fun typedSite(typed: String, own: List<OwnSite>): Pair<String?, SiteRefusal?> {
 @Composable
 fun OwnSitesPage(
     sites: List<OwnSiteRow>,
-    pending: Boolean,
+    pending: Pending?,
     onBack: () -> Unit,
     /** Opens the ways for what was typed; says why not where it cannot be a site. */
     onAdd: (String) -> SiteRefusal?,

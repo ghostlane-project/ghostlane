@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.SubscriptionSort
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
+import org.olcbox.app.ui.features.home.rules.RulesPending
 import org.olcbox.app.ui.features.home.rules.RulesView
 import org.olcbox.app.ui.features.home.rules.WayEnd
 import kotlin.test.AfterTest
@@ -136,8 +137,95 @@ class RulesModelTest {
         until("done") { model.rules.testing.value.isEmpty() }
     }
 
+    /** A session written from what is stored; a start makes the next one, from what is stored then. */
+    private fun running(of: RulesFixture = fixture): RulesTunnel {
+        of.control.built = of.builtNow()
+        val tunnel = RulesTunnel(up = true, control = of.control)
+        tunnel.onStart = {
+            tunnel.groupsControl.value = FakeControl(of.running()).also { it.built = of.builtNow() }
+        }
+        return tunnel
+    }
+
+    @Test fun aListThatChangedBehindASessionIsSaidAndTheSessionLeftAlone() {
+        val tunnel = running()
+        val model = model(tunnel)
+        until("by the rules") { model.state.value.byRules }
+        fixture.rename(fixture.states, "Canada")
+        // As the background refresh does: nobody pressed anything.
+        runBlocking { fixture.repository.refreshSubscription(fixture.address) }
+        until("said") { model.rulesPending.value == RulesPending(list = true) }
+        Thread.sleep(200)
+        assertEquals(0, tunnel.starts)
+        model.applyRules()
+        until("applied") { model.rulesPending.value == RulesPending() && tunnel.starts == 1 }
+    }
+
+    @Test fun aChoiceTheSessionDoesNotHaveStartsItAgainAndIsKept() {
+        val tunnel = running()
+        val model = model(tunnel)
+        until("by the rules") { model.state.value.byRules }
+        var told = false
+        model.chooseMember(fixture.address, fixture.youtube, fixture.finland) { told = true }
+        until("taken") { fixture.control.chosen.isNotEmpty() }
+        Thread.sleep(100)
+        assertEquals(0, tunnel.starts)
+        fixture.control.takes = false
+        model.chooseMember(fixture.address, fixture.youtube, fixture.states) { told = true }
+        until("started again") { tunnel.starts == 1 && told }
+        assertEquals(fixture.states, settings().groupChoicesOf(fixture.address)[fixture.youtube])
+    }
+
+    @Test fun aChosenMemberTheSessionDoesNotHaveIsNotShownInUse() {
+        val model = model(RulesTunnel(up = false))
+        val list = model.rules.lists.value!!.values.single()
+        val without = fixture.control.state.value.map { group ->
+            group.copy(members = group.members.filterNot { it.name == fixture.states })
+        }
+        val view = RulesView(list, mapOf(fixture.youtube to fixture.states), without)
+        assertEquals(WayEnd.Server(fixture.germany), view.rows().first().end)
+        assertFalse(view.sheet(fixture.youtube)!!.members.first { it.name == fixture.states }.inUse)
+    }
+
+    @Test fun aRefreshThatTakesTheGroupsAwayStartsTheSessionAgain() {
+        val tunnel = running()
+        tunnel.onStart = {}
+        val model = model(tunnel)
+        until("by the rules") { model.state.value.byRules }
+        fixture.dropGroups()
+        val report = runBlocking { fixture.repository.refreshSubscription(fixture.address) }
+        model.restartVpnAfterRefresh(report, selectionMoved = false)
+        until("started again") { tunnel.starts == 1 }
+    }
+
+    @Test fun aSetThatComesStartsTheSessionAgainOnceAndItsFilesStayWithTheList() {
+        val withSet = RulesFixture(withSet = true)
+        val kept = SetsStore()
+        val keeper = setsKeeper(kept)
+        val tunnel = running(withSet)
+        // The core still lacks the set after the start: it must not go on starting.
+        withSet.control.missing = setOf("blocked")
+        tunnel.onStart = {
+            tunnel.groupsControl.value = FakeControl(withSet.running()).also {
+                it.built = withSet.builtNow()
+                it.missing = setOf("blocked")
+            }
+        }
+        val model = app.models(withSet.source, tunnel, repository = withSet.repository, listSets = keeper).home
+        until("started again") { tunnel.starts == 1 }
+        Thread.sleep(300)
+        assertEquals(1, tunnel.starts)
+        // One server for everything: the set is not asked for any more, and is still there.
+        runBlocking {
+            val bundle = withSet.repository.getBundle()
+            withSet.repository.chooseServer(bundle.locations.first().storageId)
+        }
+        Thread.sleep(300)
+        assertTrue(kept.names().isNotEmpty(), "the files went with the choice of one server")
+    }
+
     @Test fun aRefreshThatChangesTheListStartsASessionByItsRulesAgain() {
-        val tunnel = RulesTunnel(up = true, control = fixture.control)
+        val tunnel = running()
         val model = model(tunnel)
         until("by the rules") { model.state.value.byRules }
         // As the home screen asks: the selected entry did not move.
@@ -156,16 +244,16 @@ class RulesModelTest {
     }
 
     @Test fun aSiteOfTheirOwnWaitsForOnePressWhileASessionRuns() {
-        val tunnel = RulesTunnel(up = true, control = fixture.control)
+        val tunnel = running()
         val model = model(tunnel)
         until("by the rules") { model.state.value.byRules }
         Thread.sleep(100)
-        assertFalse(model.rulesPending.value)
+        assertEquals(RulesPending(), model.rulesPending.value)
 
         model.setOwnSite(fixture.address, "youtube.com", GroupTarget.Server(fixture.states))
         model.setOwnSite(fixture.address, "ads.example", GroupTarget.Block())
         until("kept") { settings().ownSitesOf(fixture.address).size == 2 }
-        assertTrue(model.rulesPending.value)
+        until("pending") { model.rulesPending.value == RulesPending(sites = true) }
         assertEquals(0, tunnel.starts, "a change of sites started the tunnel by itself")
 
         // A screen saves a copy of the settings older than the sites.
@@ -177,14 +265,14 @@ class RulesModelTest {
 
         model.applyRules()
         until("started again") { tunnel.starts == 1 }
-        until("applied") { !model.rulesPending.value }
+        until("applied") { model.rulesPending.value == RulesPending() }
     }
 
     @Test fun withNoSessionASiteOfTheirOwnHasNothingToApply() {
         val model = model(RulesTunnel(up = false))
         model.setOwnSite(fixture.address, "youtube.com", GroupTarget.Direct())
         until("kept") { settings().ownSitesOf(fixture.address).size == 1 }
-        assertFalse(model.rulesPending.value)
+        assertEquals(RulesPending(), model.rulesPending.value)
     }
 
     @Test fun theRowsOfASessionStayWhileItIsTheSameOneAndGoWithIt() = runTest {

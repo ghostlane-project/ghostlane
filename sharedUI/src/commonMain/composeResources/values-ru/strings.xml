@@ -816,7 +816,7 @@
     <string name="own_local">Локальная сеть всегда идёт напрямую.</string>
     <string name="own_full">Здесь уже %1$d сайтов, больше не помещается.</string>
     <string name="own_empty">Здесь будут ваши сайты и путь каждого: сервер, напрямую или не пускать. Добавьте сайт выше или нажмите на него в «Что куда идёт».</string>
-    <string name="own_gone">%1$s больше нет в списке, поэтому сайт идёт как решит список.</string>
+    <string name="own_gone">%1$s больше нет в списке. Пока вы не выберете снова, этот сайт идёт через другой сервер.</string>
     <string name="own_remove">Убрать %1$s</string>
     <plurals name="flows_new">
         <item quantity="one">%1$d новый</item>
@@ -825,4 +825,6 @@
         <item quantity="other">%1$d новых</item>
     </plurals>
     <string name="flows_search_hint">Сайт</string>
+    <string name="rules_list_changed">Список изменился после подключения. Соединения откроются заново.</string>
+    <string name="rules_own_lost">Сайт остался без сервера</string>
 </resources>

@@ -783,10 +783,12 @@
     <string name="own_local">本地网络始终直连。</string>
     <string name="own_full">此列表已有 %1$d 个网站，已达上限。</string>
     <string name="own_empty">你自己的网站会列在这里，并标出走法：某个服务器、直连或拦截。在上方添加，或在“流量去向”中点按某个网站。</string>
-    <string name="own_gone">%1$s 已不在列表中，此网站按列表处理。</string>
+    <string name="own_gone">%1$s 已不在列表中。在你重新选择之前，此网站经由另一台服务器。</string>
     <string name="own_remove">移除 %1$s</string>
     <plurals name="flows_new">
         <item quantity="other">%1$d 个新网站</item>
     </plurals>
     <string name="flows_search_hint">网站</string>
+    <string name="rules_list_changed">连接之后列表有变化。各连接会重新建立。</string>
+    <string name="rules_own_lost">有网站失去了服务器</string>
 </resources>
