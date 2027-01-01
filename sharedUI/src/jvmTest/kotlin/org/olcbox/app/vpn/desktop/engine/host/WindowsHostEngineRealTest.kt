@@ -11,11 +11,13 @@ import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.vpn.desktop.DesktopNativeAssets
 import org.olcbox.app.vpn.desktop.WindowsAdapterTraffic
 import org.olcbox.app.vpn.desktop.WindowsTunController
 import org.olcbox.app.vpn.desktop.WindowsTunJournal
 import org.olcbox.app.vpn.desktop.WindowsTunPlan
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.windowsPowerShellBlocking
@@ -42,12 +44,12 @@ import kotlin.test.assertTrue
  * the engine alone: the app's own [HostEngine] (the default engine of every
  * system) starts a VLESS REALITY line to the official Xray on loopback, bound
  * to the interface the machine leaves by (the adapter's alias, read before the
- * tun as the manager reads it), and hev with its Wintun adapter
- * ([WindowsTunController], the Windows tun) hands the machine's traffic to the
- * engine's SOCKS port with the login the manager gives it. A page is then
+ * tun as the manager reads it), and the Wintun adapter that another run of the
+ * engine keeps ([WindowsTunController], the Windows tun) is served by the line's
+ * own core, as for every line. A page is then
  * fetched by the plain stack of this JVM, with no proxy set, from an address
  * that only the server's redirect turns into a page (TEST-NET-3): it can only
- * have crossed the adapter, hev, the engine and the line.
+ * have crossed the adapter, the engine and the line.
  *
  * The second test gives the session the rules the Windows tunnel now keeps in
  * the core ([org.olcbox.app.vpn.desktop.engine.desktopRulesHome]): one address
@@ -57,8 +59,8 @@ import kotlin.test.assertTrue
  * address that is not listed still does.
  *
  * The third and the fourth give it the rules a person writes in "Your rules": site
- * NAMES. The machine asks for a name nothing outside the tunnel resolves, hev's
- * resolver answers with an address of its range and the engine is handed the name
+ * NAMES. The machine asks for a name nothing outside the tunnel resolves, the
+ * core answers with an address of its range and the engine is handed the name
  * (the way every site reaches it on Windows). A name sent direct, and a name
  * under it, is asked of the resolver of the check and reaches a page on this
  * machine's own address that the line's server cannot reach; a name on no list, and
@@ -126,7 +128,7 @@ class WindowsHostEngineRealTest {
         work = Files.createTempDirectory("windows-host-engine")
         controller = WindowsTunController(
             addLog = { line -> synchronized(log) { log += line }; println("tun: $line") },
-            journal = WindowsTunJournal(work.resolve("windows-tun.json")) { hevFolder() },
+            journal = WindowsTunJournal(work.resolve("windows-tun.json")) { tunnelFolder().toString() },
         )
         engine = HostEngine(host, sessionParent = work)
     }
@@ -140,17 +142,26 @@ class WindowsHostEngineRealTest {
         runCatching { work.toFile().deleteRecursively() }
     }
 
-    /** The folder hev runs from in this check, which the journal accepts in place of the runtime folder. */
-    private fun hevFolder(): String? = System.getenv("HEV_OUT")?.let { Path.of(it).toAbsolutePath().toString() }
+    /**
+     * The folder the adapter's program runs from in this check, which the journal accepts in
+     * place of the runtime folder: the engine, with wintun.dll beside it.
+     */
+    private fun tunnelFolder(): Path = Files.createDirectories(work.resolve("tunnel")).toRealPath()
 
-    private fun hev(): Path {
+    private fun tunnelProgram(): Path {
+        val engine = Path.of(System.getenv("GHOSTLANE_ENGINE") ?: error("GHOSTLANE_ENGINE is not set"))
         val out = System.getenv("HEV_OUT") ?: error("HEV_OUT is not set")
-        return Path.of(out, "hev.exe").also { require(Files.isRegularFile(it)) { "no hev.exe in $out" } }
+        val program = tunnelFolder().resolve("ghostlane-engine.exe")
+        if (!Files.exists(program)) {
+            Files.copy(engine, program)
+            Files.copy(Path.of(out, "wintun.dll"), tunnelFolder().resolve("wintun.dll"))
+        }
+        return program
     }
 
     private val login = SocksLogin("tun-user", "tun-pass")
 
-    private fun request(port: Int, routing: Routing, wayOut: String, login: SocksLogin = this.login) = LineRequest(
+    private fun request(port: Int, routing: Routing, wayOut: String, tunnel: EngineTunnel, login: SocksLogin = this.login) = LineRequest(
         spec = requireNotNull(LinkParser.parse(check.link)) { "the check's link does not parse" },
         kind = "Vless",
         port = port,
@@ -162,27 +173,29 @@ class WindowsHostEngineRealTest {
         autoDetectInterface = false,
         bindInterface = wayOut,
         anotherPort = { error("a line of one process asks for no second port") },
+        tunnel = tunnel,
     )
 
-    /** The session as the manager starts it: sweep, read the way out, the line bound to it, then hev in front of it. */
+    /** The session as the manager starts it: sweep, read the way out, the line bound to it, then the adapter. */
     private fun connect(routing: Routing, outsideApps: Boolean = false): String = runBlocking {
         controller.sweep()
         val way = controller.physicalRoute()
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         // With programs outside the line the manager signs the session in with a login of its own, made
-        // for the session (DesktopVpnManager.outsideAppsLogin), and sets hev's source-in-username with it.
+        // for the session (DesktopVpnManager.sessionLogin).
         val sessionLogin = if (outsideApps) SocksLogin("ghostlane-${System.nanoTime().toString(36)}", "pw-${System.nanoTime().toString(36)}") else login
-        val started = engine.line.start(request(port, routing, way.alias, sessionLogin))
+        val tunnel = EngineTunnel(WindowsTunController.ADAPTER)
+        // As the manager does for a tun: the line's engine loads the driver from beside itself.
+        DesktopNativeAssets.ensureWintunRuntime()
+        val started = engine.line.start(request(port, routing, way.alias, tunnel, sessionLogin))
         assertTrue(waitForPort(port, started.alive), "the engine's port did not open\n${logTail()}")
         assertTrue(
             started.said.contains("bound to ${way.alias}"),
             "the line's sockets are not bound to the way out `${way.alias}`: ${started.said}",
         )
-        val plan = WindowsTunPlan(
-            socksPort = port, username = sessionLogin.username, password = sessionLogin.password, sourceInUsername = outsideApps,
-        )
-        val process = controller.startTunnel(hev(), plan)
-        assertTrue(process.isAlive, "hev ended at once")
+        val process = controller.startTunnel(tunnelProgram(), WindowsTunPlan(socksPort = port, engine = tunnel))
+        assertTrue(process.isAlive, "the adapter's program ended at once")
+        assertTrue(tunnel.taken, "the engine did not take the adapter\n${logTail()}")
         assertTrue(started.alive(), "the engine ended while the tunnel came up\n${logTail()}")
         way.alias
     }
@@ -190,7 +203,7 @@ class WindowsHostEngineRealTest {
     @Test
     fun aLineOfTheAppsEngineIsCarriedByTheWindowsTunnelAndEverythingIsGoneAfterTheStop(): Unit = runBlocking {
         val way = connect(Routing.Global)
-        val counters = WindowsAdapterTraffic(WindowsTunController.HEV_ADAPTER)
+        val counters = WindowsAdapterTraffic(WindowsTunController.ADAPTER)
         val before = counters.read()
         assertTrue(before != null, "the adapter has no counters")
 
@@ -207,12 +220,12 @@ class WindowsHostEngineRealTest {
 
         engine.line.stopNow()
         controller.stopTunnel()
-        assertEquals("0", powershell("@(Get-NetAdapter -Name ${WindowsTunController.HEV_ADAPTER.powershellString()} -ErrorAction SilentlyContinue).Count").trim(), "the adapter is gone")
+        assertEquals("0", powershell("@(Get-NetAdapter -Name ${WindowsTunController.ADAPTER.powershellString()} -ErrorAction SilentlyContinue).Count").trim(), "the adapter is gone")
         assertEquals(null, controller.journal.read(), "nothing is owed after the stop")
         assertEquals(way, controller.physicalRoute().alias, "the machine leaves as it did")
         check.outcomes.appendText(
             "Windows tunnel: HostEngine's line bound to `$way` carried a page and ${check.downBytes} bytes byte for byte " +
-                "through hev and Wintun, the adapter's counters moved, and the stop left no adapter and no record\n"
+                "through the core and Wintun, the adapter's counters moved, and the stop left no adapter and no record\n"
         )
     }
 

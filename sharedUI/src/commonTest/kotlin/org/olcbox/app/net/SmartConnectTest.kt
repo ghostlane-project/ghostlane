@@ -149,9 +149,9 @@ class SmartConnectTest {
 
     // Connected last, such a room is refused, and the one after it is never reached.
     @Test fun aRoomThisAppCannotJoinIsNoLastResort() {
-        val telemost = room("US · olcRTC", "us-telemost", provider = LocationConfig.PROVIDER_TELEMOST)
+        val retired = room("US · olcRTC", "us-retired", provider = LocationConfig.PROVIDER_WB_STREAM)
         val newer = room("US · olcRTC · New", "us-newer", provider = "a-carrier-of-a-newer-app")
-        val withRefused = listOf(usReality, usHy2, telemost, newer, usWb)
+        val withRefused = listOf(usReality, usHy2, retired, newer, usWb)
         assertEquals(listOf("us-wb"), TransportGroup.olcrtcFallbacks(usReality, withRefused).map { it.storageId })
         assertEquals("connect us-wb", SmartConnect.plan(usReality, withRefused, whitelist = true).shape().first())
         assertEquals(emptyList(), TransportGroup.otherRooms(usWb, withRefused))

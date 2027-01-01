@@ -2,12 +2,17 @@ package org.olcbox.app.vpn.desktop
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
+import org.olcbox.app.vpn.desktop.engine.host.HostProcess
+import org.olcbox.app.vpn.desktop.engine.host.HostEvent
+import org.olcbox.app.vpn.desktop.engine.host.HostSession
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
@@ -27,7 +32,9 @@ import kotlin.test.assertTrue
  * name of its own (not the tunnel's, so the reader does not leave it out),
  * and a default route of the lowest metric is put on it, then taken away.
  * The route points nowhere useful, so it is held for seconds, and the
- * adapter and the route go in [undo] whatever happens.
+ * adapter and the route go in [undo] whatever happens. The tunnel under test is
+ * the app's: an adapter the engine keeps, served by the core of the line's own
+ * run of the engine. hev is here only to make the second adapter.
  */
 class WindowsWatchRealTest {
     private val on = System.getenv("WINDOWS_WATCH_CHECK") == "1" &&
@@ -36,14 +43,15 @@ class WindowsWatchRealTest {
     private val journal = WindowsTunJournal(work.resolve("windows-tun.json")) { hevFolder() }
     private val controller = WindowsTunController(addLog = { println("watch: $it") }, journal = journal)
     private var hev: Process? = null
-    private var engine: Process? = null
+    private var engine: HostProcess? = null
+    private val tunnel = EngineTunnel(WindowsTunController.ADAPTER)
     private var unconnected: Process? = null
 
     @AfterTest fun undo() {
         if (!on) return
         runCatching { powershell("Remove-NetRoute -DestinationPrefix '0.0.0.0/0' -InterfaceAlias '$ALT' -Confirm:\$false -ErrorAction SilentlyContinue") }
         runCatching { runBlocking { controller.stopTunnel() } }
-        engine?.let { runCatching { it.destroyForcibly().waitFor(5, TimeUnit.SECONDS) } }
+        engine?.let { runCatching { it.stop() } }
         hev?.let { runCatching { it.destroyForcibly().waitFor(5, TimeUnit.SECONDS) } }
         unconnected?.let {
             runCatching { it.outputStream.use { stdin -> stdin.write('\n'.code) } }
@@ -60,6 +68,14 @@ class WindowsWatchRealTest {
     private fun hevExe(): Path {
         val out = System.getenv("HEV_OUT") ?: error("HEV_OUT is not set")
         return Path.of(out, "hev.exe").also { check(Files.isRegularFile(it)) { "no hev.exe in $out" } }
+    }
+
+    /** The engine beside hev and wintun.dll, in the folder the journal takes a program from. */
+    private fun engineProgram(): Path {
+        val exe = System.getenv("GHOSTLANE_ENGINE") ?: error("GHOSTLANE_ENGINE is not set")
+        val copy = hevExe().resolveSibling("ghostlane-engine.exe")
+        if (!Files.exists(copy)) Files.copy(Path.of(exe), copy, StandardCopyOption.REPLACE_EXISTING)
+        return copy
     }
 
     /** A second Wintun adapter, [ALT], with no default route yet. */
@@ -127,7 +143,7 @@ class WindowsWatchRealTest {
         } catch (_: java.io.IOException) {
             null
         } finally {
-            engine?.destroyForcibly()?.waitFor(5, TimeUnit.SECONDS)
+            engine?.stop()
             engine = null
         }
     }
@@ -171,7 +187,9 @@ class WindowsWatchRealTest {
         // The other one in use changes nothing while Windows says which it takes.
         for (alias in listOf(ALT, first.route.alias)) assertEquals(own, WindowsTunController.physicalAliasNow(inUse = alias))
         // With the tunnel up it names the tunnel, and the two are alike: the one it took is still the answer.
-        controller.startTunnel(hevExe(), WindowsTunPlan(socksPort = startEngine(first.route.alias), dnsGuard = false))
+        val port = startEngine(first.route.alias, tunnel)
+        controller.startTunnel(engineProgram(), WindowsTunPlan(socksPort = port, dnsGuard = false, engine = tunnel))
+        assertTrue(tunnel.taken, "the engine serves the adapter")
         assertTrue(ways().none { it.system }, "Windows names the tunnel: ${ways()}")
         repeat(2) { assertEquals(own, WindowsTunController.physicalAliasNow(inUse = own), "nothing has moved") }
     }
@@ -218,27 +236,28 @@ class WindowsWatchRealTest {
         }
     }
 
-    /** ghostlane-engine as the app runs it, bound to [wayOut]: a real line behind the tun, so the held state carries traffic. */
-    private fun startEngine(wayOut: String): Int {
-        val exe = System.getenv("GHOSTLANE_ENGINE") ?: error("GHOSTLANE_ENGINE is not set")
-        val session = work.resolve("session.json")
-        Files.writeString(
-            session,
-            """{"version":1,"core":{"log":{"loglevel":"warning"},"inbounds":[{"tag":"socks-in","protocol":"socks","listen":"127.0.0.1","port":0}],"outbounds":[{"tag":"direct","protocol":"freedom"}]},"bind":{"interface":"$wayOut"}}"""
+    /**
+     * ghostlane-engine as the app runs it, bound to [wayOut]: a real line, so that the held state carries
+     * traffic. With [served] its core serves the adapter of that name too.
+     */
+    private fun startEngine(wayOut: String, served: EngineTunnel? = null): Int {
+        val sniffing = """"sniffing":{"enabled":true,"destOverride":["http","tls","quic"],"routeOnly":true}"""
+        val tun = if (served == null) "" else """,{"tag":"tun","protocol":"tun",$sniffing}"""
+        val core = """{"log":{"loglevel":"warning"},""" +
+            """"inbounds":[{"tag":"in","protocol":"socks","listen":"127.0.0.1","port":0,"settings":{"udp":true}}$tun],""" +
+            """"outbounds":[{"tag":"direct","protocol":"freedom"}]}"""
+        val heard = served?.newRun()
+        val process = HostProcess.run(
+            engineProgram(), HostSession.text(core, bind = wayOut, tunnel = served),
+            onEvent = { event: HostEvent -> heard?.invoke(event); Unit },
+            onStderr = { println("watch: engine: $it") },
+            parent = work,
         )
-        val process = ProcessBuilder(exe, "run", "--session", session.toString())
-            .redirectError(work.resolve("engine.err").toFile())
-            .start()
         engine = process
-        val lines = LinkedBlockingQueue<String>()
-        kotlin.concurrent.thread(isDaemon = true) { process.inputStream.bufferedReader().forEachLine { lines.put(it) } }
-        val deadline = System.nanoTime() + 30_000_000_000L
-        while (System.nanoTime() < deadline) {
-            val line = lines.poll(500, TimeUnit.MILLISECONDS)
-            if (line != null) Regex(""""address"\s*:\s*"127\.0\.0\.1:(\d+)"""").find(line)?.let { return it.groupValues[1].toInt() }
-            check(process.isAlive) { "the engine ended" }
-        }
-        error("the engine said no ready line in 30 s")
+        val start = process.awaitStart(30_000)
+        check(start is HostProcess.Start.Ready) { "the engine did not get ready in 30 s: $start" }
+        val address = start.inbounds.firstOrNull { it.tag == "in" }?.address ?: error("no port: ${start.inbounds}")
+        return address.substringAfterLast(':').toInt()
     }
 
     /** `index|nexthop` for each route to [prefix], whatever interface it is on. */
@@ -250,8 +269,11 @@ class WindowsWatchRealTest {
         Assume.assumeTrue(on)
         val first = controller.physicalRoute()
         makeAlternativeAdapter()
-        val port = startEngine(first.alias)
-        controller.startTunnel(hevExe(), WindowsTunPlan(socksPort = port, spared = listOf(SPARED), dnsGuard = false))
+        val port = startEngine(first.alias, tunnel)
+        controller.startTunnel(
+            engineProgram(),
+            WindowsTunPlan(socksPort = port, spared = listOf(SPARED), dnsGuard = false, engine = tunnel),
+        )
         val prefix = "$SPARED/32"
         assertEquals(listOf("${first.index}|${first.gateway}"), routesTo(prefix), "laid on the first way out")
         val up = ways()

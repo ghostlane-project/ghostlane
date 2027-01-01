@@ -160,7 +160,7 @@ class LivePanelsTest {
     fun whatTheAppReadIsWrittenDownServerByServer() = runBlocking {
         val lines = listOf(
             "vless://00000000-0000-4000-8000-000000000001@203.0.113.9:443?type=tcp&security=reality&pbk=N12nYnvs5b-VDrVPTmeRlr1mY7RCMH2spYZZ5ZBlYnc&sni=b.example&fp=chrome&flow=xtls-rprx-vision#One",
-            "tuic://00000000-0000-4000-8000-000000000001:secret@a.example:443?alpn=h3#Two",
+            "juicity://00000000-0000-4000-8000-000000000001:secret@a.example:443#Two",
         )
         val engine = MockEngine {
             respond(

@@ -28,9 +28,13 @@ import org.olcbox.app.net.core.putRawHeader
  * pasted into a file — the router's own config decides what goes through it.
  *
  * olcRTC has no router form: a room needs the engine, which no router runs.
+ * TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE have none either: such a server
+ * is exported as its link alone.
  */
 object RouterExport {
     const val TAG = "proxy"
+
+    private const val NO_ROUTER_FORM = "a server of this kind is exported as its link alone"
 
     private val pretty = Json { prettyPrint = true }
 
@@ -43,7 +47,7 @@ object RouterExport {
      * ([singBoxKeeps]).
      */
     fun singBoxOutbound(spec: OutboundSpec): String? =
-        if (spec.unsupported != null || needsRelay(spec) || !singBoxKeeps(spec)) null
+        if (spec.unsupported != null || needsRelay(spec) || linkOnly(spec) || !singBoxKeeps(spec)) null
         else print(singBox(spec))
 
     /**
@@ -72,7 +76,7 @@ object RouterExport {
      * Vision inside a header disguise.
      */
     fun xrayOutbound(spec: OutboundSpec): String? = when {
-        spec.unsupported != null || needsRelay(spec) -> null
+        spec.unsupported != null || needsRelay(spec) || linkOnly(spec) -> null
         transportOf(spec) is TransportSpec.Http -> null
         spec is OutboundSpec.Hysteria2 && CoreSupport.checksNothing(spec) -> null
         tlsOf(spec)?.let { CoreSupport.certificateRefusal(it.pin, it.verifyName) } != null -> null
@@ -89,6 +93,10 @@ object RouterExport {
     internal fun needsRelay(spec: OutboundSpec): Boolean =
         spec is OutboundSpec.Hysteria2 && (spec.relay != null || spec.unsupported == OutboundSpec.UNCARRIED_RELAY)
 
+    private fun linkOnly(spec: OutboundSpec): Boolean =
+        spec is OutboundSpec.Tuic || spec is OutboundSpec.AnyTls || spec is OutboundSpec.WireGuard ||
+            spec is OutboundSpec.Masque
+
     /** The ordinary TLS a line runs over, or null for Reality, for none, and for what brings its own. */
     private fun tlsOf(spec: OutboundSpec): TlsSpec? = when (spec) {
         is OutboundSpec.Vless -> if (spec.plain || spec.publicKey.isNotBlank()) null else TlsSpec(
@@ -97,21 +105,24 @@ object RouterExport {
         )
         is OutboundSpec.Trojan -> spec.tls
         is OutboundSpec.Vmess -> spec.tls
-        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks, is OutboundSpec.Socks -> null
+        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks, is OutboundSpec.Socks,
+        is OutboundSpec.Tuic, is OutboundSpec.AnyTls, is OutboundSpec.WireGuard, is OutboundSpec.Masque -> null
     }
 
     private fun disguiseOf(spec: OutboundSpec): HttpDisguise? = when (spec) {
         is OutboundSpec.Vless -> spec.disguise
         is OutboundSpec.Trojan -> spec.disguise
         is OutboundSpec.Vmess -> spec.disguise
-        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks, is OutboundSpec.Socks -> null
+        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks, is OutboundSpec.Socks,
+        is OutboundSpec.Tuic, is OutboundSpec.AnyTls, is OutboundSpec.WireGuard, is OutboundSpec.Masque -> null
     }
 
     private fun transportOf(spec: OutboundSpec): TransportSpec? = when (spec) {
         is OutboundSpec.Vless -> spec.transport
         is OutboundSpec.Trojan -> spec.transport
         is OutboundSpec.Vmess -> spec.transport
-        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks, is OutboundSpec.Socks -> null
+        is OutboundSpec.Hysteria2, is OutboundSpec.Shadowsocks, is OutboundSpec.Socks,
+        is OutboundSpec.Tuic, is OutboundSpec.AnyTls, is OutboundSpec.WireGuard, is OutboundSpec.Masque -> null
     }
 
     /**
@@ -271,6 +282,8 @@ object RouterExport {
                     }
                 }
             }
+            is OutboundSpec.Tuic, is OutboundSpec.AnyTls, is OutboundSpec.WireGuard, is OutboundSpec.Masque ->
+                error(NO_ROUTER_FORM)
         }
     }
 
@@ -475,6 +488,8 @@ object RouterExport {
                 spec.tls?.let { putSbTls(it) }
                 putSbTransport(spec.transport)
             }
+            is OutboundSpec.Tuic, is OutboundSpec.AnyTls, is OutboundSpec.WireGuard, is OutboundSpec.Masque ->
+                error(NO_ROUTER_FORM)
         }
     }
 

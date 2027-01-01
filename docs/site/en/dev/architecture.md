@@ -9,17 +9,20 @@ What runs where when you press Connect, and which repository each part comes fro
  system tunnel (TUN) or a local proxy
      |
      v
- hev-socks5-tunnel  ------------------  turns packets into SOCKS connections
-     |
-     v
- the Rust core (ghostlane-core)  ------  routing rules, every protocol,
-     |                                   and the olcRTC client
+ the Rust core (ghostlane-core)  ------  takes the packets apart, applies the
+     |                                   routing rules, speaks every protocol,
+     |                                   and holds the olcRTC client
      v
  your provider's server, or a call on a meeting service
      |
      v
  the internet
 ```
+
+In VPN mode the core takes the system's tunnel itself: it makes connections out of the packets,
+sends each where the rules say, and makes packets out of the answers. A line of the external
+module, and on a phone a meeting room, have no such core in front of them. There
+`hev-socks5-tunnel` turns the packets into SOCKS connections first.
 
 | Part | What it is | Where it lives |
 | --- | --- | --- |

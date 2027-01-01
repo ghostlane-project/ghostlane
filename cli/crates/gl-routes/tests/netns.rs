@@ -134,7 +134,12 @@ fn netns_own_address_rules_and_cleanup() {
         "table",
         "2022",
     ]);
+    ip(&["tuntap", "add", "dev", "ghostlane0", "mode", "tun"]);
     m.cleanup_stale().expect("cleanup_stale");
+    assert!(
+        !ip(&["-o", "link", "show"]).contains("ghostlane0"),
+        "the tun a crash left is still there"
+    );
     assert!(rules_with_priority("-4", 9003).is_empty());
     assert_eq!(routes_of_table("-4", 2022), Vec::<String>::new());
 }

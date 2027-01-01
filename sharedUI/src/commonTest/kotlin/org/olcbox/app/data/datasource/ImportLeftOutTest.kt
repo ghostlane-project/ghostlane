@@ -15,7 +15,7 @@ class ImportLeftOutTest {
             https://example.com/help
             ${line("203.0.113.1")}
             ssr://abc
-            tuic://x@203.0.113.2:443
+            juicity://x@203.0.113.2:443
             vless://not-a-link
             olcrtc://broken
             ${line("127.0.0.1")}

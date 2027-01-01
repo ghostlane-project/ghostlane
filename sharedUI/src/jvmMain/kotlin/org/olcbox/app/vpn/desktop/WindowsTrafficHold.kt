@@ -442,7 +442,7 @@ internal fun heldServers(link: String?, address: String, second: String? = null)
     val spec = link?.let { LinkParser.parse(it) }
     val hysteria = spec as? OutboundSpec.Hysteria2
     val port = if (hysteria?.hop != null) null else spec?.port?.takeIf { it > 0 }
-    val own = HeldServer(address, port, udp = hysteria != null)
+    val own = HeldServer(address, port, udp = spec?.overUdp == true)
     val answering = second?.let { HeldServer(it, spec?.let(CoreLines::downloadPort), udp = false) }
     return listOfNotNull(own, answering).filter { ':' !in it.address }.distinct()
 }

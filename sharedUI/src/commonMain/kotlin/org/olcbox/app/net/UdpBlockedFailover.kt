@@ -1,9 +1,10 @@
 package org.olcbox.app.net
 
+import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 
 /**
- * What to connect through when a Hysteria2 tunnel comes up and carries
+ * What to connect through when a tunnel over UDP comes up and carries
  * nothing.
  *
  * A carrier that throttles or drops QUIC leaves the tunnel looking perfect:
@@ -20,8 +21,23 @@ object UdpBlockedFailover {
         TransportKind.Xhttp,
         TransportKind.WebTunnel,
         TransportKind.Grpc,
-        TransportKind.Tls
+        TransportKind.Tls,
+        TransportKind.AnyTls
     )
+
+    /**
+     * Whether [location]'s line goes over UDP, so that a network that drops it
+     * leaves a tunnel that carries nothing ([OutboundSpec.overUdp]). A relay
+     * line is not asked: it has its own way out.
+     */
+    fun needsUdp(location: LocationConfig): Boolean =
+        location.transportKind() != TransportKind.Relay && spec(location)?.overUdp == true
+
+    private fun spec(location: LocationConfig): OutboundSpec? = location.rawLink?.let { LinkParser.parse(it) }
+
+    /** A kind that is TCP by itself, or MASQUE over HTTP/2. */
+    private fun overTcp(location: LocationConfig): Boolean = location.transportKind() in OVER_TCP ||
+        location.transportKind() == TransportKind.Masque && spec(location)?.overUdp == false
 
     /**
      * The entry to move to, or null when there is nothing to move to.
@@ -41,7 +57,7 @@ object UdpBlockedFailover {
             .partition { TransportGroup.dialledHost(it) == server }
         return (sameExit + sameServer + others).firstOrNull { candidate ->
             candidate.storageId != failed.storageId &&
-                candidate.location.transportKind() in OVER_TCP &&
+                overTcp(candidate.location) &&
                 candidate.location.isComplete()
         }
     }

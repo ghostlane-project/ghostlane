@@ -342,14 +342,14 @@ rust_live_once() {
   fi
   # The Rust client carries SaluteJazz, Jitsi, Kontur Talk and Bitrix24 over datachannel
   # alone (it has no seichannel and no Jitsi vp8channel), so those legs name it; VK Calls
-  # and MTS Link have the one transport the Go legs run, vp8channel; DION and VK Teams have
-  # vp8channel alone and name it. A manual run's transports win.
+  # and MTS Link have the one transport the Go legs run, vp8channel; Telemost, DION and VK
+  # Teams have vp8channel alone and name it. A manual run's transports win.
   if [ -n "${GATE_TRANSPORTS:-}" ]; then
     flags+=("-olcrtc.gate-transports=${GATE_TRANSPORTS}")
   else
     case "${GATE_PROVIDER}" in
       salutejazz | jitsi | ktalk | bitrix24) flags+=(-olcrtc.gate-transports=datachannel) ;;
-      dion | vkteams) flags+=(-olcrtc.gate-transports=vp8channel) ;;
+      telemost | dion | vkteams) flags+=(-olcrtc.gate-transports=vp8channel) ;;
     esac
   fi
   set +e
@@ -371,8 +371,8 @@ cmd_run_rust() {
   local core="${1:-}" bin="${2:-}" dir="${3:-}" relay_bin="${4:-}"
   [ -n "${dir}" ] || die "usage: gate-run.sh run-rust <core dir> <ghostlane-engine binary> <dir> [<relay binary>]"
   case "${GATE_PROVIDER:-}" in
-    jitsi | salutejazz | vkcalls | mtslink | dion | ktalk | vkteams | bitrix24) ;;
-    *) die "GATE_PROVIDER must be jitsi, salutejazz, vkcalls, mtslink, dion, ktalk, vkteams or bitrix24: the Rust client has no other carrier" ;;
+    jitsi | telemost | salutejazz | vkcalls | mtslink | dion | ktalk | vkteams | bitrix24) ;;
+    *) die "GATE_PROVIDER must be jitsi, telemost, salutejazz, vkcalls, mtslink, dion, ktalk, vkteams or bitrix24: the Rust client has no other carrier" ;;
   esac
   [ -x "${bin}" ] || die "no engine binary at ${bin}"
   if [ "${GATE_PROVIDER}" = ktalk ]; then

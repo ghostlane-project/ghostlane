@@ -19,6 +19,10 @@
 # (events.jsonl at the pin); a real one-shot would need a hub this script does
 # not run. The engine's own answers are the Linux form's.
 #
+# The tunnel here is hev's, which a line of the external module still uses; the
+# block and the group are the same for the utun the engine serves, whose handover
+# own-tunnel.sh checks.
+#
 #   sudo bash scripts/mac-checks/probe.sh <helper-check> <hev> <user> <stand-in-line> [<engine>]
 #
 #
@@ -370,7 +374,7 @@ request["hold"] = {"interface": name, "pass": []}
 print(json.dumps(request))
 PY
 }
-expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=6 '
+expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=7 '
 TPID=$(tunnel_pid)
 expect "a TEST-NET address is routed into the tun" "$(route -n get "$TARGET" 2>/dev/null | awk '/interface:/{print $2}')" '^utun239$'
 
@@ -385,7 +389,7 @@ expect "a hub on the loopback: yes" "$(probe_as_user 127.0.0.1 "$ECHO_PORT" -)" 
 
 say "the same probe, run by the helper in the tunnel's group"
 LOG1="$work/probe-group.log"; : > "$LOG1"; chown "$ASKER" "$LOG1"; chmod 600 "$LOG1"
-expect "the helper runs it" "$(ask "$(request_line "$PROGRAM" "$LOG1" "$EXT" "$EXT_PORT" "$IF" 2)")" '^ok=True state=running hold=True protocol=6 line=[1-9][0-9]* '
+expect "the helper runs it" "$(ask "$(request_line "$PROGRAM" "$LOG1" "$EXT" "$EXT_PORT" "$IF" 2)")" '^ok=True state=running hold=True protocol=7 line=[1-9][0-9]* '
 LPID=$(line_pid)
 expect "it runs in the group the block lets out" "$(ps -o gid= -p "$LPID" | tr -d ' ')" "^$GROUP\$"
 wait_until 15 log_has "$LOG1" 'olc_check'
@@ -394,8 +398,8 @@ expect "it ends by itself" "$(wait_until 10 gone "$LPID" && echo gone || echo th
 
 say "nothing left behind"
 expect "the tunnel is the one that was started" "$(alive "$TPID")" '^there$'
-expect "the helper reports no line" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=6 line=0 '
-expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=6 line=0 '
+expect "the helper reports no line" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=7 line=0 '
+expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=7 line=0 '
 expect "no rule stands" "$(pfctl -a "$ANCHOR" -s rules 2>/dev/null | grep -c .)" '^0$'
 
 kill -9 "$ECHO" 2>/dev/null

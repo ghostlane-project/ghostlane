@@ -4,6 +4,8 @@
 {"event":"check_config","ok":true,"diagnostics":[{"severity":"warning","source":"core","path":"$.log.loglevel","message":"unknown loglevel `loud` reads as warning, as in Xray-core"}]}
 {"event":"check_config","ok":false,"diagnostics":[{"severity":"error","source":"core","path":"$.outbounds[0].streamSettings.network","message":"stream network `http` was removed from Xray; use `xhttp` instead"},{"severity":"error","source":"room","path":null,"message":"this build carries no rooms"}]}
 {"event":"bound","interface":"eth0"}
+{"event":"tunnel","interface":"tun0","taken":true}
+{"event":"tunnel","interface":"tun0","taken":false}
 {"event":"warning","source":"core","path":"$.log.loglevel","message":"unknown loglevel `loud` reads as warning, as in Xray-core"}
 {"event":"warning","source":"room","path":null,"message":"the room list holds one room twice"}
 {"event":"ready","inbounds":[{"tag":"socks-in","address":"127.0.0.1:41080"},{"tag":"http-in","address":"127.0.0.1:41081"}]}

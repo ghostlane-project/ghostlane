@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "speed")
 sys.path.insert(0, HERE)
@@ -20,6 +21,7 @@ import speed  # noqa: E402
 
 KEYS = dict(private="PRIVATE", public="PUBLIC", short_id="ab12cd34", uuid="b831381d-6324-4d53-ad4f-8cda48b30811", password="secret",
             ss_key="AAAAAAAAAAAAAAAAAAAAAA==", cert="/c", cert_key="/k", cert_sha256="ab" * 32, target="127.0.0.1:9", relay_port=3478,
+            wg_client=["CLIENT+KEY=", "CLIENT/PUB="], wg_server=["SERVER+KEY=", "SERVER/PUB="], wg_header="HEADER+KEY=",
             room="https://room.example.com:4430/speed", room_key="cd" * 32)
 ONE = dict(many_gbit=3.0, down_gbit=3.0, up_gbit=3.0, page_ms=50.0, down_cpu=2.0, up_cpu=2.0, many_cpu=2.0, rest_mib=5.0, peak_mib=10.0,
            open_mib=20.0, starting_mib=6.0, start_ms=20.0)
@@ -112,33 +114,83 @@ class Card(unittest.TestCase):
         self.assertEqual(2, text.count("| Hysteria 2 through a TURN relay |"), "its table, and against the release before")
         self.assertIn("+23 %", text)
 
+    def test_vpn_mode_stands_with_the_first_line_and_not_among_the_protocols(self):
+        found = results()
+        self.assertNotIn("| VPN mode", a_card(found))
+        found["vpn"] = copy.deepcopy(found["reality"])
+        text = a_card(found)
+        self.assertIn("| **6.6** | 3.0 | 3.0 | 3.0 |", self.row(text, "VPN mode: eight downloads at once, Gbit/s"))
+        page, by_protocol = text.split("Every number by protocol")
+        self.assertNotIn("| VLESS + Reality, VPN mode |", page)
+        self.assertIn("| VLESS + Reality, VPN mode |", by_protocol)
+
     def test_memory_is_told_in_megabytes(self):
         self.assertIn("| 5.2 |", self.row(a_card(results()), "Memory at rest, MB").replace("**", ""))
 
 
 class Barometer(unittest.TestCase):
-    def test_the_same_twice_is_nothing(self):
-        text, stop = barometer.summary(results(previous=engine(many_gbit=6.6, down_cpu=1.0)))
-        self.assertIn("Nothing changed", text)
-        self.assertFalse(stop)
+    SAME = dict(many_gbit=6.6, down_cpu=1.0)
 
-    def test_slower_is_worse_and_less_memory_is_better(self):
-        text, stop = barometer.summary(results(previous=engine(many_gbit=8.0, down_cpu=1.0, peak_mib=15.0)))
+    def test_the_same_twice_is_nothing(self):
+        text, stop, worse = barometer.summary(results(previous=engine(**self.SAME)))
+        self.assertIn("Nothing changed", text)
+        self.assertFalse(stop or worse)
+
+    def test_slower_than_the_release_before_holds_the_release(self):
+        found = results(previous=engine(many_gbit=8.0, down_cpu=1.0, peak_mib=15.0))
+        text, stop, worse = barometer.summary(found)
         self.assertIn("1 worse, 1 better.", text)
-        self.assertFalse(stop, "a person looks at it, the release goes on")
+        self.assertIn("| VLESS + Reality | Eight downloads at once, Gbit/s | 8.0 | 6.6 | -18 % | **worse**, not measured again |", text)
+        self.assertEqual((False, True), (stop, worse))
+        self.assertEqual((False, True), barometer.summary(found, found)[1:])
+
+    def test_what_is_worse_only_once_holds_nothing_and_is_told(self):
+        found, again = results(previous=engine(many_gbit=8.0, down_cpu=1.0)), results(previous=engine(many_gbit=6.5, down_cpu=1.0))
+        text, stop, worse = barometer.summary(found, again)
+        self.assertIn("not the second time (+2 %)", text)
+        self.assertIn("0 worse, 0 better.", text)
+        self.assertFalse(stop or worse)
+
+    def test_slower_than_another_engine_holds_the_release_too(self):
+        found = results(previous=engine(**self.SAME), xray=engine(up_gbit=3.5), mihomo=engine(up_gbit=4.0))
+        text, stop, worse = barometer.summary(found)
+        self.assertIn("| VLESS + Reality | Upload, Gbit/s | mihomo | 4.0 | 3.0 | -25 % | **worse**, not measured again |", text)
+        self.assertNotIn("| xray |", text, "the best of them is what it is held against")
+        self.assertEqual((False, True), (stop, worse))
+        self.assertFalse(barometer.summary(results(previous=engine(**self.SAME), xray=engine(up_gbit=3.05)))[2], "three per cent is level")
+
+    def test_a_number_a_version_may_have_worse_is_let_through_with_its_reason(self):
+        found = results(previous=engine(many_gbit=8.0, down_cpu=1.0))
+        text, _, worse = barometer.summary(found, found, {"reality many_gbit": "a safer handshake"})
+        self.assertIn("worse, accepted: a safer handshake", text)
+        self.assertFalse(worse)
+        with open(os.path.join(HERE, "accepted.json")) as f:
+            for version, numbers in json.load(f).items():
+                self.assertRegex(version, r"^1\.0\.[0-9]+$")
+                for name, reason in numbers.items():
+                    line, number = name.split(" ")
+                    self.assertIn(line, [*lines.LINES, *lines.OWN, lines.VPN, lines.PLAIN, lines.LISTS])
+                    self.assertIn(number, card.NUMBERS)
+                    self.assertTrue(reason.strip())
 
     def test_one_slow_try_is_no_change(self):
-        found = results(previous=engine(many_gbit=6.6, down_cpu=1.0))
+        found = results(previous=engine(**self.SAME))
         found["reality"]["ghostlane"]["tries"][0]["many_gbit"] = 2.0
         self.assertIn("Nothing changed", barometer.summary(found)[0])
 
+    def test_tries_on_both_sides_of_the_middle_are_no_change(self):
+        found = results(previous=engine(**self.SAME))
+        for number, speed_of_one in enumerate((3.0, 3.2, 6.7)):
+            found["reality"]["ghostlane"]["tries"][number]["many_gbit"] = speed_of_one
+        self.assertFalse(barometer.summary(found)[2])
+
     def test_a_line_only_we_fail_on_stops_the_release(self):
-        text, stop = barometer.summary(results(ghostlane={"tries": [], "failed": 2}))
+        text, stop, _ = barometer.summary(results(ghostlane={"tries": [], "failed": 2}))
         self.assertIn("**Broken: VLESS + Reality**", text)
         self.assertTrue(stop)
 
     def test_one_failed_try_is_told_and_holds_nothing(self):
-        text, stop = barometer.summary(results(ghostlane=engine(failed=1, tries=4)))
+        text, stop, _ = barometer.summary(results(ghostlane=engine(failed=1, tries=4)))
         self.assertIn("**Failed once: VLESS + Reality** (1 of its tries failed, 4 carried)", text)
         self.assertFalse(stop)
 
@@ -151,6 +203,27 @@ class Barometer(unittest.TestCase):
     def test_a_line_nobody_carries_says_nothing_of_us(self):
         nothing = {"tries": [], "failed": 2}
         self.assertFalse(barometer.summary({"reality": {e: copy.deepcopy(nothing) for e in ("ghostlane", "singbox", "xray", "mihomo")}})[1])
+
+    def test_the_job_is_told_what_to_measure_again_and_what_holds(self):
+        def told(*words, **outside):
+            done = subprocess.run([sys.executable, "-I", os.path.join(HERE, "barometer.py"), *words], capture_output=True, text=True,
+                                  env=dict(os.environ, **outside))
+            self.assertEqual((0, ""), (done.returncode, done.stderr))
+            return done.stdout
+
+        with tempfile.TemporaryDirectory() as folder:
+            good, bad = folder + "/good.json", folder + "/bad.json"
+            for name, many in ((good, 6.6), (bad, 8.0)):
+                with open(name, "w") as f:
+                    json.dump({"lines": results(previous=engine(many_gbit=many, down_cpu=1.0), xray=engine(up_gbit=3.0 if many < 7 else 4.0))}, f)
+            self.assertEqual("", told("--suspects", good))
+            self.assertEqual("reality ghostlane,previous,xray\n", told("--suspects", bad))
+            for again, said in (([], "true"), ([good], "false"), ([bad], "true")):
+                with open(folder + "/said", "w"):
+                    pass
+                told("--version", "", bad, "--again", *again, GITHUB_OUTPUT=folder + "/said")
+                with open(folder + "/said") as f:
+                    self.assertEqual("broken=false\nworse=%s\n" % said, f.read())
 
 
 class Carried(unittest.TestCase):
@@ -233,6 +306,12 @@ class Releases(unittest.TestCase):
         self.assertIsNone(speed.before("1.0.99", known))
 
 
+class OtherComputer(unittest.TestCase):
+    def test_processors_as_the_kernel_reads_them(self):
+        for cpus, said in (("0", "1"), ("2,3", "c"), ("1,33", "2,00000002"), ("63", "80000000,00000000")):
+            self.assertEqual(said, speed.mask(cpus))
+
+
 class Settings(unittest.TestCase):
     def test_both_ends_of_a_room_are_told_the_same(self):
         server, client = lines.room_server(KEYS), lines.room_session(KEYS, 1080)["room"]
@@ -243,7 +322,7 @@ class Settings(unittest.TestCase):
 
     def test_every_engine_has_settings_for_every_line(self):
         with tempfile.TemporaryDirectory() as folder:
-            for line in [*lines.LINES, lines.PLAIN, lines.LISTS, *lines.OWN]:
+            for line in [*lines.LINES, lines.PLAIN, lines.VPN, lines.LISTS, *lines.OWN]:
                 for name in lines.carriers(line, speed.CLIENTS):
                     command = lines.command(name, "program", line, 4430, KEYS, 1080, folder, "/lists")
                     self.assertIn("program", command)
@@ -253,6 +332,32 @@ class Settings(unittest.TestCase):
                         text = json.dumps(json.load(f))
                     self.assertIn("4430", text)
                     self.assertEqual(line == lines.LISTS, "/lists" in text + " ".join(command), (name, line))
+                    self.assertEqual(line != "olcrtc", lines.SERVER in text, (name, line))
+                    self.assertEqual(line == lines.VPN, "1080" not in text, "a port in VPN mode, or none beside it: %s, %s" % (name, line))
+                    self.assertEqual(line == lines.VPN, lines.TUN in text, (name, line))
+
+    def test_a_line_is_asked_of_the_engines_that_have_it(self):
+        self.assertEqual(["ghostlane", "previous", "singbox", "mihomo"], lines.carriers("tuic", speed.CLIENTS))
+        self.assertEqual(["ghostlane", "previous", "xray"], lines.carriers("masque", speed.CLIENTS))
+        self.assertEqual(list(speed.CLIENTS), lines.carriers("xhttp", speed.CLIENTS))
+        self.assertEqual(["ghostlane", "previous"], lines.carriers("relay", speed.CLIENTS))
+
+    def test_the_amneziawg_server_is_told_what_its_clients_are(self):
+        keys = dict(KEYS, wg_client=["QQ==", "Qg=="], wg_server=["Qw==", "RA=="], wg_header="RQ==")
+        told = dict(row.split("=", 1) for row in lines.amnezia_server(51820, keys).split("\n") if row)
+        self.assertEqual(("43", "42", "45", "51820"), tuple(told[k] for k in ("private_key", "public_key", "header_protection_key", "listen_port")))
+        self.assertEqual(("16-40", "true", "<r 128>"), tuple(told[k] for k in ("content_padding_addition", "random_trailers", "i1")))
+        ours = lines.outbound("amneziawg", 51820, keys)[1]
+        self.assertEqual(("QQ==", "RA==", "RQ=="), (ours["secretKey"], ours["peers"][0]["publicKey"], ours["amnezia"]["headerProtectionKey"]))
+        theirs = lines.mihomo_config("amneziawg", 51820, keys, 1080)["proxies"][0]["amnezia-wg-option"]
+        self.assertEqual({k: v for k, v in told.items() if k in ("jc", "s4", "h1", "rekey_after_time")},
+                         {"jc": str(theirs["jc"]), "s4": str(theirs["s4"]), "h1": theirs["h1"], "rekey_after_time": theirs["rekey-after-time"]})
+
+    def test_what_is_not_here_is_left_out(self):
+        with mock.patch.object(speed.shutil, "which", return_value=None), mock.patch.dict(os.environ, clear=True):
+            self.assertEqual({"relay", "olcrtc", "amneziawg"}, set(speed.lacking()))
+        with mock.patch.object(speed.shutil, "which", return_value="/usr/bin/x"), mock.patch.dict(os.environ, {speed.ROOM_HOST: "x"}):
+            self.assertEqual([], speed.lacking())
 
     def test_every_program_is_held_to_its_sum(self):
         for name, one in speed.engines().items():

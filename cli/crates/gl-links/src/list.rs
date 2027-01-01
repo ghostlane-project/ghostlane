@@ -8,9 +8,11 @@ use crate::caption::split_caption;
 use crate::configs;
 use crate::crypt1;
 use crate::import::country_of;
+use crate::native::{self, NativeLine};
 use crate::olcrtc;
 use crate::share;
 use crate::text::{ascii_header, one_line, url_decode, BYTE_ORDER_MARK};
+use crate::wgconf;
 use crate::words::says_of_the_list;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -20,6 +22,11 @@ pub enum Kind {
     Olcrtc,
     Vless,
     Hysteria2,
+    Tuic,
+    AnyTls,
+    /// AmneziaWG with it, as the app's one kind.
+    WireGuard,
+    Masque,
 }
 
 impl Kind {
@@ -29,6 +36,29 @@ impl Kind {
             Kind::Olcrtc => "olcrtc",
             Kind::Vless => "vless",
             Kind::Hysteria2 => "hysteria2",
+            Kind::Tuic => "tuic",
+            Kind::AnyTls => "anytls",
+            Kind::WireGuard => "wireguard",
+            Kind::Masque => "masque",
+        }
+    }
+
+    /// The kind of a line of these schemes that is not read.
+    fn of_scheme(raw: &str) -> Kind {
+        match raw.split("://").next().unwrap_or("") {
+            "tuic" => Kind::Tuic,
+            "anytls" => Kind::AnyTls,
+            "masque" => Kind::Masque,
+            _ => Kind::WireGuard,
+        }
+    }
+
+    fn of(line: &NativeLine) -> Kind {
+        match line {
+            NativeLine::Tuic(_) => Kind::Tuic,
+            NativeLine::AnyTls(_) => Kind::AnyTls,
+            NativeLine::WireGuard(_) => Kind::WireGuard,
+            NativeLine::Masque(_) => Kind::Masque,
         }
     }
 }
@@ -45,7 +75,7 @@ pub struct Entry {
 
 impl Entry {
     pub fn connectable(&self) -> bool {
-        self.problem.is_empty() && matches!(self.kind, Kind::Olcrtc | Kind::Vless | Kind::Hysteria2)
+        self.problem.is_empty() && self.kind != Kind::Unsupported
     }
 }
 
@@ -85,15 +115,17 @@ pub fn decode_body_with(body: &[u8], decrypt: Option<Decryptor<'_>>) -> Vec<Stri
     }
     let text = unmarked(&text);
     if let Some(links) = configs::links_of(&text) {
-        return links;
+        return wgconf::expand_vpn(links);
     }
-    text.replace("\r\n", "\n")
+    let lines = text
+        .replace("\r\n", "\n")
         .split('\n')
         .map(str::trim)
         // a `#` line is a comment, or says something of the list
         .filter(|line| !line.is_empty() && !line.starts_with('#') && !says_of_the_list(line))
         .map(str::to_string)
-        .collect()
+        .collect();
+    wgconf::expand_vpn(lines)
 }
 
 /// `text` without the mark some editors put before one.
@@ -637,10 +669,23 @@ fn fragment_label(raw: &str) -> String {
 /// What a line whose name is all caption is called: its host, or itself.
 fn unnamed(raw: &str) -> String {
     let bare = raw.split('#').next().unwrap_or(raw);
+    if let Some(Ok(line)) = native::parse_native(bare) {
+        return line.label().to_string();
+    }
     share::parse_vless(bare)
         .map(|line| line.label)
         .or_else(|_| share::parse_hy2(bare).map(|line| line.label))
         .unwrap_or_else(|_| bare.to_string())
+}
+
+/// The name of a line that is not read and holds keys: what stands after `#`,
+/// else its scheme alone.
+fn name_only(raw: &str) -> String {
+    let scheme = raw.split("://").next().unwrap_or("");
+    raw.rsplit_once('#')
+        .map(|(_, tag)| url_decode(tag).trim().to_string())
+        .filter(|tag| !tag.is_empty())
+        .unwrap_or_else(|| format!("{scheme}://\u{2026}"))
 }
 
 fn entry_id(sub_url: &str, label: &str, ordinal: usize) -> String {
@@ -676,6 +721,14 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
                 }
                 Err(e) => (Kind::Hysteria2, e.text(), label),
             }
+        } else if let Some(native) = native::parse_native(raw) {
+            match native {
+                Ok(line) => (Kind::of(&line), String::new(), line.label().to_string()),
+                Err(e) => (Kind::of_scheme(raw), e.text(), name_only(raw)),
+            }
+        } else if let Some(Err(why)) = raw.starts_with("vpn://").then(|| wgconf::links_of_vpn(raw))
+        {
+            (Kind::Unsupported, why.to_string(), name_only(raw))
         } else {
             let scheme = raw.split_once("://").map(|(s, _)| s).unwrap_or(raw);
             (

@@ -30,16 +30,22 @@ object ServerConfigs {
     /** The links of the servers in [text], or null when it is not a list of configs. */
     fun linksOf(text: String): List<String>? {
         val body = text.trim()
+        // Told apart first: its lines are never links, and one is a private key.
+        WgQuick.links(body)?.let { return it }
         val framed = (body.startsWith("{") && body.endsWith("}")) || (body.startsWith("[") && body.endsWith("]"))
         if (!framed) return YamlTree.entry(body, "proxies")?.let(::clashLinks)
         val root = runCatching { Json.parseToJsonElement(body) }.getOrNull() ?: return null
         val configs = (root as? JsonArray ?: listOf(root))
             .filterIsInstance<JsonObject>()
-            .filter { it["outbounds"] is JsonArray }
+            .filter(::isConfig)
         // Clash reads its config written as JSON too.
         if (configs.isEmpty()) return (root as? JsonObject)?.get("proxies")?.let(::clashLinks)
         return linksOf(configs.map(::readConfig))
     }
+
+    /** An Xray or a sing-box config: it has outbounds, or sing-box's endpoints with a WireGuard among them. */
+    private fun isConfig(config: JsonObject): Boolean =
+        config["outbounds"] is JsonArray || config.objects("endpoints").any { it.text("type").lowercase() == "wireguard" }
 
     /** The parts of a Clash config that say where traffic goes, or null when [text] is no such config. */
     internal fun clashConfig(text: String): JsonObject? {
@@ -59,24 +65,35 @@ object ServerConfigs {
      */
     private fun linksOf(configs: List<Config>): List<String> {
         val taken = configs.filter { it.servers.size == 1 }.mapTo(mutableSetOf()) { it.servers.single().link("") }
-        return configs.flatMap { config ->
+        // A name said once for a group stands in the link of each.
+        var length = 0
+        return configs.asSequence().flatMap { config ->
             val only = config.servers.singleOrNull()
-            if (only != null) return@flatMap listOf(only.link(config.described(config.remarks.ifEmpty { only.name })))
+            if (only != null) return@flatMap sequenceOf(only.link(config.described(config.remarks.ifEmpty { only.name })))
             var numbered = 0
-            config.servers.filter { taken.add(it.link("")) }.map { server ->
+            config.servers.asSequence().filter { taken.add(it.link("")) }.map { server ->
                 if (server.name.isNotEmpty()) return@map server.link(config.described(server.name))
                 numbered++
                 val number = if (config.remarks.isEmpty() || numbered == 1) "" else " $numbered"
                 server.link(config.described(config.remarks, number))
             }
-        }
+        }.takeWhile { link ->
+            length += link.length
+            length <= WgQuick.MAX_MADE_LINKS
+        }.toList()
     }
 
     /** The obfuscations of Hysteria 2 a link can say, and none. */
     private val OBFUSCATIONS = setOf("", "salamander", "gecko")
 
+    /** A server of a config, and the link of its kind. */
+    internal interface Listed {
+        val name: String
+        fun link(name: String): String
+    }
+
     /** [description] is Happ's `meta.serverDescription`, the caption under the server's name. */
-    private class Config(val remarks: String, val servers: List<Server>, val description: String) {
+    private class Config(val remarks: String, val servers: List<Listed>, val description: String) {
         /**
          * [name] and [number], with the caption as links carry it. The config's own goes before one
          * that [name] was written with.
@@ -109,19 +126,23 @@ object ServerConfigs {
         val direct = leavingHere(outbounds)
         val hops = outbounds.mapNotNull { it.xrayHop().takeIf { hop -> hop.isNotEmpty() && hop !in direct } }.toSet()
         val fragments = outbounds.mapNotNull { it.fragmenting() }.toMap()
-        val servers = outbounds.mapNotNull { outbound ->
+        fun leavesFromHere(outbound: JsonObject) = outbound.text("detour").let { it.isEmpty() || it in direct }
+        val servers = outbounds.flatMap { outbound ->
             when {
-                "protocol" in outbound ->
-                    if (outbound.xrayHop() in hops || outbound.text("tag") in hops) {
-                        null
-                    } else {
-                        xrayServer(outbound, fragments[outbound.xrayHop()])
-                    }
-                outbound.text("detour").let { it.isEmpty() || it in direct } -> singBoxServer(outbound)
-                else -> null
+                "protocol" in outbound -> when {
+                    outbound.xrayHop() in hops || outbound.text("tag") in hops -> emptyList()
+                    NativeConfigs.isXray(outbound) -> NativeConfigs.ofXray(outbound)
+                    else -> listOfNotNull(xrayServer(outbound, fragments[outbound.xrayHop()]))
+                }
+                !leavesFromHere(outbound) -> emptyList()
+                NativeConfigs.isSingBox(outbound) -> NativeConfigs.ofSingBox(outbound)
+                else -> listOfNotNull(singBoxServer(outbound))
             }
         }
-        return Config(config.text("remarks"), servers, captionOf(config))
+        val endpoints = config.objects("endpoints")
+            .filter { it.text("type").lowercase() == "wireguard" && leavesFromHere(it) }
+            .flatMap(NativeConfigs::ofSingBox)
+        return Config(config.text("remarks"), servers + endpoints, captionOf(config))
     }
 
     /**
@@ -169,7 +190,7 @@ object ServerConfigs {
     }
 
     /** What a tag says of its server: nothing, when it is the word every config uses. */
-    private fun nameOf(tag: String): String =
+    internal fun nameOf(tag: String): String =
         if (tag == "proxy" || listOf("proxy-", "proxy_", "bal-").any { tag.startsWith(it) }) "" else tag
 
     // Xray
@@ -381,7 +402,7 @@ object ServerConfigs {
     }
 
     /** Whether objects and arrays stand more than [levels] inside one another; it looks no further. */
-    private fun tooDeep(element: JsonElement, levels: Int): Boolean {
+    internal fun tooDeep(element: JsonElement, levels: Int): Boolean {
         val inner = when (element) {
             is JsonObject -> element.values
             is JsonArray -> element
@@ -391,7 +412,7 @@ object ServerConfigs {
     }
 
     /** [element] with the keys of every object in order. Only for one that is not [tooDeep]. */
-    private fun sorted(element: JsonElement): JsonElement = when (element) {
+    internal fun sorted(element: JsonElement): JsonElement = when (element) {
         is JsonObject -> JsonObject(element.keys.sorted().associateWith { sorted(element.getValue(it)) })
         is JsonArray -> JsonArray(element.map(::sorted))
         else -> element
@@ -458,7 +479,20 @@ object ServerConfigs {
     /** The links of a Clash config's `proxies`, or null when they are no list. */
     private fun clashLinks(proxies: JsonElement): List<String>? = (proxies as? JsonArray)
         ?.filterIsInstance<JsonObject>()
-        ?.mapNotNull { proxy -> clashServer(proxy)?.let { it.link(it.name) } }
+        ?.flatMap(::clashFound)
+        ?.map { it.link(it.name) }
+
+    private fun clashFound(proxy: JsonObject): List<Listed> = when {
+        saysNoLink(proxy) -> emptyList()
+        NativeConfigs.isClash(proxy) -> NativeConfigs.ofClash(proxy)
+        else -> listOfNotNull(clashServer(proxy))
+    }
+
+    /** Whether a proxy goes through another, or wears a disguise or a key that no link says. */
+    private fun saysNoLink(proxy: JsonObject): Boolean = proxy.text("dialer-proxy") !in setOf("", "DIRECT") ||
+        CLASH_DISGUISES.any { proxy.obj(it).isNotEmpty() } || proxy.obj("ech-opts").flag("enable") ||
+        proxy.obj("ss-opts").flag("enabled") || proxy.obj("realm-opts").flag("enable") ||
+        listOf("plugin", "certificate").any { proxy.text(it).isNotEmpty() }
 
     private fun clashServer(proxy: JsonObject): Server? {
         val protocol = when (proxy.text("type").lowercase()) {
@@ -468,14 +502,6 @@ object ServerConfigs {
             "ss" -> "ss"
             "hysteria2" -> "hysteria2"
             else -> return null
-        }
-        if (proxy.text("dialer-proxy") !in setOf("", "DIRECT")) return null
-        // What the server has to know of and a link does not say.
-        if (CLASH_DISGUISES.any { proxy.obj(it).isNotEmpty() } || proxy.obj("ech-opts").flag("enable") ||
-            proxy.obj("ss-opts").flag("enabled") || proxy.obj("realm-opts").flag("enable") ||
-            listOf("plugin", "certificate").any { proxy.text(it).isNotEmpty() }
-        ) {
-            return null
         }
         val encryption = if (protocol == "vless") vlessEncryption(proxy.text("encryption")) ?: return null else ""
         if (protocol == "hysteria2" && proxy.text("obfs").lowercase() !in OBFUSCATIONS) return null
@@ -582,7 +608,7 @@ object ServerConfigs {
 
     private class Server(
         val protocol: String,
-        val name: String,
+        override val name: String,
         val host: String,
         val port: Int,
         val credential: String,
@@ -604,7 +630,7 @@ object ServerConfigs {
         val noise: UdpNoise? = null,
         val tls: Tls?,
         val transport: Transport,
-    ) {
+    ) : Listed {
         /** A Shadowsocks link says neither a transport nor TLS, a VMess link no Reality. */
         fun canBeSaid(): Boolean = host.isNotEmpty() && when (protocol) {
             "ss" -> method.isNotEmpty() && tls == null && transport.type == "tcp" && transport.headerType.isEmpty()
@@ -613,7 +639,7 @@ object ServerConfigs {
         }
 
         @OptIn(ExperimentalEncodingApi::class)
-        fun link(name: String): String {
+        override fun link(name: String): String {
             if (protocol == "vmess") return vmessLink(name)
             val user = if (protocol == "ss") {
                 Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT).encode("$method:$credential".encodeToByteArray())
@@ -737,26 +763,26 @@ object ServerConfigs {
     /** The deepest XHTTP's settings are read: past the depth a link's `extra` is read at. */
     private const val MAX_XHTTP_DEPTH = 32
 
-    private fun JsonObject.obj(key: String): JsonObject = this[key] as? JsonObject ?: NOTHING
+    internal fun JsonObject.obj(key: String): JsonObject = this[key] as? JsonObject ?: NOTHING
 
-    private fun JsonObject.objects(key: String): List<JsonObject> =
+    internal fun JsonObject.objects(key: String): List<JsonObject> =
         (this[key] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 
     private fun scalar(value: JsonElement?): String =
         if (value is JsonPrimitive && value !is JsonNull) value.content.trim() else ""
 
-    private fun JsonObject.text(key: String): String = scalar(this[key])
+    internal fun JsonObject.text(key: String): String = scalar(this[key])
 
-    private fun JsonObject.flag(key: String): Boolean = text(key).lowercase() == "true"
+    internal fun JsonObject.flag(key: String): Boolean = text(key).lowercase() == "true"
 
     /** A list, or one text with commas in it. */
-    private fun JsonObject.texts(key: String): List<String> = when (val value = this[key]) {
+    internal fun JsonObject.texts(key: String): List<String> = when (val value = this[key]) {
         is JsonArray -> value.map(::scalar)
         else -> scalar(value).split(',').map { it.trim() }
     }.filter { it.isNotEmpty() }
 
     /** A port, or the first one of a range of them (`20000:30000`, `20000-30000`). */
-    private fun JsonObject.port(key: String): Int? =
+    internal fun JsonObject.port(key: String): Int? =
         texts(key).firstOrNull()?.takeWhile { it != ':' && it != '-' }?.toIntOrNull()?.takeIf { it in 1..65535 }
 
     /** The Host a transport asks for, in a field of its own or among its headers. */

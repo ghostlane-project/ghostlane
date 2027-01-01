@@ -1693,7 +1693,6 @@ jobs:
       OLCBOX_VERSION: ${{ needs.release_version.outputs.version }}
       OLCBOX_CRYPT_KEY_V1: ${{ secrets.OLCBOX_CRYPT_KEY_V1 }}
       CORE_OUT: ${{ github.workspace }}/out/linux
-      HEV_OUT: ${{ github.workspace }}/out/hev-linux
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The key reaches the step that signs with it and no other; a dry run
@@ -1726,9 +1725,9 @@ jobs:
           bash scripts/ext-module.sh fetch --platform desktop \
             --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl --target armv7-unknown-linux-musleabihf \
             "$RUNNER_TEMP/ext-module"
-      # The engine of the three targets and hev, built here from their sources:
-      # a release takes no program from a cache.
-      - name: Build the engines and hev
+      # The engine of the three targets, built here from its source: a release
+      # takes no program from a cache.
+      - name: Build the engines
         run: |
           set -euo pipefail
           sudo apt-get update -q
@@ -1825,9 +1824,9 @@ jobs:
             cli/dist/install.sh
 
   # How fast the engine just built is, beside three others and the release before
-  # (docs/speed.md): the table on the release's page. A measurement that fails
-  # leaves the page without its table; only a line that no longer works holds the
-  # release.
+  # (docs/speed.md): the table on the release's page. It holds the release when a
+  # line no longer works, when a number is worse than the release before or another
+  # engine has it, and when it could not be measured: run the failed jobs again then.
   speed:
     needs: [release_version, build-cli]
     if: ${{ !cancelled() && needs.build-cli.result == 'success' }}
@@ -3057,6 +3056,8 @@ jobs:
     # And only a run that signs: a dry run publishes nothing, and none of the
     # three publish jobs is reached in one.
     #
+    # And only one that is no slower than the release before (speed.yml).
+    #
     # And only a whole one: every build says success. A build GitHub drops
     # because no Mac came for it within a quarter of an hour is cancelled in the
     # run, yet !contains(needs.*.result, 'cancelled') let this job start (run
@@ -3074,7 +3075,7 @@ jobs:
       && needs.build-cli-router.result == 'success'
       && needs.build-android.result == 'success'
       && needs.build-ios.result == 'success'
-      && needs.speed.outputs.broken != 'true' }}
+      && needs.speed.result == 'success' }}
     concurrency:
       group: publish-${{ github.repository }}-${{ needs.release_version.outputs.nightly_tag }}
       cancel-in-progress: false

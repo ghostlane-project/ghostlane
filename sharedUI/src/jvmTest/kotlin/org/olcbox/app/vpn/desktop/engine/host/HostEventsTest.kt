@@ -111,6 +111,7 @@ class HostEventsTest {
         assertEquals("interface `eth9` does not exist", bind.message)
 
         assertEquals("eth0", events<HostEvent.Bound>().single().interfaceName)
+        assertEquals(listOf("tun0" to true, "tun0" to false), events<HostEvent.Tunnel>().map { it.interfaceName to it.taken })
         assertEquals(HostFailure.Usage, events<HostEvent.Failed>().first().code)
     }
 
@@ -159,8 +160,10 @@ class HostEventsTest {
         is HostEvent.Version -> "version"
         is HostEvent.CheckConfig -> "check_config"
         is HostEvent.Bound -> "bound"
+        is HostEvent.Tunnel -> "tunnel"
         is HostEvent.Warning -> "warning"
         is HostEvent.Ready -> "ready"
+        is HostEvent.Tunnel -> "tunnel"
         is HostEvent.SessionOpened -> "session_opened"
         is HostEvent.Log -> "log"
         is HostEvent.Answer -> event.question.word

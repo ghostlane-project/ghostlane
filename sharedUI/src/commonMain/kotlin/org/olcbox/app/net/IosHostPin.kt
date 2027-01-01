@@ -23,12 +23,16 @@ data class IosHostPin(val server: String, val unresolved: String) {
      *
      * HostPin.swift reads it from the head of the file, without parsing a
      * document that may carry a region's lists, resolves the name outside the
-     * tunnel and writes the address over the placeholder. The rest of
-     * [config] follows as it was written.
+     * tunnel and writes the address over the placeholder: a server's own
+     * quoted address, or the host of a WireGuard peer's `endpoint`. The rest
+     * of [config] follows as it was written.
      */
     fun handOver(config: String): String {
         require(config.startsWith("{\"") && config.endsWith("}")) { "core.json is a JSON object with members" }
-        require("\"${IosCore.HOST_PIN_PLACEHOLDER}\"" in config) { "core.json is not written for the placeholder" }
+        val server = IosCore.HOST_PIN_PLACEHOLDER
+        require("\"$server\"" in config || "\"endpoint\":\"$server:" in config) {
+            "core.json is not written for the placeholder"
+        }
         return head() + config.substring(1)
     }
 

@@ -1,0 +1,6 @@
+android | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeLinksTest.kt::anAmneziaLinkCarriesItsValuesInAnObjectOfTheirOwn | shared Kotlin, no engine on its path
+ios | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeLinksTest.kt::anAmneziaLinkCarriesItsValuesInAnObjectOfTheirOwn | shared Kotlin, no engine on its path
+macos | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeLinksTest.kt::anAmneziaLinkCarriesItsValuesInAnObjectOfTheirOwn | shared Kotlin, no engine on its path
+linux | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeLinksTest.kt::anAmneziaLinkCarriesItsValuesInAnObjectOfTheirOwn | shared Kotlin, no engine on its path
+windows | proven | sharedUI/src/commonTest/kotlin/org/olcbox/app/net/NativeLinksTest.kt::anAmneziaLinkCarriesItsValuesInAnObjectOfTheirOwn | shared Kotlin, no engine on its path
+cli | proven | cli/crates/gl-links/tests/native.rs::a_list_of_links_names_each_kind | the same cases as the app

@@ -86,10 +86,6 @@ ask_moment engine-killed
 # three probes, 30 s apart, before the daemon gives the dead core up
 sleep 100
 wait_up "after the engine was killed"
-pkill -9 -x ghostlane-hev || lk_die "no hev to kill"
-ask_moment hev-killed
-sleep 40
-wait_up "after hev was killed"
 
 world_server_down
 # three probes, 30 s apart, then the daemon gives the line up
@@ -110,7 +106,7 @@ ask_moment after
 # server's own services answering holds by the source address.
 python3 -I - "$WORK/known.json" <<'PY'
 import json, sys
-moments = "up switch engine-killed hev-killed server-down reconnected".split()
+moments = "up switch engine-killed server-down reconnected".split()
 json.dump([{"kind": "old-connection", "moment": m,
             "why": "a connection opened before the tunnel keeps its path"} for m in moments],
           open(sys.argv[1], "w"))
@@ -118,4 +114,4 @@ PY
 # What a container sends has no way while the kill switch holds: it is asked,
 # and must stay silent, but it is not carried.
 export THROUGH="http@user http@root http@chrome http@firefox sni@user sni@root tcp@user tcp@root"
-judge "up switch engine-killed hev-killed server-down reconnected" "connecting" "$WORK/known.json"
+judge "up switch engine-killed server-down reconnected" "connecting" "$WORK/known.json"

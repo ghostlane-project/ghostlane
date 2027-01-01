@@ -315,7 +315,13 @@ pub fn fragment_for(spec: &Spec) -> Option<&str> {
         Spec::Vmess(s) => (&s.fragment, s.tls.is_some()),
         Spec::Shadowsocks(s) => (&s.fragment, false),
         Spec::Socks(s) => (&s.fragment, false),
-        Spec::Hysteria2(_) => return None,
+        // QUIC, UDP and HTTP/2's own framing have no first bytes to cut, and
+        // no link of AnyTLS's says a fragment.
+        Spec::Hysteria2(_)
+        | Spec::Tuic(_)
+        | Spec::AnyTls(_)
+        | Spec::WireGuard(_)
+        | Spec::Masque(_) => return None,
     };
     fragment
         .as_deref()

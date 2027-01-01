@@ -1,0 +1,51 @@
+{
+  "about": "MASQUE over HTTP/3, at a path of its own, and the server's self-signed certificate pinned by the link",
+  "shape": "masque",
+  "since": "26.10.31",
+  "expect": "page",
+  "network": "udp",
+  "tls_name": "masque.example.com",
+  "link": "masque://user:PASSWORD123@127.0.0.1:{port}?security=tls&alpn=h3&sni=masque.example.com&path=%2Fmasque&pcs={pin}#interop-masque",
+  "mutant": {
+    "pointer": "/outbounds/0/streamSettings/masqueSettings/pass",
+    "value": "PASSWORD124"
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "masque",
+      "settings": {
+        "users": [
+          {
+            "email": "user",
+            "pass": "PASSWORD123"
+          }
+        ],
+        "address": [
+          "10.77.0.1/24"
+        ]
+      },
+      "streamSettings": {
+        "network": "masque",
+        "security": "tls",
+        "masqueSettings": {
+          "path": "/masque"
+        },
+        "tlsSettings": {
+          "alpn": [
+            "h3"
+          ],
+          "certificates": [
+            {
+              "certificateFile": "{cert_file}",
+              "keyFile": "{key_file}"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "udp": true
+}

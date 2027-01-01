@@ -18,8 +18,6 @@ import multiplatform_app.sharedui.generated.resources.desktop_mode_proxy
 import multiplatform_app.sharedui.generated.resources.desktop_mode_tunnel_linux
 import multiplatform_app.sharedui.generated.resources.desktop_mode_tunnel_mac
 import multiplatform_app.sharedui.generated.resources.desktop_mode_tunnel_windows
-import multiplatform_app.sharedui.generated.resources.desktop_routing_linux_rooms
-import multiplatform_app.sharedui.generated.resources.desktop_routing_unavailable
 import multiplatform_app.sharedui.generated.resources.dialog_import_config
 import multiplatform_app.sharedui.generated.resources.dialog_save_logs
 import multiplatform_app.sharedui.generated.resources.helper_installed
@@ -67,9 +65,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.ui.features.home.noticeText
 import org.olcbox.app.vpn.OlcrtcFailure
-import org.olcbox.app.vpn.LINUX_TUNNEL_ROOMS_ONLY
 import org.olcbox.app.vpn.MAC_TUNNEL_NEEDS_13
-import org.olcbox.app.vpn.WINDOWS_TUNNEL_CARRIES_ALL
 
 /**
  * The desktop app's own words. Its module cannot see this one's resources (the
@@ -154,8 +150,6 @@ internal val DESKTOP_MODE_TEXTS: Map<String, StringResource> = mapOf(
     "Only programs that follow the system proxy" to Res.string.desktop_mode_proxy,
     "All programs on this PC. Ghostlane restarts as administrator." to Res.string.desktop_mode_tunnel_windows,
     "All programs on this computer" to Res.string.desktop_mode_tunnel_linux,
-    WINDOWS_TUNNEL_CARRIES_ALL to Res.string.desktop_routing_unavailable,
-    LINUX_TUNNEL_ROOMS_ONLY to Res.string.desktop_routing_linux_rooms,
     "Not installed. Click to install" to Res.string.helper_not_installed,
     "Approve in System Settings › General › Login Items" to Res.string.helper_needs_approval,
     "Installed" to Res.string.helper_installed,

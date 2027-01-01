@@ -71,16 +71,18 @@ internal data class DaemonHold(
 )
 
 /**
- * hev's tun as the fifth daemon runs it (`tun`): fields, never a config. hev's
+ * A tunnel as the daemon is asked for it (`tun`): fields, never a config. With
+ * a [socksPort] it is hev in front of that port; without one it is the daemon's
+ * own utun, which the engine takes and serves itself (protocol 7). hev's
  * own config can name programs it runs as its tun goes up and down, and the
  * daemon runs hev as root, so the daemon writes that config itself from these
  * and refuses a request with a field it does not know, a script's above all.
  */
 internal data class DaemonTun(
-    /** The utun hev opens: the name the kill switch's block is written for. */
+    /** The utun: the name the kill switch's block is written for. */
     val interfaceName: String,
-    /** The SOCKS5 port on the loopback hev hands what it takes to. */
-    val socksPort: Int,
+    /** The SOCKS5 port on the loopback hev hands what it takes to; null for no hev. */
+    val socksPort: Int? = null,
     /** The login that port asks for; null for one that asks for none. */
     val login: SocksLogin? = null,
     val socksAddress: String = LOOPBACK,
@@ -88,7 +90,10 @@ internal data class DaemonTun(
     val ipv4: String = IPV4,
     /** Claimed so that no IPv6 leaves beside the tunnel (docs/dev/macos-tunnel-daemon.md, IPv6). */
     val ipv6: String? = IPV6,
-    /** hev answers the names asked of it with addresses of its own and asks the SOCKS port by name. */
+    /**
+     * hev answers the names asked of it with addresses of its own and asks the
+     * SOCKS port by name. Not said without hev: the core answers names itself.
+     */
     val mapDns: DaemonMapDns? = DaemonMapDns(),
     /**
      * Addresses and networks the tun keeps out of itself, each an address or
@@ -103,6 +108,11 @@ internal data class DaemonTun(
     companion object {
         const val LOOPBACK = "127.0.0.1"
         const val MTU = 1500
+        /**
+         * Without hev the engine reads the utun itself, a call for each packet: the largest there are cost it the
+         * fewest. On a Mac with an M1 an upload took 1.3 s of the processor for a GB, and 4.6 s with 9000.
+         */
+        const val OWN_MTU = 65535
         const val IPV4 = "172.19.0.1"
         const val IPV6 = "fdfe:dcba:9876::1"
     }
@@ -128,7 +138,8 @@ internal object TunnelDaemonProtocol {
      * Mirror of the daemon's `protocolVersion` history: 1 said nothing, 2 took
      * rule files (the verb that took them is gone), 3 points the system's resolver at the tun and holds the kill
      * switch's block, 4 runs a line's own program for the app, 5 runs hev, 6 holds
-     * the traffic with every tunnel ([DaemonHold.keep]).
+     * the traffic with every tunnel ([DaemonHold.keep]), 7 makes a utun of
+     * its own and hands it to the engine.
      */
     const val PROTOCOL_FIRST = 1
     const val PROTOCOL_HOLD = 3
@@ -155,7 +166,13 @@ internal object TunnelDaemonProtocol {
      */
     const val PROTOCOL_PASSING = 6
 
-    /** hev's tunnel. One line, as every request; the daemon reads only the fields named here. */
+    /**
+     * A `tun` with no `socks` and no `mapdns` is the daemon's own utun, and
+     * `take` over the same socket hands its descriptor to the engine.
+     */
+    const val PROTOCOL_OWN = 7
+
+    /** A tunnel, of either kind. One line, as every request; the daemon reads only the fields named here. */
     fun tunRequest(tun: DaemonTun): String =
         line(
             buildJsonObject {
@@ -166,15 +183,17 @@ internal object TunnelDaemonProtocol {
                     put("ipv4", tun.ipv4)
                     if (tun.ipv6 != null) put("ipv6", tun.ipv6)
                 }
-                putJsonObject("socks") {
-                    put("address", tun.socksAddress)
-                    put("port", tun.socksPort)
-                    if (tun.login != null) {
-                        put("username", tun.login.username)
-                        put("password", tun.login.password)
+                if (tun.socksPort != null) {
+                    putJsonObject("socks") {
+                        put("address", tun.socksAddress)
+                        put("port", tun.socksPort)
+                        if (tun.login != null) {
+                            put("username", tun.login.username)
+                            put("password", tun.login.password)
+                        }
                     }
                 }
-                if (tun.mapDns != null) {
+                if (tun.socksPort != null && tun.mapDns != null) {
                     putJsonObject("mapdns") {
                         put("address", tun.mapDns.address)
                         put("port", tun.mapDns.port)

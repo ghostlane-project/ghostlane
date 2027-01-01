@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The CLI's installer and package scripts (cli/packaging), as the Go program's
-# install_test.go held them: the tarball path installs the program, the engine
-# and hev from a mirror once the signature and the checksum verify, and refuses
+# install_test.go held them: the tarball path installs the program and the
+# engine from a mirror once the signature and the checksum verify, and refuses
 # a tampered sums file or tarball; --help works from a pipe; a mirror needs
 # --version; the package scripts leave the service alone on an upgrade and
 # stop it on a removal (systemd and OpenRC); the tarball path installs the
@@ -27,7 +27,7 @@ openssl pkey -in "$work/key.pem" -pubout -out "$work/pub.pem" 2>/dev/null
 
 # a tarball as the release makes one
 stage="$work/stage"; mkdir -p "$stage"
-for f in ghostlane ghostlane-engine ghostlane-hev; do
+for f in ghostlane ghostlane-engine; do
   printf '#!/bin/sh\necho %s 0.0.1\n' "$f" > "$stage/$f"; chmod 0755 "$stage/$f"
 done
 printf '[Unit]\nExecStart=/usr/bin/ghostlane run\n' > "$stage/ghostlane.service"
@@ -65,7 +65,7 @@ install_into() { # root dir, extra PATH dir, flags in place of --no-service
 # the tarball path
 r="$work/root1"; mkdir -p "$r"
 out="$(install_into "$r")" || { bad "install failed: $out"; }
-for f in ghostlane ghostlane-engine ghostlane-hev; do
+for f in ghostlane ghostlane-engine; do
   grep -q "echo $f" "$r/usr/local/bin/$f" 2>/dev/null || bad "$f not installed in /usr/local/bin"
 done
 grep -q '/usr/local/bin/ghostlane run' "$r/etc/systemd/system/ghostlane.service" 2>/dev/null || bad "the unit does not point at the installed program"

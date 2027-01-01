@@ -38,7 +38,7 @@ import org.olcbox.app.vpn.service.RustCore
 
 /**
  * Phase 2 end to end: the app's own OlcboxVpnService, switched onto the Rust core
- * (intent extra), establishes the tun, runs ghostlane-core behind hev, and carries a
+ * (intent extra), establishes the tun, has ghostlane-core serve it, and carries a
  * connection; then stops and lets go of the tun.
  *
  * No server of ours is needed: the test installs a core.json (RustCore.testConfig,
@@ -46,7 +46,7 @@ import org.olcbox.app.vpn.service.RustCore
  * 192.0.2.1 (TEST-NET-1, reachable nowhere) through a `freedom` with `redirect` to a
  * server this test runs on loopback. The fetch of 192.0.2.1:80 is made by the shell
  * (uid 2000), which the service's split-tunnel list sends through the tun: the answer
- * can only have come tun -> hev -> SOCKS (login) -> core -> redirect -> this server.
+ * can only have come tun -> core -> redirect -> this server.
  *
  * No carrier room: olcRTC is covered as far as phase 1 went (runtime object, stats).
  */
@@ -159,7 +159,8 @@ class RustCoreVpnE2ETest {
             assertEquals("the tun's login reaches the core", user, login?.username)
             """{"log":{"loglevel":"warning","access":"none"},
               "inbounds":[{"tag":"in","protocol":"socks","listen":"127.0.0.1","port":$port,
-                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":false}}],
+                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":false}},
+                {"tag":"tun","protocol":"tun"}],
               "outbounds":[{"tag":"direct","protocol":"freedom"},
                 {"tag":"loop","protocol":"freedom","settings":{"redirect":"127.0.0.1:${server.localPort}"}}],
               "routing":{"domainStrategy":"AsIs","rules":[{"type":"field","ip":["192.0.2.1"],"outboundTag":"loop"}]}}"""
@@ -307,7 +308,8 @@ class RustCoreVpnE2ETest {
         RustCore.testConfig = { port, _ ->
             """{"log":{"loglevel":"warning","access":"none"},
               "inbounds":[{"tag":"in","protocol":"socks","listen":"127.0.0.1","port":$port,
-                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":true}}],
+                "settings":{"auth":"password","accounts":[{"user":"$user","pass":"$pass"}],"udp":true}},
+                {"tag":"tun","protocol":"tun"}],
               "outbounds":[{"tag":"direct","protocol":"freedom"},
                 {"tag":"loop","protocol":"freedom","settings":{"redirect":"127.0.0.1:${echo.localPort}"}}],
               "routing":{"domainStrategy":"AsIs","rules":[{"type":"field","ip":["192.0.2.1"],"outboundTag":"loop"}]}}"""

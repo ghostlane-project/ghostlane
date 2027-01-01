@@ -90,9 +90,10 @@ config = json.load(open(sys.argv[1]))
 with socket.socket() as s:
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
-inbounds = config.get("inbounds") or []
+# The system's tunnel, in a config of the iPhone's, is nobody's to serve here.
+inbounds = [i for i in config.get("inbounds") or [] if i.get("protocol") != "tun"]
 if len(inbounds) != 1:
-    sys.exit("want one inbound, found %d" % len(inbounds))
+    sys.exit("want one inbound with a port, found %d" % len(inbounds))
 inbounds[0]["port"] = port
 json.dump(config, open(sys.argv[2], "w"))
 print(port)

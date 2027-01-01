@@ -1,9 +1,10 @@
 name: Speed
 
 # How fast the engine is beside three others, and beside the release before it (docs/speed.md). The release calls it
-# with the program it has just built, puts the table on its page and stops when a line no longer works; by hand it
-# measures a release that is out, in a fork as well, or a commit of the core against that release. No secret, nothing
-# written: the numbers are an artifact and the run's summary.
+# with the program it has just built, puts the table on its page and stops when a line no longer works or a number is
+# worse than the release before or another engine has it (barometer.py); by hand it measures a release that is out, in a
+# fork as well, or a commit of the core against that release. No secret, nothing written: the numbers are an artifact
+# and the run's summary.
 on:
   workflow_call:
     inputs:
@@ -11,10 +12,6 @@ on:
         description: The version whose program is in this run's Ghostlane-cli-linux
         type: string
         required: true
-    outputs:
-      broken:
-        description: true when a line another engine carries failed on this one
-        value: ${{ jobs.table.outputs.broken }}
   workflow_dispatch:
     inputs:
       version:
@@ -69,9 +66,9 @@ jobs:
       fail-fast: false
       matrix:
         # Each on a machine of its own, together no longer than one of them.
-        lines: ${{ fromJSON(inputs.lines && format('[{0}]', toJSON(inputs.lines)) || '["reality,plain", "lists,xhttp", "hysteria2,websocket", "grpc,trojan", "vmess,shadowsocks", "httpupgrade,relay"]') }}
+        lines: ${{ fromJSON(inputs.lines && format('[{0}]', toJSON(inputs.lines)) || '["reality,plain", "vpn,lists", "xhttp,hysteria2", "websocket,grpc", "trojan,vmess", "shadowsocks,httpupgrade,relay", "tuic,anytls", "wireguard,amneziawg,masque"]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -120,6 +117,19 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends coturn
           sudo systemctl disable --now coturn
 
+      # The server of the line "amneziawg". Its project publishes the source; Go holds that to its public list of sums.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        if: contains(matrix.lines, 'amneziawg')
+        with:
+          go-version: '1.26.5'
+          cache: false
+      - name: AmneziaWG's server
+        if: contains(matrix.lines, 'amneziawg')
+        run: |
+          set -euo pipefail
+          CGO_ENABLED=0 GOBIN="$RUNNER_TEMP/bin" go install -trimpath github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261221
+          sudo install "$RUNNER_TEMP/bin/amneziawg-go" /usr/local/bin/
+
       - name: Measure
         env:
           MEASURED: ${{ matrix.lines }}
@@ -130,12 +140,24 @@ jobs:
           sudo python3 -I scripts/speed/speed.py measure --engines engines \
             --ghostlane "$(find now -name ghostlane-engine -type f)" "${previous[@]}" \
             --lines "$MEASURED" --out results.json
+      # One measurement can be wrong: only what is worse in a second one, with nine tries, holds a release.
+      - name: Once more, what looks worse
+        run: |
+          set -euo pipefail
+          read -r lines engines < <(python3 -I scripts/speed/barometer.py --suspects results.json) || exit 0
+          previous=()
+          if [ -d before ]; then previous=(--previous before/ghostlane-engine); fi
+          sudo python3 -I scripts/speed/speed.py measure --engines engines \
+            --ghostlane "$(find now -name ghostlane-engine -type f)" "${previous[@]}" \
+            --lines "$lines" --only "$engines" --tries 9 --out again.json
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
           name: speed-numbers-${{ strategy.job-index }}
-          path: results.json
+          path: |
+            results.json
+            again.json
       # The settings every program got, and what it said.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
@@ -268,6 +290,9 @@ jobs:
           if [ -f programs/before ]; then previous=(--previous programs/before); fi
           sudo --preserve-env=GATE_JITSI_HOSTS,OLC_TLS_TEST_PIN python3 -I scripts/speed/speed.py measure --engines engines \
             --ghostlane programs/now "${previous[@]}" --lines olcrtc --out results.json
+          read -r lines engines < <(python3 -I scripts/speed/barometer.py --suspects results.json) || exit 0
+          sudo --preserve-env=GATE_JITSI_HOSTS,OLC_TLS_TEST_PIN python3 -I scripts/speed/speed.py measure --engines engines \
+            --ghostlane programs/now "${previous[@]}" --lines "$lines" --only "$engines" --tries 9 --out again.json
       - name: What the call said
         if: failure()
         run: scripts/gate-jitsi.sh logs 150
@@ -275,7 +300,9 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: speed-numbers-room
-          path: results.json
+          path: |
+            results.json
+            again.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
@@ -290,8 +317,6 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    outputs:
-      broken: ${{ steps.judge.outputs.broken }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -301,10 +326,15 @@ jobs:
           pattern: speed-numbers-*
           path: numbers
       # One part alone is unpacked without a folder of its own.
-      - run: if [ -f numbers/results.json ]; then mkdir numbers/only && mv numbers/results.json numbers/only/; fi
+      - run: if [ -f numbers/results.json ]; then mkdir numbers/only && mv numbers/*.json numbers/only/; fi
       - name: Against the release before
         id: judge
-        run: python3 -I scripts/speed/barometer.py numbers/*/results.json >> "$GITHUB_STEP_SUMMARY"
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          python3 -I scripts/speed/barometer.py --version "$VERSION" numbers/*/results.json --again numbers/*/again.json >> "$GITHUB_STEP_SUMMARY"
       - name: The table
         env:
           GH_TOKEN: ${{ github.token }}
@@ -325,3 +355,9 @@ jobs:
         with:
           name: speed-table
           path: table
+      # Last, so that the table and every try are there to look at.
+      - name: Nothing is broken, and nothing worse than it was
+        if: steps.judge.outputs.broken != 'false' || steps.judge.outputs.worse != 'false'
+        run: |
+          echo "::error title=Speed::a line no longer works, or a number is worse than the release before or another engine has it: see this run's summary and docs/speed.md"
+          exit 1

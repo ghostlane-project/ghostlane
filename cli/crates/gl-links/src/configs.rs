@@ -15,8 +15,12 @@ use crate::masks::{
     fragment_link_value, fragment_of_freedom, fragment_of_mask, mask_list, noise_of_mask, UdpNoise,
 };
 use crate::share::Relay;
-use crate::text::percent_encode;
-use crate::yaml;
+use crate::text::{percent_encode, MAX_MADE_LINKS};
+use crate::{wgconf, yaml};
+
+mod native;
+
+use native::Native;
 
 type Object = Map<String, Value>;
 
@@ -26,6 +30,10 @@ const OBFUSCATIONS: [&str; 3] = ["", "salamander", "gecko"];
 /// The links of the servers in `text`, or none when it is not a list of configs.
 pub fn links_of(text: &str) -> Option<Vec<String>> {
     let body = text.trim();
+    // Told apart first: its lines are never links, and one is a private key.
+    if let Some(links) = wgconf::links_of_conf(body, "") {
+        return Some(links);
+    }
     let framed = (body.starts_with('{') && body.ends_with('}'))
         || (body.starts_with('[') && body.ends_with(']'));
     if !framed {
@@ -36,7 +44,7 @@ pub fn links_of(text: &str) -> Option<Vec<String>> {
         other => {
             let object = into_object(other)?;
             // Clash reads its config written as JSON too.
-            if !matches!(object.get("outbounds"), Some(Value::Array(_))) {
+            if !is_config(&object) {
                 return clash_links(object.get("proxies")?);
             }
             vec![object]
@@ -44,13 +52,22 @@ pub fn links_of(text: &str) -> Option<Vec<String>> {
     };
     let configs: Vec<Config> = bodies
         .iter()
-        .filter(|config| matches!(config.get("outbounds"), Some(Value::Array(_))))
+        .filter(|config| is_config(config))
         .map(read_config)
         .collect();
     if configs.is_empty() {
         return None;
     }
     Some(links(&configs))
+}
+
+/// An Xray or a sing-box config: it has outbounds, or sing-box's endpoints
+/// with a WireGuard among them.
+fn is_config(object: &Object) -> bool {
+    matches!(object.get("outbounds"), Some(Value::Array(_)))
+        || objects(object, "endpoints")
+            .iter()
+            .any(|endpoint| lower(endpoint, "type") == "wireguard")
 }
 
 fn into_object(value: Value) -> Option<Object> {
@@ -64,6 +81,12 @@ fn into_object(value: Value) -> Option<Object> {
 /// these"); its servers are listed one by one, without those the list also
 /// names on their own.
 fn links(configs: &[Config]) -> Vec<String> {
+    // A name said once for a group stands in the link of each.
+    let mut length = 0;
+    let mut fits = |link: &String| {
+        length += link.len();
+        length <= MAX_MADE_LINKS
+    };
     let mut taken: HashSet<String> = configs
         .iter()
         .filter_map(|config| match config.servers.as_slice() {
@@ -75,11 +98,15 @@ fn links(configs: &[Config]) -> Vec<String> {
     for config in configs {
         if let [only] = config.servers.as_slice() {
             let name = if config.remarks.is_empty() {
-                &only.name
+                only.name()
             } else {
                 &config.remarks
             };
-            out.push(only.link(&config.described(name, "")));
+            let link = only.link(&config.described(name, ""));
+            if !fits(&link) {
+                return out;
+            }
+            out.push(link);
             continue;
         }
         let mut numbered = 0;
@@ -87,25 +114,63 @@ fn links(configs: &[Config]) -> Vec<String> {
             if !taken.insert(server.link("")) {
                 continue;
             }
-            if !server.name.is_empty() {
-                out.push(server.link(&config.described(&server.name, "")));
-                continue;
-            }
-            numbered += 1;
-            let number = if config.remarks.is_empty() || numbered == 1 {
-                String::new()
+            let named = if !server.name().is_empty() {
+                config.described(server.name(), "")
             } else {
-                format!(" {numbered}")
+                numbered += 1;
+                let number = if config.remarks.is_empty() || numbered == 1 {
+                    String::new()
+                } else {
+                    format!(" {numbered}")
+                };
+                config.described(&config.remarks, &number)
             };
-            out.push(server.link(&config.described(&config.remarks, &number)));
+            let link = server.link(&named);
+            if !fits(&link) {
+                return out;
+            }
+            out.push(link);
         }
     }
     out
 }
 
+/// A server of a config, of either sort of link.
+enum Found {
+    Shared(Box<Server>),
+    Native(Native),
+}
+
+impl Found {
+    fn name(&self) -> &str {
+        match self {
+            Found::Shared(server) => &server.name,
+            Found::Native(server) => &server.name,
+        }
+    }
+
+    fn link(&self, name: &str) -> String {
+        match self {
+            Found::Shared(server) => server.link(name),
+            Found::Native(server) => server.link(name),
+        }
+    }
+}
+
+fn shared(server: Option<Server>) -> Vec<Found> {
+    server
+        .into_iter()
+        .map(|server| Found::Shared(Box::new(server)))
+        .collect()
+}
+
+fn natives(servers: Vec<Native>) -> Vec<Found> {
+    servers.into_iter().map(Found::Native).collect()
+}
+
 struct Config {
     remarks: String,
-    servers: Vec<Server>,
+    servers: Vec<Found>,
     /// Happ's `meta.serverDescription`, the caption under the server's name.
     description: String,
 }
@@ -142,23 +207,36 @@ fn read_config(config: &Object) -> Config {
         .collect();
     let fragments: HashMap<String, String> =
         outbounds.iter().filter_map(|o| fragmenting(o)).collect();
-    let servers = outbounds
+    let unchained = |o: &Object| {
+        let detour = text(o, "detour");
+        detour.is_empty() || direct.contains(&detour)
+    };
+    let mut servers: Vec<Found> = outbounds
         .iter()
-        .filter_map(|o| {
+        .flat_map(|o| {
             if o.contains_key("protocol") {
                 if hops.contains(&xray_hop(o)) || hops.contains(&text(o, "tag")) {
-                    return None;
+                    Vec::new()
+                } else if native::is_xray(o) {
+                    natives(native::of_xray(o))
+                } else {
+                    shared(xray_server(o, fragments.get(&xray_hop(o))))
                 }
-                return xray_server(o, fragments.get(&xray_hop(o)));
-            }
-            let detour = text(o, "detour");
-            if detour.is_empty() || direct.contains(&detour) {
-                sing_box_server(o)
+            } else if !unchained(o) {
+                Vec::new()
+            } else if native::is_sing_box(o) {
+                natives(native::of_sing_box(o))
             } else {
-                None
+                shared(sing_box_server(o))
             }
         })
         .collect();
+    servers.extend(
+        objects(config, "endpoints")
+            .into_iter()
+            .filter(|o| lower(o, "type") == "wireguard" && unchained(o))
+            .flat_map(|o| natives(native::of_sing_box(o))),
+    );
     Config {
         remarks: text(config, "remarks"),
         servers,
@@ -759,9 +837,34 @@ fn clash_links(proxies: &Value) -> Option<Vec<String>> {
         .as_array()?
         .iter()
         .filter_map(Value::as_object)
-        .filter_map(clash_server)
-        .map(|server| server.link(&server.name));
+        .flat_map(clash_found)
+        .map(|server| server.link(server.name()));
     Some(links.collect())
+}
+
+/// Whether a proxy goes through another, or wears a disguise or a key that no
+/// link says.
+fn clash_unsayable(proxy: &Object) -> bool {
+    !matches!(text(proxy, "dialer-proxy").as_str(), "" | "DIRECT")
+        || CLASH_DISGUISES
+            .iter()
+            .any(|name| !obj(proxy, name).is_empty())
+        || flag(obj(proxy, "ech-opts"), "enable")
+        || flag(obj(proxy, "ss-opts"), "enabled")
+        || flag(obj(proxy, "realm-opts"), "enable")
+        || ["plugin", "certificate"]
+            .iter()
+            .any(|name| !text(proxy, name).is_empty())
+}
+
+fn clash_found(proxy: &Object) -> Vec<Found> {
+    if clash_unsayable(proxy) {
+        Vec::new()
+    } else if native::is_clash(proxy) {
+        natives(native::of_clash(proxy))
+    } else {
+        shared(clash_server(proxy))
+    }
 }
 
 /// Disguises the server has to know of and a link does not say.
@@ -796,21 +899,6 @@ fn clash_server(proxy: &Object) -> Option<Server> {
         "hysteria2" => "hysteria2",
         _ => return None,
     };
-    if !matches!(text(proxy, "dialer-proxy").as_str(), "" | "DIRECT") {
-        return None;
-    }
-    if CLASH_DISGUISES
-        .iter()
-        .any(|name| !obj(proxy, name).is_empty())
-        || flag(obj(proxy, "ech-opts"), "enable")
-        || flag(obj(proxy, "ss-opts"), "enabled")
-        || flag(obj(proxy, "realm-opts"), "enable")
-        || ["plugin", "certificate"]
-            .iter()
-            .any(|name| !text(proxy, name).is_empty())
-    {
-        return None;
-    }
     let encryption = match protocol {
         "vless" => vless_encryption(text(proxy, "encryption"))?,
         _ => String::new(),

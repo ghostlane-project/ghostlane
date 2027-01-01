@@ -555,6 +555,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().matching { it.name == "jvmTe
         rootProject.layout.projectDirectory.file("androidApp/src/main/kotlin/org/olcbox/app/AppActivity.kt"),
         rootProject.layout.projectDirectory.file("androidApp/src/main/kotlin/org/olcbox/app/QuickSettingsTileService.kt"),
         layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/vpn/ExpiryNotifier.kt"),
+        layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/vpn/service/engine/RustEngineSession.kt"),
         layout.projectDirectory.file("src/androidMain/kotlin/org/olcbox/app/ui/activities/QrScannerActivity.kt")
     ).withPropertyName("androidSystemSources").withPathSensitivity(PathSensitivity.RELATIVE)
     // The same for WindowsInstallerScriptTest and the script of the Windows installers.

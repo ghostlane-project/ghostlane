@@ -6,7 +6,7 @@
 # RustKillE2ETest, started by the debug receiver, on a VLESS REALITY line to
 # the official Xray server $XRAY_SERVER on the host), kept up for <minutes>
 # (120) under traffic: every minute twenty GETs of 256 KiB by the shell, each
-# a connection of its own through the tun, hev, the core and the line, and a
+# a connection of its own through the tun, the core and the line, and a
 # sample of `dumpsys meminfo` of the app's process.
 #
 # <out dir>/meminfo.csv holds the samples; <out dir>/summary.txt the curve and

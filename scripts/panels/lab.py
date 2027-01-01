@@ -58,9 +58,10 @@ DOMAIN = "panel.test"
 ROSPANEL_NET, ROSPANEL_ADDRESS = "10.77.77.0/24", "10.77.77.2"
 # The site a REALITY server stands in front of: TLS 1.3, and always reachable from GitHub's machines.
 REALITY_SITE = "github.com"
-NOT_CARRIED = {"tuic", "anytls", "naive", "hysteria", "wireguard", "amneziawg", "masque", "mtproto"}
+NOT_CARRIED = {"naive", "hysteria", "mtproto"}
 # The schemes the app opens; a panel's own lane of any other kind is one it leaves out.
-CARRIED_SCHEMES = {"vless", "vmess", "trojan", "ss", "hysteria2", "hy2", "socks", "socks5"}
+CARRIED_SCHEMES = {"vless", "vmess", "trojan", "ss", "hysteria2", "hy2", "socks", "socks5",
+                   "tuic", "anytls", "wireguard", "wg", "awg", "amneziawg", "vpn", "masque"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -157,6 +158,11 @@ class Api:
 
 def b64(text):
     return base64.b64encode(text.encode() if isinstance(text, str) else text).decode()
+
+
+def wireguard_keys():
+    """A WireGuard key pair in the base64 its configs write."""
+    return tuple(base64.b64encode(base64.urlsafe_b64decode(k + "=")).decode() for k in x25519())
 
 
 def x25519():
@@ -299,6 +305,25 @@ def s_ui(lab):
 # ---- 3x-ui (Xray) ----------------------------------------------------------------------------------------------------
 
 
+def amneziawg_server(subnet, third):
+    """The server block of 3x-ui's page: as it fills one in by itself ([third], version 3.1), or by its "AWG 2.0" preset."""
+    private, public = wireguard_keys()
+    return {
+        "privateKey": private, "publicKey": public, "subnetIp": subnet, "subnetCidr": 24, "primaryDns": "8.8.8.8",
+        "secondaryDns": "8.8.4.4", "externalInterface": "", "kernelMode": False, "ipv6Enabled": False, "ipv6Subnet": "",
+        "ipv6ExternalInterface": "", "jc": 4, "jmin": 50, "jmax": 200, "s1": 25, "s2": 41, "s3": 30, "s4": 16,
+        "i1": "<r 128>", "i2": "", "i3": "", "i4": "", "i5": "",
+        **({"h1": "100000000", "h2": "600000000", "h3": "1100000000", "h4": "1600000000",
+            "headerProtectionKey": wireguard_keys()[0], "contentPaddingAddition": "16-40", "rekeyAfterTime": "110-130",
+            "rekeyTimeout": "4-7", "rejectAfterTime": "170-230", "keepaliveTimeout": "10-15", "maxHandshakeAttempts": "20-35"}
+           if third else
+           {"h1": "100000000-100100000", "h2": "600000000-600100000", "h3": "1100000000-1100100000", "h4": "1600000000-1600100000",
+            "headerProtectionKey": "", "contentPaddingAddition": "", "rekeyAfterTime": "", "rekeyTimeout": "",
+            "rejectAfterTime": "", "keepaliveTimeout": "", "maxHandshakeAttempts": ""}),
+        "randomTrailers": third, "disableCookies": third,
+    }
+
+
 def three_x_ui(lab):
     host, image = f"3x-ui.{DOMAIN}", "ghcr.io/mhsanaei/3x-ui:latest"
     version = docker("3x-ui", image, "-p", "127.0.0.1:12053:2053", "-p", "127.0.0.1:12097:2096",
@@ -342,6 +367,17 @@ def three_x_ui(lab):
          {"network": "tcp", "security": "none"}),
         ("hysteria2", "hysteria", {"version": 2}, {"network": "hysteria", **tls("h3"), "hysteriaSettings": {"version": 2, "udpIdleTimeout": 60},
                                                   "finalmask": {"udp": [{"type": "salamander", "settings": {"password": "lab-obfs"}}]}}),
+        # What its page fills in for a new TUIC inbound, with the certificate's files.
+        ("tuic", "tuic", {"server": {
+            "certificate": "/certs/self.pem", "private_key": "/certs/self.key", "congestion_control": "bbr", "alpn": ["h3", "spdy/3.1"],
+            "udp_relay_mode": "native", "zero_rtt_handshake": True, "log_level": "info", "max_idle_time": 15,
+            "authentication_timeout": 3, "max_udp_relay_packet_size": 1500, "sni": ""}}, {}),
+        ("wireguard", "wireguard", {"mtu": 1420, "secretKey": wireguard_keys()[0], "peers": [], "subnetIp": "10.0.0.0",
+                                    "subnetCidr": 24}, {}),
+        ("amneziawg", "amneziawg", {"server": amneziawg_server("10.8.1.0", True)}, {}),
+        ("amneziawg-2", "amneziawg", {"server": amneziawg_server("10.8.2.0", False)}, {}),
+        ("masque", "masque", {"address": ["10.14.0.1/24", "fd14::1/64"]},
+         {"network": "masque", "masqueSettings": {"path": "/.well-known/masque/ip/*/*/"}, **tls("h3")}),
     ]
     ids = []
     for n, (tag, protocol, more, stream) in enumerate(kinds):
@@ -350,6 +386,10 @@ def three_x_ui(lab):
             "settings": {"clients": [], **more}, "streamSettings": stream,
             "sniffing": {"enabled": False, "destOverride": ["http", "tls"]}})
         ids.append(answer["obj"]["id"])
+        if protocol == "tuic":
+            # Its tuic link has no place for a certificate's pin. A seller whose certificate is one it signed
+            # itself gives the inbound a host that waives the check.
+            api("POST", "/panel/api/hosts/add", {"inboundIds": [ids[-1]], "remark": tag, "security": "same", "allowInsecure": True})
     ended = int(time.time()) - 86400
     for name, expiry in (("lab", lab.expires), ("lab-ended", ended)):
         api("POST", "/panel/api/clients/add", {"inboundIds": ids, "client": {
@@ -508,6 +548,9 @@ def rospanel(lab):
             refused.append(f"{tag}: {e}")
     if refused:
         raise LabError("; ".join(refused) + " | the catalogue: " + json.dumps(api("GET", "/v1/inbounds/catalog"))[:1500])
+    # Plain WireGuard has no line in a list: the customer downloads its file from their page.
+    wireguard = api("POST", "/v1/servers/0/inbounds", {"enabled": True, "name": "wireguard", "port": 24001 + len(kinds),
+                                                       "protocol": "wg"})["data"]["id"]
     people, ended = {}, int(time.time()) + 60
     for name, expiry in (("lab", lab.expires), ("lab-ended", ended)):
         people[name] = api("POST", "/v1/users", {"name": name, "data_limit": lab.total, "expire_at": expiry, "hwid_limit": 1})["data"]
@@ -531,6 +574,8 @@ def rospanel(lab):
         {"id": "second device", "add": address("lab"), "device": lab.second_phone, "expect": {"refused": "LimitReached"}},
         {"id": "ended", "add": address("lab-ended"), "device": lab.phone,
          "expect": {**expect, "expires": ended, "page": people["lab-ended"]["sub_url"]}},
+        # The file names no server: the app shows the host.
+        {"id": "wireguard file", "add": f"{address('lab')}/wg/{wireguard}.conf", "device": lab.phone, "expect": {}, "servers": [host]},
     ]}
 
 

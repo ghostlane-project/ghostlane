@@ -19,7 +19,7 @@ internal object DesktopNativeAssets {
     }
 
     /**
-     * hev.exe, for the Windows tun, staged beside the wintun.dll it loads (the
+     * hev.exe, for a Windows tun the engine's core does not serve, staged beside the wintun.dll it loads (the
      * two are looked up by the process's own directory). Both are copied only
      * when their bytes differ: Windows locks a program that runs.
      */

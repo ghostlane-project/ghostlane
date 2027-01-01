@@ -1,0 +1,32 @@
+{
+  "about": "WireGuard, with keys of no person: repeated bytes",
+  "shape": "wireguard",
+  "expect": "page",
+  "network": "udp",
+  "link": "wireguard://QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI%3D@127.0.0.1:{port}?publickey=JhzZzS6TX5wkVYdqgPAqTWeGuKuHfwcidzfKC1d78WE%3D&address=10.66.0.2%2F32&mtu=1420#interop-wireguard",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/peers/0/publicKey",
+    "value": "az1Xdi+LrbaUM/nG0GD4X15ca2gDqBbRQcB19jVBrRA="
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "wireguard",
+      "settings": {
+        "secretKey": "U1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1NTU1M=",
+        "mtu": 1420,
+        "peers": [
+          {
+            "publicKey": "EyxEK+AQ+9V+cmAzKKp25x/MwVA6riGTJ9FNnJmT9HI=",
+            "allowedIPs": [
+              "10.66.0.2/32"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "udp": true
+}

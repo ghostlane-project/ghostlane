@@ -17,10 +17,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.net.Amnezia
 import org.olcbox.app.net.HttpDisguise
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.PortHop
+import org.olcbox.app.net.RealityKeys
 import org.olcbox.app.net.Relay
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TlsSpec
@@ -177,6 +179,56 @@ class CoreInputVectorsTest {
                 put("host", spec.host); put("port", spec.port); put("tag", spec.tag)
                 spec.fragment?.let { put("fragment", it) }
             }
+            is OutboundSpec.Tuic -> {
+                put("kind", "tuic"); put("uuid", spec.uuid); put("password", spec.password)
+                put("host", spec.host); put("port", spec.port); put("tls", encode(spec.tls))
+                spec.congestion?.let { put("congestion", it) }
+                spec.udpRelayMode?.let { put("udpRelayMode", it) }
+                if (spec.zeroRtt) put("zeroRtt", true)
+                put("tag", spec.tag)
+            }
+            is OutboundSpec.AnyTls -> {
+                put("kind", "anytls"); put("password", spec.password); put("host", spec.host); put("port", spec.port)
+                put("tls", encode(spec.tls))
+                spec.reality?.let { keys ->
+                    putJsonObject("reality") {
+                        put("publicKey", keys.publicKey); put("shortId", keys.shortId)
+                        keys.spiderX?.let { put("spiderX", it) }
+                        keys.mldsa65Verify?.let { put("mldsa65Verify", it) }
+                    }
+                }
+                put("tag", spec.tag)
+            }
+            is OutboundSpec.WireGuard -> {
+                put("kind", "wireguard"); put("secretKey", spec.secretKey); put("host", spec.host); put("port", spec.port)
+                put("publicKey", spec.publicKey)
+                spec.preSharedKey?.let { put("presharedKey", it) }
+                putJsonArray("addresses") { spec.address.forEach { add(it) } }
+                putJsonArray("allowedIps") { spec.allowedIps.forEach { add(it) } }
+                spec.keepAlive?.let { if (it.first == it.last) put("keepalive", it.first) else put("keepalive", "${it.first}-${it.last}") }
+                spec.mtu?.let { put("mtu", it) }
+                if (spec.reserved.isNotEmpty()) putJsonArray("reserved") { spec.reserved.forEach { add(it) } }
+                putJsonArray("dns") { spec.dns.forEach { add(it) } }
+                spec.amnezia?.let { values ->
+                    putJsonObject("amnezia") {
+                        values.numbers.forEach { (name, number) -> number?.let { put(name, it) } }
+                        (values.types + values.packets + values.later).forEach { (name, text) -> text?.let { put(name, it) } }
+                        values.switches.forEach { (name, on) -> if (on) put(name, true) }
+                    }
+                }
+                put("tag", spec.tag)
+            }
+            is OutboundSpec.Masque -> {
+                put("kind", "masque"); put("host", spec.host); put("port", spec.port); put("tls", encode(spec.tls))
+                if (spec.path.isNotEmpty()) put("path", spec.path)
+                if (spec.authority.isNotEmpty()) put("authority", spec.authority)
+                if (spec.user.isNotEmpty()) put("user", spec.user)
+                if (spec.pass.isNotEmpty()) put("password", spec.pass)
+                if (spec.headers.isNotEmpty()) {
+                    putJsonObject("headers") { spec.headers.forEach { (name, value) -> put(name, value) } }
+                }
+                put("tag", spec.tag)
+            }
         }
     }
 
@@ -237,6 +289,35 @@ class CoreInputVectorsTest {
             login = o.getValue("login").let { if (it is JsonNull) null else login(it) },
             host = o.text("host"), port = o.number("port"), tag = o.text("tag"), fragment = optional(o, "fragment"),
         )
+        "tuic" -> OutboundSpec.Tuic(
+            uuid = o.text("uuid"), password = o.text("password"), host = o.text("host"), port = o.number("port"),
+            tls = tls(o.getValue("tls").jsonObject), tag = o.text("tag"), congestion = optional(o, "congestion"),
+            udpRelayMode = optional(o, "udpRelayMode"), zeroRtt = "zeroRtt" in o && o.flag("zeroRtt"),
+        )
+        "anytls" -> OutboundSpec.AnyTls(
+            password = o.text("password"), host = o.text("host"), port = o.number("port"),
+            tls = tls(o.getValue("tls").jsonObject), tag = o.text("tag"),
+            reality = o["reality"]?.jsonObject?.let { keys ->
+                RealityKeys(keys.text("publicKey"), keys.text("shortId"), optional(keys, "spiderX"), optional(keys, "mldsa65Verify"))
+            },
+        )
+        "wireguard" -> OutboundSpec.WireGuard(
+            secretKey = o.text("secretKey"), host = o.text("host"), port = o.number("port"), publicKey = o.text("publicKey"),
+            preSharedKey = optional(o, "presharedKey"), address = o.texts("addresses"), allowedIps = o.texts("allowedIps"),
+            keepAlive = o["keepalive"]?.jsonPrimitive?.content?.split('-')?.map { it.toInt() }?.let { it.first()..it.last() },
+            mtu = if ("mtu" in o) o.number("mtu") else null,
+            reserved = o["reserved"]?.jsonArray?.map { it.jsonPrimitive.int }.orEmpty(), dns = o.texts("dns"),
+            amnezia = o["amnezia"]?.jsonObject?.mapKeys { it.key.lowercase() }?.let { values ->
+                Amnezia.of { name -> values[name]?.jsonPrimitive?.content }.amnezia
+            },
+            tag = o.text("tag"),
+        )
+        "masque" -> OutboundSpec.Masque(
+            host = o.text("host"), port = o.number("port"), tls = tls(o.getValue("tls").jsonObject), tag = o.text("tag"),
+            path = optional(o, "path").orEmpty(), authority = optional(o, "authority").orEmpty(),
+            user = optional(o, "user").orEmpty(), pass = optional(o, "password").orEmpty(),
+            headers = o["headers"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content }.orEmpty(),
+        )
         else -> error("no kind $kind")
     }
 
@@ -253,6 +334,7 @@ class CoreInputVectorsTest {
         val own = o.getValue("own").jsonObject
         val ownPlan = when (val kind = own.text("kind")) {
             "tunnel" -> CoreInbound.Tunnel(own.number("port"), login(own.getValue("login")))
+            "system" -> CoreInbound.System(own.number("port"), login(own.getValue("login")))
             "proxy" -> CoreInbound.Proxy(
                 own.number("port"),
                 own.getValue("login").let { if (it is JsonNull) null else login(it) },
@@ -359,7 +441,9 @@ class CoreInputVectorsTest {
             runCatching {
                 val spec = spec(case.getValue("spec"))
                 val reference = File(references, "${case.text("reference")}.json").readText()
-                assertEquals(reference, CoreConfig.build(spec, login, socksPort = port), "the builder's config")
+                // The iPhone's core serves the tunnel itself.
+                val servesTunnel = case.text("reference").startsWith("ios-core-")
+                assertEquals(reference, CoreConfig.build(spec, login, socksPort = port, servesTunnel = servesTunnel), "the builder's config")
             }.exceptionOrNull()?.let { "${case.text("name")}: ${it.message?.take(4000)}" }
         }
         assertEquals(emptyList<String>(), failures)
@@ -401,6 +485,10 @@ class CoreInputVectorsTest {
                 val own = plan.own
                 if (own is CoreInbound.Tunnel && plan.lan == null) {
                     assertEquals(expected, CoreConfig.build(spec, own.login, verboseLogs = verbose, socksPort = own.port), "CoreConfig.build")
+                }
+                if (own is CoreInbound.System && plan.lan == null) {
+                    val built = CoreConfig.build(spec, own.login, verboseLogs = verbose, socksPort = own.port, servesTunnel = true)
+                    assertEquals(expected, built, "CoreConfig.build")
                 }
             }.exceptionOrNull()?.let { "${vector.text("name")}: ${it.message?.take(4000)}" }
         }

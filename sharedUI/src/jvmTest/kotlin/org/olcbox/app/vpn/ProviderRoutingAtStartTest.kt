@@ -25,13 +25,27 @@ class ProviderRoutingAtStartTest {
     @Test
     fun theDesktopStartAndItsChangeOfLineReadTheListsPlan() {
         assertTrue(
-            "saved.tunnelRouting(active, desktopRoutingModes(), providerSets::ready)" in desktop,
-            "the desktop's full start no longer reads tunnelRouting with the modes the desktop offers and the sets kept here"
+            "saved.tunnelRouting(active, ready = providerSets::ready)" in desktop,
+            "the desktop's full start no longer reads tunnelRouting with the sets kept here"
         )
         assertTrue(
-            "locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes(), providerSets::ready)" in desktop,
+            "locationsRepository.getBundle().tunnelRouting(active, ready = providerSets::ready)" in desktop,
             "a line changed behind the tun no longer reads tunnelRouting"
         )
+    }
+
+    /**
+     * The rules act in every mode of every desktop, so the window says what the list's rules do in every mode, and
+     * the routing page is open in every mode: a line of it that is missing would hide that a part goes directly.
+     */
+    @Test
+    fun theWindowSaysWhatTheListsRulesDoInEveryMode() {
+        val window = File("../desktopApp/src/main/kotlin/main.kt").readText()
+        assertEquals(
+            2, Regex("""providerRoutingCard = listRoutingCard,\n""").findAll(window).count(),
+            "the first screen and the settings each show the list's rules, with no condition on the mode"
+        )
+        assertFalse("routingUnavailableReason" in window, "the routing page is closed in some mode of a desktop")
     }
 
     /** The user's routing alone is read for the rooms' DTLS choice and for how much the log says, and for nothing a session routes by. */

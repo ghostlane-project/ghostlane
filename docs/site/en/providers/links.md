@@ -10,7 +10,7 @@ A parameter that is not on this page is not read: the app connects without it. T
 <scheme>://<user or password>@<server>:<port>?<parameter>=<value>&<parameter>=<value>#<name>
 ```
 
-- Write the scheme in small letters. The names of the parameters are read in any case: `serviceName`, `servicename`.
+- Write the scheme in small letters. The names of the parameters are read in any case: `serviceName`, `servicename`. In the links of TUIC, AnyTLS, WireGuard and MASQUE `-` and `_` in a name are also the same, or left out: `udp_relay_mode`, `udp-relay-mode`.
 - Percent-encode the name and the values. In them `+` is read as a space: write `%2B`.
 - In a password before `@` write `#` as `%23`, `?` as `%3F` and `%` as `%25`. `+` stays a plus there.
 - The server is an address or a domain. IPv6 goes in brackets: `[2001:db8::1]`. The app looks a domain up before it connects, and uses it as the TLS name and the `Host` where the link names none.
@@ -134,6 +134,114 @@ socks5://<user>:<password>@<server>:1080#DE
 
 The login may be left out, or be the base64 of `user:password`. The app does not encrypt what goes to a SOCKS5 server and says so on its card, and Smart connect never picks one by itself.
 
+## TUIC
+
+```text
+tuic://<uuid>:<password>@<server>:443?congestion_control=bbr&udp_relay_mode=native&sni=example.com#DE · TUIC
+```
+
+TUIC version 5, always over TLS on QUIC. The port has to be written.
+
+| Parameter | What to write | If you leave it out |
+| --- | --- | --- |
+| `congestion_control` (or `congestion_controller`, `congestion`) | `bbr`, `cubic` or `new_reno` | `bbr` |
+| `udp_relay_mode` | How UDP goes: `native`, QUIC datagrams, or `quic`, a stream for each packet | `native` |
+| `zero_rtt_handshake` (or `reduce_rtt`, `zero_rtt`) | `1`: send early data, for a server that asks for it | No early data |
+| `sni` (or `peer`) | The TLS name | The server's own domain |
+| `alpn` | Several through a comma | `h3` |
+| `allow_insecure` (or `insecure`, `skip_cert_verify`) | `1` does not check the certificate. Ignored beside `pcs` or `vcn` | The certificate is checked |
+| `pcs` | The SHA-256 of a certificate of your own, as in VLESS | No pin |
+| `vcn` | The names the certificate may be for, as in VLESS | The `sni` |
+| `security` | `tls` or nothing | TLS |
+
+The UUID may be written without its hyphens. A link of version 4 (a token and no UUID) is listed and says why when it is connected.
+
+## AnyTLS
+
+```text
+anytls://<password>@<server>:443/?sni=example.com&fp=chrome#DE · AnyTLS
+```
+
+Over TCP, with TLS or REALITY. Without a port it is 443.
+
+| Parameter | What to write | If you leave it out |
+| --- | --- | --- |
+| `security` | `tls` or `reality` | Reality where the link has `pbk`, otherwise TLS |
+| `sni` (or `peer`) | The TLS name. Reality does not connect without it | The server's own domain |
+| `fp` | The browser the TLS hello looks like, as in VLESS | `chrome` |
+| `alpn` | Over TLS | Nothing from the link |
+| `insecure` (or `allowInsecure`, `skip_cert_verify`) | `1` does not check the certificate. Not with Reality; ignored beside `pcs` | The certificate is checked |
+| `pcs` | The SHA-256 of a certificate of your own, over TLS | No pin |
+| `pbk`, `sid`, `spx`, `pqv` | For Reality, as in VLESS | There is no Reality |
+
+## WireGuard and AmneziaWG
+
+```text
+wireguard://<private key>@<server>:51820?publickey=<server key>&address=10.0.0.2%2F32&allowedips=0.0.0.0%2F0%2C%3A%3A%2F0#DE · WireGuard
+```
+
+`wg://`, `awg://` and `amneziawg://` are the same. The port has to be written. Keys are base64 (percent-encoded or not) or 64 hex digits.
+
+A whole `.conf` file can also stand in the link, as panels that serve the INCY app write it:
+
+```text
+amneziawg://<the whole .conf in base64>#DE · AmneziaWG
+```
+
+All four schemes take this form. The base64 is the URL-safe or the standard one, with or without `=`. The file is read as a [`.conf` file](../guide/add-servers.md#a-conf-file-and-a-vpn-key) is, and the name after `#` is the server's. A file with several `[Peer]`s names them as a `vpn://` key does.
+
+A list that writes one WireGuard or AmneziaWG server twice, for example as a link and as a `vpn://` key, shows it once, under the first name. It is one server when the private key, the server's key, the preshared key, the address and port it is dialled at, `reserved` and the AmneziaWG values are the same. The tunnel address, DNS, MTU, keepalive and allowed IPs may differ.
+
+| Parameter | What to write | If you leave it out |
+| --- | --- | --- |
+| `publickey` (or `peer_public_key`) | The server's public key. Required | The server does not connect |
+| `presharedkey` (or `pre_shared_key`, `psk`) | The preshared key | None |
+| `address` (or `ip`, `local_address`) | The device's addresses in the tunnel, through a comma: one IPv4 and one IPv6 are used | The app's own |
+| `dns` | Addresses of the resolvers to ask through the tunnel, through a comma, up to 8. Names are passed over | Nothing from the link |
+| `mtu` | 1280 to 1420; a value outside is brought to the nearer end | 1420 |
+| `keepalive` (or `persistentkeepalive`, `persistent_keepalive`) | Seconds, or a range such as `22-30` | No keepalive |
+| `reserved` | Three bytes, `1,2,3`, or their base64 | None |
+| `allowedips` | What goes into the tunnel, through a comma, up to 256 | Everything |
+
+A link with any of the following that changes something is an AmneziaWG server. The values are the server's: write them as it has them.
+
+| Parameter | What to write |
+| --- | --- |
+| `jc`, `jmin`, `jmax` | Junk packets: how many, and their smallest and largest size |
+| `s1` to `s4` | Padding of the messages |
+| `h1` to `h4` | The message types: a number or a range `from-to` |
+| `i1` to `i5` | The packets sent before the handshake, in AmneziaWG's notation, percent-encoded |
+| `headerprotectionkey` | 32 bytes in base64. Then `s1` to `s4` are 12 or more each |
+| `contentpaddingaddition` | Bytes: a number or a range |
+| `rekeyaftertime`, `rekeytimeout`, `rejectaftertime`, `keepalivetimeout` | Seconds: a number or a range |
+| `maxhandshakeattempts` | A number or a range |
+| `randomtrailers`, `disablecookies` | `1`, `true`, `on` or `yes` to switch on |
+
+A value that cannot be read leaves the server listed, and it says why when it is connected.
+
+A `vpn://` link holds a `.conf` or AmneziaVPN's own key: see [add your servers](../guide/add-servers.md#a-conf-file-and-a-vpn-key).
+
+## MASQUE
+
+```text
+masque://<user>:<password>@<server>:443?sni=example.com&alpn=h3#DE · MASQUE
+```
+
+The MASQUE that Xray serves, always over TLS. The port has to be written, and the login may be left out. The user name cannot hold a `:`.
+
+| Parameter | What to write | If you leave it out |
+| --- | --- | --- |
+| `alpn` | `h3`, over UDP, or `h2` alone, over TCP | `h3` |
+| `sni` (or `peer`) | The TLS name | The server's own domain |
+| `path` | The request's path, beginning with `/` | The app's own |
+| `host` | The request's `Host` | The TLS name |
+| `headers` | A JSON object of texts, percent-encoded, up to 64 of them. Not `Host` or `Capsule-Protocol` | None |
+| `allowInsecure` (or `insecure`) | `1` does not check the certificate. Ignored beside `pcs` | The certificate is checked |
+| `pcs` | The SHA-256 of a certificate of your own | No pin |
+| `security` | `tls` or nothing | TLS |
+
+`security=warp`, Cloudflare WARP's MASQUE, is listed and does not connect.
+
 ## The first packet in pieces
 
 `fragment` sends the first packet of the connection in several pieces. Some filters read the server's name in it and close the connection; whether pieces help depends on the network, so try it on the one your customers use before you send it to all.
@@ -155,7 +263,7 @@ For example `fragment=100,10,tlshello`. VLESS, Trojan, Shadowsocks and SOCKS5 li
 
 ## What the customer sees
 
-- **Certificate not checked**: the link turns the check off (`allowInsecure=1` or `insecure=1`) and gives no pin and no `vcn`.
+- **Certificate not checked**: the link turns the check off (`allowInsecure=1`, `insecure=1` or `allow_insecure=1`) and gives no pin and no `vcn`.
 - **Not encrypted**: SOCKS5, or VLESS with `security=none` and no VLESS Encryption.
 
 ## What is not read
@@ -166,6 +274,10 @@ The app connects without these, so a server that insists on one of them does not
 | --- | --- |
 | `ech` | TLS connects without ECH |
 | `noises` outside Hysteria2 | Not applied |
+| `disable_sni`, `heartbeat` of TUIC, `fp` of TUIC and MASQUE | Not applied |
+| `vcn` of AnyTLS and MASQUE | The certificate is checked against the `sni` |
+| `type` of AnyTLS | It runs over TCP |
+| AnyTLS's idle session settings | The app's own are used |
 
 What the app knows it cannot do, it does not try: the server is listed and says why when it is connected. So it is with another `headerType`, an `extra` that is not a JSON object, a pin or a `pqv` that is not one, another mask in `fm` (Salamander over XHTTP with `alpn=h3` too), `type=kcp` and other unknown transports.
 

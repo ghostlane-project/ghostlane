@@ -88,7 +88,12 @@ internal class HostRoom(
         if (ruled !== request) log(HandedRouting.LEFT_OUT)
         val geodataDir = if (HostRoomSession.blockedOnly(ruled)) runBlocking { HostGeodata.refilterDir() } else setsDir
         val session = HostRoomSession.text(ruled, bind, geodataDir, guestStore())
+        val tunnel = request.tunnel?.newRun()
         return object : RoomLaunch {
+            override fun heard(line: String) {
+                tunnel?.invoke(HostEvents.parse(line))
+            }
+
             override val provider: String = OlcRtcProvider.desktopProviderArg(request.location.bypassProvider)
             override fun config(): String = session
             override fun args(configPath: Path): List<String> =
@@ -112,7 +117,7 @@ internal class HostRoom(
         }
         // The program serves no SOCKS port without a login: the manager gives the line one.
         check(request.socksUser.isNotBlank() && request.socksPass.isNotBlank()) { "$MODULE_NAME needs a login on its SOCKS port" }
-        val session = HostRoomSession.text(request.copy(front = null), bind, null)
+        val session = HostRoomSession.text(request.copy(front = null, tunnel = null), bind, null)
         val state = stateDir().also { Files.createDirectories(it) }
         return object : RoomLaunch {
             override val provider: String = OlcRtcProvider.desktopProviderArg(request.location.bypassProvider)
@@ -164,14 +169,20 @@ internal object HostRoomSession {
     fun text(request: RoomRequest, bind: String?, geodataDir: String? = null, guestStore: String? = null): String {
         val roomLogin = SocksLogin(request.socksUser, request.socksPass)
         val core = request.front?.let { front ->
-            val plan = CoreInbound.Plan(CoreInbound.Proxy(front.port, front.login))
+            val plan = CoreInbound.Plan(HostSession.own(front.port, front.login, request.tunnel))
             val refilterDat = geodataDir != null && blockedOnly(request)
             CoreRoomFront.refusal(plan, roomLogin, front.routing, refilterDat = refilterDat)?.let {
                 throw IllegalStateException("${HostSession.REFUSED}: $it")
             }
             CoreRoomFront.build(plan, roomLogin, front.routing, front.geodata, front.verboseLogs, refilterDat = refilterDat)
         }
-        return HostSession.text(core = core, room = half(request, roomLogin, fronted = core != null, guestStore).toString(), bind = bind, geodataDir = geodataDir)
+        return HostSession.text(
+            core = core,
+            room = half(request, roomLogin, fronted = core != null, guestStore).toString(),
+            bind = bind,
+            geodataDir = geodataDir,
+            tunnel = request.tunnel?.takeIf { core != null },
+        )
     }
 
     /**

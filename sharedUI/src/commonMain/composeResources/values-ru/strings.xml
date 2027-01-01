@@ -108,8 +108,6 @@
     <string name="desktop_mode_tunnel_linux">Все программы на этом компьютере</string>
     <string name="desktop_mode_tunnel_mac">Все программы на этом Mac</string>
     <string name="desktop_mode_tunnel_windows">Все программы на этом ПК. Ghostlane перезапустится от имени администратора.</string>
-    <string name="desktop_routing_linux_rooms">В туннеле Linux маршрутизация работает для комнат olcRTC. С другими серверами весь трафик идёт через туннель.</string>
-    <string name="desktop_routing_unavailable">Туннель Windows пропускает весь трафик. Маршрутизация работает в режиме прокси.</string>
     <string name="detail_all_traffic">Все приложения и системный трафик</string>
     <string name="detail_exit">Выход</string>
     <string name="detail_not_routed">Мимо VPN</string>
@@ -490,7 +488,7 @@
     <string name="show_password">Показать пароль</string>
     <string name="show_system_apps">Показывать системные</string>
     <string name="session_moved_to">Сервер перестал отвечать. Переключились на %1$s</string>
-    <string name="hysteria2_blocked_switched">Hysteria2 в этой сети не работает. Переключено на %1$s.</string>
+    <string name="udp_blocked_switched">%1$s в этой сети не работает. Переключено на %2$s.</string>
     <string name="connect_failed_because">Не удалось подключиться: %1$s</string>
     <string name="smart_blocked_checking">%1$s здесь заблокирован, проверяем %2$s…</string>
     <string name="smart_checking">Проверяем %1$s…</string>
@@ -627,6 +625,9 @@
     <string name="wire_https">Выглядит как обычный HTTPS</string>
     <string name="wire_hysteria2">замаскированный QUIC поверх UDP</string>
     <string name="wire_relay">QUIC через ретранслятор</string>
+    <string name="wire_quic">QUIC поверх UDP</string>
+    <string name="wire_wireguard">WireGuard поверх UDP</string>
+    <string name="wire_amneziawg">замаскированный WireGuard поверх UDP</string>
     <string name="wire_olcrtc">Выглядит как медиасессия %1$s</string>
     <string name="wire_open">прокси без шифрования</string>
     <string name="wire_reality">Выглядит как TLS-рукопожатие с настоящим сайтом</string>

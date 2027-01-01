@@ -17,7 +17,7 @@ scenarios S0 to S7, their limits and the report format are the engine's: `docs/g
 | `resolve` | the engine commit, the mode and the legs | none |
 | `unit` | `go test -race ./...` of the engine, default and lean builds | none |
 | `suite` | the engine's own clients (`cli` and `mobile` flavours), one leg per provider: `jitsi`, `mtslink` | live |
-| `fakes` | the shipped `ghostlane-engine` (client `rust`) against fake SaluteJazz, VK Calls, MTS Link, DION and Kontur Talk | none |
+| `fakes` | the shipped `ghostlane-engine` (client `rust`) against fake SaluteJazz, VK Calls, MTS Link, DION, Kontur Talk and Telemost | none |
 | `rust_live` | the shipped `ghostlane-engine` in live rooms, S0 to S3: `dion`, `ktalk`, `vkteams`, `bitrix24`; `ktalk` also runs S8R, the relay cell, on a second build with a test relay | live |
 | `panels` | the newest S-UI, 3x-ui, Remnawave, RosPanel and Marzban, each with a customer, and a test subscription on ProofKit: the app reads the list as the panel was told, and a page comes through its servers ([The panels](#the-panels)) | none |
 | `verdict` | merges the reports, compares with the previous release, leak-checks, uploads `Ghostlane-gate-report`, decides | none |
@@ -25,10 +25,11 @@ scenarios S0 to S7, their limits and the report format are the engine's: `docs/g
 The Go engine pinned in `scripts/cores-pins.sh` is what the server side runs; no app ships
 it. What ships is checked by `fakes` and `rust_live`.
 
-Four providers are walked only when a manual run names them, because their legs cannot pass
-for a reason no release fixes: `telemost` (guests' streams carry a trickle,
-[olcrtc#58](https://github.com/ghostlane-project/olcrtc/issues/58)), `wbstream` (answers
-every join 401), `salutejazz` (no anonymous rooms) and `vkcalls` (no guests).
+Four providers are walked only when a manual run names them. Three of them cannot pass for a
+reason no release fixes: `wbstream` (answers every join 401), `salutejazz` (no anonymous
+rooms) and `vkcalls` (no guests). `telemost` carries again since the engine says of few frames
+that they are keyframes ([olcrtc#113](https://github.com/ghostlane-project/olcrtc/pull/113)),
+and joins the release's legs once lists hand out its rooms again.
 
 ## When it runs
 
@@ -78,7 +79,7 @@ too.
   them, `engine_ref` gates another engine commit than the pin. Pick transports every chosen
   provider carries, or the engine refuses the plan. `videochannel` runs only when named.
 - **Rust live legs.** The workflow `gate-rust-live.yml`, **Run workflow**, with `providers`
-  (`dion`, `ktalk`, `vkteams`, `bitrix24`, `jitsi`, `salutejazz`, `vkcalls`, `mtslink`) and,
+  (`dion`, `ktalk`, `vkteams`, `bitrix24`, `jitsi`, `telemost`, `salutejazz`, `vkcalls`, `mtslink`) and,
   if wanted, `pin`. It joins live rooms at once, on GitHub's runners.
 - **Fakes.** The workflow `gate-fakes.yml`, with `pin=<sha>` for another core commit.
 - **The panels.** The workflow `panels.yml`, **Run workflow**, on the branch to check.
@@ -96,6 +97,19 @@ limit, and opens every kind of server the panel has. Then:
    through every server. The same config with its server's address changed to one where nobody
    is must bring nothing.
 
+The kinds the app opens include TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE:
+
+| Panel | Of these, what the run opens | How the app is given it |
+| --- | --- | --- |
+| S-UI | TUIC, AnyTLS | lines of the list, with the pin of its own certificate |
+| 3x-ui | TUIC, WireGuard, AmneziaWG, MASQUE (it has no AnyTLS) | lines of the list; AmneziaWG as a `vpn://` line |
+| RosPanel | plain WireGuard | a `.conf` from the customer's page, added as a list of its own |
+| Remnawave, Marzban | none | their lists have no line for any of these |
+
+- **A 3x-ui TUIC server with a certificate it signed itself** needs a host with "allow insecure": the
+  panel's `tuic://` line carries no pin.
+- **AmneziaWG** is opened twice on 3x-ui: as its page fills a new server in, which is version 3.1,
+  and by its 2.0 preset. RosPanel gives this app no AmneziaWG and no AnyTLS line.
 - **A kind of server the app does not open** is in `NOT_CARRIED` (`lab.py`), and the app has to
   count its lines as left out. When the app learns one, take it off that list: from then on its
   server is dialled like the others.

@@ -161,6 +161,10 @@ internal fun OutboundSpec.routerLabel(): String = when (this) {
     is OutboundSpec.Shadowsocks -> listOf("Shadowsocks", method)
     is OutboundSpec.Vmess -> listOf("VMess", transport.routerLabel())
     is OutboundSpec.Socks -> listOf("SOCKS5")
+    is OutboundSpec.Tuic -> listOf("TUIC")
+    is OutboundSpec.AnyTls -> listOf("AnyTLS", if (reality != null) "Reality" else "TLS")
+    is OutboundSpec.WireGuard -> listOf(if (obfuscated) "AmneziaWG" else "WireGuard")
+    is OutboundSpec.Masque -> listOf("MASQUE", if (overTcp) "HTTP/2" else "HTTP/3")
 }.filter { it.isNotBlank() }.joinToString(" · ")
 
 private fun TransportSpec.routerLabel(): String = when (this) {

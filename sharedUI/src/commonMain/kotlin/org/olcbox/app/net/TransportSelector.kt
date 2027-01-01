@@ -22,6 +22,12 @@ enum class TransportKind {
     Trojan,
     Shadowsocks,
     Vmess,
+    Tuic,
+    AnyTls,
+    WireGuard,
+    /** WireGuard with AmneziaWG's parameters that change what goes on the wire. */
+    AmneziaWG,
+    Masque,
     /** A plain SOCKS5 proxy: nothing on the way to it is encrypted. */
     Socks,
     /**
@@ -43,6 +49,11 @@ enum class TransportKind {
         Trojan -> "Trojan"
         Shadowsocks -> "Shadowsocks"
         Vmess -> "VMess"
+        Tuic -> "TUIC"
+        AnyTls -> "AnyTLS"
+        WireGuard -> "WireGuard"
+        AmneziaWG -> "AmneziaWG"
+        Masque -> "MASQUE"
         Socks -> "SOCKS5"
         Relay -> "Relay"
         Olcrtc -> "olcRTC"
@@ -57,6 +68,15 @@ fun LocationConfig.transportKind(): TransportKind = when (kind) {
     LocationKind.Shadowsocks -> TransportKind.Shadowsocks
     LocationKind.Vmess -> TransportKind.Vmess
     LocationKind.Socks -> TransportKind.Socks
+    LocationKind.Tuic -> TransportKind.Tuic
+    LocationKind.AnyTls -> TransportKind.AnyTls
+    LocationKind.WireGuard ->
+        if ((rawLink?.let { LinkParser.parse(it) } as? OutboundSpec.WireGuard)?.obfuscated == true) {
+            TransportKind.AmneziaWG
+        } else {
+            TransportKind.WireGuard
+        }
+    LocationKind.Masque -> TransportKind.Masque
     LocationKind.Vless -> {
         when (val spec = rawLink?.let { LinkParser.parse(it) }) {
             is OutboundSpec.Vless ->
@@ -91,19 +111,25 @@ object TransportSelector {
     /**
      * Reality first: fastest and usually passes. Hysteria2 next: fast wherever UDP
      * survives. WebTunnel before XHTTP: one stream, where XHTTP is a request at
-     * a time. XHTTP last: the most DPI-resistant and the slowest. A relay line
-     * after every direct one: it goes a longer way, through somebody else.
+     * a time. XHTTP last: the most DPI-resistant and the slowest. WireGuard as
+     * it is comes late: its handshake is known on sight. A relay line after
+     * every direct one: it goes a longer way, through somebody else.
      */
     private val DEFAULT_ORDER = listOf(
         TransportKind.Reality,
         TransportKind.Hysteria2,
+        TransportKind.Tuic,
         TransportKind.Grpc,
         TransportKind.WebTunnel,
         TransportKind.Xhttp,
         TransportKind.Tls,
         TransportKind.Trojan,
+        TransportKind.AnyTls,
         TransportKind.Vmess,
         TransportKind.Shadowsocks,
+        TransportKind.AmneziaWG,
+        TransportKind.Masque,
+        TransportKind.WireGuard,
         TransportKind.Plain,
         TransportKind.Relay
     )

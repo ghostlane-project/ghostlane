@@ -21,6 +21,7 @@ import.deeplink.web                  | a,i | sharedUI/src/commonMain/kotlin/org/
 import.body.base64                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/SubscriptionBodyCodec.kt::decodeBase64 | A list body that is base64 of scheme lines (Happ and v2rayNG style)
 import.body.configs                  | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ServerConfigs.kt::fun linksOf | A list that is whole configs of another client (Xray JSON, sing-box, Clash YAML), its servers taken as links
 list.body.clash-rules                | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/ClashRouting.kt::fun clashRouting | The rules of a list that is a Clash config are its routing plan, https only
+import.body.wg-quick                 | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/WgQuick.kt::object WgQuick | The text of a WireGuard or AmneziaWG .conf, each peer a server
 import.body.json                     | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/LocationsDatasource.kt::ImportMode.Restore | A saved bundle or a single location as JSON
 import.olcrtc.line                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/ListReader.kt::fun parseOlcRtcUri | An olcrtc:// line: carrier, transport, room, key, name, client id
 import.olcrtc.transport-options      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/datasource/ListReader.kt::fun parseTransportToken | Transport options in a line (vp8 fps and batch)
@@ -39,6 +40,14 @@ import.link.ss                       | a,i,m,l,w | sharedUI/src/commonMain/kotli
 import.link.vmess                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseVmess | A vmess:// link in v2rayN's JSON shape
 import.link.socks                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun parseSocks | A socks:// link to a SOCKS5 proxy, with a login or without, in the open or in base64 as v2rayN writes it
 import.link.socks5                   | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::socks5:// | A socks5:// link, the same with the version in its name
+import.link.tuic                     | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::tuic:// | A tuic:// link, version 5 of the protocol
+import.link.anytls                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::anytls:// | An anytls:// link, over TLS or Reality
+import.link.masque                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::masque:// | A masque:// link
+import.link.wireguard                | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ProxyLinks.kt::"wireguard://" | A wireguard:// link
+import.link.wg                       | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ProxyLinks.kt::"wg://" | A wg:// link, the short spelling of wireguard
+import.link.awg                      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ProxyLinks.kt::"awg://" | An awg:// link, AmneziaWG with its values
+import.link.amneziawg                | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/ProxyLinks.kt::"amneziawg://" | An amneziawg:// link, the long spelling of awg
+import.link.vpn                      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/WgQuick.kt::VPN_SCHEME | A vpn:// key: the .conf in it, or the servers of a key of AmneziaVPN
 import.vless.type.tcp                | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::"tcp", "raw" | VLESS over TCP (raw)
 import.vless.type.xhttp              | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::"xhttp" | VLESS over XHTTP
 import.vless.type.grpc               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::"grpc" | VLESS over gRPC
@@ -51,7 +60,7 @@ import.vless.allowinsecure | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/ol
 import.vless.alpn                    | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::alpn | A link's ALPN is read for WebSocket and HTTPUpgrade (WebTunnel links)
 import.hysteria2.params              | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::obfs-password | Hysteria2 parameters: Salamander password, pinSHA256, insecure, server name
 import.refuse.unsupported            | a,i,m,l,w | docs/site/en/guide/protocols.md::is left out at | A link the app cannot carry is left out at import (an SS plugin, Trojan over Reality, VMess over kcp or QUIC)
-import.tag.utf8                      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::private fun urlDecode | A server's name is percent-decoded as UTF-8
+import.tag.utf8                      | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/LinkParser.kt::fun urlDecode | A server's name is percent-decoded as UTF-8
 list.header.profile-title            | a,i,m,l,w | docs/site/en/providers/headers.md::`profile-title` | The provider's name for the list
 list.header.subscription-userinfo    | a,i,m,l,w | docs/site/en/providers/headers.md::`subscription-userinfo` | Traffic and expiry of the plan
 list.header.support-url              | a,i,m,l,w | docs/site/en/providers/headers.md::`support-url` | The provider's support link
@@ -88,7 +97,7 @@ room.check                           | a,m,l,w | sharedUI/src/androidMain/kotlin
 room.failover.engine                 | a,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::failoverRoomIds | The engine moves to the next room of a failover group while the session is live
 room.failover.ios                    | i | docs/dev/ios-room-failover.md::room | On iOS the tunnel extension reads the next room off the list's header and hands it to the engine, through the tunnel
 room.failure-reasons                 | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/vpn/OlcrtcFailure.kt::OlcrtcFailure | A failed room says why: a dead key, an empty room, a full room, a tunnel that carried nothing
-carrier.telemost                     | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_TELEMOST | olcRTC over Yandex Telemost
+carrier.telemost                     | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_TELEMOST | olcRTC over Yandex Telemost, a room is the meeting's link or its number, over vp8channel
 carrier.wbstream                     | a,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_WB_STREAM | olcRTC over WB Stream
 carrier.jitsi                        | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_JITSI | olcRTC over Jitsi, self-hosted rooms included
 carrier.salutejazz                   | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/data/model/LocationConfig.kt::PROVIDER_SALUTEJAZZ | olcRTC over Sber SaluteJazz, always over datachannel
@@ -125,6 +134,11 @@ carry.trojan                         | a,i,m,l,w | README.MD::Trojan | Trojan, o
 carry.shadowsocks                    | a,i,m,l,w | docs/site/en/guide/protocols.md::Shadowsocks, AEAD and 2022 | Shadowsocks, AEAD methods
 carry.shadowsocks.2022               | a,i,m,l,w | docs/site/en/guide/protocols.md::Shadowsocks, AEAD and 2022 | Shadowsocks 2022 methods
 carry.vmess                          | a,i,m,l,w | README.MD::VMess | VMess, with TLS and its transports
+carry.tuic                           | a,i,m,l,w,c | docs/site/en/guide/protocols.md::TUIC | TUIC, version 5
+carry.anytls                         | a,i,m,l,w,c | docs/site/en/guide/protocols.md::AnyTLS | AnyTLS over TLS or Reality
+carry.wireguard                      | a,i,m,l,w,c | docs/site/en/guide/protocols.md::WireGuard | WireGuard, its peer the server
+carry.amneziawg                      | a,i,m,l,w,c | docs/site/en/guide/protocols.md::AmneziaWG | AmneziaWG, versions 1 to 3.1
+carry.masque                         | a,i,m,l,w,c | docs/site/en/guide/protocols.md::MASQUE | MASQUE, IP over HTTP/3
 carry.socks                            | a,i,m,l,w | docs/site/en/guide/protocols.md::SOCKS5, with a login or without | A plain SOCKS5 proxy, never chosen for the user
 carry.hostname-servers               | a,i,m,l,w,c | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/XrayConfig.kt::isIpLiteral | A server named by a hostname, resolved on the network underneath
 carry.dns-in-tunnel                  | a,i,m,l,w,c | docs/site/en/guide/routing.md::name resolution included | Names are resolved through the tunnel in a mode that tunnels the rest
@@ -143,7 +157,7 @@ tunnel.supervise                     | m,l,w | docs/site/en/guide/features.md::r
 tunnel.switch-server                 | m,l,w | docs/site/en/guide/features.md::another server chosen while connected | Another server is started behind the tunnel without taking it down
 tunnel.verify                        | a,i,m,l,w | sharedUI/src/commonMain/kotlin/org/olcbox/app/net/TunnelVerifier.kt::TunnelVerifier | A tunnel that came up is proven by a request through it, so a connected one that carries nothing is said
 tunnel.ipv6                          | i | docs/site/en/guide/features.md::the tunnel takes IPv6 as well as IPv4 | The iPhone's tunnel carries IPv6 as well as IPv4
-ios.tun-arrangement                  | i | iosApp/PacketTunnel/TunArrangement.swift::TunArrangement | How the extension arranges hev-socks5-tunnel in front of the core
+ios.tun-arrangement                  | i | iosApp/PacketTunnel/TunArrangement.swift::TunArrangement | What serves the tun of the extension: the core itself, or hev-socks5-tunnel in front of a room
 ios.physical-interface               | i | iosApp/PacketTunnel/PhysicalInterface.swift::PhysicalInterface | The extension's own traffic leaves by the right physical interface
 ios.direct-resolver                  | i | iosApp/PacketTunnel/DirectResolver.swift::DirectResolver | The extension resolves names on the network underneath
 ios.shortcuts                        | i | iosApp/iosApp/TunnelCommands.swift::GhostlaneShortcuts | Connect, disconnect and toggle from Shortcuts, Siri and the Action button

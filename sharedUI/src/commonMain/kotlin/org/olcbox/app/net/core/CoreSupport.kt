@@ -28,7 +28,7 @@ internal object CoreSupport {
 
     /**
      * [WAIVER_NOTE] when the config written for [spec] carries `allowInsecure`
-     * on ordinary TLS (VLESS, Trojan, VMess), or null: a link that waives
+     * on ordinary TLS (VLESS, Trojan, VMess, TUIC, AnyTLS, MASQUE), or null: a link that waives
      * nothing, one that also pins or names the certificate, a Reality line (the key means nothing there and is not
      * written), a link with no TLS, and Hysteria2 (the core warns itself).
      * Any caller may ask it about every line.
@@ -41,6 +41,9 @@ internal object CoreSupport {
                 spec.insecure && spec.pin == null && spec.verifyName == null && !spec.plain && spec.publicKey.isBlank()
             is OutboundSpec.Trojan -> spec.tls.waives()
             is OutboundSpec.Vmess -> spec.tls?.waives() == true
+            is OutboundSpec.Tuic -> spec.tls.waives()
+            is OutboundSpec.AnyTls -> spec.reality == null && spec.tls.waives()
+            is OutboundSpec.Masque -> spec.tls.waives()
             else -> false
         }
         return if (waives) WAIVER_NOTE else null
@@ -65,7 +68,8 @@ internal object CoreSupport {
         is OutboundSpec.Vmess -> spec.fragment?.takeUnless { spec.tls == null && Fragment.cutsTlsHello(it) }
         is OutboundSpec.Shadowsocks -> spec.fragment?.takeUnless { Fragment.cutsTlsHello(it) }
         is OutboundSpec.Socks -> spec.fragment?.takeUnless { Fragment.cutsTlsHello(it) }
-        is OutboundSpec.Hysteria2 -> null
+        is OutboundSpec.Hysteria2, is OutboundSpec.Tuic, is OutboundSpec.AnyTls, is OutboundSpec.WireGuard,
+        is OutboundSpec.Masque -> null
     }
 
     private fun splitsXhttp(spec: OutboundSpec.Vless): Boolean {
@@ -105,6 +109,16 @@ internal object CoreSupport {
             else -> "chrome"
         }
     }
+
+    /**
+     * The names [helloName] answers that xray-rust has no REALITY hello for:
+     * android and 360 offer no X25519 key share, and the core refuses them
+     * under `realitySettings`.
+     */
+    private val NO_REALITY_HELLO = setOf("android", "360")
+
+    /** A link's `fp` as `realitySettings` takes it: [helloName], with the Chrome hello where the core has none. */
+    fun realityHello(fp: String?): String = helloName(fp).let { if (it in NO_REALITY_HELLO) "chrome" else it }
 
     /**
      * A certificate pin as the core reads `pinnedPeerCertSha256`: compact

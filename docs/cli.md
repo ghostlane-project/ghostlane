@@ -1,10 +1,10 @@
 # Ghostlane CLI for Linux
 
 A headless Ghostlane for servers, VPS boxes, routers and anything else that runs
-Linux without a screen: a static program with the Rust core's engine and the
-tun's hev beside it, a systemd service, and the same
-subscription links the app takes: olcRTC rooms, VLESS Reality, Hysteria2 and
-XHTTP lines. Source: `cli/` in this repository; its
+Linux without a screen: a static program with the Rust core's engine beside
+it, a systemd service, and the same
+subscription links the app takes: olcRTC rooms, VLESS Reality, Hysteria2,
+XHTTP, TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE lines. Source: `cli/` in this repository; its
 licence is MIT, as the app's (see `THIRD_PARTY_NOTICES.md` for the programs
 that ship beside it).
 
@@ -153,7 +153,9 @@ none outside a terminal.
   the clear);
 - a `ghostlane://add/…` link, or another app's add link (`happ://add/…`,
   `clash://install-config?url=…`);
-- one `olcrtc://`, `vless://`, `hysteria2://` or `hy2://` line;
+- one `olcrtc://`, `vless://`, `hysteria2://`, `hy2://`, `tuic://`, `anytls://`,
+  `wireguard://` (`wg://`, `awg://`, `amneziawg://`), `masque://` or `vpn://` line;
+- the text of a WireGuard or AmneziaWG `.conf`: `ghostlane add - < wg.conf`;
 - an encrypted `olcrtc://crypt1/…` link or a list whose body is encrypted, when `ghostlane version` says `crypt1
   lists available` (release builds do).
 
@@ -165,9 +167,9 @@ What the client takes from a list and its headers:
 
 | From the list | The command-line client |
 |---|---|
-| olcRTC rooms, VLESS with Reality (tcp), XHTTP, Hysteria2 (also through a relay, `relay=`) | connects them |
+| olcRTC rooms, VLESS with Reality (tcp), XHTTP, Hysteria2 (also through a relay, `relay=`), TUIC, AnyTLS, WireGuard, AmneziaWG, MASQUE | connects them |
 | Trojan, Shadowsocks, VMess, SOCKS, VLESS over WebSocket, gRPC or HTTPUpgrade (so WebTunnel) | lists them with a note |
-| Xray, sing-box and Clash configs, as plain text | takes the servers out of them |
+| Xray, sing-box and Clash configs and a WireGuard or AmneziaWG `.conf`, as plain text | takes the servers out of them |
 | `profile-title`, `subscription-userinfo` | shows the name, and the traffic when there is a limit; no end date |
 | `profile-update-interval` | refreshes the list that often, or every hour without it ([The service](#the-service)) |
 | A caption behind a name (`?serverDescription=`) | shows it in the DESCRIPTION column of `ghostlane list` |
@@ -178,14 +180,20 @@ What the client takes from a list and its headers:
 
 A list larger than 4 MiB is refused.
 
-A room on Yandex Telemost or WB Stream is listed but not joined, and so is the
-`seichannel` transport.
+A `vpn://` key holds a `.conf`, as 3x-ui shares a server, or is AmneziaVPN's
+own: its WireGuard, AmneziaWG and Xray servers are taken, the one in use first.
+A key of Amnezia's own service is listed with a note, for only their app is let
+in there. A server of a `.conf` is named by `# Name = …`, or else by a comment
+right above or right below its `[Peer]`; with neither, by its host.
+
+A room on WB Stream is listed but not joined, and so is the `seichannel`
+transport.
 
 **Which core carries what.** Every line runs in the program `ghostlane-engine`,
 which the daemon starts. An olcRTC room and an XHTTP line each get an engine
 process of their own, behind a login of that start. In front of it, or alone for
-VLESS Reality and Hysteria2, runs the engine that serves the proxy or the tun's
-SOCKS port, and its way out is the line or that engine's SOCKS port. A release
+any other line, runs the engine that serves the proxy or the tun, and
+its way out is the line or that engine's SOCKS port. A release
 may also carry the external module's program, `ghostlane-ext`, beside the engine
 (or at `GHOSTLANE_EXT`): a line on a provider the engine does not carry, which
 that program takes (its `check-config` says so), is listed and connected like a
@@ -202,12 +210,14 @@ export ALL_PROXY=socks5h://127.0.0.1:1080
 export http_proxy=http://127.0.0.1:1080 https_proxy=http://127.0.0.1:1080
 ```
 
-**tun** routes the whole machine. The daemon starts hev-socks5-tunnel, which
-creates `ghostlane0` and hands what it takes to the engine's SOCKS port, and the
-daemon's policy rules send everything the machine itself opens into it, private and
-link-local destinations included. On an olcRTC room the engine then dials private,
-CGNAT and link-local ranges directly from the machine; a VLESS Reality, Hysteria2
-or XHTTP line carries them to its server like the rest. What stays as it was:
+**tun** routes the whole machine. The daemon makes `ghostlane0`, the engine takes
+that interface and serves it itself, and the daemon's policy rules send
+everything the machine itself opens into it, private and link-local destinations
+included. The engine answers the names asked in the tunnel with addresses of
+198.18.0.0/15 and hands each name to the line. On an olcRTC room it dials
+private, CGNAT and link-local ranges directly from the machine; any other line
+carries them to its server like the rest. What stays as
+it was:
 
 - **Inbound services keep working.** Before the tun comes up the daemon adds a
   policy rule per public address of the host, `from <address> lookup main`,
@@ -239,12 +249,13 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   the next start replaces the leftover rules at once. A
   connection opened directly before the switch keeps its path. `status`
   shows `kill switch on`.
-- **The tun stays while lines change.** Until the next line answers, what it
-  takes waits or is refused. While a line is up, a list is fetched through it;
+- **The tun stays while lines change.** It is the daemon's interface, not an
+  engine's: it stands while one engine goes and the next takes it, and what is
+  sent into it meanwhile goes nowhere. While a line is up, a list is fetched through it;
   a list on this machine or at a private address is read directly.
-- **A dead server never gets the tun.** A Reality or Hysteria2 line is first
-  proven through a local proxy-only front; only then are the rules and the
-  tun created. Rooms and XHTTP lines are proven through their engine first.
+- **A dead server never gets the tun.** Any line but a room or XHTTP is first
+  proven through a local proxy-only front; only then are the tun and its
+  rules made. Rooms and XHTTP lines are proven through their engine first.
 - **Names are asked through the tunnel.** A question a program sends to port 53
   of any resolver, public or on a private range, goes into the tun and is
   answered there. systemd-resolved (Ubuntu, Fedora) is different: it asks a
@@ -256,7 +267,9 @@ or XHTTP line carries them to its server like the rest. What stays as it was:
   run` by hand) tells resolved itself. An olcRTC room's engine is given the
   machine's own resolvers, read before the tun, and public ones behind them.
   `resolvectl status ghostlane0` shows it (`DNS Servers: 1.1.1.1`,
-  `DNS Domain: ~.`). Where it was not told within 3 s of the device appearing,
+  `DNS Domain: ~.`). Once it was told, the daemon's nftables table also refuses
+  ports 53 and 853 outside the tunnel: while no engine holds the tun, resolved
+  would otherwise ask by the network link. Where it was not told within 3 s of the device appearing,
   the connect goes on and the log says that names are still asked outside the
   tunnel. A domain that the network's own link claims (its search domain) is
   still asked of that link's resolver.

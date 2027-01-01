@@ -1427,7 +1427,6 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
             ("memory-crash.txt", "--- extension memory: THE RUN THAT DIED, killed without stopTunnel (kept until the next death) ---", 20),
             ("memory-prev.txt", "--- extension memory (the previous run; its last line says whether it stopped cleanly) ---", 20),
             ("memory.txt", "--- extension memory (current run, or the last one if the tunnel is down) ---", 20),
-            ("goroutines.txt", "--- extension goroutines, one line a minute: what the count is made of ---", 12),
         ] {
             guard let text = try? String(
                 contentsOf: container.appendingPathComponent(name), encoding: .utf8
@@ -1937,9 +1936,12 @@ enum IcmpProbe {
         var packet = [UInt8](repeating: 0, count: 8 + payload.count)
         packet[0] = isV6 ? echoRequestV6 : echoRequestV4
         packet[1] = 0
-        // 2..3 is the checksum, left zero while it is computed.
-        packet[4] = 0
-        packet[5] = 0
+        // 2..3 is the checksum, left zero while it is computed. 4..5 is the
+        // identifier: a router that shares one address tells echoes apart by it,
+        // and a list asks one server twice at once, for two ways in.
+        let identifier = UInt16.random(in: 1...UInt16.max)
+        packet[4] = UInt8(identifier >> 8)
+        packet[5] = UInt8(identifier & 0xFF)
         packet[6] = UInt8(sequence >> 8)
         packet[7] = UInt8(sequence & 0xFF)
         for (i, byte) in payload.enumerated() { packet[8 + i] = byte }

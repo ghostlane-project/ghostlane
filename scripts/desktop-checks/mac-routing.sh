@@ -2,8 +2,8 @@
 # desktop-check-os: macos
 #
 # MR: "only blocked sites" in the macOS tunnel's session, proved on the real
-# engine. After M4 the helper has no sing-box, hev hands every connection to
-# the engine's core, and the core holds the routing: the app writes the
+# engine. The helper has no sing-box: the engine's core takes every connection
+# from the tunnel and holds the routing. The app writes the
 # blocked-only config and Re:filter's list into the session's geodata
 # directory (HostSession, HostGeodata), the same session a Mac tunnel starts,
 # with its sockets bound to the physical interface. HostEngineBlockedOnlyRealTest

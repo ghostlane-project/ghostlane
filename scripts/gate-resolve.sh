@@ -68,9 +68,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # manual run with no providers. wbstream, telemost, salutejazz and vkcalls are
 # in the first alone, and each runs when a manual run names it. WB Stream closed to the
 # public on 2026-10-10 and answers every join 401, so its leg can only fail.
-# Telemost carries guests' streams at a trickle since about 2026-10-01
-# (olcrtc#58), and from the engine of olcrtc#66 on its cells are no longer known
-# failures: the engine walks it only when named, as this list does. On
+# Telemost carried guests' streams at a trickle from about 2026-10-01
+# (olcrtc#58) until the engine of olcrtc#113, which says of few frames that they
+# are keyframes. Lists hand out none of its rooms yet, so it stays a leg by name. On
 # 2026-11-29 SaluteJazz stopped making rooms for guests without an account: the
 # service answers 403 {"code":"FORBIDDEN","message":"anonymous rooms are
 # disabled"}, and the leg makes its own anonymous rooms at run time, so it can

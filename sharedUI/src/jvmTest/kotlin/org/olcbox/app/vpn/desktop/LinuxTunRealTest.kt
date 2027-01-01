@@ -18,7 +18,14 @@ import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.data.model.RoutingMode
+import org.olcbox.app.data.model.RoutingSettings
+import org.olcbox.app.net.DirectDns
+import org.olcbox.app.net.core.CoreInbound
+import org.olcbox.app.net.core.CoreRoomFront
+import org.olcbox.app.net.toRules
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.host.HostEndReason
@@ -63,6 +70,10 @@ import kotlin.test.assertTrue
  * carrier's hub) and writes what these tests read into the file [CHECK_ENV]
  * names. Anywhere else each test is skipped, and the script fails a run in
  * which one was skipped or did not run.
+ *
+ * Both readers of the tunnel are tried: the engine's core serving it itself, as
+ * for every line but the external module's, and hev in front of a port, as for
+ * that one.
  *
  * The client namespace leaves by [WAY_OUT] from [OUT4] and [OUT6]; whatever
  * the far side sees from those addresses left the machine outside the
@@ -113,6 +124,8 @@ class LinuxTunRealTest {
         },
     )
 
+    /** The tunnel an engine of this test serves, one after another. */
+    private val served = EngineTunnel(LinuxTunController.TUN_NAME)
     private var engine: HostEngine? = null
     private var front: HostProcess? = null
     private var tun: LinuxTunController? = null
@@ -355,6 +368,213 @@ class LinuxTunRealTest {
         outcome("the kill switch: after kill -9 of hev nothing leaves until the hold is released; then nothing is left")
     }
 
+    @Test
+    fun aCoreLineServesTheTunnelItselfAndAnotherEngineTakesItOver(): Unit = runBlocking {
+        val before = rpFilter()
+        controls("/own")
+        val login = SocksLogin("own-${nonce()}", "pass-${nonce()}")
+        val port = freePort()
+        val engine = startLine(port, login, served)
+        val asked = resolvectlAsked().size
+        val process = startEngineTunnel(port)
+        assertRulesStand(killSwitch = false)
+        assertResolvedTold(asked)
+        assertTrue(hevPids(process).isEmpty(), "no hev runs where the engine serves the tunnel")
+        val engineUid = uidOf(engine.line.runningProcesses().first().pid())
+        assertTrue(engineUid != null && engineUid != 0, "the engine runs as the user, not root: uid $engineUid")
+
+        val byAddress = fetchPage(ORIGIN, "/own/address")
+        assertTrue(page(byAddress), "TCP by address through the tunnel: $byAddress\n${tail()}")
+        assertFarSide("/own/address", "TCP by address")
+
+        val dnsMark = queries(LINE_NAME).size
+        val byName = fetchPage(made(LINE_NAME), "/own/name", LINE_NAME)
+        assertTrue(page(byName), "TCP by name through the tunnel: $byName\n${tail()}")
+        assertFarSide("/own/name", "TCP by name")
+        assertTrue(OUT4 !in queries(LINE_NAME).drop(dnsMark), "$LINE_NAME was never asked from $OUT4")
+        assertTrue(
+            waitUntil(3_000) { LINE_NAME in lineCarried() },
+            "the line carried the name as a name: ${check.xrayAccess.readText().takeLast(1500)}"
+        )
+        assertDatagramCrosses("a core line that serves the tunnel")
+        val refused = assertIpv6Refused("/own/v6")
+
+        // The change of a server: the interface and its routes stay, and between the two engines nothing leaves.
+        engine.line.stopNow()
+        assertRulesStand(killSwitch = false)
+        assertTrue(device(LinuxTunController.TUN_NAME), "the interface stays when its engine goes")
+        val between = fetch(ORIGIN, "/own/between", timeoutMs = 3_000)
+        assertTrue(!page(between) && requests("/own/between").isEmpty(), "between two engines nothing leaves: $between")
+        assertTrue(echo(ORIGIN, "l2: between ${nonce()}".toByteArray(), tries = 1) == null, "no datagram leaves either")
+        startLine(freePort(), SocksLogin("next-${nonce()}", "pass-${nonce()}"), served)
+        assertTrue(waitUntil(10_000) { served.taken }, "the next engine takes the standing interface\n${tail()}")
+        val again = fetchPage(ORIGIN, "/own/again")
+        assertTrue(page(again), "carried again by the next engine: $again\n${tail()}")
+        assertFarSide("/own/again", "TCP after the change")
+
+        tun!!.stop(process)
+        assertClean(before, "the engine's tunnel, stopped")
+        this@LinuxTunRealTest.engine!!.line.stopNow()
+        outcome(
+            "a core line serving the tunnel: TCP by address and by name, a datagram, IPv6 refused in $refused; " +
+                "the engine as uid $engineUid, no hev; nothing left past it between two engines; nothing left after the stop"
+        )
+    }
+
+    /** A person's rules on a line, the config the app writes for them: in the tunnel the line's own core serves. */
+    @Test
+    fun aLinesRulesHoldInTheTunnelItsCoreServes(): Unit = runBlocking {
+        val before = rpFilter()
+        controls("/rules")
+        val routing = RoutingSettings(mode = RoutingMode.Global, directRules = listOf(DIRECT_NAME))
+            .toRules("", DirectDns.Servers(listOf(WORLD_DNS)))
+        val port = freePort()
+        val engine = startLine(port, SocksLogin("rules-${nonce()}", "pass-${nonce()}"), served, routing)
+        val process = startEngineTunnel(port)
+        assertRulesStand(killSwitch = false)
+
+        val lineMark = queries(LINE_NAME).size
+        val byName = fetchPage(made(LINE_NAME), "/rules/name", LINE_NAME)
+        assertTrue(page(byName), "a name on no list, through the tunnel: $byName\n${tail()}")
+        assertFarSide("/rules/name", "a name on no list")
+        assertTrue(OUT4 !in queries(LINE_NAME).drop(lineMark), "$LINE_NAME was never asked from $OUT4")
+
+        // A name sent direct is answered with its own address, asked by the way out, and leaves by it.
+        val directMark = queries(DIRECT_NAME).size
+        val answered = runCatching { ask(MAPDNS, DIRECT_NAME) }.getOrDefault(emptyList())
+        assertEquals(listOf(ORIGIN), answered, "the direct name's own address\n${tail()}")
+        assertEquals(listOf(OUT4), queries(DIRECT_NAME).drop(directMark).distinct(), "asked from $OUT4")
+        val direct = fetchPage(ORIGIN, "/rules/direct", DIRECT_NAME)
+        assertTrue(page(direct), "the name the rules send direct: $direct\n${tail()}")
+        assertEquals(listOf(OUT4), requests("/rules/direct").distinct(), "the direct name left by the way out")
+        assertTrue(DIRECT_NAME !in lineCarried(), "the line never carried $DIRECT_NAME")
+
+        tun!!.stop(process)
+        assertClean(before, "a line's tunnel with rules, stopped")
+        engine.line.stopNow()
+        outcome("a core line with rules serving the tunnel: a name on no list by the line, the direct name from $OUT4; nothing left")
+    }
+
+    @Test
+    fun aRoomBehindItsFrontServesTheTunnelItself(): Unit = runBlocking {
+        val before = rpFilter()
+        val login = SocksLogin("front-${nonce()}", "pass-${nonce()}")
+        val roomLogin = SocksLogin("room-${nonce()}", "pass-${nonce()}")
+        val port = freePort()
+        val routing = RoutingSettings(mode = RoutingMode.Global, directRules = listOf(DIRECT_NAME))
+            .toRules("", DirectDns.Servers(listOf(WORLD_DNS)))
+        val core = CoreRoomFront.build(CoreInbound.Plan(CoreInbound.System(port, login)), roomLogin, routing)
+        val room = JsonObject(
+            check.room + ("device_id" to JsonPrimitive("l2-own-${nonce()}")) + ("socks" to buildJsonObject {
+                put("port", freePort())
+                put("user", roomLogin.username)
+                put("password", roomLogin.password)
+            })
+        )
+        val says = served.newRun()
+        val frontRun = HostProcess.run(
+            Path.of(check.engine),
+            HostSession.text(core, room.toString(), WAY_OUT, tunnel = served),
+            onEvent = { event ->
+                says(event)
+                HostEvents.logLine(event)?.let { say("front: $it") }
+            },
+            onStderr = { line -> say("front: $line") },
+            parent = sessions,
+        )
+        front = frontRun
+        val start = frontRun.awaitStart(ROOM_WAIT_MS)
+        assertTrue(start is HostProcess.Start.Ready, "the front is ready with both halves: $start\n${tail()}")
+
+        val process = startEngineTunnel(port)
+        assertRulesStand(killSwitch = false)
+
+        // Under the app's rules a private address stays off the room.
+        val byAddress = fetchPage(ORIGIN, "/ownfront/address")
+        assertTrue(page(byAddress), "a private address through the tunnel: $byAddress\n${tail()}")
+        assertEquals(listOf(OUT4), requests("/ownfront/address").distinct(), "it left by the way out")
+        val byName = fetchPage(made(ROOM_NAME), "/ownfront/name", ROOM_NAME)
+        assertTrue(page(byName), "TCP by name through the tunnel and the room: $byName\n${tail()}")
+        assertFarSide("/ownfront/name", "TCP by name, by the room")
+        // A name the rules send direct is answered with its own address, asked by the way out.
+        val directMark = queries(DIRECT_NAME).size
+        val answered = runCatching { ask(MAPDNS, DIRECT_NAME) }.getOrDefault(emptyList())
+        assertEquals(listOf(ORIGIN), answered, "the direct name's own address\n${tail()}")
+        assertEquals(listOf(OUT4), queries(DIRECT_NAME).drop(directMark).distinct(), "asked from $OUT4")
+        val direct = fetchPage(ORIGIN, "/ownfront/direct", DIRECT_NAME)
+        assertTrue(page(direct), "the name the front's rules send direct: $direct\n${tail()}")
+        assertEquals(listOf(OUT4), requests("/ownfront/direct").distinct(), "the direct name left by the way out")
+        assertDatagramCrosses("a room behind a front that serves the tunnel", made(ROOM_NAME))
+
+        tun!!.stop(process)
+        assertClean(before, "a room's tunnel served by its front, stopped")
+        frontRun.stop()
+        outcome("a room behind a front serving the tunnel: by the room, the direct name from $OUT4; nothing left")
+    }
+
+    @Test
+    fun theEnginesTunnelHoldsUnderTheKillSwitch(): Unit = runBlocking {
+        val before = rpFilter()
+        val login = SocksLogin("ownhold-${nonce()}", "pass-${nonce()}")
+        val port = freePort()
+        val engine = startLine(port, login, served)
+        val process = startEngineTunnel(port, killSwitch = true)
+        assertRulesStand(killSwitch = true)
+        val up = fetchPage(ORIGIN, "/ownhold/up")
+        assertTrue(page(up), "the tunnel with the kill switch carries: $up\n${tail()}")
+
+        // The engine goes: the interface stays, and nothing leaves past it.
+        val child = engine.line.runningProcesses().first()
+        child.destroyForcibly()
+        assertTrue(child.waitFor(5, TimeUnit.SECONDS), "the engine was killed")
+        assertTrue(device(LinuxTunController.TUN_NAME), "the interface outlives a killed engine")
+        val lost = fetch(ORIGIN, "/ownhold/engine-gone", timeoutMs = 3_000)
+        assertTrue(!page(lost) && requests("/ownhold/engine-gone").isEmpty(), "nothing reaches the far side: $lost")
+
+        // The next engine takes it; then the interface itself is taken away, the tunnel's death.
+        startLine(freePort(), SocksLogin("next-${nonce()}", "pass-${nonce()}"), served)
+        assertTrue(waitUntil(10_000) { served.taken }, "the next engine takes the interface\n${tail()}")
+        asRoot("ip", "link", "del", "dev", LinuxTunController.TUN_NAME)
+        assertTrue(waitUntil(5_000) { !served.taken }, "the engine says the interface is gone\n${tail()}")
+        val controller = tun!!
+        assertTrue(controller.engineLost(process), "a lost interface ends the tunnel")
+        assertTrue(process.waitFor(10, TimeUnit.SECONDS), "root's program ended")
+        assertTrue(controller.holdAfterTunDeath(wanted = true), "the block is kept after the tunnel's death")
+        controller.stop(process)
+        assertTrue(device(LinuxTunController.KILL_SWITCH_DEVICE), "the block's device stands")
+        val blocked = fetch(ORIGIN, "/ownhold/blocked", timeoutMs = 3_000)
+        assertTrue(!page(blocked) && requests("/ownhold/blocked").isEmpty(), "held, nothing reaches the far side: $blocked")
+
+        controller.endHold()
+        controller.stop(null)
+        assertClean(before, "the hold released")
+        val after = fetchPage(ORIGIN, "/ownhold/after")
+        assertTrue(page(after), "released, the machine's own way is back: $after")
+        outcome("the engine's tunnel under the kill switch: nothing leaves past a killed engine or a lost interface")
+    }
+
+    @Test
+    fun anInterfaceLeftByAKilledRootProgramIsTakenAwayAtTheNextStart(): Unit = runBlocking {
+        val before = rpFilter()
+        val login = SocksLogin("left-${nonce()}", "pass-${nonce()}")
+        val port = freePort()
+        startLine(port, login, served)
+        val first = startEngineTunnel(port)
+        val roots = first.toHandle().descendants().map { it.pid() }.toList() + first.pid()
+        asRoot(*(listOf("kill", "-9") + roots.map { it.toString() }).toTypedArray())
+        assertTrue(first.waitFor(10, TimeUnit.SECONDS), "root's program was killed")
+        assertTrue(device(LinuxTunController.TUN_NAME), "nothing took the interface away")
+
+        val second = startEngineTunnel(port)
+        assertRulesStand(killSwitch = false)
+        val up = fetchPage(ORIGIN, "/left/up")
+        assertTrue(page(up), "the engine that was running took the new interface: $up\n${tail()}")
+        assertFarSide("/left/up", "TCP after a leftover")
+        tun!!.stop(second)
+        assertClean(before, "a tunnel over a leftover, stopped")
+        outcome("an interface left by a killed root program is taken away and made anew")
+    }
+
     // ---- the parts of a test ----------------------------------------------------
 
     /** Without a tunnel the user's traffic leaves by the way out, IPv6 too, and the names are asked from there. */
@@ -371,7 +591,12 @@ class LinuxTunRealTest {
         assertEquals(listOf(OUT4), queries(LINE_NAME).drop(mark).distinct(), "asked from $OUT4")
     }
 
-    private suspend fun startLine(port: Int, login: SocksLogin): HostEngine {
+    private suspend fun startLine(
+        port: Int,
+        login: SocksLogin,
+        tunnel: EngineTunnel? = null,
+        routing: Routing = Routing.Global,
+    ): HostEngine {
         val engine = HostEngine(host, binary = { Path.of(check.engine) }, sessionParent = sessions)
         this.engine = engine
         val spec = assertNotNull(LinkParser.parse(check.link), "the check's link does not parse")
@@ -380,13 +605,14 @@ class LinuxTunRealTest {
                 spec = spec,
                 kind = "Vless",
                 port = port,
-                routing = Routing.Global,
+                routing = routing,
                 verboseLogs = false,
                 login = login,
                 serverResolver = null,
                 autoDetectInterface = true,
                 bindInterface = null,
                 anotherPort = { error("a line of one process asks for no second port") },
+                tunnel = tunnel,
             )
         )
         say(started.said)
@@ -420,6 +646,30 @@ class LinuxTunRealTest {
         )
         tunProcess = process
         return process
+    }
+
+    /** The tunnel the engine serves, as the manager asks for it. */
+    private suspend fun startEngineTunnel(port: Int, killSwitch: Boolean = false): Process {
+        val controller = LinuxTunController(addLog = { line -> say(line) })
+        tun = controller
+        val process = controller.startForEngine(served, port, killSwitch = killSwitch)
+        tunProcess = process
+        return process
+    }
+
+    /** The address the core answers for [name]: one of its own, in 198.18.0.0/15. */
+    private suspend fun made(name: String): String {
+        var answer = listOf<String>()
+        waitUntil(5_000) {
+            answer = runCatching { ask(MAPDNS, name) }.getOrDefault(emptyList())
+            answer.isNotEmpty()
+        }
+        val octets = answer.singleOrNull()?.split('.')?.map { it.toInt() }
+        assertTrue(
+            octets != null && octets[0] == 198 && octets[1] in 18..19,
+            "the core answered $name with an address of its own: $answer\n${tail()}"
+        )
+        return answer.single()
     }
 
     /**
@@ -482,10 +732,10 @@ class LinuxTunRealTest {
         assertTrue(seen.isNotEmpty() && OUT4 !in seen, "$what: the origin saw it from the far side alone: $seen")
     }
 
-    private fun assertDatagramCrosses(what: String) {
+    private fun assertDatagramCrosses(what: String, to: String = ORIGIN) {
         val mark = world("echo").size
         val payload = "l2: $what, a datagram ${nonce()}".toByteArray()
-        val back = echo(ORIGIN, payload)
+        val back = echo(to, payload)
         assertTrue(back != null && back.contentEquals(payload), "$what: a datagram came back: ${back?.let { String(it) }}\n${tail()}")
         val seen = world("echo").drop(mark).map { it[1] }
         assertTrue(seen.isNotEmpty() && OUT4 !in seen, "$what: the echo saw it from the far side alone: $seen")

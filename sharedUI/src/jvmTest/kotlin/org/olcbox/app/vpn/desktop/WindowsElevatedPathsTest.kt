@@ -15,8 +15,8 @@ class WindowsElevatedPathsTest {
     private val folder = "C:\\Program Files\\Ghostlane Runtime"
     private val good = WindowsTunRecord(
         adapter = "Ghostlane-Tun",
-        hev = "C:\\Program Files\\Ghostlane Runtime\\hev.exe",
-        hevPid = 4242,
+        program = "C:\\Program Files\\Ghostlane Runtime\\hev.exe",
+        programPid = 4242,
         routes = listOf(
             WindowsRouteRecord("203.0.113.77/32", 12, "10.1.0.1"),
             WindowsRouteRecord("198.51.100.9/32", 3)
@@ -44,13 +44,13 @@ class WindowsElevatedPathsTest {
             "an adapter with a backtick" to good.copy(adapter = "x`n"),
             "an adapter with a dollar" to good.copy(adapter = "\$(calc)"),
             "an empty adapter" to good.copy(adapter = ""),
-            "a path with a newline" to good.copy(hev = "C:\\x\\hev.exe\ncalc"),
-            "a relative path" to good.copy(hev = "hev.exe"),
-            "a program outside the administrators' folder" to good.copy(hev = "C:\\Users\\someone\\AppData\\hev.exe"),
-            "another program in the folder" to good.copy(hev = "$folder\\other.exe"),
-            "a folder below it" to good.copy(hev = "$folder\\sub\\hev.exe"),
-            "a folder that only starts like it" to good.copy(hev = "$folder-x\\hev.exe"),
-            "a pid below one" to good.copy(hevPid = 0),
+            "a path with a newline" to good.copy(program = "C:\\x\\hev.exe\ncalc"),
+            "a relative path" to good.copy(program = "hev.exe"),
+            "a program outside the administrators' folder" to good.copy(program = "C:\\Users\\someone\\AppData\\hev.exe"),
+            "another program in the folder" to good.copy(program = "$folder\\other.exe"),
+            "a folder below it" to good.copy(program = "$folder\\sub\\hev.exe"),
+            "a folder that only starts like it" to good.copy(program = "$folder-x\\hev.exe"),
+            "a pid below one" to good.copy(programPid = 0),
             "a prefix that is a command" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32'; calc; '", 1))),
             "a prefix with a typographic quote" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32\u2019; calc", 1))),
             "an octet past 255" to good.copy(routes = listOf(WindowsRouteRecord("1.2.3.256/32", 1))),
@@ -79,7 +79,7 @@ class WindowsElevatedPathsTest {
         journal.write(good.copy(routes = listOf(WindowsRouteRecord("1.2.3.4/32\u2018; calc; \u2018", 1))))
         assertNull(journal.read())
         // a program path outside the administrators' folder: nothing is read, so nothing is ended or removed
-        journal.write(good.copy(hev = "C:\\Users\\someone\\tool.exe"))
+        journal.write(good.copy(program = "C:\\Users\\someone\\tool.exe"))
         assertNull(journal.read())
         Files.writeString(journal.file, Json.encodeToString(good.copy(adapter = "a\u201Bb")))
         assertNull(journal.read())

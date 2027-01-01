@@ -1,8 +1,9 @@
 // What the daemon does with a request: the tunnel's process, the system's
 // resolver while that process runs, and the kill switch's block.
 //
-// The tunnel's process is hev with a config written here from the fields of a
-// `tun` request. Its routes are laid here (Routes.swift), and taken away by
+// A tunnel is a utun of this daemon's own, which the engine asks for and serves
+// (OwnTunnel.swift), or hev on one with a config written here from the fields of
+// a `tun` request. Its routes are laid here (Routes.swift), and taken away by
 // every stop and when hev dies. The sing-box tunnel (`start`, the first four
 // protocols) is gone: a request for it is an unknown verb, and what it left in
 // root's directory is swept when the daemon starts (Sweep.swift).
@@ -41,16 +42,19 @@ final class Daemon {
     // every reply; 5 = `tun` (hev, from fields, and the routes it takes),
     // `routes` in every reply and `tunnel` while one runs; 6 = `keep` in a
     // `hold` (a hold that goes with its tunnel), `release` of a kill switch
-    // under a tunnel that stays held, and `passing` in every reply. The numbers keep
-    // their meaning: `start` of 2 to 4 is the verb that was deleted, and the
+    // under a tunnel that stays held, and `passing` in every reply; 7 = a `tun`
+    // without `socks` and `mapdns` (the daemon's own utun) and `take`, which hands
+    // it to the engine. The numbers keep their meaning: `start` of 2 to 4 is the verb that was deleted, and the
     // app reads the number back to tell this daemon from an older one that
     // would silently drop a field.
-    static let protocolVersion = 6
+    static let protocolVersion = 7
 
     private let child: TunnelChild
     private let line: LineChild
-    /// hev's routes.
+    /// The tunnel's routes.
     private let routes = Routes()
+    /// The utun the engine serves, while such a tunnel is up.
+    private var own: OwnTunnel?
     private let hold: TrafficHold
     private let launchedAs = BinaryIdentity.onDisk()
     /// The user at the console, asked at each request (CallerPolicy).
@@ -138,7 +142,7 @@ final class Daemon {
         }
 
         // Who asks, by the kernel's word, before anything is read of what is asked.
-        if !(child.isRunning || hold.stands) { owner = nil }
+        if !(tunnelUp || hold.stands) { owner = nil }
         if line.pid == nil { lineOwner = nil }
         let standing = verb == "line-stop" ? lineOwner : owner
         if let why = CallerPolicy.refusal(verb: verb, caller: user, console: consoleUser(), owner: standing) {
@@ -166,7 +170,7 @@ final class Daemon {
         switch verb {
         case "tun":
             watch(pid)
-            return startHev(object, as: user)
+            return startTunnel(object, as: user)
         case "stop":
             stopTunnel()
             if !keepsHold(object) {
@@ -187,7 +191,7 @@ final class Daemon {
             // stays and goes with it from now on; with none it goes at once.
             // An app before this one says nothing of a tunnel, and runs lines
             // itself that the hold would refuse: the rules go.
-            if object["hold"] as? String == "passing" && child.isRunning && hold.stands {
+            if object["hold"] as? String == "passing" && tunnelUp && hold.stands {
                 hold.mark(passing: true)
             } else {
                 hold.release()
@@ -230,20 +234,20 @@ final class Daemon {
                 return failure("the line's program did not start: \(line.lastWords)")
             }
             lineOwner = user
-            return reply(["ok": true, "state": child.isRunning ? "running" : "idle", "program": lies, "logTail": ""])
+            return reply(["ok": true, "state": tunnelUp ? "running" : "idle", "program": lies, "logTail": ""])
         } catch {
             let text = (error as? DaemonError)?.text ?? error.localizedDescription
             return failure(text)
         }
     }
 
-    /// hev's tunnel (protocol 5). The request is read whole before anything
+    /// A `tun` request (protocols 5 and 7). It is read whole before anything
     /// is touched: one that is refused costs the tunnel that runs nothing.
-    private func startHev(_ object: [String: Any], as caller: uid_t?) -> Data {
-        let request: HevRequest
+    private func startTunnel(_ object: [String: Any], as caller: uid_t?) -> Data {
+        let request: TunRequest
         let wanted: HoldRequest?
         do {
-            request = try HevRequest.parse(object)
+            request = try TunRequest.parse(object)
             wanted = try HoldRequest.parse(object["hold"])
         } catch {
             return failure((error as? DaemonError)?.text ?? error.localizedDescription)
@@ -269,16 +273,21 @@ final class Daemon {
             } else if hold.stands {
                 hold.release()
             }
-            try child.startHev(request, group: wanted == nil ? nil : TrafficHold.group)
-            guard child.waitUntilUp(request.name, holding: request.ipv4, seconds: 5) else {
-                let tail = child.logTail
-                stopTunnel()
-                return failure("hev did not bring \(request.name) up", logTail: tail)
-            }
-            // What hev refuses after its tun is up (its mapdns) ends it at once.
-            Thread.sleep(forTimeInterval: 0.3)
-            guard child.isRunning else {
-                return failure("hev exited at once", logTail: child.logTail)
+            if request.socks == nil {
+                child.forgetTail()
+                own = try OwnTunnel.make(request)
+            } else {
+                try child.startHev(request, group: wanted == nil ? nil : TrafficHold.group)
+                guard child.waitUntilUp(request.name, holding: request.ipv4, seconds: 5) else {
+                    let tail = child.logTail
+                    stopTunnel()
+                    return failure("hev did not bring \(request.name) up", logTail: tail)
+                }
+                // What hev refuses after its tun is up (its mapdns) ends it at once.
+                Thread.sleep(forTimeInterval: 0.3)
+                guard child.isRunning else {
+                    return failure("hev exited at once", logTail: child.logTail)
+                }
             }
             // Into the tun, all but what it keeps out; before the names, which
             // are asked of an address only the tun answers.
@@ -303,19 +312,66 @@ final class Daemon {
         }
     }
 
+    /// The engine asks for the utun (`take`), and nothing else is heard from
+    /// it. True when [connection] is now the daemon's: kept open while the
+    /// engine has the interface, and closed when the tunnel goes.
+    ///
+    /// Answered with fixed words and no look at pf: an engine asks ten times a
+    /// second for a tunnel that is not there yet.
+    func handOver(_ request: String, from user: uid_t?, to connection: Int32) -> Bool {
+        autoreleasepool {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let payload = request.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
+                  object["verb"] as? String == "take", let name = object["interface"] as? String else {
+                sendReply(refusal("an engine may only take the tunnel"), to: connection)
+                return false
+            }
+            guard let own, own.name == name else {
+                sendReply(refusal("there is no such tunnel", state: "idle"), to: connection)
+                return false
+            }
+            guard let user, user == owner else {
+                sendReply(refusal("the tunnel was put up by another user"), to: connection)
+                return false
+            }
+            guard !own.taken else {
+                sendReply(refusal("another engine has it"), to: connection)
+                return false
+            }
+            return own.hand(line(["ok": true, "mtu": own.mtu, "protocol": Self.protocolVersion]), to: connection)
+        }
+    }
+
+    private func refusal(_ message: String, state: String? = nil) -> Data {
+        var object: [String: Any] = ["ok": false, "error": message, "protocol": Self.protocolVersion]
+        if let state { object["state"] = state }
+        return line(object)
+    }
+
     private func status() -> Data {
         reply([
             "ok": true,
-            "state": child.isRunning ? "running" : "idle",
+            "state": tunnelUp ? "running" : "idle",
             "pid": Int(child.pid ?? 0),
             "logTail": child.logTail
         ])
     }
 
-    /// The tunnel's process and what stands only while it runs.
+    private var tunnelUp: Bool { child.isRunning || own != nil }
+
+    /// The tunnel and what stands only while it runs.
     private func stopTunnel() {
         // The routes first: through a tun that is going they lead nowhere.
         routes.takeAway()
+        if let tunnel = own {
+            // The names before the engine is told: it must not be asked for
+            // one once it has let the interface go.
+            SystemNames.restore()
+            tunnel.takeDown()
+            own = nil
+        }
         child.stop()
         SystemNames.restore()
     }
@@ -328,7 +384,7 @@ final class Daemon {
         defer { lock.unlock() }
         // Not when another tunnel has been started since: the key and the
         // routes are that one's. Its own routes went with its utun.
-        if !child.isRunning {
+        if !tunnelUp {
             routes.takeAway()
             SystemNames.restore()
             if hold.stands && hold.passing { releaseLater() }
@@ -342,7 +398,7 @@ final class Daemon {
             guard let self else { return }
             self.lock.lock()
             defer { self.lock.unlock() }
-            if asked == self.tunnels && !self.child.isRunning && self.hold.stands && self.hold.passing {
+            if asked == self.tunnels && !self.tunnelUp && self.hold.stands && self.hold.passing {
                 self.hold.release()
             }
         }
@@ -394,11 +450,16 @@ final class Daemon {
         // With none it is pf's own: that is when the answer is acted on (is this
         // machine's traffic held?), and the rules can have gone without this
         // process having been told, by a hand or by another program.
-        object["hold"] = child.isRunning ? hold.stands : hold.look()
+        object["hold"] = tunnelUp ? hold.stands : hold.look()
         object["passing"] = hold.stands && hold.passing
         object["line"] = Int(line.pid ?? 0)
         if let kind = child.kind { object["tunnel"] = kind.rawValue }
+        if own != nil { object["tunnel"] = "core" }
         object["routes"] = routes.laid.count
+        return line(object)
+    }
+
+    private func line(_ object: [String: Any]) -> Data {
         let data = (try? JSONSerialization.data(withJSONObject: object))
             ?? Data("{\"ok\":false,\"error\":\"the daemon could not encode its own reply\"}".utf8)
         return data + Data("\n".utf8)

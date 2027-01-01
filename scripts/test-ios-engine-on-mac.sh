@@ -291,7 +291,7 @@ starts() {
   "$PY" -I "$HOST/lines.py" rules "$REFS/bypass-ios-core-bundled-lists.json" "$work/direct-rules.txt"
   "$host" olcrtc none - "$limit" joins || failed=1
   "$host" olcrtc none "$work/direct-rules.txt" "$limit" joins || failed=1
-  "$host" olcrtc telemost - "$limit" refused || failed=1
+  "$host" olcrtc wbstream - "$limit" refused || failed=1
   return "$failed"
 }
 
@@ -596,20 +596,23 @@ selftest() {
   # A line whose K5 server is sing-box's (scripts/rust-core-interop/sing-box-lines/)
   # has no server on this host, and lines.py leaves it out. That folder also
   # holds the lines Xray's set has, under the same name: those have a server
-  # here. (No comment inside the substitution below: a Mac's bash 3.2 reads an
-  # apostrophe in a comment there as an open quote and gives up on the file.)
+  # here. AmneziaWG is a line neither serves (NOT_SERVED of lines.py and of
+  # K5's driver, which says what dials it). (No comment inside the
+  # substitution below: a Mac's bash 3.2 reads an apostrophe in a comment
+  # there as an open quote and gives up on the file.)
   want="$(for f in "$REFS"/ios-core-*.json "$REFS"/core-*.json; do
     b="$(basename "$f" .json)"; b="${b#ios-}"; b="${b#core-}"
     if [ -f "$LINES_DIR/../sing-box-lines/$b.server.json" ] && [ ! -f "$LINES_DIR/$b.server.json" ]; then
       continue
     fi
+    case "$b" in amneziawg | amneziawg-*) continue ;; esac
     basename "$f"
   done | sort)"
   got="$(awk '{ print $2 }' "$work/lines.txt" | sort)"
   [ "$got" = "$want" ] ||
     die "the fetch's lines are not every case's reference: $(diff <(echo "$want") <(echo "$got") | grep -E '^[<>]' | tr '\n' ' ')"
   [ "$(awk '{ print $1 }' "$work/lines.txt" | sort -u | wc -l)" -eq "$(wc -l < "$work/lines.txt")" ] || die "two references are one line"
-  echo "ok   the fetch's lines are every case's reference ($(echo "$want" | wc -l | tr -d ' ') of them), each with K5's server for it"
+  echo "ok   the fetch's lines are the reference of every case that has a server ($(echo "$want" | wc -l | tr -d ' ') of them), each with K5's for it"
 
   # Every file of the tree the Mac job reads reaches it: a change of any one
   # of them starts the engines job, by the room check's scope, whose lists

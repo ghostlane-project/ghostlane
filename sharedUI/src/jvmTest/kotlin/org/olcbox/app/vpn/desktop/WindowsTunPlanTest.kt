@@ -1,5 +1,6 @@
 package org.olcbox.app.vpn.desktop
 
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,7 +53,7 @@ class WindowsTunPlanTest {
 
     @Test fun ipv6GetsAnAddressOnTheAdapterAndAStartWithoutItFailsUnlessTheHoldRefusesIt() {
         val bare = WindowsTunController.routesUpScript(plan, physical, emptyList())
-        val address = bare.indexOf("New-NetIPAddress -InterfaceAlias 'Ghostlane-Tun' -IPAddress '${WindowsTunController.HEV_ADDRESS6}'")
+        val address = bare.indexOf("New-NetIPAddress -InterfaceAlias 'Ghostlane-Tun' -IPAddress '${WindowsTunController.ADDRESS6}'")
         val route = bare.indexOf("foreach (\$half in '::/1', '8000::/1')")
         assertTrue(address in 0 until route, bare)
         assertFalse("SilentlyContinue | Out-Null }" in bare.substring(route), "a route that is not taken is an error")
@@ -166,6 +167,33 @@ class WindowsTunPlanTest {
         assertTrue(same.remove.isEmpty() && same.add.isEmpty() && same.keep == old)
         val gatewayOnly = WindowsTunController.planSparedMove(old, physical.copy(gateway = "10.1.0.254"), null)
         assertEquals(old, gatewayOnly.remove, "the same interface with another next hop is moved too")
-        assertTrue(WindowsTunController.isMapdnsAddress("100.64.0.1") && !WindowsTunController.isMapdnsAddress("100.128.0.1"))
+        assertTrue(WindowsTunController.isTunnelAnswer("100.64.0.1") && !WindowsTunController.isTunnelAnswer("100.128.0.1"))
+    }
+
+    @Test fun whereTheCoreServesTheAdapterItsNamesRangeIsRoutedInAndNoAddressIsAdded() {
+        val served = WindowsTunPlan(socksPort = 1, engine = EngineTunnel(WindowsTunController.ADAPTER))
+        val script = WindowsTunController.routesUpScript(served, physical, emptyList())
+        assertTrue("'198.18.0.0/16'" in script && "'198.19.0.0/16'" in script, script)
+        assertFalse("'100.64.0.0/11'" in script, "hev's range is not the core's")
+        assertFalse("New-NetIPAddress" in script, "the adapter comes with its addresses")
+        assertTrue("'::/1', '8000::/1'" in script, "IPv6 is claimed all the same")
+        assertTrue(WindowsTunController.isTunnelAnswer("198.19.255.254"))
+        assertFalse(WindowsTunController.isTunnelAnswer("198.20.0.1") || WindowsTunController.isTunnelAnswer("198.17.0.1"))
+    }
+
+    @Test fun aJournalNamesTheProgramAsEarlierRunsDidAndTakesTheEngineForTheTunnels() {
+        val folder = "C:\\Program Files\\Ghostlane Runtime"
+        val file = java.nio.file.Files.createTempFile("windows-tun", ".json")
+        try {
+            java.nio.file.Files.writeString(
+                file,
+                """{"adapter":"Ghostlane-Tun","hev":"C:\\Program Files\\Ghostlane Runtime\\hev.exe","hevPid":42}""",
+            )
+            assertEquals(42, WindowsTunJournal(file) { folder }.read()?.programPid)
+        } finally {
+            java.nio.file.Files.deleteIfExists(file)
+        }
+        assertTrue(isInProgramDirectory("$folder\\ghostlane-engine.exe", folder))
+        assertFalse(isInProgramDirectory("$folder\\other.exe", folder))
     }
 }

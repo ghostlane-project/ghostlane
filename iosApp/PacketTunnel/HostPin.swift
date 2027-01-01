@@ -73,6 +73,7 @@ enum HostPin {
     private static let maxMeta = 16 * 1024
 
     private static var quotedPlaceholder: String { "\"\(placeholder)\"" }
+    private static var endpointPlaceholder: String { "\"endpoint\":\"\(placeholder):" }
 
     /// The whole step for one start: the config with its server's address,
     /// the config as it was when it names no server, or the refusal.
@@ -85,7 +86,8 @@ enum HostPin {
     ) -> Outcome {
         guard config.hasPrefix(metaHead) else { return .unchanged }
         guard let request = request(in: config) else {
-            return config.contains(quotedPlaceholder) ? .refused(unreadable) : .unchanged
+            let asks = config.contains(quotedPlaceholder) || config.contains(endpointPlaceholder)
+            return asks ? .refused(unreadable) : .unchanged
         }
         guard let address = choose(lookup(request.server), routes: routes) else {
             return .refused(request.unresolved)
@@ -141,11 +143,14 @@ enum HostPin {
         return Request(server: server, unresolved: unresolved)
     }
 
-    /// `config` with `address` wherever the app wrote the placeholder, quoted,
-    /// as `DirectResolver.substitute` replaces its own: the placeholder is
-    /// written only as the server's address, and nowhere else moves.
+    /// `config` with `address` wherever the app wrote the placeholder as the
+    /// server: quoted, as `DirectResolver.substitute` replaces its own, and
+    /// before the port of a WireGuard peer's `endpoint`, where an IPv6
+    /// address takes brackets. Nowhere else moves.
     static func pin(_ config: String, address: String) -> String {
-        config.replacingOccurrences(of: quotedPlaceholder, with: "\"\(address)\"")
+        let host = address.contains(":") ? "[\(address)]" : address
+        return config.replacingOccurrences(of: quotedPlaceholder, with: "\"\(address)\"")
+            .replacingOccurrences(of: endpointPlaceholder, with: "\"endpoint\":\"\(host):")
     }
 
     /// The address to connect to among `answers`: the first IPv4 one when the

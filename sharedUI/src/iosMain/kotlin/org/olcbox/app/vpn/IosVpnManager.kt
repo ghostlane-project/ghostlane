@@ -28,7 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import multiplatform_app.sharedui.generated.resources.Res
-import multiplatform_app.sharedui.generated.resources.hysteria2_blocked_switched
+import multiplatform_app.sharedui.generated.resources.udp_blocked_switched
 import multiplatform_app.sharedui.generated.resources.session_moved_to
 import org.jetbrains.compose.resources.getString
 import org.olcbox.app.crypt.CryptCodec
@@ -51,7 +51,7 @@ import org.olcbox.app.ios.IosLogWriter
 import org.olcbox.app.ios.IosPacketTunnelBridge
 import org.olcbox.app.ios.IosPacketTunnelStartRequest
 import org.olcbox.app.net.LocationKind
-import org.olcbox.app.net.TransportKind
+import org.olcbox.app.net.EchoAsk
 import org.olcbox.app.net.pingEndpoint
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportCheck
@@ -123,7 +123,7 @@ class IosVpnManager(
     private var reconnectJob: Job? = null
     private var reconnectAttempt = 0
     /**
-     * Whether a Hysteria2 tunnel that turns out to carry nothing may still be
+     * Whether a tunnel over UDP that turns out to carry nothing may still be
      * replaced by the same exit over TCP this time round.
      *
      * Armed by a deliberate start and spent by the switch it causes, so the
@@ -323,6 +323,10 @@ class IosVpnManager(
         return serverHost(config) != null
     }
 
+    private val echoes = EchoAsk { host, timeoutMs ->
+        withContext(Dispatchers.Default) { packetTunnelBridge.icmpLatencyMs(host, timeoutMs) }
+    }
+
     /**
      * The address a location's traffic is actually sent to, when it has one.
      *
@@ -351,9 +355,7 @@ class IosVpnManager(
             addLog("ping $label: no server address in the link")
             return null
         }
-        val result = withContext(Dispatchers.Default) {
-            packetTunnelBridge.icmpLatencyMs(host, ICMP_TIMEOUT_MS)
-        }
+        val result = echoes.measure(host)
         // Said out loud, because this has now been guessed at twice. Whatever
         // comes back, the log names the host and what happened to it.
         addLog(
@@ -363,7 +365,7 @@ class IosVpnManager(
                 result == ICMP_SOCKET_REFUSED ->
                     "ping $label: this device would not open an ICMP socket"
                 result == ICMP_SEND_FAILED -> "ping $label: could not send an echo to $host"
-                else -> "ping $label: $host did not answer within ${ICMP_TIMEOUT_MS}ms"
+                else -> "ping $label: $host did not answer within ${EchoAsk.LIMIT_MS}ms"
             }
         )
         return result.takeIf { it >= 0 }
@@ -518,7 +520,7 @@ class IosVpnManager(
         // What the extension runs: hev-socks5-tunnel owns the tun and forwards
         // to the engine on a loopback SOCKS port, ghostlane-core either way:
         // its olcRTC client from olcrtc.json, its xray core from core.json.
-        val engine = if (request.olcrtc != null) "olcrtc+hev" else "rust+hev"
+        val engine = if (request.olcrtc != null) "olcrtc+hev" else "rust"
         addLog("Starting packet tunnel, transport=${location.kind}, engine=$engine")
 
         // What the Control Centre switch will start again, without the app.
@@ -533,8 +535,8 @@ class IosVpnManager(
             reconnectAttempt = 0
             lastReadyMark = timeSource.markNow()
             startWatchdog()
-            if (location.transportKind() == TransportKind.Hysteria2 && udpFailoverArmed) {
-                scope.launch { checkHysteria2Carries(location, requestedGeneration) }
+            if (udpFailoverArmed && UdpBlockedFailover.needsUdp(location)) {
+                scope.launch { checkUdpCarries(location, requestedGeneration) }
             }
         } else {
             val message = result.message ?: "packet tunnel start failed"
@@ -630,11 +632,11 @@ class IosVpnManager(
                 // it has no form of, swapped for Chrome's; a server's name the
                 // tunnel resolves), told in the same log a refusal goes to.
                 start.notes.forEach { addLog("Rust core: $it") }
-                // Demanded by the SOCKS inbound hev forwards to: hev reaches
-                // it on loopback, and so could any other app on the phone (see
-                // SocksLogin). The extension reads the pair back from
-                // core.json, as it reads the port. The settings always hold a
-                // generated pair.
+                // Demanded by the port the extension asks the line by: it
+                // reaches it on loopback, and so could any other app on the
+                // phone (see SocksLogin). The extension reads the pair back
+                // from core.json, as it reads the port. The settings always
+                // hold a generated pair.
                 val socksLogin = _socksProxySettings.value.let { SocksLogin.of(it.username, it.password) }
                 // A server named by a hostname: core.json is written for the
                 // placeholder and names the server at its head, and the
@@ -654,7 +656,7 @@ class IosVpnManager(
                         start,
                         XrayConfig.buildIosCore(
                             start.spec,
-                            login = requireNotNull(socksLogin) { "No login for the tunnel's own SOCKS port" },
+                            login = requireNotNull(socksLogin) { "No login for the core's SOCKS port" },
                             routing = handed.routing,
                             geodata = routing.geodata(),
                             verboseLogs = verboseLogs,
@@ -769,7 +771,7 @@ class IosVpnManager(
             .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     /**
-     * Whether a Hysteria2 tunnel the system has brought up is carrying
+     * Whether a tunnel over UDP that the system has brought up is carrying
      * anything, and what to do when it is not.
      *
      * A carrier that kills QUIC leaves everything looking right: NEVPN says
@@ -783,7 +785,8 @@ class IosVpnManager(
      *
      * ai-generated: the whole function.
      */
-    private suspend fun checkHysteria2Carries(connected: LocationConfig, requestedGeneration: Long) {
+    private suspend fun checkUdpCarries(connected: LocationConfig, requestedGeneration: Long) {
+        val kind = connected.transportKind().label()
         val started = timeSource.markNow()
         repeat(UDP_PROBE_ATTEMPTS) {
             if (requestedGeneration != generation || !desiredConnected) return
@@ -801,7 +804,7 @@ class IosVpnManager(
             UdpBlockedFailover.tcpAlternative(it, locationsRepository.getAllLocations())
         }
         if (failed == null || alternative == null) {
-            addLog("hy2 carried nothing for ${silence}s (udp likely blocked); no line over TCP to this country in the list")
+            addLog("$kind carried nothing for ${silence}s (udp likely blocked); no line over TCP to this country in the list")
             return
         }
         // Spent before the switch, so a second verdict in this session cannot
@@ -810,8 +813,8 @@ class IosVpnManager(
         // lands on now rides TCP, so this check does not run for it.
         udpFailoverArmed = false
         val transport = alternative.location.transportKind().label()
-        addLog("hy2 carried nothing for ${silence}s (udp likely blocked); switching to $transport")
-        _notices.emit(getString(Res.string.hysteria2_blocked_switched, transport))
+        addLog("$kind carried nothing for ${silence}s (udp likely blocked); switching to $transport")
+        _notices.emit(getString(Res.string.udp_blocked_switched, kind, transport))
         locationsRepository.setActiveLocationId(alternative.storageId)
         startVpn()
     }
@@ -1128,15 +1131,15 @@ class IosVpnManager(
             // What a start of the app's own does when it succeeds. A session
             // can get here without one: its start was reported failed, the
             // kill switch was left up, and iOS then brought the tunnel up. It
-            // has no watchdog yet, and its Hysteria2 tunnel was never asked
+            // has no watchdog yet, and a tunnel over UDP was never asked
             // whether it carries anything.
             startWatchdog()
             // The generation as it is now, not as it will be when the check
             // gets to run: a restart in between is what it has to notice.
             val takenAt = generation
             activeConfig
-                ?.takeIf { it.transportKind() == TransportKind.Hysteria2 && udpFailoverArmed }
-                ?.let { taken -> scope.launch { checkHysteria2Carries(taken, takenAt) } }
+                ?.takeIf { udpFailoverArmed && UdpBlockedFailover.needsUdp(it) }
+                ?.let { taken -> scope.launch { checkUdpCarries(taken, takenAt) } }
             true
         }
     }
@@ -1287,11 +1290,8 @@ class IosVpnManager(
         // and every olcRTC row it touched was drawn Offline.
         const val CHECK_TIMEOUT_MS = 20_000L
         const val PROBE_GRACE_MS = 1_000L
-        /** One request through a tunnel that is already up; nothing to negotiate. */
-        /** One echo and back. Anything slower than this is not a usable exit. */
-        const val ICMP_TIMEOUT_MS = 3_000L
 
-        // Mirrors IcmpProbe.Failure on the Swift side.
+        // Mirrors IcmpProbe.Failure on the Swift side, as EchoAsk.SILENT does.
         const val ICMP_UNRESOLVED = -2L
         const val ICMP_SOCKET_REFUSED = -3L
         const val ICMP_SEND_FAILED = -4L

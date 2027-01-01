@@ -141,9 +141,16 @@ def tree_features(root):
             found.append((why, i))
 
     parser = read(root, NET + "/LinkParser.kt")
-    m = re.search(r"val SCHEMES = listOf\(([^)]*)\)", parser)
-    need("the link parser's schemes", ["import.link." + s.strip().strip('"').replace("://", "")
-                                       for s in m.group(1).split(",")] if m else [])
+    m = re.search(r"val SCHEMES = (.*?)\n\n", parser, flags=re.S)
+    schemes = m.group(1) if m else ""
+    for owner, name in re.findall(r"\b([A-Z]\w*)\.([A-Z_]+)\b", schemes):
+        # A scheme another reader owns, by its constant.
+        constant = re.search(r"val %s = (.*)" % name, read(root, NET + "/" + owner + ".kt"))
+        if constant:
+            schemes += constant.group(1)
+        else:
+            broken.append("could not read %s.%s from the tree" % (owner, name))
+    need("the link parser's schemes", ["import.link." + s for s in re.findall(r'"(\w+)://"', schemes)])
 
     settings = read(root, MODEL + "/RoutingSettings.kt")
     m = re.search(r"enum class RoutingMode\s*\{(.*?);", strip_comments(settings), flags=re.S)

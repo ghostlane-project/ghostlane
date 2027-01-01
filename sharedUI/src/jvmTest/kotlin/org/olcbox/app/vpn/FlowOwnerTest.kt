@@ -78,4 +78,44 @@ class FlowOwnerTest {
         assertNull(FlowOwner.question(raw.copyOf(raw.size - 1)))
         assertNull(FlowOwner.question(byteArrayOf(1, 2, 3)))
     }
+
+    private fun address(vararg bytes: Int) = ByteArray(16).also { out -> bytes.forEachIndexed { i, b -> out[i] = b.toByte() } }
+
+    @Test
+    fun theCoresQuestionIsReadInBothFamilies() {
+        val v4 = FlowOwner.question(FlowOwner.UDP, 4, 40000, 53, address(10, 0, 88, 88), address(1, 1, 1, 1))
+        assertEquals(
+            FlowQuestion(
+                ticket = 0,
+                protocol = FlowOwner.UDP,
+                app = InetSocketAddress(InetAddress.getByName("10.0.88.88"), 40000),
+                destination = InetSocketAddress(InetAddress.getByName("1.1.1.1"), 53)
+            ),
+            v4
+        )
+        val v6 = FlowOwner.question(FlowOwner.TCP, 6, 65535, 443, address(0x20, 0x01, 0x0d, 0xb8), address(0x20, 0x01, 0x0d, 0xb8, 1))
+        assertEquals(InetSocketAddress(InetAddress.getByName("2001:db8::"), 65535), v6?.app)
+        assertEquals(InetSocketAddress(InetAddress.getByName("2001:db8:100::"), 443), v6?.destination)
+        assertNull(FlowOwner.question(FlowOwner.TCP, 5, 1, 2, address(), address()))
+        assertNull(FlowOwner.question(FlowOwner.TCP, 6, 1, 2, ByteArray(4), address()))
+    }
+
+    @Test
+    fun aNameAskedOfTheTunsResolverIsCarriedWithoutAskingAndroid() {
+        fun flow(protocol: Int, destination: String, port: Int) = FlowQuestion(
+            0, protocol, InetSocketAddress("10.0.88.88", 40000), InetSocketAddress(InetAddress.getByName(destination), port)
+        )
+        var asked = 0
+        fun admits(question: FlowQuestion) = FlowOwner.admits(question, "1.1.1.1") { asked++; false }
+
+        assertTrue(admits(flow(FlowOwner.UDP, "1.1.1.1", 53)))
+        assertTrue(admits(flow(FlowOwner.TCP, "1.1.1.1", 53)))
+        assertEquals(0, asked)
+        // Another resolver, another port, another protocol: Android is asked, and its answer stands.
+        assertFalse(admits(flow(FlowOwner.UDP, "8.8.8.8", 53)))
+        assertFalse(admits(flow(FlowOwner.TCP, "1.1.1.1", 853)))
+        assertFalse(admits(flow(1, "1.1.1.1", 53)))
+        assertEquals(3, asked)
+        assertTrue(FlowOwner.admits(flow(FlowOwner.TCP, "192.0.2.1", 443), "1.1.1.1") { true })
+    }
 }

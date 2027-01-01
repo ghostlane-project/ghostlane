@@ -4,6 +4,9 @@
 
 /// The most servers one list brings in; the rest are left out.
 pub const MAX_LIST_SERVERS: usize = 2000;
+/// The links made of a list's configs, files and keys are not longer than this
+/// together: what one of them says once stands in the link of each server.
+pub(crate) const MAX_MADE_LINKS: usize = 8 << 20;
 
 /// What some editors put before a text to say how it is written.
 pub const BYTE_ORDER_MARK: char = '\u{feff}';

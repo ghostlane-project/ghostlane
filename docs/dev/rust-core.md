@@ -140,7 +140,7 @@ in this document.
 | `gate-fakes.yml` | from the gate, `rust/all`, by hand | K4 on fakes |
 | `gate-rust-live.yml` | from the gate, by hand (joins live rooms at once) | K4 in live rooms |
 | `release.yml` | by hand | the release |
-| `speed.yml` | from the release, by hand | [the speed table](../speed.md); only a broken line holds a release |
+| `speed.yml` | from the release, by hand | [the speed table](../speed.md); a broken line, or a number worse than the release before or another engine has it, holds the release |
 | `panels.yml` | from the gate, changes to what reads a list, by hand | the newest S-UI, 3x-ui, Remnawave, RosPanel and Marzban and a subscription on ProofKit: the list is read as the panel was told, and a page comes through every server in it ([release-gate.md](release-gate.md)) |
 | `link-click.yml` | by hand with a release's tag, changes to it | `ghostlane://add/` on a real Windows and Linux |
 | `winget.yml` | when a release becomes full, by hand | the Windows Package Manager catalogue |

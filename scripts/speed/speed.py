@@ -19,21 +19,25 @@ The parts, as the release uses them:
                    [--previous <ghostlane-engine>] [--lines reality,...] [--tries 5] [--seconds 4]
   speed.py pins                           engines.json with the newest release of each project, for a person to look at
 
-Measuring needs root: it makes cgroups, puts an address on lo and changes the three system settings in SYSTEM; those and
-the address it takes back. The programs it starts run as whoever called sudo. For every line of
-lines.py it starts one official server on 127.0.0.1 and then, try after try, each engine in turn, the order moving on by
-one each time. An engine has one processor thread to itself; what loads it runs on the thread beside it, the servers on
-another core. A try is the engine started twice. First: its start, the first answer through it, a rest, and 500
-connections held open. Then, fresh again: one download, one upload, and eight downloads at once with a small page fetched
-again and again beside them, each for the same few seconds.
+Measuring needs root: it makes cgroups and a second network and changes the three system settings in SYSTEM; all of it
+it takes back. The programs it starts run as whoever called sudo. The second network stands for another computer: the
+servers are in it, and what the engines are to reach, and a cable between the two is the only way there. For every
+line of lines.py it starts one official server over there and then, try after try, each engine in turn, the order
+moving on by one each time. An engine has one processor thread to itself, and the work on its packets is on it too;
+what loads it runs on the thread beside it, the servers on another core. A try is the engine started twice. First: its
+start, the first answer through it, a rest, and 500 connections held open. Then, fresh again: one download, one
+upload, and eight downloads at once with a small page fetched again and again beside them, each for the same few
+seconds.
 
 What is carried is TLS 1.3, as nearly all of a person's traffic is: a real handshake, two short exchanges, and then
-records of the right shape full of random bytes, so that the load is not spent on a cipher. It matters: with the Vision
-flow an engine may stop encrypting what is encrypted already. The line "plain" is the first line without that. The line
-"lists" is the first line with the largest public routing lists loaded: only its start and its memory are taken. The
-memory is what the engine itself holds (anonymous memory: a phone counts that against a VPN), the processor time is the
-kernel's count for its cgroup. The bytes are sent from a file in memory and dropped unread by the kernel, so that this
-program costs little; what it can move with no engine between is measured too, as "ceiling".
+records of the right shape full of random bytes, so that the load is not spent on a cipher. It matters: with the
+Vision flow an engine may stop encrypting what is encrypted already. The line "plain" is the first line without that.
+In the line "vpn" the first line is used as a VPN: the engine has no port, the system hands it the packets of the
+programs. The line "lists" is the first line with the largest public routing lists loaded: only its start and its
+memory are taken. The memory is what the engine itself holds (anonymous memory: a phone counts that against a VPN),
+the processor time is the kernel's count for its cgroup. The bytes are sent from a file in memory and dropped unread
+by the kernel, so that this program costs little; what it can move with no engine between is measured too, as
+"ceiling".
 
 An engine that has no such line, or fails twice, is written down as that and never stops the others. The numbers go to
 the file; the log says what ran, not how fast.
@@ -41,7 +45,9 @@ the file; the log says what ran, not how fast.
 import argparse
 import base64
 import concurrent.futures
+import contextlib
 import ctypes
+import fcntl
 import gzip
 import hashlib
 import io
@@ -73,7 +79,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lines as speed_lines  # noqa: E402
 
-PAYLOAD_IP = "198.51.100.7"  # TEST-NET-2 on lo: an address no engine takes for a private one
+PAYLOAD_IP = "198.51.100.7"  # TEST-NET-2: an address no engine takes for a private one
+NET, NEAR, FAR, HERE_IP = "ghostlane-speed", "gl-speed-near", "gl-speed-far", "203.0.113.2"
 CLIENTS = ("ghostlane", "previous", "singbox", "xray", "mihomo")
 PHASES = (("down", "D", 1), ("up", "U", 1), ("many", "D", 8))
 SLOW = 0.1  # Gbit/s: a line below it takes seconds to carry what was queued in it, and the next load would share it with that
@@ -85,6 +92,7 @@ RELEASE_KEY = os.path.join(HERE, "..", "..", "cli", "packaging", "cli-release.pu
 RECORD = 5 + (1 << 14) + 17
 RECORDS = 64
 ROOM_HOST = "GATE_JITSI_HOSTS"  # where scripts/gate-jitsi.sh says its host is
+AMNEZIAWG = "amneziawg-go"  # AmneziaWG's own server, which its project publishes as source alone
 # out of the archive of sing-box's rule sets: the file it becomes, and its name there
 RULE_SETS = {"names.srs": "rule-set-geosite/geosite-%s.srs" % speed_lines.NAMES,
              "addresses.srs": "rule-set-geoip/geoip-%s.srs" % speed_lines.ADDRESSES}
@@ -290,6 +298,102 @@ def pins():
     print(json.dumps(table, indent=2))
 
 
+# ------------------------------------------------------- the other computer
+
+
+def ip(*words):
+    done = subprocess.run(["ip", *words], capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit("ip %s: %s" % (" ".join(words), done.stderr.strip()))
+
+
+def mask(cpus):
+    """A list of processors as /sys takes it: a hexadecimal number, with a comma between every 32 of them."""
+    number, parts = sum(1 << int(cpu) for cpu in cpus.split(",")), []
+    while number or not parts:
+        parts.insert(0, "%x" % (number % (1 << 32)) if number < 1 << 32 else "%08x" % (number % (1 << 32)))
+        number >>= 32
+    return ",".join(parts)
+
+
+def make_other_computer(engine_cpu, server_cpus):
+    """A network of its own at the other end of a cable. Each side's packets are worked on by its own processors, as they
+    are between two computers; with both ends on one, each would do some of the other's work."""
+    remove_other_computer()
+    ip("netns", "add", NET)
+    ip("link", "add", NEAR, "mtu", "1500", "type", "veth", "peer", "name", FAR, "netns", NET)
+    ip("address", "add", HERE_IP + "/24", "dev", NEAR)
+    ip("link", "set", NEAR, "up")
+    for device, address in (FAR, speed_lines.SERVER + "/24"), ("lo", PAYLOAD_IP + "/32"):
+        ip("-n", NET, "address", "add", address, "dev", device)
+        ip("-n", NET, "link", "set", device, "up")
+    there = ["ip", "netns", "exec", NET]
+    for where, device, cpus in ([], NEAR, engine_cpu), (there, FAR, server_cpus):
+        subprocess.run(where + ["unshare", "--mount", "bash", "-ec", 'at=$(mktemp -d); mount -t sysfs none "$at"; trap \'umount "$at"; rmdir "$at"\' EXIT; '
+                                'echo "$1" > "$at/class/net/$0/queues/rx-0/rps_cpus"', device, mask(cpus)], check=True)
+    for name in ("net.ipv4.tcp_rmem", "net.ipv4.tcp_wmem"):
+        value = subprocess.run(["sysctl", "-n", name], check=True, capture_output=True, text=True).stdout
+        subprocess.run(there + ["sysctl", "-qw", "%s=%s" % (name, " ".join(value.split()))], check=True)
+    payload_by()
+
+
+def remove_other_computer():
+    """Also what a run that was killed left behind; what is not there is no mistake."""
+    for words in (["route", "del", PAYLOAD_IP + "/32"], ["link", "del", speed_lines.TUN], ["link", "del", NEAR], ["netns", "del", NET]):
+        subprocess.run(["ip", *words], capture_output=True)
+
+
+def payload_by(*way):
+    """The way from here to the payload past every engine. None when nothing is said, so that an engine that does not go
+    by its server gets nowhere."""
+    ip("route", "replace", *([] if way else ["unreachable"]), PAYLOAD_IP + "/32", *way)
+
+
+@contextlib.contextmanager
+def over_there():
+    """What this thread opens in here, it opens on the other computer."""
+    system = ctypes.CDLL(None, use_errno=True)
+
+    def go(network):
+        if system.setns(network.fileno(), 0x40000000):  # CLONE_NEWNET
+            raise OSError(ctypes.get_errno(), "setns")
+
+    with open("/proc/thread-self/ns/net") as here, open("/run/netns/" + NET) as there:
+        go(there)
+        try:
+            yield
+        finally:
+            go(here)
+
+
+def into_tunnel():
+    """Sends what is meant for the payload into the interface of VPN mode, as soon as an engine is at the other end of it.
+    Whether it is so."""
+    def flags():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as asked:
+            try:
+                said = fcntl.ioctl(asked, 0x8913, struct.pack("16s24x", speed_lines.TUN.encode()))  # SIOCGIFFLAGS
+            except OSError:
+                return None
+        return struct.unpack_from("16xH", said)[0]
+
+    def told(*words):
+        return subprocess.run(["ip", *words], capture_output=True).returncode == 0
+
+    now = flags()
+    if now is not None and not now & 1:  # IFF_UP
+        told("link", "set", speed_lines.TUN, "up")
+        now = flags()
+    if not (now or 0) & 0x40:  # IFF_RUNNING
+        return False
+    return told("address", "replace", speed_lines.TUN_IP + "/32", "dev", speed_lines.TUN) and told("route", "replace", PAYLOAD_IP + "/32", "dev", speed_lines.TUN)
+
+
+def leave_tunnel():
+    payload_by()
+    subprocess.run(["ip", "link", "del", speed_lines.TUN], capture_output=True)  # Ghostlane's outlives its engine
+
+
 # ------------------------------------------------------------------- cgroups
 
 
@@ -336,12 +440,22 @@ class Group:
             self.end()  # what a run that was killed left behind
         os.makedirs(self.path)
 
-    def run(self, command, cpus, log):
-        """Starts `command` in the group, on `cpus`; its stdin stays open, which is how Ghostlane's engine is kept running."""
+    def run(self, command, cpus, log, far=False, makes=False):
+        """Starts `command` in the group, on `cpus`; its stdin stays open, which is how Ghostlane's engine is kept running.
+        With `far` it runs on the other computer, where one that `makes` its interface may, and has a /run of its own. In VPN
+        mode it may make its interface, or has one made for it."""
         enter = 'echo $$ > "$0/cgroup.procs" && exec taskset -c "$1" "${@:2}"'
+        make = 'ip -batch - <<< "tuntap add dev $0 mode tun user $1"$\'\\n\'"address add $2/32 dev $0"$\'\\n\'"link set $0 up" && exec "${@:3}"'
         who = caller()
         if who:
-            command = ["setpriv", "--reuid=%d" % who[0], "--regid=%d" % who[1], "--clear-groups"] + command
+            may = ["--inh-caps=+net_admin", "--ambient-caps=+net_admin"] if (makes if far else Way.tunnel == "its own") else []
+            command = ["setpriv", "--reuid=%d" % who[0], "--regid=%d" % who[1], "--clear-groups"] + may + command
+        if makes:
+            command = ["bash", "-ec", 'mount -t tmpfs -o mode=1777 none /run; exec "$@"', "-"] + command
+        if far:
+            command = ["ip", "netns", "exec", NET] + command
+        elif Way.tunnel == "made for it":
+            command = ["bash", "-c", make, speed_lines.TUN, str(who[0] if who else 0), speed_lines.TUN_IP] + command
         with open(log, "ab") as out:
             return subprocess.Popen(["bash", "-c", enter, self.path, cpus] + command, stdin=subprocess.PIPE, stdout=out, stderr=out,
                                     start_new_session=True, env=dict(os.environ, HYSTERIA_DISABLE_UPDATE_CHECK="1", HYSTERIA_LOG_LEVEL="error"))
@@ -365,12 +479,17 @@ class Group:
                 continue  # it has just ended
         return total / 1024
 
+    def empty(self):
+        """Whether nothing in the group lives: a program that is killed stays in it, unlisted, until the last of its threads is
+        gone, which is a while where the system has to take down an interface of its."""
+        with open(self.path + "/cgroup.events") as f:
+            return "populated 0" in f.read()
+
     def end(self):
         with open(self.path + "/cgroup.kill", "w") as f:
             f.write("1")
-        for _ in range(100):
-            if not self.pids():
-                break
+        until = time.monotonic() + 20
+        while not self.empty() and time.monotonic() < until:
             time.sleep(0.05)
         os.rmdir(self.path)
 
@@ -406,6 +525,12 @@ class Records:
                 select.select([], [conn], [], conn.gettimeout())
 
 
+def at_once(conn):
+    """Has small pieces leave as they are written, as web servers and browsers do. Otherwise each waits until the other
+    side acknowledges the one before, for 40 ms, and a page through any engine takes that long at least."""
+    conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+
 SPACE = bytearray(1 << 20)
 
 
@@ -428,6 +553,7 @@ def payload(port, folder):
 
     def serve(conn):
         try:
+            at_once(conn)
             if conn.recv(1, socket.MSG_PEEK) == b"\x16":
                 conn = context.wrap_socket(conn, server_side=True)
                 conn.sendall(conn.recv(1))
@@ -497,9 +623,10 @@ CLIENT = nobody_checks()
 
 def reach(port, timeout):
     """A connection to the payload through the SOCKS5 port of the engine; past every engine when there is no such port."""
+    conn = socket.create_connection(("127.0.0.1", Way.socks) if Way.socks else (PAYLOAD_IP, port), timeout=timeout)
+    at_once(conn)
     if not Way.socks:
-        return socket.create_connection((PAYLOAD_IP, port), timeout=timeout)
-    conn = socket.create_connection(("127.0.0.1", Way.socks), timeout=timeout)
+        return conn
     try:
         conn.sendall(b"\x05\x01\x00")
         if read_exactly(conn, 2) != b"\x05\x00":
@@ -516,8 +643,10 @@ def reach(port, timeout):
 
 
 class Way:
-    """The SOCKS5 port every connection goes through, or None."""
+    """The SOCKS5 port every connection goes through, or None. In VPN mode, whether the engine's interface is made by
+    itself ("its own") or for it."""
     socks = None
+    tunnel = None
 
 
 def answers(port):
@@ -587,7 +716,7 @@ def let_go(held):
 def pages(socks, port, seconds, tls):
     """The middle time in ms a page takes, one after another for so long. It runs as a program of its own, so that it
     waits for the engine and not for the threads that load it."""
-    Way.socks = socks
+    Way.socks = socks or None
     took, until = [], time.monotonic() + seconds
     while time.monotonic() < until:
         began = time.monotonic()
@@ -639,15 +768,22 @@ def borrowed_site(folder):
     return "127.0.0.1:%d" % listener.getsockname()[1]
 
 
-def make_keys(xray, folder):
+def pair(xray):
+    """A private key and its public one, as Reality's settings have them."""
     out = subprocess.run([xray, "x25519"], check=True, capture_output=True, text=True).stdout
-    private, public = [row.split(":", 1)[1].strip() for row in out.splitlines() if ":" in row][:2]
+    return [row.split(":", 1)[1].strip() for row in out.splitlines() if ":" in row][:2]
+
+
+def make_keys(xray, folder):
+    private, public = pair(xray)
+    client, server, (header, _) = ([base64.b64encode(base64.urlsafe_b64decode(key + "=")).decode() for key in pair(xray)] for _ in range(3))
     cert, cert_key = folder + "/server.crt", folder + "/server.key"
     openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2",
             "-subj", "/CN=" + speed_lines.TLS_NAME, "-addext", "subjectAltName=DNS:" + speed_lines.TLS_NAME, "-keyout", cert_key, "-out", cert)
     with open(cert) as f:
         cert_sha256 = hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).hexdigest()
     return {"private": private, "public": public, "short_id": "ab12cd34", "uuid": str(uuid.uuid4()), "password": os.urandom(12).hex(),
+            "wg_client": client, "wg_server": server, "wg_header": header,
             "ss_key": base64.b64encode(os.urandom(16)).decode(), "relay_port": free_ports(1)[0], "cert": cert,
             "room": "https://%s/speed%s" % (os.environ.get(ROOM_HOST), os.urandom(6).hex()), "room_key": os.urandom(32).hex(), "cert_key": cert_key, "cert_sha256": cert_sha256,
             "target": borrowed_site(folder)}
@@ -661,18 +797,76 @@ def free_ports(count):
     return ports
 
 
+def attribute(kind, value):
+    """One of a netlink message. A list is one with others in it."""
+    if isinstance(value, list):
+        kind, value = kind | 0x8000, b"".join(attribute(*each) for each in value)
+    return struct.pack("HH", 4 + len(value), kind) + value + bytes(-len(value) % 4)
+
+
+def ask_system(asked, family, order, *attributes):
+    """What the system answers to one order in generic netlink."""
+    body = struct.pack("BBH", order, 1, 0) + b"".join(attribute(*each) for each in attributes)
+    asked.send(struct.pack("IHHII", 16 + len(body), family, 5, 1, 0) + body)  # a request, to be answered
+    said = asked.recv(1 << 16)
+    if struct.unpack_from("H", said, 4)[0] == 2:  # an error, or 0 for a thing done
+        code = -struct.unpack_from("i", said, 16)[0]
+        if code:
+            raise OSError(code, os.strerror(code))
+    return said
+
+
+class SystemsWireGuard:
+    """The WireGuard of Linux itself, on the other computer. It is told its settings the way `wg` does it."""
+
+    def __init__(self, port, keys):
+        ip("-n", NET, "link", "add", speed_lines.WG_TUN, "type", "wireguard")
+        peer = [(1, base64.b64decode(keys["wg_client"][1])),
+                (9, [(0, [(1, struct.pack("H", socket.AF_INET)), (2, socket.inet_aton(speed_lines.WG_CLIENT_IP)), (3, b"\x20")])])]
+        with over_there(), socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, 16) as asked:
+            said = ask_system(asked, 16, 3, (2, b"wireguard\0"))
+            at, number = 20, None
+            while number is None:  # the family's number stands among what is told of it
+                size, kind = struct.unpack_from("HH", said, at)
+                number = struct.unpack_from("H", said, at + 4)[0] if kind == 1 else None
+                at += size + -size % 4
+            ask_system(asked, number, 1, (2, speed_lines.WG_TUN.encode() + b"\0"), (3, base64.b64decode(keys["wg_server"][0])),
+                       (6, struct.pack("H", port)), (8, [(0, peer)]))
+        far_end(1420)
+
+    def end(self):
+        ip("-n", NET, "link", "del", speed_lines.WG_TUN)
+
+
+def far_end(mtu):
+    """Gives the server's end of the tunnel its address."""
+    ip("-n", NET, "address", "add", speed_lines.WG_SERVER_IP + "/24", "dev", speed_lines.WG_TUN)
+    ip("-n", NET, "link", "set", speed_lines.WG_TUN, "mtu", str(mtu), "up")
+
+
 def start_server(line, programs, keys, port, folder, cpus):
     path, log = "%s/%s-server.json" % (folder, line), "%s/%s-server.log" % (folder, line)
     line = speed_lines.server_line(line)
     kind = speed_lines.server_kind(line)
+    if kind == "linux":
+        try:
+            return SystemsWireGuard(port, keys)
+        except (OSError, SystemExit) as e:
+            raise RuntimeError("its server did not start: %s" % e)
     if kind == "hysteria":
-        settings = {"listen": "127.0.0.1:%d" % port, "tls": {"cert": keys["cert"], "key": keys["cert_key"]},
+        settings = {"listen": "%s:%d" % (speed_lines.SERVER, port), "tls": {"cert": keys["cert"], "key": keys["cert_key"]},
                     "auth": {"type": "password", "password": keys["password"]}}
         command = [programs + "/hysteria", "server", "-c", path]
     elif kind == "olcrtc":
         settings = speed_lines.room_server(keys)
         # a build for tests alone goes to an address like the payload's, and only when it is told so
         command = ["env", "OLCRTC_TEST_ALLOW_PRIVATE_TARGETS=1", programs + "/olcrtc", path]
+    elif kind == "singbox":
+        settings = speed_lines.singbox_server(line, port, keys)
+        command = [programs + "/singbox", "run", "-c", path]
+    elif kind == "amneziawg-go":
+        settings = speed_lines.amnezia_server(port, keys)
+        command = [AMNEZIAWG, "-f", speed_lines.WG_TUN]
     else:
         settings = {"log": {"loglevel": "error", "access": "none"}, "inbounds": [speed_lines.server_inbound(line, port, keys)],
                     # unless it is told so, an Xray server takes nobody to an address like the payload's
@@ -682,14 +876,32 @@ def start_server(line, programs, keys, port, folder, cpus):
         json.dump(settings, f)
     give(folder)
     group = Group("server")
-    processes = [group.run(command, cpus, log)]
+    # a room's server has to reach the call from here
+    processes = [group.run(command, cpus, log, far=kind != "olcrtc", makes=line == "amneziawg")]
     if line == "relay":
-        processes.append(group.run(speed_lines.relay_command(keys["relay_port"], keys, folder), cpus, log))
+        processes.append(group.run(speed_lines.relay_command(keys["relay_port"], keys, folder), cpus, log, far=True))
     time.sleep(1.5)
-    if any(process.poll() is not None for process in processes):
+    try:
+        if any(process.poll() is not None for process in processes):
+            raise RuntimeError("it stopped")
+        if kind == "amneziawg-go":
+            tell(processes[0], settings)
+    except (RuntimeError, OSError) as e:
         group.end()
-        raise RuntimeError("its server did not start: " + tail(log))
+        raise RuntimeError("its server did not start: %s: %s" % (e, tail(log)))
     return group
+
+
+def tell(process, settings):
+    """Gives the AmneziaWG server its settings the way its own tools do, over the socket it opens, and its interface an address."""
+    with socket.socket(socket.AF_UNIX) as asked:
+        asked.settimeout(10)
+        asked.connect("/proc/%d/root/run/amneziawg/%s.sock" % (process.pid, speed_lines.WG_TUN))
+        asked.sendall(settings.encode())
+        said = asked.recv(4096).decode().strip()
+    if said != "errno=0":
+        raise RuntimeError(said)
+    far_end(speed_lines.AMNEZIA_MTU)
 
 
 def tail(path):
@@ -703,12 +915,14 @@ def tail(path):
 def started(command, port, cpus, log):
     """The engine in a group of its own once the first answer came through it, how long that took in ms, and what it
     held meanwhile at most."""
+    if Way.tunnel:
+        leave_tunnel()
     group = Group("client")
     began = time.monotonic()
     process = group.run(command, cpus, log)
     starting = Peak(group)
     try:
-        while not answers(port):
+        while not ((not Way.tunnel or into_tunnel()) and answers(port)):
             if process.poll() is not None:
                 raise RuntimeError("it stopped: " + tail(log))
             if time.monotonic() - began > 40:
@@ -770,7 +984,7 @@ def moving(group, ports, seconds, page_cpus, tls):
         reader = None
         if name == "many" and group:
             reader = subprocess.Popen(["taskset", "-c", page_cpus, sys.executable, "-I", os.path.abspath(__file__), "pages",
-                                       str(Way.socks), str(page_port), str(seconds)] + ["--tls"] * tls,
+                                       str(Way.socks or 0), str(page_port), str(seconds)] + ["--tls"] * tls,
                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         t0, cpu0, moved0 = time.monotonic(), cpu(), sum(load.moved)
         while time.monotonic() - t0 < seconds:
@@ -815,13 +1029,13 @@ def machine():
 
 def fit():
     """Says what is missing before anything is changed."""
-    missing = [word for word in ("bash", "ip", "openssl", "setpriv", "sysctl", "taskset") if not shutil.which(word)]
+    missing = [word for word in ("bash", "ip", "mount", "openssl", "setpriv", "sysctl", "taskset", "unshare") if not shutil.which(word)]
     if sys.platform != "linux" or os.uname().machine != "x86_64":
         raise SystemExit("this needs Linux on an x86-64 processor")
     if missing:
         raise SystemExit("these programs are missing: " + ", ".join(missing))
     if os.geteuid() != 0:
-        raise SystemExit("this needs root: it makes cgroups and puts an address on lo")
+        raise SystemExit("this needs root: it makes cgroups and a second network")
     layout()
     try:
         Group("client").end()
@@ -846,11 +1060,11 @@ def measure(args):
     for name in SYSTEM:
         was[name] = subprocess.run(["sysctl", "-n", name], check=True, capture_output=True, text=True).stdout.strip()
     try:
-        subprocess.run(["ip", "address", "replace", PAYLOAD_IP + "/32", "dev", "lo"], check=True)
+        make_other_computer(engine_cpu, server_cpus)
         subprocess.run(["sysctl", "-qw"] + ["%s=%d" % (name, fit_for(int(was[name]))) for name, fit_for in SYSTEM.items()], check=True)
         prepared(args, engine_cpu, server_cpus)
     finally:
-        subprocess.run(["ip", "address", "delete", PAYLOAD_IP + "/32", "dev", "lo"], check=False)
+        remove_other_computer()
         subprocess.run(["sysctl", "-qw"] + ["%s=%s" % pair for pair in was.items()], check=False)
 
 
@@ -863,7 +1077,8 @@ def prepared(args, engine_cpu, server_cpus):
     programs["ghostlane"] = os.path.abspath(args.ghostlane)
     if args.previous:
         programs["previous"] = os.path.abspath(args.previous)
-    keys = make_keys(programs["xray"], folder)
+    with over_there():
+        keys = make_keys(programs["xray"], folder)
     server_port, socks_port, *ports = free_ports(4)
     # The page beside the downloads is answered from the servers' processors, so that it waits for the engine alone.
     children = [answering(ports[0], folder, os.sched_getaffinity(0)), answering(ports[1], folder, {int(cpu) for cpu in server_cpus.split(",")})]
@@ -881,7 +1096,8 @@ def answering(port, folder, cpus):
         try:
             ctypes.CDLL(None).prctl(1, signal.SIGKILL)  # it ends with the program that started it
             os.sched_setaffinity(0, cpus)
-            payload(port, folder)
+            with over_there():
+                payload(port, folder)
         finally:
             os._exit(1)
     return child
@@ -890,23 +1106,27 @@ def answering(port, folder, cpus):
 def ceiling(ports, seconds):
     """What the load moves with no engine between: a number of the table near it says more about this program."""
     Way.socks = None
+    payload_by("via", speed_lines.SERVER)
     until = time.monotonic() + 20
     while not (answers(ports[0]) and answers(ports[1])):
         if time.monotonic() > until:
             raise SystemExit("what the engines are to carry does not answer")
         time.sleep(0.05)
-    return {name: value for name, value in moving(None, ports, seconds, None, True).items() if name.endswith("_gbit")}
+    found = {name: value for name, value in moving(None, ports, seconds, None, True).items() if name.endswith("_gbit")}
+    payload_by()
+    return found
 
 
 def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, server_cpus, folder):
     results = {"machine": machine(), "tries": args.tries, "seconds": args.seconds, "ceiling": ceiling(ports, args.seconds), "lines": {}}
-    Way.socks = socks_port
     lists = os.path.join(os.path.abspath(args.engines), speed_lines.LISTS)
     for line in args.lines.split(","):
-        if line in speed_lines.OWN and line not in own_lines():
+        if line in lacking():
             say("%s: left out, what it needs is not here (docs/speed.md)" % line)
             continue
-        clients = speed_lines.carriers(line, [name for name in CLIENTS if name in programs])
+        Way.socks = None if line == speed_lines.VPN else socks_port
+        payload_by(*(["via", speed_lines.SERVER] if speed_lines.server_kind(speed_lines.server_line(line)) == "olcrtc" else []))
+        clients = speed_lines.carriers(line, [name for name in CLIENTS if name in programs and name in (args.only or name).split(",")])
         table = results["lines"][line] = {name: {"tries": [], "failed": 0, "error": None} for name in clients}
         try:
             server = start_server(line, os.path.abspath(args.engines), keys, server_port, folder, server_cpus)
@@ -925,6 +1145,8 @@ def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, 
                     log = "%s/%s-%s.log" % (folder, line, name)
                     command = speed_lines.command(name, programs[name], line, server_port, keys, socks_port, folder, lists)
                     give(folder)
+                    if line == speed_lines.VPN:
+                        Way.tunnel = "its own" if speed_lines.makes_its_tunnel(name) else "made for it"
                     try:
                         result = at_rest(command, ports, engine_cpu, log, line)
                         if line != speed_lines.LISTS:
@@ -935,6 +1157,10 @@ def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, 
                         if entry["failed"] == 2:
                             entry["error"] = str(e)
                         say("%s, %s, try %d: %s" % (line, name, number + 1, e))
+                    finally:
+                        if Way.tunnel:
+                            leave_tunnel()
+                            Way.tunnel = None
                 say("%s: try %d of %d done" % (line, number + 1, args.tries))
         finally:
             server.end()
@@ -956,7 +1182,7 @@ def run(args):
     try:
         fetch(args.engines)
         args.ghostlane = release(base + "/ghostlane", version)
-        args.previous = None
+        args.previous = args.only = None
         if args.quick:
             args.lines, args.tries = next(iter(speed_lines.LINES)), 3
         give(base)
@@ -972,11 +1198,11 @@ def run(args):
     say("every try is in %s, the settings and the logs in %s" % (args.out, args.work))
 
 
-def own_lines():
-    """Ghostlane's own lines that can be measured here: the relay's needs coturn, olcRTC's a video call, and engines.json
-    has neither."""
-    here = {"relay": shutil.which("turnserver"), "olcrtc": os.environ.get(ROOM_HOST)}
-    return [line for line in speed_lines.OWN if here[line]]
+def lacking():
+    """The lines that cannot be measured here: the relay's needs coturn, olcRTC's a video call, AmneziaWG's its server, and
+    engines.json has none of them."""
+    here = {"relay": shutil.which("turnserver"), "olcrtc": os.environ.get(ROOM_HOST), "amneziawg": shutil.which(AMNEZIAWG)}
+    return [line for line, has in here.items() if not has]
 
 
 def main():
@@ -1003,10 +1229,11 @@ def main():
     part.add_argument("--engines", required=True)
     part.add_argument("--ghostlane", required=True)
     part.add_argument("--previous", help="the engine of the release before, measured beside the new one")
+    part.add_argument("--only", help="these engines alone, such as ghostlane,previous")
     part.add_argument("--out", required=True)
     part.add_argument("--work", default="speed-work")
     for one_of in (whole, part):
-        one_of.add_argument("--lines", default=",".join([*speed_lines.LINES, speed_lines.PLAIN, speed_lines.LISTS, *own_lines()]))
+        one_of.add_argument("--lines", default=",".join([*speed_lines.LINES, speed_lines.VPN, speed_lines.PLAIN, speed_lines.LISTS, *speed_lines.OWN]))
         one_of.add_argument("--tries", type=int, default=5)
         one_of.add_argument("--seconds", type=float, default=4)
     args = parser.parse_args()

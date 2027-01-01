@@ -35,8 +35,7 @@
 #                        fetched one (EXT_MODULE_DIR, scripts/ext-module.sh);
 #                        beside the engine in the tarball and in every package
 #
-# No ghostlane-hev: a router routes with its own tools (XKeen, Podkop), and
-# the tun stays off. VERSION and CRYPT_KEY_V1 as for the other packages;
+# A router routes with its own tools (XKeen, Podkop): the tun stays off. VERSION and CRYPT_KEY_V1 as for the other packages;
 # GHOSTLANE_UPX names the upx program (default: upx on PATH, install-upx.sh
 # fetches it). Not UPX: upx itself reads that variable as its options.
 # APK names the apk-tools 3 program that makes the .apk files (default: apk

@@ -9,14 +9,15 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 | Add a list by link | yes | yes | yes | yes | yes | yes | yes |
 | Add a list from a file | yes | yes | yes | yes | yes | yes | no |
 | Read a config of Xray, sing-box or Clash | yes | yes | yes | yes | yes | yes | from a list's address |
+| Add a WireGuard or AmneziaWG `.conf` | yes | yes | yes | yes | yes | yes | yes |
 | Scan a QR code | yes | no | yes | no | no | no | no |
 | Send a list from your phone | without a camera | yes | no | no | no | no | no |
-| VLESS with Reality, Hysteria2 (also [through a relay](protocols.md#hysteria2-through-a-relay)), XHTTP, olcRTC rooms | yes | yes | yes | yes | yes | yes | yes |
+| VLESS with Reality, Hysteria2 (also [through a relay](protocols.md#hysteria2-through-a-relay)), XHTTP, TUIC, AnyTLS, WireGuard, AmneziaWG, MASQUE, olcRTC rooms | yes | yes | yes | yes | yes | yes | yes |
 | VLESS over TLS, WebTunnel, Trojan, Shadowsocks, VMess, SOCKS5 | yes | yes | yes | yes | yes | yes | no |
 | Smart connect | yes | yes | yes | yes | yes | yes | own failover |
 | Lowest latency | yes | yes | yes | yes | yes | yes | no |
-| Country bypass and your own rules | yes | yes | yes | yes | proxy mode | olcRTC rooms | no |
-| Provider's routing | yes | yes | yes | yes | proxy mode | olcRTC rooms | no |
+| Country bypass and your own rules | yes | yes | yes | yes | yes | yes | no |
+| Provider's routing | yes | yes | yes | yes | yes | yes | no |
 | Whole device through the VPN | yes | yes | yes | yes | yes | yes | tun mode |
 | Proxy mode | yes | yes | no | yes | yes | no | yes |
 | Apps outside the VPN | yes | yes | no | no | yes | no | no |
@@ -29,7 +30,7 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 
 ## Notes
 
-- Lists. A list can be made for another app: see [add your servers](add-servers.md). What the provider says about your plan (traffic, end date, a note, support and website links) shows with the list, and a list with no servers says why. Encrypted links open only in released builds. A list with a hidden or encrypted address has no router copy.
+- Lists. A list can be made for another app: see [add your servers](add-servers.md). What the provider says about your plan (traffic, end date, a note, support and website links) shows with the list, and a list with no servers says why. Encrypted links open only in released builds. A list with a hidden or encrypted address has no router copy. A TUIC, AnyTLS, WireGuard, AmneziaWG or MASQUE server is copied for a router as its link only.
 - Rooms. olcRTC rooms show how many seats are free, and say when one is full or its key is no longer valid. Rooms are not measured until you are connected to one.
 - Servers you do not want. You can search, filter by protocol, sort by latency or name, pin a server, fold a list, remove a list, and remove a server you added on its own.
 - Languages. English, Russian, Chinese and Persian, following the system. Persian is laid out right to left on Android. Dark, light or system theme.

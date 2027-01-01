@@ -24,7 +24,8 @@ struct SpareLines: Codable, Equatable {
     }
 
     /// The login to ask the server with: core.json sends whoever uses it by
-    /// the line, where the routing may send hev's question straight out.
+    /// the line, where the routing may send a question that comes through the
+    /// tunnel straight out.
     struct Ask: Codable, Equatable {
         let user: String
         let pass: String
@@ -68,11 +69,12 @@ struct SessionMove: Codable, Equatable {
     }
 }
 
-/// When it is time to ask whether the server still answers, from hev's counters.
+/// When it is time to ask whether the server still answers, from what the
+/// tunnel has carried.
 ///
-/// A silent server cannot be read off the packets that come back: hev takes
-/// every connection itself and the core answers names itself, so the phone sees
-/// replies whatever the server does. What it does not see is content. A stretch
+/// A silent server cannot be read off the packets that come back: the core
+/// takes every connection and answers names itself, so the phone sees replies
+/// whatever the server does. What it does not see is content. A stretch
 /// in which the phone sent and next to nothing came back is a reason to ask, and
 /// only the answer to the question is a verdict (`LineMove`). An idle phone is
 /// asked nothing, but for the question after one that went unanswered.
@@ -87,7 +89,7 @@ struct SilenceWatch {
     static let interval: TimeInterval = 10
     /// Fewer packets than this are an idle phone's.
     static let packets = 8
-    /// What comes back from hev and the core with no server is smaller.
+    /// What comes back from the core with no server is smaller.
     static let content = 4096
     /// How long one stretch is added up.
     static let stretch: TimeInterval = 30

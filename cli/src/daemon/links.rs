@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::{PoisonError, RwLock};
 
 use base64::Engine as _;
-use gl_links::{server_key_of, split_transport};
+use gl_links::{server_key_of, split_transport, NativeLine};
 use sha2::{Digest as _, Sha256};
 
 use crate::store::{self, Cache, Headers};
@@ -30,6 +30,12 @@ pub enum Kind {
     Hysteria2,
     /// Hysteria 2 through a relay (`relay=`), a kind of its own.
     Relay,
+    Tuic,
+    AnyTls,
+    WireGuard,
+    /// WireGuard with AmneziaWG's values.
+    AmneziaWg,
+    Masque,
 }
 
 impl Kind {
@@ -40,6 +46,32 @@ impl Kind {
             Kind::Vless => "vless",
             Kind::Hysteria2 => "hysteria2",
             Kind::Relay => "relay",
+            Kind::Tuic => "tuic",
+            Kind::AnyTls => "anytls",
+            Kind::WireGuard => "wireguard",
+            Kind::AmneziaWg => "amneziawg",
+            Kind::Masque => "masque",
+        }
+    }
+
+    fn of(line: &NativeLine) -> Kind {
+        match line {
+            NativeLine::Tuic(_) => Kind::Tuic,
+            NativeLine::AnyTls(_) => Kind::AnyTls,
+            NativeLine::WireGuard(line) if line.amnezia.is_some() => Kind::AmneziaWg,
+            NativeLine::WireGuard(_) => Kind::WireGuard,
+            NativeLine::Masque(_) => Kind::Masque,
+        }
+    }
+
+    /// The kind a link of these schemes is shown as when it is not read.
+    fn of_scheme(raw: &str) -> Kind {
+        match raw.split("://").next().unwrap_or("") {
+            "tuic" => Kind::Tuic,
+            "anytls" => Kind::AnyTls,
+            "awg" | "amneziawg" => Kind::AmneziaWg,
+            "masque" => Kind::Masque,
+            _ => Kind::WireGuard,
         }
     }
 }
@@ -83,13 +115,18 @@ pub struct Entry {
     pub olcrtc: Option<OlcrtcLine>,
     pub vless: Option<VlessLine>,
     pub hy2: Option<Hy2Line>,
+    /// A TUIC, AnyTLS, WireGuard or MASQUE line.
+    pub native: Option<NativeLine>,
     pub problem: String,
 }
 
 impl Entry {
     pub fn connectable(&self) -> bool {
         self.problem.is_empty()
-            && (self.olcrtc.is_some() || self.vless.is_some() || self.hy2.is_some())
+            && (self.olcrtc.is_some()
+                || self.vless.is_some()
+                || self.hy2.is_some()
+                || self.native.is_some())
     }
 }
 
@@ -145,16 +182,17 @@ pub type DecryptRef<'a> = Option<&'a dyn Fn(&str) -> Option<Vec<u8>>>;
 pub fn decode_body(body: &[u8], decrypt: DecryptRef<'_>) -> Vec<String> {
     let plain = decoded_text(body, decrypt);
     if let Some(links) = configs_of(&plain) {
-        return links;
+        return gl_links::expand_vpn(links);
     }
-    plain
+    let lines = plain
         .replace("\r\n", "\n")
         .split('\n')
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .filter(|line| !gl_links::says_of_the_list(line))
         .map(str::to_string)
-        .collect()
+        .collect();
+    gl_links::expand_vpn(lines)
 }
 
 /// The links of a body that is whole configs of another client, as the app
@@ -337,8 +375,29 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
                 ),
                 Err(why) => (Kind::Hysteria2, fragment_label(raw), Parsed::None, why),
             }
+        } else if let Some(native) = gl_links::parse_native(raw) {
+            match native {
+                Ok(line) => (
+                    Kind::of(&line),
+                    line.label().to_string(),
+                    Parsed::Native(line),
+                    String::new(),
+                ),
+                Err(why) => (
+                    Kind::of_scheme(raw),
+                    fragment_label(raw),
+                    Parsed::None,
+                    why.text(),
+                ),
+            }
         } else {
+            // A vpn:// line that is still one holds no config that is read.
+            let vpn = raw
+                .starts_with("vpn://")
+                .then(|| gl_links::links_of_vpn(raw).err())
+                .flatten();
             let problem = match raw.split_once("://") {
+                _ if vpn.is_some() => vpn.unwrap_or_default().to_string(),
                 Some((scheme, _)) => format!("{scheme}:// is not supported"),
                 None => "not a link".to_string(),
             };
@@ -353,6 +412,7 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
         let host = match &parsed {
             Parsed::Vless(line) => Some(line.host.as_str()),
             Parsed::Hy2(line) => Some(line.host.as_str()),
+            Parsed::Native(line) => Some(line.host()),
             _ => None,
         };
         let label = gl_links::plain_name(&name);
@@ -380,12 +440,14 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
         let country = country_of(&label);
         let ordinal = seen.entry(label.clone()).or_default();
         *ordinal += 1;
-        let (olcrtc, vless, hy2) = match parsed {
-            Parsed::Olcrtc(line) => (Some(line), None, None),
-            Parsed::Vless(line) => (None, Some(line), None),
-            Parsed::Hy2(line) => (None, None, Some(line)),
-            Parsed::None => (None, None, None),
-        };
+        let (mut olcrtc, mut vless, mut hy2, mut native) = (None, None, None, None);
+        match parsed {
+            Parsed::Olcrtc(line) => olcrtc = Some(line),
+            Parsed::Vless(line) => vless = Some(line),
+            Parsed::Hy2(line) => hy2 = Some(line),
+            Parsed::Native(line) => native = Some(line),
+            Parsed::None => {}
+        }
         out.push(Entry {
             id: entry_id(sub_url, &label, *ordinal),
             label,
@@ -396,6 +458,7 @@ pub fn entries(sub_url: &str, lines: &[String]) -> Vec<Entry> {
             olcrtc,
             vless,
             hy2,
+            native,
             problem,
         });
     }
@@ -414,14 +477,14 @@ enum Parsed {
     Olcrtc(OlcrtcLine),
     Vless(VlessLine),
     Hy2(Hy2Line),
+    Native(NativeLine),
 }
 
-/// Why a room that is read cannot be joined, or nothing. The engine has no way into these services nor
+/// Why a room that is read cannot be joined, or nothing. The engine has no way into this service nor
 /// over this lane (the app's `RustCarriers` refuses the same). A sentence names the refused service and
 /// no other: one named as the way out may close too.
 fn no_way_into(room: &OlcrtcLine) -> &'static str {
     match (room.provider.as_str(), room.transport.as_str()) {
-        ("telemost", _) => "Telemost rooms are no longer carried",
         ("wbstream", _) => "WB Stream rooms are no longer carried",
         (provider, "seichannel") if is_carried(provider) => "the SEI lane is no longer carried",
         _ => "",
@@ -720,7 +783,7 @@ fn relays_after_direct(group: Vec<&Entry>) -> Vec<&Entry> {
         .partition(|entry| entry.kind == Kind::Relay);
     let after = ordered
         .iter()
-        .rposition(|entry| matches!(entry.kind, Kind::Vless | Kind::Hysteria2))
+        .rposition(|entry| !matches!(entry.kind, Kind::Unsupported | Kind::Olcrtc | Kind::Relay))
         .map_or(0, |at| at + 1);
     ordered.splice(after..after, relays);
     ordered
@@ -1056,17 +1119,12 @@ mod module_tests {
     fn a_room_the_engine_has_no_way_into_is_listed_and_not_offered() {
         for (line, name, problem) in [
             (
-                "telemost?vp8channel@1",
-                "telemost",
-                "Telemost rooms are no longer carried",
-            ),
-            (
-                "yandex?vp8channel@1",
-                "telemost",
-                "Telemost rooms are no longer carried",
-            ),
-            (
                 "wbstream?datachannel@r",
+                "wbstream",
+                "WB Stream rooms are no longer carried",
+            ),
+            (
+                "wildberries?vp8channel@r",
                 "wbstream",
                 "WB Stream rooms are no longer carried",
             ),
@@ -1096,6 +1154,8 @@ mod module_tests {
             "ktalk",
             "vkteams",
             "bitrix24",
+            "telemost",
+            "yandex",
         ] {
             let entry = entries("u", &[format!("olcrtc://{name}?vp8channel@r#{KEY}$DE")]).remove(0);
             assert!(entry.connectable(), "{name}: {}", entry.problem);

@@ -429,6 +429,135 @@ class LinuxRootTest {
         )
     }
 
+    // ---- the interface for the engine -------------------------------------------------
+
+    /** `ip` that writes down what it is asked and keeps whether the interface is there; [fail] names a word it fails on. */
+    private fun stubIp(work: Path, fail: String = "no-such-word"): Path {
+        val stubs = Files.createDirectory(work.resolve("stubs"))
+        Files.writeString(
+            stubs.resolve("ip"),
+            "#!/bin/sh\necho \"ip \$*\" >> $work/asked\ncase \"\$*\" in\n" +
+                "  'link show dev ghostlane-app0') [ -e $work/there ] ;;\n" +
+                "  *$fail*) exit 1 ;;\n" +
+                "  'tuntap add '*) : > $work/there ;;\n" +
+                "  'link del '*) rm -f $work/there ;;\n" +
+                "esac\n"
+        )
+        Files.setPosixFilePermissions(stubs.resolve("ip"), PosixFilePermissions.fromString("rwxr-xr-x"))
+        return stubs
+    }
+
+    private fun tunProgram(dir: Path, stubs: Path): String =
+        testProgram(dir).replace("PATH=/usr/local/sbin", "PATH=$stubs:/usr/local/sbin")
+
+    private fun tunMode(work: Path, program: String, uid: String = "1000"): Process {
+        val script = { word: String -> "echo ran $word; echo script $word >> $work/asked" }
+        return ProcessBuilder(
+            "/bin/sh", "-c", program, "ghostlane-root", "tun", uid,
+            script("clear"), script("up"), script("gone"), script("stop")
+        ).redirectErrorStream(true).start()
+    }
+
+    private fun tell(process: Process, text: String) {
+        process.outputStream.write(text.toByteArray())
+        process.outputStream.flush()
+    }
+
+    private fun untilReady(process: Process): java.io.BufferedReader {
+        val reader = process.inputStream.bufferedReader()
+        while (true) if (reader.readLine().also { assertTrue(it != null, "never ready") } == LinuxRoot.READY) return reader
+    }
+
+    private fun asked(work: Path): List<String> = Files.readAllLines(work.resolve("asked"))
+
+    private val made = listOf(
+        "ip link show dev ghostlane-app0",
+        "ip tuntap add dev ghostlane-app0 mode tun user 1000",
+        "ip addr add 10.0.88.88/32 dev ghostlane-app0",
+        "ip link set dev ghostlane-app0 mtu 1500 up",
+        "script up",
+    )
+
+    @Test
+    fun theInterfaceIsMadeForTheUserAndDeletedOnlyAfterTheStopScript() {
+        linux()
+        val work = scratch()
+        val dir = work.resolve("root")
+        val process = tunMode(work, tunProgram(dir, stubIp(work)))
+        tell(process, "${LinuxRoot.CONFIG_END}\n")
+        val reader = untilReady(process)
+        assertEquals(made, asked(work), "the interface stands and the up script has run before ready")
+        tell(process, "${LinuxRoot.STOP_WORD}\n")
+        assertEquals(listOf("ran stop"), said(reader.readText()))
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+        assertEquals(made + listOf("script stop", "ip link del dev ghostlane-app0"), asked(work))
+        assertFalse(Files.exists(dir))
+    }
+
+    @Test
+    fun anInputThatClosesEndsTheTunnelByTheScriptThatRespectsTheBlock() {
+        linux()
+        val work = scratch()
+        val process = tunMode(work, tunProgram(work.resolve("root"), stubIp(work)))
+        tell(process, "${LinuxRoot.CONFIG_END}\n")
+        val reader = untilReady(process)
+        process.outputStream.close()
+        assertEquals(listOf("ran gone"), said(reader.readText()))
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+        assertEquals(made + listOf("script gone", "ip link del dev ghostlane-app0"), asked(work))
+    }
+
+    @Test
+    fun anInterfaceLeftFromBeforeIsClearedAndTakenAwayFirst() {
+        linux()
+        val work = scratch()
+        val stubs = stubIp(work)
+        Files.createFile(work.resolve("there"))
+        val process = tunMode(work, tunProgram(work.resolve("root"), stubs))
+        tell(process, "${LinuxRoot.CONFIG_END}\n")
+        untilReady(process)
+        process.outputStream.close()
+        process.inputStream.readBytes()
+        assertEquals(
+            listOf("ip link show dev ghostlane-app0", "script clear", "ip link del dev ghostlane-app0") + made.drop(1),
+            asked(work).take(made.size + 2)
+        )
+    }
+
+    @Test
+    fun anInterfaceThatCannotBeMadeOrSetUpEndsTheProgramWithNothingLeft() {
+        linux()
+        for (failing in listOf("tuntap", "mtu")) {
+            val work = scratch()
+            val dir = work.resolve("root")
+            val process = tunMode(work, tunProgram(dir, stubIp(work, fail = failing)))
+            tell(process, "${LinuxRoot.CONFIG_END}\n")
+            val out = process.inputStream.bufferedReader().readText()
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+            assertNotEquals(0, process.exitValue(), failing)
+            assertTrue(LinuxRoot.REFUSED in out && LinuxRoot.READY !in out, out)
+            assertFalse("script up" in asked(work), "no route is laid to an interface that is not there")
+            assertFalse(Files.exists(work.resolve("there")))
+            assertFalse(Files.exists(dir))
+        }
+    }
+
+    @Test
+    fun aStartGivenUpOrAUserThatIsNoNumberMakesNothing() {
+        linux()
+        for ((uid, input) in listOf("1000" to "", "0; reboot" to "${LinuxRoot.CONFIG_END}\n", "" to "${LinuxRoot.CONFIG_END}\n")) {
+            val work = scratch()
+            val dir = work.resolve("root")
+            val process = tunMode(work, tunProgram(dir, stubIp(work)), uid)
+            process.outputStream.use { it.write(input.toByteArray()) }
+            val out = process.inputStream.bufferedReader().readText()
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+            assertNotEquals(0, process.exitValue(), "$uid: $out")
+            assertTrue(LinuxRoot.REFUSED in out, out)
+            assertFalse(Files.exists(work.resolve("asked")), "nothing was asked of ip")
+        }
+    }
+
     @Test
     fun theProgramIsValidShell() {
         linux()

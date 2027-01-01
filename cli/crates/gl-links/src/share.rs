@@ -8,6 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::configs::{masks_of, Masks, PortHop};
 use crate::masks::{fragment_of_link, noise_of_link, UdpNoise};
+use crate::native::NativeLine;
 use crate::text::{parse_query, percent_decode, query_value, truthy, url_decode};
 use crate::xhttp;
 
@@ -444,6 +445,32 @@ pub fn connection_of(line: &str) -> Option<String> {
                 xhttp::download_server(line.transport.extra.as_deref()),
             )
         ));
+    }
+    if let Some(native) = crate::native::parse_native(line) {
+        return Some(match native.ok()? {
+            NativeLine::Tuic(line) => {
+                format!("{:?}", (&line.uuid, &line.password, &line.host, line.port))
+            }
+            NativeLine::AnyTls(line) => format!(
+                "{:?}",
+                (&line.password, &line.host, line.port, &line.public_key)
+            ),
+            NativeLine::WireGuard(line) => format!(
+                "{:?}",
+                (
+                    (&line.private_key, &line.public_key, &line.preshared_key),
+                    (&line.host, line.port, &line.addresses),
+                    (&line.reserved, &line.amnezia),
+                )
+            ),
+            NativeLine::Masque(line) => format!(
+                "{:?}",
+                (
+                    (&line.user, &line.password, &line.host, line.port),
+                    (&line.path, &line.authority, &line.headers, &line.alpn),
+                )
+            ),
+        });
     }
     let line = parse_hy2(line).ok()?;
     Some(format!(

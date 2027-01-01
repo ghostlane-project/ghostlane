@@ -17,6 +17,10 @@
 # The program is a stand-in that follows the engine's run contract (pf-group.sh);
 # the watch's own timing is PhysicalInterfaceWatchTest's.
 #
+# The tunnel here is hev's, which a line of the external module still uses; the
+# block and the group are the same for the utun the engine serves, whose handover
+# own-tunnel.sh checks.
+#
 #   sudo bash scripts/mac-checks/watch.sh <helper-check> <hev> <user> <stand-in-line> [<engine>]
 #
 #
@@ -316,11 +320,11 @@ say "a tunnel under hev behind the block, and a line"
 LOG="$work/engine.log"
 : > "$LOG"; chown "$ASKER" "$LOG"; chmod 600 "$LOG"
 PROGRAM="$work/line/engine-stand-in.py"
-expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=6 '
+expect "the tunnel runs and the block stands" "$(ask "$(request_tun utun239)")" '^ok=True state=running hold=True protocol=7 '
 TPID=$(tunnel_pid)
 expect "hev runs in the group the block lets out" "$(ps -o gid= -p "$TPID" 2>/dev/null | tr -d ' ')" "^$GROUP\$"
 ARGS=("$TARGET" "$ECHO_PORT" run)
-expect "the helper starts the line" "$(ask "$(request_line "$PROGRAM" "$LOG" "${ARGS[@]}")")" '^ok=True state=running hold=True protocol=6 line=[1-9][0-9]* '
+expect "the helper starts the line" "$(ask "$(request_line "$PROGRAM" "$LOG" "${ARGS[@]}")")" '^ok=True state=running hold=True protocol=7 line=[1-9][0-9]* '
 LPID1=$(line_pid)
 wait_until 10 log_has "$LOG" '"event"[[:space:]]*:[[:space:]]*"ready"'
 PROXY1="$(ready_address "$LOG")"
@@ -348,11 +352,11 @@ FLIPPED=
 expect "the old default route is back" "$(default_if)" "^$ORIG_IF\$"
 
 say "the line is started again behind the tun that stands"
-expect "the helper ends the old line" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=6 line=0 '
+expect "the helper ends the old line" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=7 line=0 '
 expect "it is gone" "$(wait_until 5 gone "$LPID1" && echo gone || echo there)" '^gone$'
 expect "the tunnel is still there, the same process" "$(alive "$TPID")" '^there$'
 : > "$LOG"
-expect "the helper starts the line again" "$(ask "$(request_line "$PROGRAM" "$LOG" "${ARGS[@]}")")" '^ok=True state=running hold=True protocol=6 line=[1-9][0-9]* '
+expect "the helper starts the line again" "$(ask "$(request_line "$PROGRAM" "$LOG" "${ARGS[@]}")")" '^ok=True state=running hold=True protocol=7 line=[1-9][0-9]* '
 LPID2=$(line_pid)
 expect "a new process" "$([ "$LPID2" != "$LPID1" ] && echo new || echo same)" '^new$'
 expect "in the group the block lets out" "$(ps -o gid= -p "$LPID2" | tr -d ' ')" "^$GROUP\$"
@@ -365,8 +369,8 @@ expect "a fetch is carried again through the same tun" "$(fetch_relay "$PROXY2")
 expect "both fetches went through hev, into the tun" "$(grep -c "^connect $TARGET:$ECHO_PORT\$" "$work/forward.log" 2>/dev/null)" '^2$'
 
 say "nothing left behind"
-expect "the helper ends the line" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=6 line=0 '
-expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=6 line=0 '
+expect "the helper ends the line" "$(ask '{"verb":"line-stop"}')" '^ok=True state=running hold=True protocol=7 line=0 '
+expect "the tunnel is stopped" "$(ask '{"verb":"stop"}')" '^ok=True state=idle hold=False protocol=7 line=0 '
 expect "no rule stands" "$(pfctl -a "$ANCHOR" -s rules 2>/dev/null | grep -c .)" '^0$'
 expect "the default route is the one there was" "$(route -n get default | awk '/gateway:/{print $2}'),$(default_if)" "^$ORIG_GW,$ORIG_IF\$"
 

@@ -8,9 +8,9 @@ The [command-line client](../../../cli.md) runs on Linux servers and on [routers
 
 | From your list | What it does |
 | --- | --- |
-| olcRTC rooms, Hysteria2, VLESS over TCP or XHTTP with Reality or TLS | Connects them |
+| olcRTC rooms, Hysteria2, VLESS over TCP or XHTTP with Reality or TLS, TUIC, AnyTLS, WireGuard, AmneziaWG, MASQUE | Connects them |
 | VLESS over WebSocket, HTTPUpgrade (so WebTunnel), gRPC or HTTP/2, Trojan, Shadowsocks, VMess, SOCKS | Lists them with a note |
-| A whole Xray, sing-box or Clash config, as plain text | Takes the servers out of it |
+| A whole Xray, sing-box or Clash config, or a `.conf`, as plain text | Takes the servers out of it |
 | `profile-title`, `subscription-userinfo`, every refusal, a [caption](list.md#a-caption-under-a-name) under a name | Shows them |
 | A spare address [inside the list's own](headers.md#when-your-address-changes) | Asks it when the main one fails |
 | Notes, the block, reminders, buttons, routing, `fragmentation-*`, spare rooms, the `fallback-url` header, `new-url`, `new-domain` | Does not use them |
@@ -39,4 +39,4 @@ The client asks `http://cp.cloudflare.com/generate_204` through a line when it c
 
 ## One server at a time
 
-A customer who has no use for the client can take one server at a time from the app to the router: [the app's router export](../../../routers.md#copy-one-server-from-the-app).
+A customer who has no use for the client can take one server at a time from the app to the router: [the app's router export](../../../routers.md#copy-one-server-from-the-app). A TUIC, AnyTLS, WireGuard, AmneziaWG or MASQUE server is offered there as its link only, with no sing-box or Xray form.

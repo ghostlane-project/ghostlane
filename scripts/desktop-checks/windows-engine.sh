@@ -7,22 +7,22 @@
 #
 # The Windows desktop on ghostlane-engine, as the app runs it (WD). windows-tun.ps1 holds
 # hev, Wintun, the routes and the DNS guard in front of a stand-in engine; this
-# one puts the app's own HostEngine, its default engine, behind them, and a
-# room on the same program (WindowsHostEngineRealTest, which this script runs
-# and holds to: every test of it run, none skipped, none failed, and then
-# room.sh over the same program):
+# one puts the app's own HostEngine, its default engine, behind a tunnel its core
+# serves, and a room on the same program (WindowsHostEngineRealTest, which this
+# script runs and holds to: every test of it run, none skipped, none failed, and
+# then room.sh over the same program):
 #   - HostEngine starts a VLESS REALITY Vision line to the official Xray 26.4.25
 #     on loopback with its sockets bound to the interface the machine leaves by
-#     (the alias the manager reads before the tun), hev with its Wintun adapter
-#     hands the machine's traffic to the engine's port with the login the
-#     manager gives it, and a page and a 2 MiB download are fetched by this
-#     JVM's own stack from TEST-NET-3, an address only the server's redirect
-#     answers: they crossed the adapter, hev, the engine and the line. The
-#     adapter's counters moved; after the stop no adapter and no record stand;
+#     (the alias the manager reads before the tun), another run of the engine
+#     (`interface`) makes the Wintun adapter, the line's core takes it, and a
+#     page and a 2 MiB download are fetched by this JVM's own stack from
+#     TEST-NET-3, an address only the server's redirect answers: they crossed the
+#     adapter, the engine and the line. The adapter's counters moved; after the
+#     stop no adapter and no record stand;
 #   - the same with the rules the Windows tunnel keeps in the core: an address
 #     the user sends direct is not answered by the line, an address on no list is;
 #   - a site NAME the user lists, as a person types it into "Your rules": the machine asks
-#     for a name that nothing outside the tunnel resolves, hev's own resolver answers
+#     for a name that nothing outside the tunnel resolves, the core answers
 #     with an address of its range, and the engine is handed the name. A name in
 #     "Always direct" (and a name under it) is asked of the resolver of this check
 #     (scripts/desktop-check-lib/answer-dns.py, which logs what it is asked) and reaches a
@@ -44,7 +44,7 @@
 #     time, and no session left a process or a thread behind.
 #
 # Not covered: a room that serves (no olcRTC server is reachable from a runner),
-# so a room's own sockets leaving by the physical interface beside hev is the
+# so a room's own sockets leaving by the physical interface beside the tunnel is the
 # engine's bind test and the session's `bind` read together, not one run.
 #
 # Run by rust-desktop.yml on the Windows leg:
@@ -416,14 +416,17 @@ done
 say "$(cat "$work/servers.out")"
 
 # WindowsHostEngineRealTest, as the app's build runs its tests. --rerun: what it reads
-# is no input Gradle knows of, and a result from the build cache ran nothing.
+# is no input Gradle knows of, and a result from the build cache ran nothing. The engine that
+# serves the adapter loads wintun.dll from beside itself, where the class path puts it
+# (HEV_WINDOWS_DIR).
 results="$root/sharedUI/build/test-results/jvmTest"
 class=org.olcbox.app.vpn.desktop.engine.host.WindowsHostEngineRealTest
 rm -f "$results/TEST-$class.xml"
 set +e
 (
   cd "$root"
-  WINDOWS_ENGINE_CHECK="$work/check.json" HEV_OUT="$hev_out" GHOSTLANE_ENGINE_BINARY="$engine" GHOSTLANE_CORE_COMMIT="$commit" \
+  WINDOWS_ENGINE_CHECK="$work/check.json" HEV_OUT="$hev_out" HEV_WINDOWS_DIR="$hev_out" \
+    GHOSTLANE_ENGINE_BINARY="$engine" GHOSTLANE_CORE_COMMIT="$commit" \
     ./gradlew :sharedUI:jvmTest --rerun --tests "$class" --stacktrace
 )
 gradle=$?

@@ -99,16 +99,19 @@ class XrayConfigIosCoreTest {
         }
     }
 
-    @Test fun oneInboundSocksOnLoopbackWithTheLoginAndUdp() {
+    @Test fun aPortOnLoopbackWithTheLoginAndUdpBesideThePhonesTunnel() {
         for (line in IosCoreLine.entries) for (routing in routings) {
             val inbounds = build(line, routing)["inbounds"]!!.jsonArray
-            assertEquals(1, inbounds.size, "$line $routing")
-            val socks = inbounds.single().jsonObject
+            assertEquals(2, inbounds.size, "$line $routing")
+            val (socks, tunnel) = inbounds.map { it.jsonObject }
+            // What the extension knows a core by that serves the tun itself.
+            assertEquals("tun", tunnel.str("protocol"), "$line $routing")
+            assertEquals(socks.obj("sniffing"), tunnel.obj("sniffing"), "$line $routing")
+            assertEquals(setOf("tag", "protocol", "sniffing"), tunnel.keys, "$line $routing")
             assertEquals("in", socks.str("tag"))
             assertEquals("socks", socks.str("protocol"))
             assertEquals("127.0.0.1", socks.str("listen"))
             assertEquals(XrayConfig.XRAY_SOCKS_PORT, socks.int("port"))
-            assertEquals(XrayConfig.XRAY_SOCKS_PORT, socks.int("port"), "the port hev is given on every line")
             val settings = socks.obj("settings")
             assertEquals("password", settings.str("auth"))
             val account = settings["accounts"]!!.jsonArray.single().jsonObject
@@ -126,7 +129,7 @@ class XrayConfigIosCoreTest {
 
     @Test fun anotherPortIsTheOneWritten() {
         val config = Json.parseToJsonElement(XrayConfig.buildIosCore(spec(IosCoreLine.RealityVision), login, socksPort = 20810)).jsonObject
-        assertEquals(20810, config["inbounds"]!!.jsonArray.single().jsonObject.int("port"))
+        assertEquals(20810, config["inbounds"]!!.jsonArray[0].jsonObject.int("port"))
     }
 
     @Test fun aBlankLoginIsRefused() {
@@ -168,7 +171,7 @@ class XrayConfigIosCoreTest {
 
             assertEquals("AsIs", config.obj("routing").str("domainStrategy"))
             val hijack = config.rules().single()
-            assertEquals(listOf("in"), hijack["inboundTag"]!!.jsonArray.strings())
+            assertEquals(listOf("in", "tun"), hijack["inboundTag"]!!.jsonArray.strings())
             assertEquals("tcp,udp", hijack.str("network"))
             assertEquals(53, hijack.int("port"))
             assertEquals("dns-out", hijack.str("outboundTag"))
@@ -210,7 +213,7 @@ class XrayConfigIosCoreTest {
 
             val rules = config.rules()
             assertEquals(5, rules.size)
-            assertEquals(listOf("in"), rules[0]["inboundTag"]!!.jsonArray.strings())
+            assertEquals(listOf("in", "tun"), rules[0]["inboundTag"]!!.jsonArray.strings())
             assertEquals("dns-out", rules[0].str("outboundTag"))
             assertEquals(listOf("dns-direct"), rules[1]["inboundTag"]!!.jsonArray.strings())
             // The `dns` outbound asks the core's own lookups straight out, and of whichever resolver answers.
@@ -604,6 +607,10 @@ class XrayConfigIosCoreTest {
         is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
         is OutboundSpec.Vmess -> LocationKind.Vmess
         is OutboundSpec.Socks -> LocationKind.Socks
+        is OutboundSpec.Tuic -> LocationKind.Tuic
+        is OutboundSpec.AnyTls -> LocationKind.AnyTls
+        is OutboundSpec.WireGuard -> LocationKind.WireGuard
+        is OutboundSpec.Masque -> LocationKind.Masque
     }
 
     /** A location of [link], as the list stores one: its kind, the link, a name. */
@@ -660,12 +667,13 @@ class XrayConfigIosCoreTest {
     }
 
     @Test fun aRetiredCarriersRoomIsRefusedBeforeTheExtensionIsAsked() {
-        for (provider in listOf(LocationConfig.PROVIDER_WB_STREAM, LocationConfig.PROVIDER_TELEMOST)) {
-            val room = room(provider)
-            val reason = assertNotNull(RustCarriers.refusal(room), provider)
-            assertEquals(IosStart.Refused("Cannot start NL room: $reason"), IosCore.start(room), provider)
-        }
-        for (provider in listOf(LocationConfig.PROVIDER_SALUTEJAZZ, LocationConfig.PROVIDER_VKCALLS, LocationConfig.PROVIDER_MTSLINK)) {
+        val retired = room(LocationConfig.PROVIDER_WB_STREAM)
+        val reason = assertNotNull(RustCarriers.refusal(retired))
+        assertEquals(IosStart.Refused("Cannot start NL room: $reason"), IosCore.start(retired))
+        for (provider in listOf(
+            LocationConfig.PROVIDER_SALUTEJAZZ, LocationConfig.PROVIDER_VKCALLS, LocationConfig.PROVIDER_MTSLINK,
+            LocationConfig.PROVIDER_TELEMOST,
+        )) {
             assertEquals(IosStart.Room, IosCore.start(room(provider)), provider)
         }
     }

@@ -5,16 +5,13 @@
 #
 #   ghostlane          this crate, built here
 #   ghostlane-engine   the Core build's program at the pin
-#   ghostlane-hev      hev-socks5-tunnel, the tun's tun2socks
 #   ghostlane-ext      the external module's program, only when EXT_MODULE_DIR
 #                      holds one for this target
 #
-# The engine and hev are not built here: the Core build makes them
-# (core-build.yml's Linux and hev-linux jobs, scripts/build-ghostlane-core-host.sh
-# and scripts/build-hev-linux.sh) and the release job restores or makes them
-# first. CORE_OUT is where the first writes (bin/<target>/ghostlane-engine)
-# and HEV_OUT where the second does (<target>/hev-socks5-tunnel); the defaults
-# are out/linux and out/hev-linux of the repository.
+# The engine is not built here: the Core build makes it (core-build.yml's Linux
+# job, scripts/build-ghostlane-core-host.sh) and the release job restores or
+# makes it first. CORE_OUT is where it is written (bin/<target>/ghostlane-engine),
+# out/linux of the repository by default.
 #
 # The C of ring (under rustls) is built with the cross compiler of
 # scripts/build-hev-linux.sh --toolchain, as the core's own build does, unless
@@ -32,11 +29,8 @@ case "$arch" in
   *) echo "build-arch.sh: no architecture $arch" >&2; exit 2 ;;
 esac
 core_out="${CORE_OUT:-$root/out/linux}"
-hev_out="${HEV_OUT:-$root/out/hev-linux}"
 engine="$core_out/bin/$target/ghostlane-engine"
-hev="$hev_out/$target/hev-socks5-tunnel"
 [ -s "$engine" ] || { echo "build-arch.sh: no ghostlane-engine for $target at $engine (the Core build makes it)" >&2; exit 1; }
-[ -s "$hev" ] || { echo "build-arch.sh: no hev-socks5-tunnel for $target at $hev (scripts/build-hev-linux.sh makes it)" >&2; exit 1; }
 
 low="${target//-/_}"
 cc_var="CC_${low}"
@@ -58,7 +52,7 @@ out="$cli/dist/linux-$arch"
 mkdir -p "$out"
 install -m 0755 "$cli/target/$target/release/ghostlane" "$out/ghostlane"
 install -m 0755 "$engine" "$out/ghostlane-engine"
-install -m 0755 "$hev" "$out/ghostlane-hev"
+rm -f "$out/ghostlane-hev"
 # The external module's program (EXT_MODULE_DIR/<target>/ghostlane-ext), staged by
 # scripts/ext-module.sh fetch in a signed run that pins it; beside the engine.
 rm -f "$out/ghostlane-ext"

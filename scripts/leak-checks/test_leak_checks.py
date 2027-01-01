@@ -6,6 +6,7 @@ import io
 import ipaddress
 import json
 import os
+import shutil
 import socket
 import struct
 import subprocess
@@ -488,8 +489,8 @@ class Browsers(unittest.TestCase):
         seen = threading.Event()
         threading.Timer(1.0, seen.set).start()
         started = time.time()
-        with mock.patch.multiple(mac_browsers, SECONDS=0.1, AT_MOST=30):
-            mac_browsers.run_for([sys.executable, "-c", "import time; time.sleep(60)"], seen.is_set)
+        with tempfile.TemporaryDirectory() as scratch, mock.patch.multiple(mac_browsers, SECONDS=0.1, AT_MOST=30):
+            mac_browsers.run_for([sys.executable, "-c", "import time; time.sleep(60)"], scratch, seen.is_set)
         self.assertGreater(time.time() - started, 0.9)
         self.assertLess(time.time() - started, 20)
 
@@ -501,14 +502,27 @@ class Browsers(unittest.TestCase):
                        "open(%r, 'w').write(str(os.getpid())); time.sleep(1.5); open(%r, 'w').close(); time.sleep(60)\"\"\"])"
                        % (pid, sign))
             with mock.patch.multiple(mac_browsers, SECONDS=8, AT_MOST=30):
-                mac_browsers.run_for([sys.executable, "-c", goes_on], lambda: os.path.exists(sign))
+                mac_browsers.run_for([sys.executable, "-c", goes_on], os.path.join(folder, "profile"),
+                                     lambda: os.path.exists(sign))
             self.assertTrue(os.path.exists(sign), "it had not asked yet")
             with open(pid, encoding="utf-8") as f:
                 self.ended(int(f.read()))
-        started = time.time()
-        with mock.patch.multiple(mac_browsers, SECONDS=1.5, AT_MOST=30):
-            mac_browsers.run_for([sys.executable, "-c", "pass"], None)
-        self.assertGreater(time.time() - started, 1.4, "with nowhere to look it has its whole time")
+            started = time.time()
+            with mock.patch.multiple(mac_browsers, SECONDS=1.5, AT_MOST=30):
+                mac_browsers.run_for([sys.executable, "-c", "pass"], os.path.join(folder, "profile"), None)
+            self.assertGreater(time.time() - started, 1.4, "with nowhere to look it has its whole time")
+
+    @unittest.skipUnless(shutil.which("pkill"), "the Mac's helper ends a browser by its profile")
+    def test_a_browser_that_leaves_its_group_is_ended_by_its_profile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            profile, pid = os.path.join(folder, "profile"), os.path.join(folder, "pid")
+            leaves = ("import subprocess, sys; subprocess.Popen([sys.executable, '-c', \"\"\"import os, time\n"
+                      "open(%r, 'w').write(str(os.getpid())); time.sleep(60)\"\"\", '-profile', %r], start_new_session=True)"
+                      % (pid, profile))
+            with mock.patch.multiple(mac_browsers, SECONDS=1, AT_MOST=30):
+                mac_browsers.run_for([sys.executable, "-c", leaves], profile, lambda: os.path.exists(pid))
+            with open(pid, encoding="utf-8") as f:
+                self.ended(int(f.read()))
 
     def ended(self, pid):
         for _ in range(50):

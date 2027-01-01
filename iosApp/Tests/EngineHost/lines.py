@@ -7,7 +7,8 @@ server is K5's (scripts/rust-core-interop/lines/<line>.server.json, the
 servers scripts/rust-core-interop.py runs the builder's dumps against): the
 file named after the line, or else the one line of the reference's shape
 whose server's settings are the reference's (a Shadowsocks cipher). No list
-here names a line: a kind joins by its reference and its server's file.
+here names a line: a kind joins by its reference and its server's file. Only
+the shapes no server of K5's speaks are named (NOT_SERVED, as in K5's driver).
 
   lines.py lines <reference-dir> <lines-dir>
       prints `<line> <reference> <server-line> <tcp|udp>` for every line,
@@ -52,9 +53,9 @@ here names a line: a kind joins by its reference and its server's file.
       each refusal of a line or of a server that does not fit it, in copies
       under <work-dir>.
   lines.py socks <core.json> <out.json> <socks-port>
-      a copy of a core.json whose SOCKS inbound listens on another port, as
-      scripts/check-rust-core-configs.sh starts them: a run of starts never
-      waits for the last one's port.
+      a copy of a core.json as a phone has it, whose SOCKS inbound listens on
+      another port, as scripts/check-rust-core-configs.sh starts them: a run
+      of starts never waits for the last one's port.
   lines.py refuse <core.json> <out.json> <socks-port> <field>
       the same copy with a field no core.json has, on the line's outbound:
       the core refuses a whole config over one field it does not know.
@@ -66,8 +67,10 @@ here names a line: a kind joins by its reference and its server's file.
       prints the sha256 of the certificate's DER, in hex.
 
 The client is the app's line: nothing of it but its server's address and
-port, its SOCKS port, the REALITY public key and the certificate pin is
-changed. A line whose TLS waives the certificate checks (allowInsecure) is
+port, its SOCKS port, the REALITY or WireGuard public key of its server and
+the certificate pin is changed. A case no shape is named after is written for
+a program in front of its port; here it has the system's tunnel too, as the
+app writes every line for a phone. A line whose TLS waives the certificate checks (allowInsecure) is
 given no pin; every other TLS line trusts the local server's self-signed
 certificate by its pin, as K5's `trust: pin` does. The server is K5's with
 the run's ports, keys and certificate, listening on <server-host>, and told
@@ -76,16 +79,20 @@ leaves of the server's `settings` under the key K5's mutant points at), the
 server name (REALITY's list, and TLS's where the server names one), REALITY's
 short id, and the Host a transport's server checks.
 Where else the line and its server both name a thing (the protocol, the
-transport, the security, a path or a gRPC service), they must agree.
+transport, the security, a path or a gRPC service), they must agree. A
+WireGuard server knows its client by a key: it is told the public one of the
+line's own, the line's preshared key and its addresses.
 
-The refusals: the credential K5's mutant puts in the line's place; for
-REALITY a public key the server does not hold; for TLS a pin of another
+The refusals: the credential K5's mutant puts in the line's place (for
+WireGuard another key of the server's); for REALITY a public key the server does not hold; for TLS a pin of another
 certificate and no pin at all (the core trusts only public roots); for a line
 that waives the checks, the same line without the waiver.
 """
 
+import base64
 import copy
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -99,6 +106,11 @@ import urllib.parse
 CASE_PREFIXES = ("ios-core-", "core-")
 SUFFIX = ".server.json"
 LINE_OUTBOUND = "out"  # CoreConfig.LINE
+# The shapes neither Xray nor sing-box serves. K5's driver has the same and
+# says what dials them (NOT_SERVED of scripts/rust-core-interop.py; selftest
+# holds the two together). A case of one is named after it.
+NOT_SERVED = ("amneziawg",)
+DRIVER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "rust-core-interop.py")
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 # The REALITY public key, the pin and the waiver: the client's fields a
 # refusal changes, and the only ones of its stream this program writes.
@@ -330,6 +342,8 @@ def plan(ref_dir, lines_dir):
     for line, name in refs.items():
         if line in elsewhere and line not in specs:
             continue
+        if any(line == shape or line.startswith(shape + "-") for shape in NOT_SERVED):
+            continue
         try:
             server = server_of(line, load(os.path.join(ref_dir, name)), specs)
             found.append((line, name, server, specs[server].get("network", "tcp")))
@@ -407,9 +421,21 @@ def named_lines(args):
 
 def move_socks(config, port):
     inbounds = config.get("inbounds") or []
-    if len(inbounds) != 1 or inbounds[0].get("protocol") != "socks":
-        raise Problem(f"want one SOCKS inbound, found {[i.get('protocol') for i in inbounds]}")
+    kinds = [i.get("protocol") for i in inbounds]
+    if kinds not in (["socks"], ["socks", "tun"]):
+        raise Problem(f"want a SOCKS inbound, and the phone's tunnel at most beside it, found {kinds}")
     inbounds[0]["port"] = port
+
+
+def for_a_phone(config):
+    """The line as the app writes it for a phone, whose core serves the system's tunnel (servesTunnel of CoreConfig.build)."""
+    own = config["inbounds"][0]
+    if len(config["inbounds"]) == 1:
+        config["inbounds"].append({"tag": "tun", "protocol": "tun", "sniffing": copy.deepcopy(own["sniffing"])})
+        for rule in config["routing"]["rules"]:
+            if rule.get("inboundTag") == [own["tag"]]:
+                rule["inboundTag"].append("tun")
+    return config
 
 
 def point(out, host, port):
@@ -419,6 +445,59 @@ def point(out, host, port):
         raise Problem(f"{len(found)} server addresses in the line's settings, not one")
     found[0]["address"] = host
     found[0]["port"] = port
+
+
+# ------------------------------------------------ a WireGuard line's keys
+
+PRIME = 2 ** 255 - 19
+
+
+def public_of(secret):
+    """The X25519 public key of a secret one, both in base64 (RFC 7748, section 5).
+
+    Python has no X25519 of its own. This one takes as long as the key asks
+    for: it is for a test's keys alone.
+    """
+    k = int.from_bytes(base64.b64decode(secret), "little") & (1 << 255) - 8 | 1 << 254
+    x2, z2, x3, z3, swapped = 1, 0, 9, 1, 0
+    for t in reversed(range(255)):
+        bit = k >> t & 1
+        if bit != swapped:
+            x2, z2, x3, z3 = x3, z3, x2, z2
+        swapped = bit
+        a, b, c, d = x2 + z2, x2 - z2, x3 + z3, x3 - z3
+        aa, bb, da, cb = a * a % PRIME, b * b % PRIME, d * a % PRIME, c * b % PRIME
+        x3, z3 = (da + cb) ** 2 % PRIME, 9 * (da - cb) ** 2 % PRIME
+        x2, z2 = aa * bb % PRIME, (aa - bb) * (aa + 121665 * (aa - bb)) % PRIME
+    if swapped:
+        x2, z2 = x3, z3
+    return base64.b64encode((x2 * pow(z2, PRIME - 2, PRIME) % PRIME).to_bytes(32, "little")).decode()
+
+
+def as_wireguard(key):
+    """One of the run's keys, which are written as REALITY's (base64url, no padding), as WireGuard writes them."""
+    return base64.b64encode(base64.urlsafe_b64decode(key + "=" * (-len(key) % 4))).decode()
+
+
+def peer_of(settings, where):
+    peers = settings.get("peers") or []
+    if len(peers) != 1:
+        raise Problem(f"{where}: {len(peers)} WireGuard peers, not one")
+    return peers[0]
+
+
+def join_wireguard(out, inbound, host, port, private_key, public_key):
+    """The line's peer is the run's server, and the server's is the line."""
+    ours, theirs = out["settings"], inbound["settings"]
+    server = peer_of(ours, "the line")
+    server["endpoint"] = f"{host}:{port}"
+    server["publicKey"] = as_wireguard(public_key)
+    client = peer_of(theirs, "its server")
+    client.clear()
+    client.update(publicKey=public_of(ours["secretKey"]), allowedIPs=list(ours["address"]))
+    if "preSharedKey" in server:
+        client["preSharedKey"] = server["preSharedKey"]
+    theirs["secretKey"] = as_wireguard(private_key)
 
 
 def colons(hexdigest):
@@ -436,7 +515,7 @@ def make(line, ref_dir, lines_dir, host, socks, port, target_port, page_port, ce
     if line not in refs:
         raise Problem(f"no reference for the line {line} in {ref_dir}")
     specs = servers(lines_dir)
-    client = load(os.path.join(ref_dir, refs[line]))
+    client = for_a_phone(load(os.path.join(ref_dir, refs[line])))
     server_line = server_of(line, client, specs)
     spec = specs[server_line]
     where = f"lines/{server_line}{SUFFIX}"
@@ -461,7 +540,9 @@ def make(line, ref_dir, lines_dir, host, socks, port, target_port, page_port, ce
 
     move_socks(client, socks)
     out = outbound(client)
-    point(out, host, port)
+    wireguard = out.get("protocol") == "wireguard"
+    if not wireguard:
+        point(out, host, port)
     stream = out.get("streamSettings") or {}
     server_stream = inbound.get("streamSettings") or {}
 
@@ -490,6 +571,9 @@ def make(line, ref_dir, lines_dir, host, socks, port, target_port, page_port, ce
     holders = leaves(inbound.get("settings") or {}, credential_name)
     if not holders:
         raise Problem(f"the server of {where} holds no {credential_name} in its settings")
+    if wireguard:
+        join_wireguard(out, inbound, host, port, private_key, public_key)
+        credential, holders = at(client, pointer), []
     link = urllib.parse.unquote(spec.get("link", ""))
     for holder in holders:
         if not isinstance(holder[credential_name], str) or holder[credential_name] not in link:
@@ -690,23 +774,36 @@ def selftest(args):
         out = outbound(client)
         stream = out.get("streamSettings") or {}
         server_stream = inbound.get("streamSettings") or {}
-        original = load(os.path.join(ref_dir, reference))
+        original = for_a_phone(load(os.path.join(ref_dir, reference)))
         pointer = spec["mutant"]["pointer"]
         credential_name = parts(pointer)[-1]
         got = []
         # The line is the app's: only its server, its SOCKS port, the key and the pin moved.
         moved = differences(original, client)
+        wireguard = out["protocol"] == "wireguard"
         allowed = {"/inbounds/0/port"} | {p for p in moved if p.endswith(("/address", "/port"))} | {
             "/outbounds/0/streamSettings/realitySettings/publicKey", f"/outbounds/0/streamSettings/tlsSettings/{PIN}"}
+        if wireguard:
+            allowed = {"/inbounds/0/port", "/outbounds/0/settings/peers/0/endpoint", "/outbounds/0/settings/peers/0/publicKey"}
         got.append(("the line is the reference but for its server, its SOCKS port, the key and the pin", set(moved) <= allowed))
         got.append(("its SOCKS port is the run's", client["inbounds"][0]["port"] == socks))
+        got.append(("the core serves the tunnel", [i["protocol"] for i in client["inbounds"]] == ["socks", "tun"]))
         dials = [(d["address"], d["port"]) for d in leaves(out["settings"], "address") if "port" in d]
-        got.append(("it dials the server", dials == [(host, port)]))
+        if wireguard:
+            dials = [tuple(p["endpoint"].split(":")) for p in out["settings"]["peers"]]
+        got.append(("it dials the server", [(a, int(p)) for a, p in dials] == [(host, port)]))
         got.append(("the server listens there and sends the page's way", inbound["listen"] == host and inbound["port"] == port
                     and server["outbounds"] == [freedom_to_page(page)]))
-        got.append(("the server holds the line's credential", all(
-            h[credential_name] == at(client, pointer) for h in leaves(inbound["settings"], credential_name))
-            and bool(leaves(inbound["settings"], credential_name))))
+        if wireguard:
+            ours, theirs = out["settings"], inbound["settings"]
+            got.append(("each end has the other's public key, and the server the line's preshared key and addresses",
+                        ours["peers"][0]["publicKey"] == as_wireguard("public-key") and theirs["secretKey"] == as_wireguard("private-key")
+                        and theirs["peers"] == [{"publicKey": public_of(ours["secretKey"]), "allowedIPs": ours["address"],
+                                                 **({"preSharedKey": ours["peers"][0]["preSharedKey"]} if "preSharedKey" in ours["peers"][0] else {})}]))
+        else:
+            got.append(("the server holds the line's credential", all(
+                h[credential_name] == at(client, pointer) for h in leaves(inbound["settings"], credential_name))
+                and bool(leaves(inbound["settings"], credential_name))))
         got.append(("no placeholder is left in the server", not any(PLACEHOLDER.search(t) for t in strings(server))))
         security = stream.get("security") or "none"
         want = {"credential"}
@@ -784,6 +881,38 @@ def selftest(args):
         got.append(("the certificate is asked to name it", f"DNS:{name}" in subject_names(ref_dir, lines_dir)))
         bad = [w for w, ok in got if not ok]
         check(f"{line_name} named by a hostname ({name}): {len(got)} checks" + (", failed: " + "; ".join(bad) if bad else ""), not bad)
+    # What makes a phone's line of any other is what the builder does: a
+    # phone's own, its tunnel taken out, comes back as it was.
+    wrong = []
+    phones = [n for n in sorted(os.listdir(ref_dir)) if "ios-core-" in n and n.endswith(".json")]
+    for name in phones:
+        whole = load(os.path.join(ref_dir, name))
+        without = copy.deepcopy(whole)
+        del without["inbounds"][1]
+        for rule in without["routing"]["rules"]:
+            if "tun" in rule.get("inboundTag", []):
+                rule["inboundTag"].remove("tun")
+        if without == whole or for_a_phone(without) != whole:
+            wrong.append(name)
+    check(f"a line is made a phone's as the builder does it ({len(phones)} references)" + (", but for " + ", ".join(wrong) if wrong else ""),
+          phones and not wrong)
+
+    # The keys of K5's own WireGuard line, which are pairs, prove the one that is made here.
+    spec = specs["wireguard"]
+    link = urllib.parse.urlsplit(spec["link"].replace("{port}", "1"))
+    theirs = inbound_of(spec, "lines/wireguard" + SUFFIX)["settings"]
+    check("a WireGuard key's public one is the one K5's line has for it, at both ends",
+          public_of(theirs["secretKey"]) == urllib.parse.parse_qs(link.query)["publickey"][0]
+          and public_of(urllib.parse.unquote(link.username)) == theirs["peers"][0]["publicKey"])
+
+    sys.dont_write_bytecode = True
+    driver = importlib.util.spec_from_file_location("rust_core_interop", DRIVER)
+    k5_ = importlib.util.module_from_spec(driver)
+    driver.loader.exec_module(k5_)
+    check("the shapes left out are the ones K5's driver says no server speaks", set(NOT_SERVED) == set(k5_.NOT_SERVED))
+    left = [n for n in references(ref_dir) if n.startswith(NOT_SERVED)]
+    check(f"their references are there and none is a line ({', '.join(left)})", left and not {f[0] for f in found} & set(left))
+
     refused("a line that is not one the host runs by its name",
             lambda: named_line("trojan", os.path.join(work, "named-trojan-ws")), "not a line the host runs by its name")
 
@@ -860,7 +989,7 @@ def selftest(args):
 def socks(args):
     if len(args) != 3:
         raise SystemExit(__doc__)
-    config = load(args[0])
+    config = for_a_phone(load(args[0]))
     move_socks(config, int(args[2]))
     save(args[1], config)
     return 0

@@ -8,7 +8,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assume
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.Routing
+import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
+import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.host.HostEngine
@@ -23,10 +25,14 @@ import kotlin.test.Test
 /**
  * The app's side of the Mac's leak check (scripts/leak-checks/mac.sh): its own
  * tunnel controller, its own engine start and its own proxy mode, driven one
- * command a line while the script asks its questions and reads the wire.
+ * command a line while the script asks its questions and reads the wire. The
+ * tunnel is the daemon's utun served by the engine's core; the `-hev` commands
+ * put up hev's instead, which a line of the external module still uses.
  *
  * The helper is the checks' build of the daemon behind a socket
- * (scripts/leak-checks/mac_bridge.py). Anywhere but under that script this is
+ * (scripts/leak-checks/mac_bridge.py); the engine takes the utun at a socket the
+ * check's build listens on itself, which takes whoever connects for the engine.
+ * Anywhere but under that script this is
  * skipped.
  */
 class MacLeakDriverTest {
@@ -50,7 +56,9 @@ class MacLeakDriverTest {
                 override fun wayOutChanged(interfaceName: String?) {}
             },
         )
-        val tunnel = MacOsTunController(log, TunnelDaemonClient(socket), tunClient = MacTunDaemonClient(socket))
+        val tunnel = MacOsTunController(
+            log, TunnelDaemonClient(socket), tunClient = MacTunDaemonClient(socket), socket = s("engineSocket"),
+        )
         val engine = HostEngine(
             host,
             defaultInterface = { MacOsTunController.defaultInterfaceName() },
@@ -58,6 +66,10 @@ class MacLeakDriverTest {
         )
         val proxy = MacOsProxyController(journal = Path.of(s("journal")))
         var port = 0
+        /** The tunnel the engine serves, as the line of the session was told of it; null under hev and in proxy mode. */
+        var served: EngineTunnel? = null
+        /** As in the app: the port of a line whose engine serves the tunnel asks for a login, the one hev hands to does not. */
+        val login = SocksLogin("leak-user", "leak-pass-${System.nanoTime()}")
 
         /** [byHelper]: in a tunnel the helper runs the engine; in proxy mode the app does. */
         suspend fun startLine(link: String, at: Int = ServerSocket(0).use { it.localPort }, byHelper: Boolean = true) {
@@ -65,11 +77,13 @@ class MacLeakDriverTest {
             val line = engine.line.start(
                 LineRequest(
                     spec = requireNotNull(LinkParser.parse(link)) { "the check's link does not parse" },
-                    kind = "Vless", port = port, routing = Routing.Global, verboseLogs = false, login = null,
+                    kind = "Vless", port = port, routing = Routing.Global, verboseLogs = false,
+                    login = login.takeIf { served != null },
                     serverResolver = null, autoDetectInterface = true,
                     bindInterface = null,
                     anotherPort = { error("a line of one process asks for no second port") },
                     runner = tunnel.takeIf { byHelper },
+                    tunnel = served,
                 )
             )
             repeat(100) {
@@ -80,13 +94,29 @@ class MacLeakDriverTest {
             error("the engine's port did not open")
         }
 
-        suspend fun startTunnel(killSwitch: Boolean) {
-            tunnel.start(port, "", "", s("server"), s("server"), killSwitch = killSwitch)
+        suspend fun awaitTaken() {
+            val of = served ?: return
+            check(of.awaitTaken(30_000)) { "the engine did not take the daemon's ${of.interfaceName} in 30 s" }
+            log("the engine serves ${of.interfaceName}")
+        }
+
+        /** The session as the app starts it: the line first, told of the tunnel, then the tunnel. */
+        suspend fun connect(hev: Boolean, killSwitch: Boolean) {
+            check(tunnel.helperNow().current) { "the helper is not this build's" }
+            served = if (hev) null else tunnel.engineTunnel()
+            startLine(s("link"))
+            val asked = login.takeIf { served != null }
+            tunnel.start(
+                port, asked?.username.orEmpty(), asked?.password.orEmpty(), s("server"), s("server"),
+                killSwitch = killSwitch, tunnel = served,
+            )
+            awaitTaken()
         }
 
         suspend fun stop() {
             engine.line.stopNow()
             tunnel.stop()
+            served = null
         }
 
         var done = 0
@@ -100,16 +130,16 @@ class MacLeakDriverTest {
             val command = asked[done++].trim()
             val outcome = runCatching {
                 when (command) {
-                    "connect", "connect-kill" -> {
-                        check(tunnel.helperNow().current) { "the helper is not this build's" }
-                        startLine(s("link"))
-                        startTunnel(killSwitch = command == "connect-kill")
-                    }
+                    "connect" -> connect(hev = false, killSwitch = false)
+                    "connect-kill" -> connect(hev = false, killSwitch = true)
+                    "connect-hev" -> connect(hev = true, killSwitch = false)
+                    "connect-hev-kill" -> connect(hev = true, killSwitch = true)
                     // Another line behind the tunnel that stands.
                     "switch" -> {
                         engine.line.stopNow()
                         // On the port the tunnel already hands to, as the app does.
                         startLine(s("link2"), at = port)
+                        awaitTaken()
                     }
                     "stop" -> stop()
                     "proxy-on" -> {
@@ -134,6 +164,6 @@ class MacLeakDriverTest {
 
     private companion object {
         const val CONFIG_ENV = "GHOSTLANE_MAC_LEAKS"
-        const val PATIENCE_MS = 20 * 60_000L
+        const val PATIENCE_MS = 30 * 60_000L
     }
 }

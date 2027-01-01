@@ -44,8 +44,8 @@ private class SystemJobs : JobCalls {
 /**
  * Ends a program with this app, whatever ends the app.
  *
- * The tunnel's program has no input to close and no parent it watches. Left
- * running by an app that was killed, it would go on holding the default route
+ * hev has no input to close and no parent it watches (the engine keeping the
+ * adapter ends with its input). Left running by an app that was killed, it would go on holding the default route
  * and send everything to a line that is no longer there: a computer with no
  * network until the app is opened again. The system ends what is in a job when
  * the job's last handle is closed, and this process holds the only one.

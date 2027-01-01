@@ -1,5 +1,11 @@
 package org.olcbox.app.vpn.desktop.engine
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.withTimeoutOrNull
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.OutboundSpec
@@ -14,6 +20,7 @@ import org.olcbox.app.vpn.DesktopMode
 import org.olcbox.app.vpn.desktop.PhysicalInterfaceWatch
 import org.olcbox.app.vpn.desktop.WatchedEngine
 import org.olcbox.app.vpn.desktop.engine.host.HostEngine
+import org.olcbox.app.vpn.desktop.engine.host.HostEvent
 import java.nio.file.Path
 
 /**
@@ -121,6 +128,54 @@ internal object DesktopEngines {
 }
 
 /**
+ * The system's tunnel that a session's engine serves itself (`tunnel` in its
+ * session): the interface's name, the [socket] its maker hands it over on where
+ * it cannot be taken by name (the Mac's helper), and what the run of the engine
+ * now says of it. One for a session, for the interface outlives the engines
+ * that serve it. [onLost] is called when the engine says that the interface it
+ * had is gone.
+ */
+internal class EngineTunnel(
+    val interfaceName: String,
+    val socket: String? = null,
+    private val onLost: () -> Unit = {}
+) {
+    private data class State(val run: Int = 0, val taken: Boolean = false, val ended: Boolean = false)
+
+    private val state = MutableStateFlow(State())
+
+    /** Whether the run that is heard has the interface. */
+    val taken: Boolean get() = state.value.taken
+
+    /**
+     * For a new run of the engine: nothing is taken yet, and the runs before it
+     * are no longer heard. What it returns is given every event of the run.
+     */
+    fun newRun(): (HostEvent) -> Unit {
+        val run = state.updateAndGet { State(it.run + 1) }.run
+        return { event ->
+            val said = (event as? HostEvent.Tunnel)?.takeIf { it.interfaceName == interfaceName }?.taken
+            val before = state.getAndUpdate {
+                when {
+                    it.run != run -> it
+                    said != null -> it.copy(taken = said)
+                    event is HostEvent.Ended -> it.copy(taken = false, ended = true)
+                    else -> it
+                }
+            }
+            if (said == false && before.run == run && before.taken) onLost()
+        }
+    }
+
+    /** The interface was taken away by whoever made it: what the engine said of it holds no longer. */
+    fun lost() = state.update { it.copy(taken = false) }
+
+    /** True once the engine has the interface; false when it ended, or did not within [timeoutMs]. */
+    suspend fun awaitTaken(timeoutMs: Long): Boolean =
+        withTimeoutOrNull(timeoutMs) { state.first { it.taken || it.ended }.taken } == true
+}
+
+/**
  * A core line as the session's endpoint: what listens on [port] and demands
  * [login], and how it leaves the machine.
  */
@@ -147,7 +202,9 @@ internal class LineRequest(
      * second server its answers come from where it has one, and waited for
      * before the line's program runs.
      */
-    val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> }
+    val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> },
+    /** The system's tunnel the line's core serves beside [port], which then demands [login]; null where another program does. */
+    val tunnel: EngineTunnel? = null
 )
 
 /**
@@ -270,7 +327,9 @@ internal data class RoomRequest(
      * Windows, where it is the adapter's alias read before the tun); null lets
      * the engine ask.
      */
-    val bindInterface: String? = null
+    val bindInterface: String? = null,
+    /** The system's tunnel the front serves; only with a [front], whose port then demands its login. */
+    val tunnel: EngineTunnel? = null
 )
 
 /** The front before a room, as the room's own process runs it: it listens on [port], demands [login] and applies [routing]. */
@@ -300,6 +359,9 @@ internal class RoomFront(
 internal interface RoomLaunch {
     /** How the program names the carrier, for the log. */
     val provider: String
+
+    /** Every line the program printed, as it came. */
+    fun heard(line: String) {}
 
     /** The text of the file the program reads. */
     fun config(): String
@@ -350,7 +412,20 @@ internal interface RoomEngine {
      */
     val frontInRoom: Boolean get() = false
 
-    /** [frontInRoom] for the room of [location]: a line of the external module has no front in its process. */
+    /**
+     * [frontInRoom] for the room of [location]: a line of the external module
+     * has no front in its process. A room that can have one gets it in every
+     * mode, with rules or none ([org.olcbox.app.net.core.CoreRoomFront]).
+     *
+     * In a tunnel the front's core is what serves it. In proxy mode the room's
+     * own listener speaks SOCKS5 alone, and programs on WinINET speak HTTP
+     * CONNECT or SOCKS4: without the front they ask every name themselves and
+     * get nothing. And the system's proxy setting has no place for a login that
+     * every browser reads: written into the Windows proxy file it made Chrome
+     * and Edge drop the entry and go past the proxy, every site by the real
+     * address, while the app said Connected. The front asks for no login there
+     * and signs in to the room itself.
+     */
     fun frontInRoomFor(location: LocationConfig): Boolean = frontInRoom
 }
 

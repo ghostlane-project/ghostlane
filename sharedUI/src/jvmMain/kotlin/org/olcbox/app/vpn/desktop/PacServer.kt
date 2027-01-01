@@ -114,7 +114,7 @@ class PacServer(
             return host == "127.0.0.1:$port" || host == "localhost:$port"
         }
 
-        /** The file has no login: a room is put behind a front ([org.olcbox.app.vpn.desktop.engine.roomNeedsFront]). */
+        /** The file has no login: a room is put behind a front ([org.olcbox.app.vpn.desktop.engine.RoomEngine.frontInRoomFor]). */
         fun generatePac(socksHost: String = LOCAL_SOCKS_HOST, socksPort: Int = LOCAL_SOCKS_PORT): String {
             val target = "${socksHost.ifBlank { LOCAL_SOCKS_HOST }}:$socksPort"
             // SOCKS5 first, for Chrome, Edge and Firefox: they send the name with it. WinINET does

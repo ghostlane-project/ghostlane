@@ -14,7 +14,7 @@ Python 3.8) that has nothing else to do:
 ```bash
 git clone --depth 1 https://github.com/ghostlane-project/ghostlane
 sudo python3 ghostlane/scripts/speed/speed.py run --quick   # one protocol, five minutes
-sudo python3 ghostlane/scripts/speed/speed.py run           # everything, about an hour and a half
+sudo python3 ghostlane/scripts/speed/speed.py run           # everything, about two hours
 ```
 
 It downloads the four engines from their own projects' releases, holds each to
@@ -23,10 +23,10 @@ table. The folder `ghostlane-speed` then has every try, and the settings and the
 log of every program. To measure the release a table is about, take that release's
 own script: the command under the table does.
 
-Root is needed for the counters (cgroups) and for an address on `lo`. The
-engines and the servers run as you, not as root, and the files are yours. The
-address and the three system settings it changes are put back at the end, also when
-you stop it half way; then the table has what was finished.
+Root is needed for the counters (cgroups) and for a second network inside your
+computer. The engines and the servers run as you, not as root, and the files are
+yours. That network and the three system settings it changes are taken back at the
+end, also when you stop it half way; then the table has what was finished.
 
 Without a computer: fork the repository, open *Actions*, choose *Speed* and
 press *Run workflow*. It is the same workflow, on the same kind of machine, that
@@ -44,14 +44,23 @@ built and held against the release.
 
 ## What is measured
 
-For every protocol one official server runs on the same machine, and the
-engines take turns as its client, five times each, the order moving on by one
-every time. An engine has one processor thread to itself. What loads it runs on
-the thread beside it, the server on another core.
+For every protocol one server runs, its project's own or that of the engine most people
+serve it with, and the engines take turns as its
+client, five times each, the order moving on by one every time. The server and
+what the engines fetch stand in a network of their own, a network namespace at the
+other end of a cable that is in the kernel alone (`veth`), as on another computer.
+An engine has one processor thread to itself, and the kernel's work on its packets
+is on it too. What loads it runs on the thread beside it. The server has another
+core, and the work on its packets is there. (Up to 1.0.564 the server was on the
+same network as the engine, `127.0.0.1`, where the two do some of each other's work:
+do not hold a table of then against one of now.)
 
 One turn starts the engine twice. First: its start, the first answer, a rest,
 and 500 connections held open. Then, fresh again: one download, one upload, and
 eight downloads at once with a small page fetched again and again beside them.
+The page's server and its reader send small pieces at once, as web servers and
+browsers do. (Up to 1.0.564 they did not, and a page took 40 ms longer through
+any engine: as long as a system puts an acknowledgment off.)
 Once more with the largest public routing lists loaded, each engine reading them
 in the compact form its project has for that: there only the start and the memory
 count.
@@ -62,7 +71,26 @@ full of random bytes.
 That matters for VLESS with the Vision flow, where an engine may stop encrypting
 what is encrypted already. The line *not HTTPS inside* is the same without it.
 
-- **Speed** is what came through in those seconds. No network is in it, so it
+**WireGuard and AmneziaWG** carry packets, not connections, so without the rights of the
+system every engine makes the connections itself, as it does inside a phone's app. WireGuard's
+server is Linux itself, which works on its packets on every processor, the engine's too, a
+little for all of them alike. AmneziaWG has the settings the 3x-ui panel
+fills in for a new server (version 3.1), and its project's own server, which comes as source
+alone. The line is left out unless that server is here:
+
+```bash
+go install github.com/amnezia-vpn/amneziawg-go/v3@v3.1.20261221
+sudo install ~/go/bin/amneziawg-go /usr/local/bin/
+```
+
+**VPN mode** is how most people use such an app: the engine has no port. The
+system hands it the packets of programs that know of no proxy, and it makes
+connections out of them and packets out of the answers. The line is VLESS + Reality
+again. Each engine has its own way of doing that, as its documentation sets it up;
+Ghostlane's app makes the interface and its engine takes it without any right of
+its own.
+
+- **Speed** is what came through in those seconds. No real line is in it, so it
   is far above any home connection. It says how much of the processor is left.
   The program that measures has a limit of its own: what it moves with no engine
   between is measured first and told beside the table. Speeds near that are equal.
@@ -111,7 +139,15 @@ row than show a wrong one.
 1. `python3 -I scripts/speed/speed.py pins > new.json` prints `engines.json`
    with the newest release of each project. Look at it, put it in place, commit.
 2. The job `speed` of the release does the rest. Its summary begins with what
-   became worse or better. Worse stops nothing: somebody looks at it, and so with
-   one failed try among several. A protocol that failed twice, or not once worked,
-   while another engine carries it holds the release.
+   became worse or better.
+
+A release goes out only when no number in it is worse than the release before had, nor
+than another engine has. Worse means more than three per cent, and that even the best of
+our tries is behind the middle one of the other. One measurement can be wrong, so what
+looks worse is measured once more on the same machine, with nine tries, and holds the
+release when it is worse again. A number we decide to have worse stands in
+[`accepted.json`](../scripts/speed/accepted.json) with its reason, for one version alone.
+A protocol that failed twice, or not once worked, while another engine carries it holds
+the release as well; one failed try among several is told. So does a measurement that
+did not take place: the failed jobs are run again.
 

@@ -21,7 +21,8 @@ import org.olcbox.app.net.XrayGeodata
  * and a link it would refuse is not written at all: [CoreRefusal] names why.
  *
  * The shape, with the files of `net/core` that write each part:
- *  - one inbound, SOCKS5 on loopback demanding a login, UDP on (CoreInbound);
+ *  - one inbound, SOCKS5 on loopback demanding a login, UDP on, and beside it
+ *    the system's tunnel where the core serves that itself (CoreInbound);
  *  - the line's outbound, written by its kind (CoreLine, `net/core/lines`,
  *    with what kinds share in CoreStream and CoreSupport);
  *  - DNS answered by the core: a fake address for a name bound for the
@@ -65,6 +66,9 @@ object CoreConfig {
      * the line carries: what comes in with it goes by the line under any
      * routing, where the tunnel's own question to the same site may go straight
      * out and be answered over a server that is gone.
+     *
+     * With [servesTunnel] the core serves the system's tunnel itself, which
+     * whoever runs it has to hand it ([CoreInbound.System]).
      */
     fun build(
         spec: OutboundSpec,
@@ -75,6 +79,7 @@ object CoreConfig {
         socksPort: Int = XrayConfig.XRAY_SOCKS_PORT,
         refilterDat: Boolean = false,
         lineLogin: SocksLogin? = null,
+        servesTunnel: Boolean = false,
     ): String {
         CoreInbound.requireLogin(login)
         CoreRefusal.of(spec)?.let { throw IllegalArgumentException("the Rust core cannot run this line: $it") }
@@ -96,7 +101,11 @@ object CoreConfig {
                 put("access", "none")
             }
             putDns(directResolvers.firstOrNull())
-            putJsonArray("inbounds") { addSocksInbound(socksPort, login, plan?.outsideApps?.isNotEmpty() == true, lineLogin) }
+            putJsonArray("inbounds") {
+                val sourceInLogin = !servesTunnel && plan?.outsideApps?.isNotEmpty() == true
+                addSocksInbound(socksPort, login, sourceInLogin, lineLogin)
+                if (servesTunnel) addTunnel()
+            }
             putJsonArray("outbounds") {
                 add(outbound(spec))
                 addRuleOutbounds(plan)
@@ -106,7 +115,7 @@ object CoreConfig {
                     addDnsOutbound(directResolvers, plan)
                 }
             }
-            putRouting(plan, lineLogin)
+            putRouting(plan, lineLogin, servesTunnel)
         }.toString()
     }
 

@@ -17,6 +17,8 @@ const INLINE: &str = "inline:";
 const CRYPT1_LINK: &str = "olcrtc://crypt1/";
 /// A list's address its provider hid for the app alone (docs/site/en/providers/encrypted.md).
 const HIDDEN_LINK: &str = "ghostlane://crypt2/";
+/// What `add` takes beside a list's address, as its refusals say it.
+const ONE_LINE: &str = "one olcrtc://, vless://, hysteria2://, tuic://, anytls://, wireguard:// or masque:// line, or a WireGuard .conf";
 
 #[derive(Clone, Debug)]
 pub(super) struct Indexed {
@@ -414,17 +416,30 @@ impl Daemon {
             || payload.starts_with("vless://")
             || payload.starts_with("hysteria2://")
             || payload.starts_with("hy2://")
+            || gl_links::is_native_link(&payload)
         {
             return self.add_inline(&payload, "");
+        }
+        // A WireGuard config file is kept as the links of its servers.
+        if let Some(found) = gl_links::links_of_conf(&payload, "") {
+            if found.is_empty() {
+                return ipc::fail(
+                    "bad_line",
+                    "this WireGuard config has no [Peer] with an Endpoint",
+                );
+            }
+            return self.add_inline(&found.join("\n"), "");
         }
         match payload.split_once("://") {
             Some((scheme, _)) => ipc::fail(
                 "unsupported",
-                &format!("{scheme}:// is not supported by this version; add a list URL, or one olcrtc://, vless:// or hysteria2:// line"),
+                &format!(
+                    "{scheme}:// is not supported by this version; add a list URL, {ONE_LINE}"
+                ),
             ),
             None => ipc::fail(
                 "unsupported",
-                "this is not a link; add a list URL (https://...), or one olcrtc://, vless:// or hysteria2:// line",
+                &format!("this is not a link; add a list URL (https://...), {ONE_LINE}"),
             ),
         }
     }
@@ -1232,7 +1247,10 @@ impl Daemon {
                     };
                     bringing.engine_obj = Some((self.deps.start_engine)(&params)?);
                     bringing.stage = BringUpStage::ConfirmEngine;
-                } else if bringing.entry.vless.is_some() || bringing.entry.hy2.is_some() {
+                } else if bringing.entry.vless.is_some()
+                    || bringing.entry.hy2.is_some()
+                    || bringing.entry.native.is_some()
+                {
                     // a line the front carries itself, XHTTP included
                     if bringing.mode == "tun" {
                         bringing.stage = BringUpStage::Preflight;
@@ -1392,6 +1410,8 @@ impl Daemon {
             "vless".to_string()
         } else if entry.hy2.is_some() {
             "hy2".to_string()
+        } else if entry.native.is_some() {
+            entry.kind.as_str().to_string()
         } else {
             "socks".to_string()
         }

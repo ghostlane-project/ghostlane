@@ -191,8 +191,8 @@ internal object SocksFetch {
 
     /**
      * What came back, read until [until] is in it, the far side closes, or nothing more comes for
-     * 20 s. [host] is sent as the core is handed it by hev on Android: a name as a name, an IPv4
-     * literal as an address.
+     * 20 s. [host] is sent as the core is handed it from the tun: a name (which the tun's made-up
+     * address stands for) as a name, an IPv4 literal as an address.
      */
     fun get(proxyPort: Int, user: String, pass: String, host: String, port: Int, until: String? = null): String =
         connect(proxyPort, user, pass, host, port).use { s ->

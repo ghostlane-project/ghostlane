@@ -9,11 +9,17 @@ name: Rust CLI netns
 # this file, and by hand.
 on:
   workflow_dispatch:
+    inputs:
+      pin:
+        description: Serve the tun with this commit of the core (40 hex) instead of the pin in scripts/ghostlane-core-pin.sh
+        type: string
+        default: ''
   push:
     branches: [rust/all, main, ghostlane]
     paths:
       - cli/**
       - scripts/cli-checks/**
+      - scripts/ghostlane-core-pin.sh
       - .github/workflows/rust-cli-netns.yml
 
 permissions:
@@ -27,7 +33,7 @@ jobs:
   netns:
     name: Network namespaces, as root
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: The toolchain cli/rust-toolchain.toml names
@@ -36,6 +42,42 @@ jobs:
           toolchain="$(sed -n 's/^channel *= *"\(.*\)" *$/\1/p' cli/rust-toolchain.toml)"
           [ -n "$toolchain" ] || { echo "::error::cli/rust-toolchain.toml names no channel"; exit 1; }
           scripts/rustup-again.sh toolchain install "$toolchain" --profile minimal --no-self-update
+      # the program that serves the tun in the daemon's cases
+      - name: The commit of the core
+        id: pin
+        env:
+          PIN: ${{ inputs.pin }}
+        run: |
+          set -euo pipefail
+          bash scripts/ghostlane-core-resolve.sh "$PIN" > "$RUNNER_TEMP/core.env"
+          . "$RUNNER_TEMP/core.env"
+          echo "commit=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "toolchain=$GHOSTLANE_CORE_TOOLCHAIN" >> "$GITHUB_OUTPUT"
+          echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
+
+      - name: The engine, from a cache of this commit
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: out/linux
+          key: core-build-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}
+          restore-keys: rust-desktop-engine-x86_64-unknown-linux-musl-${{ steps.pin.outputs.commit }}-rust-${{ steps.pin.outputs.toolchain }}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}
+
+      - name: The engine, built when no cache held it
+        env:
+          GHOSTLANE_CORE_PIN_OVERRIDE: ${{ inputs.pin }}
+        run: |
+          set -euo pipefail
+          engine=out/linux/bin/x86_64-unknown-linux-musl/ghostlane-engine
+          if [ ! -s "$engine" ]; then
+            sudo apt-get update -q
+            sudo apt-get install -y -q --no-install-recommends cmake clang lld llvm libclang-dev
+            GHOSTLANE_CORE_SRC="$RUNNER_TEMP/core-src" GHOSTLANE_MUSL_TOOLCHAIN_DIR="$RUNNER_TEMP/musl" \
+              bash scripts/build-ghostlane-core-host.sh out/linux x86_64-unknown-linux-musl
+          fi
+          [ -s "$engine" ]
+          chmod 0755 "$engine"
+          echo "GHOSTLANE_ENGINE=$PWD/$engine" >> "$GITHUB_ENV"
+
       - name: The scripts of scripts/cli-checks/
         run: |
           set -uo pipefail

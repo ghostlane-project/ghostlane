@@ -15,7 +15,10 @@ import org.olcbox.app.vpn.DesktopVpnManager
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.vpn.desktop.DesktopNativeAssets
 import org.olcbox.app.vpn.desktop.LinuxTunController
+import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import java.io.File
+import java.net.Authenticator
+import java.net.PasswordAuthentication
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
@@ -110,11 +113,11 @@ class DesktopManagerRealTest {
             assertTrue(reached && status is VpnStatus.Connected, "the manager connected: $status\n${logs(manager)}")
             assertTrue(manager.isConnected.value, "isConnected says so")
 
-            // The engine the manager started is the program of this run's pin; the tun's hev runs as root.
+            // The engine the manager started is the program of this run's pin, and serves the tunnel itself.
             val running = ours(check)
             assertTrue(
-                running.any { it.contains(File(check.engine).name) } && running.any { it.contains(DesktopNativeAssets.hevSocks5TunnelFileName()) || it.contains(File(check.hev).name) },
-                "the session runs ghostlane-engine and hev: $running\n${logs(manager)}"
+                running.any { it.contains(File(check.engine).name) } && hevs(check).isEmpty(),
+                "the session runs ghostlane-engine and no hev: $running\n${logs(manager)}"
             )
             assertTrue(
                 logs(manager).contains("connected"),
@@ -123,7 +126,9 @@ class DesktopManagerRealTest {
 
             // The proxy mode: the session's own SOCKS listener, the one the app fetches through.
             val listener = assertNotNull(manager.subscriptionFetchProxy(), "a connected session has its listener")
-            val viaProxy = fetchThroughSocks(listener.host, listener.port, ORIGIN, "/mgr/proxy")
+            // Beside a tunnel the engine serves, the listener demands the session's own login.
+            assertTrue(listener.username.isNotBlank() && listener.password.isNotBlank(), "the listener has a login")
+            val viaProxy = fetchThroughSocks(listener, ORIGIN, "/mgr/proxy")
             assertTrue(page(viaProxy), "a page through the session's SOCKS listener: $viaProxy\n${logs(manager)}")
             val proxySeen = requests(check, "/mgr/proxy")
             assertTrue(
@@ -144,10 +149,10 @@ class DesktopManagerRealTest {
                 "the line carried both: ${check.xrayAccess.readText().takeLast(1500)}"
             )
 
-            // Another location inside the session: the tunnel stays, and answers every name with an address it
+            // Another location inside the session: the interface stays, and the core answers every name with an address it
             // made up. This one's server is named, so its name has to be asked for beside the tunnel.
-            val tunnel = hevs(check)
-            assertTrue(tunnel.isNotEmpty(), "hev runs")
+            val tunnel = interfaceIndex()
+            assertNotNull(tunnel, "the tunnel's interface stands")
             repository.saveLocation(
                 "e2e-named",
                 LocationConfig(name = "e2e named line", kind = LocationKind.Vless, rawLink = check.namedLink),
@@ -165,7 +170,7 @@ class DesktopManagerRealTest {
             assertTrue(page(viaNamed), "a page through the tun and the named server's line: $viaNamed\n${logs(manager)}")
             val namedSeen = requests(check, "/mgr/named")
             assertTrue(namedSeen.isNotEmpty() && OUT4 !in namedSeen, "the origin saw it from the far side alone: $namedSeen")
-            assertEquals(tunnel, hevs(check), "the tunnel was not taken down for it")
+            assertEquals(tunnel, interfaceIndex(), "the tunnel was not taken down for it")
             assertEquals(
                 listOf(OUT4), asksFor(check.name, check).distinct(),
                 "the server's name reached the network's resolver, beside the tunnel"
@@ -244,6 +249,10 @@ class DesktopManagerRealTest {
     /** The command lines of the processes of the engine's program and of hev (under the sudo that runs it). */
     private fun ours(check: Check): List<String> = running(programs(check)).values.toList()
 
+    /** The number the kernel gave the tunnel's interface: another one once it has been made again. */
+    private fun interfaceIndex(): String? =
+        File("/sys/class/net/${LinuxTunController.TUN_NAME}/ifindex").takeIf { it.exists() }?.readText()?.trim()
+
     /** The processes of hev, by their numbers. */
     private fun hevs(check: Check): Set<String> = running(programs(check) - File(check.engine).name).keys
 
@@ -296,13 +305,17 @@ class DesktopManagerRealTest {
         }
     }.getOrElse { "${it::class.simpleName}: ${it.message}" }
 
-    private fun fetchThroughSocks(host: String, port: Int, address: String, path: String): String = runCatching {
-        Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress(host, port))).use { socket ->
+    private fun fetchThroughSocks(listener: SubscriptionFetchProxy, address: String, path: String): String = runCatching {
+        Authenticator.setDefault(object : Authenticator() {
+            override fun getPasswordAuthentication() =
+                PasswordAuthentication(listener.username, listener.password.toCharArray())
+        })
+        Socket(Proxy(Proxy.Type.SOCKS, InetSocketAddress(listener.host, listener.port))).use { socket ->
             socket.soTimeout = 15_000
             socket.connect(InetSocketAddress(address, 80), 15_000)
             request(socket, address, path)
         }
-    }.getOrElse { "${it::class.simpleName}: ${it.message}" }
+    }.getOrElse { "${it::class.simpleName}: ${it.message}" }.also { Authenticator.setDefault(null) }
 
     private suspend fun fetchPage(address: String, path: String, withinMs: Long = 15_000): String {
         val deadline = System.currentTimeMillis() + withinMs

@@ -207,12 +207,17 @@ fn every_case_is_its_reference_config_byte_for_byte() {
         if hello_note(&spec).as_deref() != optional(&case["helloNote"]) {
             failures.push(format!("{name}: the hello note is {:?}", hello_note(&spec)));
         }
-        let reference = read(
-            &root()
-                .join(REFERENCES)
-                .join(format!("{}.json", text(case, "reference"))),
-        );
-        match build(&spec, &login, port, false) {
+        let named = text(case, "reference");
+        let reference = read(&root().join(REFERENCES).join(format!("{named}.json")));
+        let built = if named.starts_with("ios-core-") {
+            // The iPhone's core serves the tunnel itself.
+            let login = login.clone();
+            let own = Own::System { port, login };
+            build_plan(&spec, &Plan { own, lan: None }, false)
+        } else {
+            build(&spec, &login, port, false)
+        };
+        match built {
             Ok(json) => {
                 if let Some(d) = difference(&reference, &json) {
                     failures.push(format!("{name}: {d}"));

@@ -210,4 +210,21 @@ class LogScrubberTest {
             assertEquals(marker, s.scrub(marker), "a state marker must pass through intact")
         }
     }
+
+    @Test fun aServersLinkLeavesWholeWithItsKeys() {
+        // A base64 key holds `/`, and an IPv6 host leaves the query to the other rules.
+        for (link in listOf(
+            "wireguard://AAAA/BBBB+CCCC=@[2001:db8::1]:51820?publickey=DDDD%3D#home",
+            "WG://AAAA%2FBBBB@server.example:51820?publickey=DDDD&presharedkey=EEEE",
+            "awg://AAAA/BBBB@198.51.100.7:51820?publickey=DDDD",
+            "amneziawg://secretkey@server.example:1?publickey=DDDD",
+            "vpn://W0ludGVyZmFjZV0KUHJpdmF0ZUtleSA9",
+            "tuic://00000000-0000-0000-0000-000000000000:hunter2@[2001:db8::1]:443",
+            "anytls://hunter2@10.0.0.1:443?sni=server.example",
+            "masque://me:hunter2@192.168.1.1:443",
+        )) {
+            val out = s.scrub("could not read $link, skipped")
+            assertEquals("could not read <link> skipped", out, link)
+        }
+    }
 }

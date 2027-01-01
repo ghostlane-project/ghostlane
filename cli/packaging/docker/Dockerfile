@@ -1,5 +1,5 @@
 # ghcr.io/ghostlane-project/ghostlane-cli — the static program, the core's
-# engine and the tun's hev on distroless.
+# engine on distroless.
 # Build context: cli/ after `packaging/docker/stage.sh dist <version>` (or
 # `make docker-stage`), which puts the released binaries under dist/docker/.
 #
@@ -16,10 +16,10 @@ FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6
 ARG TARGETPLATFORM
 COPY dist/docker/${TARGETPLATFORM}/ghostlane /usr/bin/ghostlane
 COPY dist/docker/${TARGETPLATFORM}/ghostlane-engine /usr/bin/ghostlane-engine
-# hev, and the external module's program when the stage holds one (the bracket
-# matches that file and nothing else; a source that matches nothing is no error
-# while another source of the same COPY matches)
-COPY dist/docker/${TARGETPLATFORM}/ghostlane-hev dist/docker/${TARGETPLATFORM}/ghostlane-ex[t] /usr/bin/
+# the external module's program when the stage holds one (the bracket matches
+# that file and nothing else; a source that matches nothing is no error while
+# another source of the same COPY matches)
+COPY dist/docker/${TARGETPLATFORM}/ghostlane dist/docker/${TARGETPLATFORM}/ghostlane-ex[t] /usr/bin/
 # the state (config, caches, device id) lives on the volume, whatever the
 # command line says
 ENV GHOSTLANE_STATE_DIR=/data

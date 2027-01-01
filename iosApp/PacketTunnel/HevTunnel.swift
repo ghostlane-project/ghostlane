@@ -2,8 +2,11 @@ import Foundation
 import HevSocks5Tunnel
 import os
 
-/// hev-socks5-tunnel, the tun2socks in front of every engine: Xray, olcRTC,
-/// and since 2026-11-13 sing-box on its own transports too.
+/// hev-socks5-tunnel, the tun2socks in front of the engines that take
+/// connections on a SOCKS port alone: a room's client and sing-box. The Rust
+/// core has served the tun itself since 1.0.566 (`CoreEngine.Tun`), without a
+/// port and a second TCP in between; hev is in front of it only where a
+/// core.json of an older app is started (`TunArrangement`).
 ///
 /// Until 1.0.424 Xray and olcRTC ran behind sing-box: sing-box owned the
 /// tun with its gVisor stack and handed every connection over a loopback SOCKS

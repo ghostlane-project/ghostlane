@@ -7,15 +7,14 @@
 #   cli/tests/netns.rs                    the two cases of internal/daemon (the
 #                                         tun end to end, the kill switch's
 #                                         life), with the Rust daemon, its real
-#                                         rules and the real hev, built here
-#                                         from the app's tree
+#                                         rules and the real engine
 # The test binaries are built as the user and run as root: each case starts
 # its binary again under `unshare -n`. The run is held to every case run and
 # none skipped; a case that is missing from the output fails the check.
 #
-#   bash scripts/cli-checks/netns.sh
-# Needs root or passwordless sudo, iproute2, util-linux (unshare), make and a C
-# compiler (hev) and the toolchain cli/rust-toolchain.toml names.
+#   GHOSTLANE_ENGINE=<program> bash scripts/cli-checks/netns.sh
+# Needs root or passwordless sudo, iproute2, util-linux (unshare) and the
+# toolchain cli/rust-toolchain.toml names.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d)"
@@ -26,15 +25,9 @@ if [ "$(uname -s)" != Linux ]; then
   exit 0
 fi
 
-# ---- hev, from the app's tree, as the Linux build makes it ---------------------------
-hev_tree="androidApp/src/main/jni/hev-socks5-tunnel"
-hev_rev="$(git -C "$root" rev-parse "HEAD:$hev_tree" 2> /dev/null || echo unknown)"
-cp -a "$root/$hev_tree" "$work/hev-src"
-make -C "$work/hev-src" -j"$(nproc)" exec REV_ID="${hev_rev:0:12}" > "$work/hev-build.log" 2>&1 ||
-  { echo "::error::hev did not build"; tail -c 1500 "$work/hev-build.log"; exit 1; }
-export GHOSTLANE_HEV="$work/hev-src/bin/hev-socks5-tunnel"
-[ -x "$GHOSTLANE_HEV" ] || { echo "::error::the build wrote no hev-socks5-tunnel"; exit 1; }
-echo "hev-socks5-tunnel built from the app's tree ${hev_rev:0:12}"
+engine="${GHOSTLANE_ENGINE:?the program that serves the tun: GHOSTLANE_ENGINE}"
+[ -x "$engine" ] || { echo "::error::GHOSTLANE_ENGINE is no program: $engine"; exit 1; }
+engine="$(cd "$(dirname "$engine")" && pwd)/$(basename "$engine")"
 
 # ---- the test binaries ----------------------------------------------------------------
 cd "$root/cli"
@@ -64,7 +57,7 @@ fi
 status=0
 while IFS== read -r which exe; do
   echo "::group::$which netns cases"
-  "${sudo[@]}" env GHOSTLANE_NETNS=1 GHOSTLANE_HEV="$GHOSTLANE_HEV" "$exe" --test-threads=1 --show-output 2>&1 | tee "$work/run-$which.log" || status=$?
+  "${sudo[@]}" env GHOSTLANE_NETNS=1 GHOSTLANE_ENGINE="$engine" "$exe" --test-threads=1 --show-output 2>&1 | tee "$work/run-$which.log" || status=$?
   echo "::endgroup::"
 done < "$work/exes"
 

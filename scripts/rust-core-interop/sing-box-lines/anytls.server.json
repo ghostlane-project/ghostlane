@@ -1,0 +1,32 @@
+{
+  "about": "AnyTLS and the server's self-signed certificate pinned by the link (sing-box server)",
+  "shape": "anytls",
+  "expect": "page",
+  "tls_name": "any.example.com",
+  "link": "anytls://PASSWORD123@127.0.0.1:{port}?security=tls&sni=any.example.com&fp=chrome&pcs={pin}#interop-anytls",
+  "mutant": {
+    "pointer": "/outbounds/0/settings/password",
+    "value": "PASSWORD124"
+  },
+  "inbounds": [
+    {
+      "type": "anytls",
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "listen_port": "{port}",
+      "users": [
+        {
+          "name": "u",
+          "password": "PASSWORD123"
+        }
+      ],
+      "tls": {
+        "enabled": true,
+        "server_name": "any.example.com",
+        "certificate_path": "{cert_file}",
+        "key_path": "{key_file}"
+      }
+    }
+  ],
+  "udp": true
+}

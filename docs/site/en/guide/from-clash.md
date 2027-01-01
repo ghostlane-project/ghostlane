@@ -21,13 +21,13 @@ The same address goes on working in Clash. You can keep both apps, one of them c
 
 | In the Clash file | In Ghostlane |
 | --- | --- |
-| `proxies` | Servers of VLESS, VMess, Trojan, Shadowsocks and Hysteria2, under the names they have |
+| `proxies` | Servers of VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, WireGuard, AmneziaWG and MASQUE, under the names they have. Cloudflare WARP's MASQUE is listed and does not connect |
 | `rules` | [Your provider's rules](routing.md#your-own-rules-and-your-providers), when the list comes from an `https://` address |
 | `geox-url` | The provider's own site and address lists |
 | `proxy-providers` | Not followed. Add its `url` as a list of its own |
 | `dns`, `tun`, `hosts` and the ports | Not used. The app sets these by itself |
 
-A rule sends a site to one of three places: through the tunnel, straight out, or nowhere. A rule that names a group goes where the group's first member does. `RULE-SET`, and rules by program, port or network, are left out; **Settings**, **Routing** says how many. On Windows the rules work in proxy mode, on Linux in rooms alone: [where it applies](routing.md#where-it-applies). The details are on [the providers' page](../providers/routing.md#rules-of-a-clash-config).
+A rule sends a site to one of three places: through the tunnel, straight out, or nowhere. A rule that names a group goes where the group's first member does. `RULE-SET`, and rules by program, port or network, are left out; **Settings**, **Routing** says how many. [Where it applies](routing.md#where-it-applies) names what a room on a phone leaves out. The details are on [the providers' page](../providers/routing.md#rules-of-a-clash-config).
 
 ## What works in another way
 
@@ -38,7 +38,7 @@ A rule sends a site to one of three places: through the tunnel, straight out, or
 
 ## What Ghostlane does not have yet
 
-- TUIC, AnyTLS, WireGuard, Snell, SSR, the first Hysteria, and SOCKS and HTTP proxies. Such servers of a file are left out of the list.
+- Snell, SSR, the first Hysteria, and SOCKS and HTTP proxies. Such servers of a file are left out of the list.
 - Different servers for different sites at once.
 - Ready rule sets by link (`rule-providers`).
 

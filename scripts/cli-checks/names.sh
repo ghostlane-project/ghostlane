@@ -126,7 +126,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' INT TERM
 
-# Holds a tun open, as hev does, so that the system sees its carrier; answers nothing.
+# Holds a tun open, as the engine does, so that the system sees its carrier; answers nothing.
 cat > "$work/hold.py" <<'PY'
 import fcntl, os, struct
 tun = os.open("/dev/net/tun", os.O_RDWR)

@@ -15,7 +15,8 @@
 
 <p align="center">
   <b>VPN-клиент с открытым кодом для телефона, компьютера, телевизора и роутера.</b><br>
-  olcRTC, WebTunnel, VLESS Reality, XHTTP, Hysteria2, Trojan, Shadowsocks и VMess в одном приложении.<br>
+  olcRTC, WebTunnel, VLESS Reality, XHTTP, Hysteria2, TUIC, AnyTLS, Trojan, Shadowsocks, VMess,<br>
+  WireGuard, AmneziaWG и MASQUE в одном приложении.<br>
   Бесплатно, без аккаунта, без аналитики и рекламы.
 </p>
 
@@ -120,8 +121,9 @@
 | [Hysteria2 через ретранслятор](https://ghostlane-project.github.io/ru/guide/protocols/#hysteria2-через-ретранслятор) | QUIC к серверу-ретранслятору сервиса встреч |
 | [WebTunnel](https://ghostlane-project.github.io/ru/guide/protocols/#webtunnel) | заход на обычный сайт |
 | VLESS с Reality или TLS, XHTTP, Hysteria2, Trojan, Shadowsocks, VMess, SOCKS5 | протокол, который работает на вашем сервере |
+| [TUIC, AnyTLS, WireGuard, AmneziaWG, MASQUE](https://ghostlane-project.github.io/ru/guide/protocols/#tuic-anytls-wireguard-amneziawg-и-masque) | протокол, который работает на вашем сервере |
 
-Приложение открывает и списки, сделанные для других клиентов: ссылки, JSON от sing-box и Xray, файлы Clash ([переход с Clash](https://ghostlane-project.github.io/ru/guide/from-clash/)). Что нужно каждому протоколу: [протоколы](https://ghostlane-project.github.io/ru/guide/protocols/).
+Приложение открывает и списки, сделанные для других клиентов: ссылки, JSON от sing-box и Xray, `.conf` от WireGuard или AmneziaWG, файлы Clash ([переход с Clash](https://ghostlane-project.github.io/ru/guide/from-clash/)). Что нужно каждому протоколу: [протоколы](https://ghostlane-project.github.io/ru/guide/protocols/).
 
 Ghostlane это клиент, а не сервис: своих серверов у него нет, список даёт провайдер.
 

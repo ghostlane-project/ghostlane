@@ -20,6 +20,7 @@ import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.ServerAddress
 import org.olcbox.app.net.ServerConfigs
+import org.olcbox.app.net.WgQuick
 import org.olcbox.app.net.serverName
 import org.olcbox.app.vpn.rooms.OlcrtcServerKey
 
@@ -221,6 +222,7 @@ internal object ListReader {
     private fun refusedIn(text: String): RefusedLines {
         var notSupported = 0
         var damaged = 0
+        val left = WgQuick.Left()
         text.lineSequence().map { it.normalizedImportText() }.forEach { line ->
             val scheme = LINK_SCHEME.find(line)?.groupValues?.get(1)?.lowercase() ?: return@forEach
             when {
@@ -233,6 +235,11 @@ internal object ListReader {
                 }
                 !LinkParser.supports(line) -> notSupported++
                 line.startsWith("socks") && isPlaceholderLine(line) -> Unit
+                line.startsWith(WgQuick.VPN_SCHEME) -> {
+                    val held = WgQuick.linksOfKey(line, left)
+                    // One past what a list may hold is left out, and is not a broken one.
+                    if (held == null || held.isNotEmpty() && LinkParser.parse(held.first()) == null) damaged++
+                }
                 LinkParser.parse(line) == null -> damaged++
             }
         }
@@ -247,6 +254,10 @@ internal object ListReader {
             is OutboundSpec.Shadowsocks -> LocationKind.Shadowsocks
             is OutboundSpec.Vmess -> LocationKind.Vmess
             is OutboundSpec.Socks -> LocationKind.Socks
+            is OutboundSpec.Tuic -> LocationKind.Tuic
+            is OutboundSpec.AnyTls -> LocationKind.AnyTls
+            is OutboundSpec.WireGuard -> LocationKind.WireGuard
+            is OutboundSpec.Masque -> LocationKind.Masque
         }
         // A list made for another client may write a caption behind the name; a
         // link that says the caption and no name is named by its host.
@@ -267,9 +278,16 @@ internal object ListReader {
         subscriptionUrl: String? = null,
         fragment: String? = null
     ): LocationBundleV4? {
+        // The WireGuard servers already read, so that one written in two forms is one row.
+        val servers = HashSet<Any>()
+        val left = WgQuick.Left()
         val entries = text.lineSequence()
             .map { it.normalizedImportText() }
             .filter { line -> LinkParser.supports(line) }
+            // A `vpn://` key holds a file, which may name several servers, and so does a
+            // WireGuard link that is one in base64. One that holds none stays a line, to be
+            // counted as one that brought no server.
+            .flatMap { line -> WgQuick.linksOfKey(line, left)?.asSequence() ?: sequenceOf(line) }
             // A panel that turns a device away writes its reason as a socks line
             // at an address no server has (PlaceholderRefusal). Where the answer
             // is no refusal by its headers, the line is no server either.
@@ -277,6 +295,8 @@ internal object ListReader {
             .map { line -> if (fragment == null) line else withFragment(line, fragment) }
             .mapNotNull { line ->
                 val spec = LinkParser.parse(line) ?: return@mapNotNull null
+                val server = (spec as? OutboundSpec.WireGuard)?.sameServerAs()
+                if (server != null && !servers.add(server)) return@mapNotNull null
                 val location = outboundToLocation(spec, line).normalized()
                 val base = location.storageSlug().ifBlank { location.name }
                 val storageId = ids.take("imported_$base")

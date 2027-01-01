@@ -61,10 +61,6 @@ internal actual fun platformRoutingRegion(): String? =
 /** The region setting's country: [Locale.getDefault] follows the interface's language instead. */
 internal fun systemRegion(): String = Locale.getDefault(Locale.Category.FORMAT).country
 
-/**
- * [region] on the Mac, whose proxy and tunnel both apply a bypass mode. The
- * Windows tunnel carries everything and the Linux tunnel routes in olcRTC rooms
- * alone, so a new install there starts with everything through the tunnel.
- */
+/** [region] on the three desktops the app is made for: a bypass mode acts in the proxy and in the tunnel of each. */
 internal fun routingRegionFor(os: DesktopOs, region: String): String? =
-    region.takeIf { os == DesktopOs.MacOS }
+    region.takeIf { os != DesktopOs.Other }

@@ -22,7 +22,7 @@ on:
         type: boolean
         default: false
       pin:
-        description: Build the Rust core CLI at this commit (40 hex) instead of the pin in scripts/ghostlane-core-pin.sh, and check the reference configs with it
+        description: Build the Rust core at this commit (40 hex) instead of the pin in scripts/ghostlane-core-pin.sh, for the reference configs and, with ios_extension, for the iPhone's extension
         type: string
         default: ''
   pull_request:
@@ -335,7 +335,6 @@ jobs:
     env:
       TARGET: x86_64-unknown-linux-musl
       CORE_OUT: ${{ github.workspace }}/out/linux
-      HEV_OUT: ${{ github.workspace }}/out/hev-linux
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -350,18 +349,12 @@ jobs:
           echo "GHOSTLANE_CORE_COMMIT=$GHOSTLANE_CORE_COMMIT" >> "$GITHUB_ENV"
           echo "engine_key=core-build-${TARGET}-${GHOSTLANE_CORE_COMMIT}-rust-${GHOSTLANE_CORE_TOOLCHAIN}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
           echo "own_key=rust-desktop-engine-${TARGET}-${GHOSTLANE_CORE_COMMIT}-rust-${GHOSTLANE_CORE_TOOLCHAIN}-${{ hashFiles('scripts/build-ghostlane-core-host.sh', 'scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
-          echo "hev_key=core-build-hev-linux-$(git rev-parse HEAD:androidApp/src/main/jni/hev-socks5-tunnel)-${{ hashFiles('scripts/build-hev-linux.sh') }}" >> "$GITHUB_OUTPUT"
       - name: The Core build's engine
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: out/linux
           key: ${{ steps.pin.outputs.engine_key }}
           restore-keys: ${{ steps.pin.outputs.own_key }}
-      - name: The Core build's hev
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: out/hev-linux
-          key: ${{ steps.pin.outputs.hev_key }}
       - name: What the cache did not hold
         id: core
         run: |
@@ -397,7 +390,7 @@ jobs:
         run: |
           set -euo pipefail
           pin="$GHOSTLANE_CORE_COMMIT"
-          smoke='ghostlane version --json | tee /dev/stderr | grep -q "\"core\": \"'"$pin"'\"" && id ghostlane && test -x /usr/bin/ghostlane-engine && test -x /usr/bin/ghostlane-hev'
+          smoke='ghostlane version --json | tee /dev/stderr | grep -q "\"core\": \"'"$pin"'\"" && id ghostlane && test -x /usr/bin/ghostlane-engine'
           # the completions and the man page (packaging/shell), where each system looks
           shell='test -s /usr/share/bash-completion/completions/ghostlane && test -s /usr/share/fish/vendor_completions.d/ghostlane.fish && test -s /usr/share/man/man1/ghostlane.1.gz'
           zsh='test -s /usr/share/zsh/site-functions/_ghostlane'
@@ -775,6 +768,8 @@ jobs:
     name: iPhone tunnel extension
     runs-on: xcode-27
     timeout-minutes: 75
+    env:
+      GHOSTLANE_CORE_PIN_OVERRIDE: ${{ github.event_name == 'workflow_dispatch' && inputs.pin || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The release's Xcode (release.yml, build-ios).
@@ -808,7 +803,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: sharedUI/build/generated/rust-core/ios
-          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}${{ env.GHOSTLANE_CORE_PIN_OVERRIDE && format('-{0}', env.GHOSTLANE_CORE_PIN_OVERRIDE) || '' }}
       # A file nothing references is not in the bundle,
       # and until 2026-10-20 the manifest was such a file.
       - name: The privacy manifest is a plist, and one of the app's resources
