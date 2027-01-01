@@ -12,7 +12,9 @@ import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.ListAddress
 import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.core.FlowState
 import org.olcbox.app.net.core.GroupState
+import org.olcbox.app.net.core.GroupsControl
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.vpn.VpnManager
 
@@ -22,6 +24,9 @@ class HomeRules(
     private val vpnManager: VpnManager,
     private val repository: LocationsRepository
 ) {
+    /** What the running session is asked and steered by; null while there is none. */
+    val control: StateFlow<GroupsControl?> get() = vpnManager.groupsControl
+
     private val _lists = MutableStateFlow<Map<String, RulesList>>(emptyMap())
     /** By the list's address. Empty where no session can go by rules, so that nothing offers it there. */
     val lists: StateFlow<Map<String, RulesList>> = _lists.asStateFlow()
@@ -29,6 +34,17 @@ class HomeRules(
     private val _live = MutableStateFlow<List<GroupState>?>(null)
     /** The running session's groups; null while there is none to ask. */
     val live: StateFlow<List<GroupState>?> = _live.asStateFlow()
+
+    private val _connections = MutableStateFlow<List<FlowState>?>(null)
+    /** The running session's connections, the ended among them; null while there is none to ask. */
+    val connections: StateFlow<List<FlowState>?> = _connections.asStateFlow()
+
+    private val _sites = MutableStateFlow<List<SiteRow>>(emptyList())
+    /** [connections] gathered by site, for as long as the session is the same one. */
+    val sites: StateFlow<List<SiteRow>> = _sites.asStateFlow()
+
+    private var logOf: GroupsControl? = null
+    private var log = SiteLog()
 
     private val _testing = MutableStateFlow<Set<String>>(emptySet())
     /** The groups whose members are being asked, by name. */
@@ -70,6 +86,23 @@ class HomeRules(
         vpnManager.groupsControl.collectLatest { control ->
             _live.value = null
             control?.groups()?.collect { _live.value = it }
+        }
+    }
+
+    /** As [watch], for the connections: the card's count and the page of what goes where. */
+    suspend fun watchConnections() {
+        vpnManager.groupsControl.collectLatest { control ->
+            // Only another session's list starts again: one that is looked at again keeps its rows.
+            if (control !== logOf || control == null) {
+                logOf = control
+                log = SiteLog()
+                _connections.value = null
+                _sites.value = emptyList()
+            }
+            control?.connections()?.collect {
+                _connections.value = it
+                _sites.value = log.take(it)
+            }
         }
     }
 

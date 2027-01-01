@@ -129,9 +129,15 @@ private fun AndroidMainScreenContent(
     var currentScreenRoute by rememberSaveable { mutableStateOf("home") }
     var currentLocationId by rememberSaveable { mutableStateOf<String?>(null) }
 
+    // The list a page of its rules is of.
+    var currentListAddress by rememberSaveable { mutableStateOf("") }
+    var ownSitesFromSites by rememberSaveable { mutableStateOf(false) }
+
     val currentScreen: AppScreen =
         when (currentScreenRoute) {
             "location_settings" -> AppScreen.LocationSettings(currentLocationId)
+            "sites" -> AppScreen.Sites(currentListAddress)
+            "own_sites" -> AppScreen.OwnSites(currentListAddress, ownSitesFromSites)
             else -> AppScreen.Home
         }
 
@@ -144,6 +150,15 @@ private fun AndroidMainScreenContent(
             is AppScreen.LocationSettings -> {
                 currentScreenRoute = "location_settings"
                 currentLocationId = screen.locationId
+            }
+            is AppScreen.Sites -> {
+                currentScreenRoute = "sites"
+                currentListAddress = screen.address
+            }
+            is AppScreen.OwnSites -> {
+                currentScreenRoute = "own_sites"
+                currentListAddress = screen.address
+                ownSitesFromSites = screen.fromSites
             }
         }
     }

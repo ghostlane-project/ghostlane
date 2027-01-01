@@ -47,6 +47,14 @@ import org.olcbox.app.ui.features.home.rules.GroupSheetState
 import org.olcbox.app.ui.features.home.rules.MemberRow
 import org.olcbox.app.ui.features.home.rules.RulesCard
 import org.olcbox.app.ui.features.home.rules.RulesCardState
+import org.olcbox.app.ui.features.home.rules.OwnSiteRow
+import org.olcbox.app.ui.features.home.rules.OwnSitesPage
+import org.olcbox.app.ui.features.home.rules.SiteRow
+import org.olcbox.app.ui.features.home.rules.SiteSheet
+import org.olcbox.app.ui.features.home.rules.SiteSheetActions
+import org.olcbox.app.ui.features.home.rules.SiteSheetState
+import org.olcbox.app.ui.features.home.rules.SitesPage
+import org.olcbox.app.ui.features.home.rules.Why
 import org.olcbox.app.ui.features.home.rules.WayEnd
 import org.olcbox.app.ui.features.onboarding.OnboardingScreen
 import org.olcbox.app.update.AppUpdateAsset
@@ -174,7 +182,37 @@ internal object Screens {
         )
     )
 
+    private val siteRows = listOf(
+        SiteRow("rr3---sn-4g5e6nsz.a-very-long-name.example.com", "Games and everything that plays together",
+            WayEnd.Server("A server with a long name, Frankfurt 2"), 48_500_000, "org.example.browser", null, 3),
+        SiteRow("bank.example", null, WayEnd.Direct, 84_000, null, null, 2),
+        SiteRow("ads.example", "Ads", WayEnd.Block, 0, null, null, 1)
+    )
+
+    private val siteSheet = SiteSheetState(
+        site = "a-very-long-name.example.com",
+        choice = null,
+        asList = "Games and everything that plays together",
+        groups = listOf(MemberRow("Fastest", GroupTarget.Group("Fastest"), standsOn = WayEnd.Server("Finland"), auto = true, delayMs = 38)),
+        servers = listOf(MemberRow("A server with a long name, Frankfurt 2", GroupTarget.Server("a"), "VLESS Reality", silent = true))
+    )
+
     val all: Map<String, @Composable () -> Unit> = linkedMapOf(
+        "what-goes-where" to {
+            SitesPage(siteRows, true, { Why.Named("a-very-long-name.example.com") }, pending = true, {}, {}, {}, {}, ownSites = 3)
+        },
+        "your-sites" to {
+            OwnSitesPage(
+                sites = listOf(
+                    OwnSiteRow("a-very-long-name.example.com", GroupTarget.Server("A server with a long name, Frankfurt 2"), false),
+                    OwnSiteRow("203.0.113.0/24", GroupTarget.Server("Oslo"), true)
+                ),
+                pending = true, onBack = {}, onAdd = { null }, onSite = {}, onRemove = {}, onApply = {}
+            )
+        },
+        "site-sheet" to {
+            SiteSheet(siteSheet, SiteSheetActions(onChoose = {}, onApply = {}, running = true, pending = true), onDismiss = {})
+        },
         "rules-card" to {
             // On a screen's ground and in its column, as the card stands on the first screen.
             Column(

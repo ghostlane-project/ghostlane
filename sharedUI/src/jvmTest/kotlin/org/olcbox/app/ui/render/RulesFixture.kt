@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import org.olcbox.app.data.identity.DeviceIdentityProvider
@@ -19,6 +20,7 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.sets.ListGroupsKeeper
+import org.olcbox.app.net.core.FlowKind
 import org.olcbox.app.net.core.FlowState
 import org.olcbox.app.net.core.GroupState
 import org.olcbox.app.net.core.GroupsControl
@@ -72,7 +74,9 @@ internal class RulesFixture(
             group(fastest, "url-test", listOf(finland, germany, netherlands, states), ", hidden: true")
         ) + List(moreGroups) { group("Group ${it + 1}", "select", listOf(germany, finland)) }
         return "proxies:\n" + proxies.joinToString("\n") + "\nproxy-groups:\n" + groups.joinToString("\n") +
-            "\nrules:\n  - DOMAIN,direct.example.com,DIRECT\n  - MATCH,${rest}\n"
+            "\nrules:\n  - DOMAIN,direct.example.com,DIRECT\n" +
+            "  - DOMAIN-SUFFIX,youtube.com,${youtube}\n  - DOMAIN-SUFFIX,googlevideo.com,${youtube}\n" +
+            "  - DOMAIN-SUFFIX,telegram.org,$telegram\n  - DOMAIN-KEYWORD,banner,${ads}\n  - MATCH,${rest}\n"
     }
 
     var answer = yaml()
@@ -108,7 +112,24 @@ internal class RulesFixture(
         runBlocking { check(repository.importText(address)) { "the fixture's list was not read" } }
     }
 
-    val control = FakeControl(running())
+    val control = FakeControl(running()).also { it.flows.value = flowing() }
+
+    /** What goes where while the picture is taken. */
+    fun flowing(): List<FlowState> {
+        fun flow(
+            id: Long, site: String, group: String?, server: String?, received: Long,
+            rule: Int? = null, kind: FlowKind = FlowKind.SERVER, program: String? = null
+        ) = FlowState(id, site, 443, "tcp", rule, group, server, program, 1_000, received, false, kind)
+        return listOf(
+            flow(1, "api.bank.example", null, "DIRECT", 84_000, kind = FlowKind.DIRECT),
+            flow(2, "banner.ads.example", ads, "REJECT", 0, rule = 3, kind = FlowKind.BLOCKED),
+            flow(3, "direct.example.com", null, "DIRECT", 2_400_000, rule = 0, kind = FlowKind.DIRECT),
+            flow(4, "web.telegram.org", telegram, netherlands, 640_000, rule = 2, program = "Telegram"),
+            flow(5, "news.example.net", rest, finland, 310_000),
+            flow(6, "rr3---sn-4g5e6nsz.googlevideo.com", youtube, germany, 48_500_000, rule = 1),
+            flow(7, "www.youtube.com", youtube, germany, 3_100_000, rule = 1)
+        )
+    }
 
     /** The groups as a running session tells them. */
     fun running(): List<GroupState> {
@@ -137,7 +158,13 @@ internal class FakeControl(initial: List<GroupState>) : GroupsControl {
     var measured = CompletableDeferred(Unit)
 
     override fun groups(): Flow<List<GroupState>> = state.filterNotNull()
-    override fun connections(): Flow<List<FlowState>> = MutableStateFlow(emptyList())
+    val flows = MutableStateFlow<List<FlowState>>(emptyList())
+
+    /** How many times somebody started asking for the connections. */
+    var askedForConnections = 0
+        private set
+
+    override fun connections(): Flow<List<FlowState>> = flows.onStart { askedForConnections++ }
     override suspend fun choose(group: String, member: String?) {
         chosen += group to member
         if (member != null) state.update { all -> all.map { if (it.name == group) it.copy(member = member) else it } }

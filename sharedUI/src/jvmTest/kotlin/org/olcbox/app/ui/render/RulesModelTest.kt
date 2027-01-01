@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.SubscriptionSort
 import org.olcbox.app.data.repository.SubscriptionRefreshReport
 import org.olcbox.app.ui.features.home.rules.RulesView
@@ -152,6 +153,58 @@ class RulesModelTest {
         fixture.rename(fixture.states, "🇨🇦 Canada")
         refreshed()
         until("started again") { tunnel.starts == 1 }
+    }
+
+    @Test fun aSiteOfTheirOwnWaitsForOnePressWhileASessionRuns() {
+        val tunnel = RulesTunnel(up = true, control = fixture.control)
+        val model = model(tunnel)
+        until("by the rules") { model.state.value.byRules }
+        Thread.sleep(100)
+        assertFalse(model.rulesPending.value)
+
+        model.setOwnSite(fixture.address, "youtube.com", GroupTarget.Server(fixture.states))
+        model.setOwnSite(fixture.address, "ads.example", GroupTarget.Block())
+        until("kept") { settings().ownSitesOf(fixture.address).size == 2 }
+        assertTrue(model.rulesPending.value)
+        assertEquals(0, tunnel.starts, "a change of sites started the tunnel by itself")
+
+        // A screen saves a copy of the settings older than the sites.
+        model.updateSubscriptionSettings(
+            model.subscriptionSettings.value.copy(sort = SubscriptionSort.Alphabetical, ownSites = emptyList())
+        )
+        until("saved") { settings().sort == SubscriptionSort.Alphabetical }
+        assertEquals(2, settings().ownSitesOf(fixture.address).size)
+
+        model.applyRules()
+        until("started again") { tunnel.starts == 1 }
+        until("applied") { !model.rulesPending.value }
+    }
+
+    @Test fun withNoSessionASiteOfTheirOwnHasNothingToApply() {
+        val model = model(RulesTunnel(up = false))
+        model.setOwnSite(fixture.address, "youtube.com", GroupTarget.Direct())
+        until("kept") { settings().ownSitesOf(fixture.address).size == 1 }
+        assertFalse(model.rulesPending.value)
+    }
+
+    @Test fun theRowsOfASessionStayWhileItIsTheSameOneAndGoWithIt() = runTest {
+        val tunnel = RulesTunnel(up = true, control = fixture.control)
+        val model = model(tunnel)
+        var watching = launch { model.rules.watchConnections() }
+        val rows = model.rules.sites.first { it.isNotEmpty() }
+        assertEquals("www.youtube.com", rows.first().site)
+
+        // The page left and looked at again, the core meanwhile without the ended ones.
+        watching.cancel()
+        fixture.control.flows.value = emptyList()
+        watching = launch { model.rules.watchConnections() }
+        model.rules.connections.first { it != null && it.isEmpty() }
+        assertEquals(rows.map { it.site }, model.rules.sites.value.map { it.site })
+
+        tunnel.groupsControl.value = null
+        model.rules.connections.first { it == null }
+        assertTrue(model.rules.sites.value.isEmpty())
+        watching.cancel()
     }
 
     @Test fun aGroupWithNoServerLeftIsNotShownAndAMemberGoneIsNotChosen() {

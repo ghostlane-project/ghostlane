@@ -238,8 +238,12 @@ data class HomeCallbacks(
     val onRulesChosen: (String) -> Unit = {},
     /** A press on a group of the chosen list. */
     val onRulesGroup: (String) -> Unit = {},
-    /** "What goes where"; null where there is no such page. */
-    val onRulesWhere: (() -> Unit)? = null
+    /** "What goes where", by the list's URL; null where there is no such page. */
+    val onRulesWhere: ((String) -> Unit)? = null,
+    /** "Your sites", by the list's URL. */
+    val onRulesOwn: ((String) -> Unit)? = null,
+    /** Starts the running session again by what was changed. */
+    val onRulesApply: () -> Unit = {}
 )
 
 /**
@@ -739,6 +743,8 @@ private fun HomeRoomBoard(board: HomeBoard, callbacks: HomeCallbacks) {
         rules = board.rules,
         onRulesChosen = callbacks.onRulesChosen,
         onRulesGroup = callbacks.onRulesGroup,
-        onRulesWhere = callbacks.onRulesWhere
+        onRulesWhere = callbacks.onRulesWhere,
+        onRulesOwn = callbacks.onRulesOwn,
+        onRulesApply = callbacks.onRulesApply
     )
 }

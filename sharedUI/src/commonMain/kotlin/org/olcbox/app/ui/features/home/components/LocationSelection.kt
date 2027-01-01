@@ -555,7 +555,9 @@ fun RoomBoard(
     onRulesChosen: (subscriptionUrl: String) -> Unit = {},
     onRulesGroup: (String) -> Unit = {},
     /** "What goes where"; null where there is no such page. */
-    onRulesWhere: (() -> Unit)? = null
+    onRulesWhere: ((subscriptionUrl: String) -> Unit)? = null,
+    onRulesOwn: ((subscriptionUrl: String) -> Unit)? = null,
+    onRulesApply: () -> Unit = {}
 ) {
     if (model.isEmpty) {
         RelaySetupCard(
@@ -752,7 +754,9 @@ fun RoomBoard(
                         state = rulesCard,
                         onChoose = { onRulesChosen(groupUrl) },
                         onGroup = onRulesGroup,
-                        onWhere = onRulesWhere
+                        onWhere = onRulesWhere?.let { open -> { open(groupUrl) } },
+                        onOwn = onRulesOwn?.let { open -> { open(groupUrl) } },
+                        onApply = onRulesApply
                     )
                     Text(
                         text = stringResource(Res.string.rules_or_one_server),

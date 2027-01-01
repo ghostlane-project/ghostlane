@@ -159,7 +159,10 @@ fun HomeScreen(
     /** Opens a provider's support or web link. Platform-supplied. */
     onOpenExternalUrl: (String) -> Unit = {},
     /** The platform has drawn another page over this one: see [HomeScreenContent]. */
-    covered: Boolean = false
+    covered: Boolean = false,
+    /** "What goes where" and "Your sites" of the list at an address; null where nobody can show them. */
+    onOpenSites: ((String) -> Unit)? = null,
+    onOpenOwnSites: ((String) -> Unit)? = null
 ) {
     var isLogsSheetOpen by rememberSaveable { mutableStateOf(false) }
     var isAddSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -505,13 +508,19 @@ fun HomeScreen(
     val rulesLists by viewModel.rules.lists.collectAsState()
     val rulesLive by viewModel.rules.live.collectAsState()
     val rulesTesting by viewModel.rules.testing.collectAsState()
+    val rulesConnections by viewModel.rules.connections.collectAsState()
+    val rulesControl by viewModel.rules.control.collectAsState()
+    val rulesPending by viewModel.rulesPending.collectAsState()
     val rulesAddress = selectedItem?.subscriptionUrl?.trim()?.takeIf(String::isNotEmpty)
         ?.let { ListAddress.of(it).address }
         ?.takeIf { it in subscriptionSettings.listsByRules && it in rulesLists }
     val byRules = rulesAddress != null
     // The core is asked once a second, so only while somebody looks at the card.
     LaunchedEffect(byRules, lifecycle) {
-        if (byRules) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.rules.watch() }
+        if (byRules) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            launch { viewModel.rules.watch() }
+            launch { viewModel.rules.watchConnections() }
+        }
     }
     val live = rulesLive.takeIf { state.isVpnConnected }
     val rulesViews = rulesLists.mapValues { (address, list) ->
@@ -724,7 +733,11 @@ fun HomeScreen(
                 RulesCardState(
                     chosen = chosen,
                     rows = if (chosen) view.rows() else emptyList(),
-                    running = state.isVpnConnected
+                    running = state.isVpnConnected,
+                    sites = if (chosen) subscriptionSettings.ownSitesOf(address).size else 0,
+                    pending = chosen && rulesPending,
+                    where = !state.isVpnConnected || rulesControl != null,
+                    connections = rulesConnections?.count { !it.ended }?.takeIf { chosen && state.isVpnConnected }
                 )
             },
             isConnected = state.isVpnConnected,
@@ -759,6 +772,9 @@ fun HomeScreen(
                 }
             },
             onRulesGroup = { openGroup = it },
+            onRulesWhere = onOpenSites?.let { open -> { url -> open(ListAddress.of(url.trim()).address) } },
+            onRulesOwn = onOpenOwnSites?.let { open -> { url -> open(ListAddress.of(url.trim()).address) } },
+            onRulesApply = viewModel::applyRules,
             // Hidden admin gesture: 7 taps on the brand within ~3s.
             onBrandTap = { if (AdminState.registerTitleTap(nowMillis())) showAdminDialog = true },
             onDiagnosticsClick = { isLogsSheetOpen = true },

@@ -38,7 +38,9 @@ import org.jetbrains.compose.resources.getString
 import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.net.ListAddress
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.OwnSite
 import org.olcbox.app.ui.features.home.rules.HomeRules
 import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.data.datasource.createProxyHttpClient
@@ -68,6 +70,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
@@ -153,8 +156,39 @@ class HomeScreenViewModel(
 
     /** What the session with groups that is up was started from; see [restartVpnAfterRefresh]. */
     private var sessionRules: RulesContent? = null
+        set(value) {
+            field = value
+            updateRulesPending()
+        }
 
-    private data class RulesContent(val url: String, val groups: ListGroups, val servers: Map<String, OutboundSpec>)
+    private data class RulesContent(
+        val url: String,
+        val groups: ListGroups,
+        val servers: Map<String, OutboundSpec>,
+        val sites: Set<OwnSite>
+    )
+
+    private val _rulesPending = MutableStateFlow(false)
+    /**
+     * The running session was started before the person changed their own sites: a core takes no
+     * new rule while it runs, so one press of "Apply" starts it again ([applyRules]).
+     */
+    val rulesPending: StateFlow<Boolean> = _rulesPending.asStateFlow()
+
+    private fun updateRulesPending() {
+        val session = sessionRules
+        _rulesPending.value = session != null &&
+            session.sites != _subscriptionSettings.value.ownSitesOf(session.url).toSet()
+    }
+
+    /** With [site] of the list at [address] going [to], or, with none, as the list has it. */
+    fun setOwnSite(address: String, site: String, to: GroupTarget?) {
+        changeSubscriptionSettings { it.withOwnSite(address, site, to) }
+        updateRulesPending()
+    }
+
+    /** Starts the running session again by what is stored; connections open anew. */
+    fun applyRules() = restartVpnIfRunning()
 
     /**
      * Passed straight through rather than copied into [HomeScreenState]: it is
@@ -566,7 +600,11 @@ class HomeScreenViewModel(
             // Which way a list goes and what was chosen in its groups are written from elsewhere
             // too (a running session keeps a choice): a screen's older copy must not take them back.
             val stored = locationsRepository.getSubscriptionSettings()
-            val kept = normalized.copy(listsByRules = stored.listsByRules, groupChoices = stored.groupChoices)
+            val kept = normalized.copy(
+                listsByRules = stored.listsByRules,
+                groupChoices = stored.groupChoices,
+                ownSites = stored.ownSites
+            )
             locationsRepository.saveSubscriptionSettings(kept)
             _subscriptionSettings.value = kept
             onComplete()
@@ -607,7 +645,8 @@ class HomeScreenViewModel(
                 autoSelectLowest = stored.autoSelectLowest,
                 lowestSubscriptionUrls = stored.lowestSubscriptionUrls,
                 listsByRules = stored.listsByRules,
-                groupChoices = stored.groupChoices
+                groupChoices = stored.groupChoices,
+                ownSites = stored.ownSites
             )
         }
     }
@@ -650,7 +689,7 @@ class HomeScreenViewModel(
     private suspend fun rulesContent(): RulesContent? {
         if (!vpnManager.takesGroups) return null
         return locationsRepository.groupsLaunch(locationsRepository.getBundle())
-            ?.let { RulesContent(it.url, it.groups, it.servers) }
+            ?.let { RulesContent(it.url, it.groups, it.servers, it.sites.toSet()) }
     }
 
     private val _routingSettings = MutableStateFlow(RoutingSettings())

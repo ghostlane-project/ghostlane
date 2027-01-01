@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.group_no_answer
+import multiplatform_app.sharedui.generated.resources.own_title
+import multiplatform_app.sharedui.generated.resources.rules_pending
 import multiplatform_app.sharedui.generated.resources.rules_auto
 import multiplatform_app.sharedui.generated.resources.rules_blocked
 import multiplatform_app.sharedui.generated.resources.rules_chosen
@@ -69,7 +71,13 @@ data class RulesCardState(
     /** Open connections of the running session; null where there is none to count. */
     val connections: Int? = null,
     /** A session is up: the card then says the rules are at work, and not only picked. */
-    val running: Boolean = false
+    val running: Boolean = false,
+    /** How many sites of their own the person keeps in this list. */
+    val sites: Int = 0,
+    /** The running session was started before those were changed. */
+    val pending: Boolean = false,
+    /** "What goes where" can be opened: not while a session runs that cannot be asked. */
+    val where: Boolean = true
 )
 
 /** How many groups stand in the card before the rest are asked for. */
@@ -82,7 +90,10 @@ fun RulesCard(
     onGroup: (String) -> Unit,
     /** Opens "What goes where"; null where there is no such page to offer. */
     onWhere: (() -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Opens "Your sites"; null where there is no such page to offer. */
+    onOwn: (() -> Unit)? = null,
+    onApply: () -> Unit = {}
 ) {
     val palette = LocalPkPalette.current
     val shape = RoundedCornerShape(14.dp)
@@ -172,7 +183,7 @@ fun RulesCard(
                 onClick = { all = true }
             )
         }
-        if (onWhere != null) {
+        if (onWhere != null && state.where) {
             Hairline(line)
             CardLink(
                 text = stringResource(Res.string.rules_what_goes_where),
@@ -180,6 +191,29 @@ fun RulesCard(
                 chevron = true,
                 onClick = onWhere
             )
+        }
+        if (onOwn != null) {
+            Hairline(line)
+            CardLink(
+                text = stringResource(Res.string.own_title),
+                note = state.sites.takeIf { it > 0 }?.toString(),
+                chevron = true,
+                onClick = onOwn
+            )
+        }
+        if (state.pending) {
+            Hairline(line)
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(Res.string.rules_pending),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textDim
+                )
+                ApplyButton(onApply)
+            }
         }
     }
 }

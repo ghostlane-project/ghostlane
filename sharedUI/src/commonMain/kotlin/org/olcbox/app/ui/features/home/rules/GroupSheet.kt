@@ -222,8 +222,9 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
     }
 }
 
+/** One way to choose in a sheet, the one in force bordered. */
 @Composable
-private fun Choice(
+internal fun Choice(
     name: String,
     selected: Boolean,
     onClick: () -> Unit,

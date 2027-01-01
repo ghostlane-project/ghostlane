@@ -155,6 +155,33 @@ class RulesView(
             .distinct().size
     }
 
+    /**
+     * Where a site can be sent: the list's groups that show, and its servers. [choice] marks the one
+     * the person sent it to.
+     */
+    fun targets(choice: GroupTarget?): Pair<List<MemberRow>, List<MemberRow>> {
+        val grouped = rows().map { row ->
+            val target = GroupTarget.Group(row.name)
+            MemberRow(
+                name = row.name, target = target, standsOn = row.end, auto = row.auto,
+                delayMs = row.delayMs, silent = row.silent,
+                inUse = choice is GroupTarget.Group && choice.name == row.name
+            )
+        }
+        val servers = list.lines.map { (name, line) ->
+            val answer = answer(WayEnd.Server(name), "")
+            MemberRow(
+                name = name, target = GroupTarget.Server(name), line = line,
+                delayMs = answer?.delayMs, silent = answer?.silent == true,
+                inUse = choice is GroupTarget.Server && choice.name == name
+            )
+        }
+        return grouped to servers
+    }
+
+    /** Whether [target] is still something of this list: a group or a server it has, or no server at all. */
+    fun has(target: GroupTarget): Boolean = usable(target)
+
     fun sheet(name: String): GroupSheetState? {
         val group = groups[name] ?: return null
         val inUse = memberOf(group)
