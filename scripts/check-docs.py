@@ -354,7 +354,8 @@ def check_store_texts(root):
     problems = []
     for rel, most in STORE_TEXTS:
         size = len(read(root, rel).split("\n---\n", 1)[-1].strip())
-        if not 0 < size <= most:
+        # The notes are emptied after a release; the release itself asks for them.
+        if size > most:
             problems.append("%s: the text for the store has %d characters, and the store takes %d" % (rel, size, most))
     return problems
 

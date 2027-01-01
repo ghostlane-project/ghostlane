@@ -266,9 +266,9 @@ class Tree(unittest.TestCase):
             self.one(docs.check_store_texts, "has %d characters" % (most + 1))
             self.write(rel, "News.\n")
 
-    def test_an_empty_store_text_fails(self):
-        self.write(docs.STORE_TEXTS[0][0], "How it is written\n---\n\n")
-        self.one(docs.check_store_texts, "has 0 characters")
+    def test_notes_emptied_after_a_release_hold(self):
+        self.write("docs/release-notes/play-whats-new.txt", "")
+        self.assertEqual([], self.problems(docs.check_store_texts))
 
 
 if __name__ == "__main__":
