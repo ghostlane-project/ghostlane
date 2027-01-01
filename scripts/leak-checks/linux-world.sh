@@ -277,10 +277,11 @@ seen_in() { # moment
 }
 
 # A browser as a person has it: it opens the moment's own name. A fresh Firefox now and then opens no page at
-# all (browsers.py), so one whose page has to be seen and was not is started anew, up to five times.
+# all (browsers.py), so one whose page has to be seen and was not is started anew, up to five times. From the
+# second start on Firefox writes down what it looks up and asks for, and the end of that is said when none was seen.
 browser() { # moment who command...
-  local moment="$1" who="$2" mark start profile where number
-  local -a command
+  local moment="$1" who="$2" mark start profile where number seen=""
+  local -a command telling=()
   shift 2
   mark="$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import marks; print(marks.make_mark("http", *sys.argv[2:]))' \
     "$LK_DIR" "$moment" "$RUN" "$who")"
@@ -290,14 +291,22 @@ browser() { # moment who command...
     # a profile of its own: a browser that finds another copy of itself at work hands it the page and goes
     profile="$(sudo -u "$ASKER" mktemp -d /tmp/gl-lk-browser.XXXXXX)"
     if [ "$who" = chrome ]; then command=("$@" "--user-data-dir=$profile"); else command=("$1" --no-remote --profile "$profile" "${@:2}"); fi
-    sudo -u "$ASKER" timeout -k 2 15 "${command[@]}" "http://$mark.example.com/" > /dev/null 2>&1 || true
+    sudo -u "$ASKER" env "${telling[@]}" timeout -k 2 15 "${command[@]}" "http://$mark.example.com/" > /dev/null 2>&1 || true
     # the recording has a packet up to a second after it went by
     for _ in $(seq "${SEEN_TRIES:-6}"); do
-      if [ -z "$where" ] || grep -qaiF -- "$mark" "$where"; then break 2; fi
+      if [ -z "$where" ] || grep -qaiF -- "$mark" "$where"; then seen=1; break 2; fi
       sleep 0.5
     done
     lk_say "$who start $number in $moment: its page was not seen"
+    if [ "$who" = firefox ]; then
+      telling=("MOZ_LOG=timestamp,nsHostResolver:4,nsHttp:3,nsSocketTransport:3" "MOZ_LOG_FILE=/tmp/gl-lk-firefox")
+    fi
   done
+  if [ -z "$seen" ] && [ "$who" = firefox ]; then
+    lk_say "what the last Firefox looked up and asked for:"
+    { sudo -u "$ASKER" sh -c 'cat /tmp/gl-lk-firefox* 2> /dev/null' > "$WORK/firefox.log"
+      grep -aiF -- "$mark" "$WORK/firefox.log" | tail -30; tail -n 15 "$WORK/firefox.log"; } | cut -c1-220 >&2 || true
+  fi
   printf '{"run":"%s","moment":"%s","kind":"http","as":"%s","mark":"%s","status":"sent","start":%s,"end":%s,"flows":[]}\n' \
     "$RUN" "$moment" "$who" "$mark" "$start" "$(date +%s.%N)" >> "$WORK/asked.jsonl"
 }
