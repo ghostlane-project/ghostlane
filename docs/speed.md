@@ -170,6 +170,25 @@ In a fork it is the workflow *Speed in motion*.
 Ahead and behind are said there by one rule for all: the middle value is more than three per cent better
 or worse, and it stays so in more than three of four pairs of points. What is between is level.
 
+## Hours
+
+A program that holds little in the first minute may hold much after a day. So each engine also runs for five
+hours on a machine of its own, and every minute of them is the same: twenty small pages one after another,
+eight downloads for four seconds, an upload for two, fifty connections that open, stay for two seconds and go,
+then silence until the minute is over. Written down for every minute are the memory at the end of the silence,
+the most the engine held, how long a page took, and what failed.
+
+It is the workflow *Speed for hours*, by hand, here and in a fork. On your computer, in the folder of the long
+measurement:
+
+```bash
+sudo HOURS=5 python3 -I ../ghostlane/scripts/speed/hours.py measure --engines engines \
+  --ghostlane ghostlane/ghostlane-engine --only ghostlane --lines reality --tries 1 --out hours.json
+python3 -I ../ghostlane/scripts/speed/hours_file.py --version 1.0.N --out ghostlane-speed-hours.json hours.json
+```
+
+`--only` names one engine: `ghostlane`, `xray`, `singbox` or `mihomo`.
+
 ## What it is not
 
 It measures engines, not apps: the interface, the system's VPN and the network
