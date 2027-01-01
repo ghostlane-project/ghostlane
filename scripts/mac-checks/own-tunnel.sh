@@ -122,11 +122,11 @@ answer() { waits_for "$1" '^answer '; }
 waits_for() { local n; for n in $(seq 1 100); do grep -q "$2" "$work/$1" 2>/dev/null && break; sleep 0.1; done; grep -m1 "$2" "$work/$1" || echo "not said"; }
 
 say "at rest"
-expect "the helper speaks the seventh protocol" "$(ask "$(request status)")" '^ok=True state=idle hold=False protocol=7 tunnel=none routes=0 '
+expect "the helper speaks the eighth protocol" "$(ask "$(request status)")" '^ok=True state=idle hold=False protocol=8 tunnel=none routes=0 '
 expect "nothing to take" "$(once)" '^answer ok=False state=idle mtu=None fds=0 '
 
 say "a tunnel with no SOCKS port is the helper's own"
-expect "it runs" "$(ask "$(request tun)")" '^ok=True state=running hold=False protocol=7 tunnel=core routes=[1-9]'
+expect "it runs" "$(ask "$(request tun)")" '^ok=True state=running hold=False protocol=8 tunnel=core routes=[1-9]'
 expect "the utun is up, with its addresses" "$(up_holding)" '^up=yes ipv4=yes ipv6=yes mtu=65535$'
 expect "and the way out goes into it" "$(via 192.0.2.1)" "^$TUN\$"
 expect "the system asks it for names" "$(key_there)" '^1$'
@@ -152,23 +152,23 @@ expect "the next is given it" "$(once)" '^answer ok=True .* fds=1 '
 say "a new tunnel under a taker, of the same name"
 serve second
 answer second >/dev/null
-expect "it runs" "$(ask "$(request tun)")" '^ok=True state=running hold=False protocol=7 tunnel=core '
+expect "it runs" "$(ask "$(request tun)")" '^ok=True state=running hold=False protocol=8 tunnel=core '
 expect "the taker was told" "$(waits_for second '^closed ')" '^closed by the helper$'
 serve third
 expect "and the new one is there to take" "$(answer third)" '^answer ok=True .* fds=1 '
 
 say "a stop"
-expect "stopped" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=7 tunnel=none routes=0 '
+expect "stopped" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=8 tunnel=none routes=0 '
 expect "the taker was told" "$(waits_for third '^closed ')" '^closed by the helper$'
 expect "no interface is left" "$(gone)" '^gone$'
 expect "no names" "$(key_there)" '^0$'
 expect "nothing to take" "$(once)" '^answer ok=False state=idle '
 
 say "behind the block"
-expect "it runs" "$(ask "$(request tun hold)")" '^ok=True state=running hold=True protocol=7 tunnel=core '
+expect "it runs" "$(ask "$(request tun hold)")" '^ok=True state=running hold=True protocol=8 tunnel=core '
 serve fourth
 expect "and is taken" "$(answer fourth)" '^answer ok=True .* fds=1 '
-expect "stopped, and the block with it" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=7 '
+expect "stopped, and the block with it" "$(ask "$(request stop)")" '^ok=True state=idle hold=False protocol=8 '
 expect "no interface is left" "$(gone)" '^gone$'
 
 say "the helper ends, as launchd ends it"

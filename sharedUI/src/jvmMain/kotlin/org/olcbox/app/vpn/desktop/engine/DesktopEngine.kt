@@ -229,6 +229,12 @@ internal interface LineRunner {
      * and read from it as the output of the process this returns.
      */
     suspend fun startLine(binary: Path, arguments: List<String>, said: Path): Process
+
+    /** Whether [say] reaches the line that [startLine] last started. Not with an older helper. */
+    val takesLines: Boolean get() = false
+
+    /** Writes [text] and a line break to the stdin of the line whose process is [pid]; false when it did not. */
+    suspend fun say(pid: Long, text: String): Boolean = false
 }
 
 /** The front before a room: it listens on [port], demands [login] and hands on to the room's own port. */

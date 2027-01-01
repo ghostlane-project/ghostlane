@@ -23,7 +23,7 @@ import Foundation
 enum CallerPolicy {
     /// A verb that changes machine-wide state, or the one program run in the
     /// tunnel's group: asked from the console user or root only.
-    static let changing: Set<String> = ["tun", "stop", "release", "line", "line-stop"]
+    static let changing: Set<String> = ["tun", "stop", "release", "line", "line-stop", "line-say"]
 
     /// The verbs the console user may run whoever put the tunnel or the block up.
     static let alwaysForConsole: Set<String> = ["stop", "release"]

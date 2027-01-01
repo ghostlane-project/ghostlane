@@ -375,7 +375,7 @@ private class HostLine(
             server = line.spec.host.takeIf { line.pinned },
             download = download,
             groups = line.groups,
-            core = if (line.groups != null && runner == null) HostGroupsCore(run) else null,
+            core = if (line.groups != null && run.takesCommands) HostGroupsCore(run) else null,
         )
     }
 

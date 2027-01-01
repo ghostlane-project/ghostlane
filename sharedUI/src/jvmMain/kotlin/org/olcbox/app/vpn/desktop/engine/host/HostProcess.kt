@@ -2,6 +2,8 @@ package org.olcbox.app.vpn.desktop.engine.host
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -49,7 +51,11 @@ internal class HostProcess private constructor(
     private val directory: Path,
     /** Its stdin is this app's to close, which is the stop it is asked for. Not so for a run of [runBy]. */
     private val stdinIsOurs: Boolean = true,
+    /** Where a run of [runBy] has its commands written: its runner, who holds the stdin. Null where it cannot. */
+    private val runner: LineRunner? = null,
 ) {
+    /** Whether [command] reaches this run. */
+    val takesCommands: Boolean get() = stdinIsOurs || runner != null
     /** What a run came to before it served. */
     sealed interface Start {
         /** It printed `ready`: every listener is bound. */
@@ -69,7 +75,7 @@ internal class HostProcess private constructor(
     private val lastId = AtomicLong()
 
     /** Held while one line is written, so that two commands never mix. */
-    private val writing = Any()
+    private val writing = Mutex()
 
     @Volatile private var lastEnded: HostEvent.Ended? = null
 
@@ -98,14 +104,14 @@ internal class HostProcess private constructor(
     /**
      * Writes the command [name] with what [fields] add and waits for its reply, which is the answer
      * when the engine took it. Null when it did not, when nothing came within [timeoutMs], when the
-     * run has ended, and for a run of [runBy], whose stdin is not this app's.
+     * run has ended, and for a run of [runBy] whose runner cannot write to it.
      */
     suspend fun command(
         name: String,
         fields: JsonObjectBuilder.() -> Unit = {},
         timeoutMs: Long = COMMAND_WAIT_MS,
     ): JsonObject? {
-        if (!stdinIsOurs || stopping || !process.isAlive) return null
+        if (!takesCommands || stopping || !process.isAlive) return null
         val id = lastId.incrementAndGet()
         val reply = CompletableDeferred<JsonObject?>()
         asked[id] = reply
@@ -114,13 +120,8 @@ internal class HostProcess private constructor(
                 put("id", id)
                 put("command", name)
                 fields()
-            }.toString() + "\n"
-            withContext(Dispatchers.IO) {
-                synchronized(writing) {
-                    process.outputStream.write(line.toByteArray(Charsets.UTF_8))
-                    process.outputStream.flush()
-                }
-            }
+            }.toString()
+            if (!write(line)) return null
             // The run may have ended between the question and here: then nobody will complete it.
             if (!process.isAlive) null else withTimeoutOrNull(timeoutMs) { reply.await() }
         } catch (_: IOException) {
@@ -128,6 +129,15 @@ internal class HostProcess private constructor(
         } finally {
             asked.remove(id)
         }
+    }
+
+    private suspend fun write(line: String): Boolean = writing.withLock {
+        runner?.let { return it.say(process.pid(), line) }
+        withContext(Dispatchers.IO) {
+            process.outputStream.write((line + "\n").toByteArray(Charsets.UTF_8))
+            process.outputStream.flush()
+        }
+        true
     }
 
     private fun answer(line: String) {
@@ -269,7 +279,7 @@ internal class HostProcess private constructor(
                 remove(directory)
                 throw e
             }
-            val run = HostProcess(process, directory, stdinIsOurs = false)
+            val run = HostProcess(process, directory, stdinIsOurs = false, runner = runner.takeIf { it.takesLines })
             run.reader = daemon("ghostlane-engine-events") { run.readEvents(onEvent, onOther = onStderr) }
             return run
         }

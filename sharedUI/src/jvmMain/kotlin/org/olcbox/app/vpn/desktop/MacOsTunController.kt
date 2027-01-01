@@ -91,6 +91,15 @@ internal class MacOsTunController(
     /** What the helper last said it can do ([helperNow]): run a line's own program, and hold the traffic. */
     @Volatile private var runsLines = false
 
+    /** Whether the helper that runs the line can be handed a line for its stdin, as it said when it started it. */
+    @Volatile override var takesLines = false
+        private set
+
+    /** Hands [text] to the stdin of the line [pid] that the helper runs. */
+    override suspend fun say(pid: Long, text: String): Boolean =
+        takesLines && text.encodeToByteArray().size <= TunnelDaemonProtocol.LONGEST_SAID_LINE &&
+            client.lineSay(pid, text) is DaemonReply.Ok
+
     /** Where the helper's copy of a line's program lies, which is the name a tun knows it by. */
     fun lineProgram(binary: Path): String = "${TunnelDaemonProtocol.LINES_DIR}/${binary.fileName}"
 
@@ -122,6 +131,8 @@ internal class MacOsTunController(
         return when (reply) {
             is DaemonReply.Ok -> {
                 if (reply.line <= 0) error("the tunnel helper started no program for the line")
+                // The daemon that started it says, not the one that was asked about before.
+                takesLines = reply.protocol >= TunnelDaemonProtocol.PROTOCOL_SAY
                 val handle = ProcessHandle.of(reply.line).orElse(null)
                 HelperLine(reply.line, FollowedFile(said, alive = { handle?.isAlive == true }), handle)
             }
