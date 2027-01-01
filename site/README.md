@@ -19,6 +19,12 @@ The newest version is read from `main` while `main` holds that release's tag, so
 
 The notes of a release that is not out yet go to `docs/site/{en,ru}/whats-new/1.0.N.md` with the release itself: a page there is shown.
 
+## Benchmarks
+
+`/benchmarks/` (all three languages in `src/pages/benchmarks.js`), its menu entry, the three figures on the home page and the pictures the README shows come from the measurements on the releases' pages. `npm run collect` runs `scripts/speed.mjs` after `collect.mjs`: for the newest twelve `v1.0.N` tags it takes `ghostlane-speed-results.json` and `ghostlane-speed-series.json` (a release without a file has none), and writes `src/data/speed.json`, `static/benchmarks/data/` and `static/benchmarks-card/`, all ignored by git. Without any measurement the page and every link to it are left out.
+
+`SPEED_DATA=<folder>` reads `<folder>/1.0.N/<file>` instead of the releases, so a file that is not published yet can be looked at. A file may put only numbers and known names on the site. The texts hold no measured number: they all come from the data. A point of the page's list "What this does not show" goes when it is measured.
+
 ## Building
 
 `npm ci --ignore-scripts && npm test && npm run collect && npm run build`, in this folder; the result is `build/`. `.github/workflows/docs-site.yml` does the same on every change, to catch a broken link. The site is published by the workflow of [ghostlane-project.github.io](https://github.com/ghostlane-project/ghostlane-project.github.io), which looks at `main` and the releases once an hour; start it by hand there for a page that must not wait.

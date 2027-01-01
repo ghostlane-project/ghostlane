@@ -6,6 +6,18 @@ An engine is the part of an app that carries the traffic; Ghostlane has one of
 its own, written in Rust ([xray-rust](https://github.com/ghostlane-project/xray-rust)).
 Nobody should have to take our word for it, so everything that makes it is here.
 
+The measurements are also a page of the site,
+[ghostlane-project.github.io/benchmarks](https://ghostlane-project.github.io/benchmarks/):
+memory with a large list of sites and under load, speed and processor time, every
+protocol as a map and as charts over time, and one release after another. It is
+built from the files that hang on the releases' pages,
+`ghostlane-speed-results.json` (the table) and, where a release has it,
+`ghostlane-speed-series.json` (the long measurement, second by second, made by
+[`scripts/speed/series_page.py`](../scripts/speed/series_page.py)).
+[`site/scripts/speed.mjs`](../site/scripts/speed.mjs) collects them; the points of
+the charts are then at `/benchmarks/data/<version>/<protocol>.json` and the
+pictures of the releases at `/benchmarks-card/<version or latest>/`.
+
 ## Run it yourself
 
 On a Linux computer (x86-64, four processor threads or more, Linux 5.14,

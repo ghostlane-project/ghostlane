@@ -86,7 +86,15 @@ It does not connect? [Here is what to check](https://ghostlane-project.github.io
 - **Hysteria2 through a meeting service.** The app asks the service for a relay server and reaches your own server through it. Your connection goes to the meeting service, and [nothing changes on the server](https://ghostlane-project.github.io/guide/protocols/#hysteria2-through-a-relay).
 - **A tunnel that looks like a website.** WebTunnel, Reality and XHTTP look like a visit to an ordinary page.
 - **Smart connect finds the server that works.** When one way does not get through, the app tries the next one, then another server of your list, and [tells you](https://ghostlane-project.github.io/guide/main-screen/).
-- **One tap to connect, and fast.** The core is written in Rust. The page of [every release](https://github.com/ghostlane-project/ghostlane/releases) has a table of each protocol's speed and memory, and the script that measures it is open: [docs/speed.md](docs/speed.md).
+- **One tap to connect, and fast.** The core is written in Rust. The page of [every release](https://github.com/ghostlane-project/ghostlane/releases) has a table of each protocol's speed and memory, and the script that measures it is open: [docs/speed.md](docs/speed.md). The [Benchmarks page](https://ghostlane-project.github.io/benchmarks/) shows the measurements as charts, release by release.
+
+  <a href="https://ghostlane-project.github.io/benchmarks/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://ghostlane-project.github.io/benchmarks-card/latest/card-en-dark.svg">
+      <img src="https://ghostlane-project.github.io/benchmarks-card/latest/card-en-light.svg" width="100%" alt="Four engines side by side: memory with a large list of sites, memory with eight downloads, speed of eight downloads, processor time for 1 GB.">
+    </picture>
+  </a>
+
 - **Nothing beside the tunnel.** The [kill switch](https://ghostlane-project.github.io/guide/kill-switch/) is on iPhone, Mac, Windows and Linux; on Android the system's always-on VPN does it. Before a release, the Android, Windows, Mac and Linux builds are checked for leaks, DNS among them.
 - **Your rules.** [Which sites](https://ghostlane-project.github.io/guide/routing/) go through the VPN and which go direct; on Android and Windows, which apps too.
 - **A dark and a light look**, a button in the iPhone's Control Centre, Shortcuts and Siri, a tile on Android. English, Russian, Chinese and Persian.

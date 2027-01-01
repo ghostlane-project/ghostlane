@@ -82,7 +82,15 @@
 - **Hysteria2 через сервис встреч.** Приложение просит у сервиса сервер-ретранслятор и через него доходит до вашего сервера. Соединение идёт к сервису встреч, а [на сервере ничего не меняется](https://ghostlane-project.github.io/ru/guide/protocols/#hysteria2-через-ретранслятор).
 - **Туннель, похожий на сайт.** WebTunnel, Reality и XHTTP со стороны выглядят как заход на обычную страницу.
 - **Само находит рабочий сервер.** Если один способ не прошёл, [умное подключение](https://ghostlane-project.github.io/ru/guide/main-screen/) пробует следующий, потом другой сервер вашего списка, и говорит об этом.
-- **Быстрое.** Ядро написано на Rust. Таблица со скоростью и памятью каждого протокола лежит на странице [каждого выпуска](https://github.com/ghostlane-project/ghostlane/releases), а скрипт, которым её меряют, открыт: [docs/speed.md](docs/speed.md).
+- **Быстрое.** Ядро написано на Rust. Таблица со скоростью и памятью каждого протокола лежит на странице [каждого выпуска](https://github.com/ghostlane-project/ghostlane/releases), а скрипт, которым её меряют, открыт: [docs/speed.md](docs/speed.md). На странице [Бенчмарки](https://ghostlane-project.github.io/ru/benchmarks/) те же замеры графиками, выпуск за выпуском.
+
+  <a href="https://ghostlane-project.github.io/ru/benchmarks/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://ghostlane-project.github.io/benchmarks-card/latest/card-ru-dark.svg">
+      <img src="https://ghostlane-project.github.io/benchmarks-card/latest/card-ru-light.svg" width="100%" alt="Четыре движка рядом: память с большим списком сайтов, память при восьми загрузках, скорость восьми загрузок, время процессора на 1 ГБ.">
+    </picture>
+  </a>
+
 - **Ничего мимо туннеля.** [Блокировка без VPN](https://ghostlane-project.github.io/ru/guide/kill-switch/) (kill switch) есть на iPhone, Mac, Windows и Linux, на Android её держит сама система. Перед выпуском сборки для Android, Windows, Mac и Linux проверяются на утечки, DNS в том числе.
 - **Ваши правила.** [Какие сайты](https://ghostlane-project.github.io/ru/guide/routing/) идут через VPN, а какие напрямую; на Android и Windows ещё и какие приложения.
 - **Тёмная и светлая тема**, кнопка в Пункте управления iPhone, «Команды» и Siri, плитка в шторке Android. Русский, английский, китайский и персидский языки.
