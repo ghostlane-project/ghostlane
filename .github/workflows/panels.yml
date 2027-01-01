@@ -263,7 +263,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/templates"
           while read -r name path; do
-            curl -sSf --retry 3 --max-time 60 --max-filesize 2000000 -o "$RUNNER_TEMP/templates/$name" \
+            curl -sSf --retry 3 --retry-all-errors --max-time 60 --max-filesize 2000000 -o "$RUNNER_TEMP/templates/$name" \
               "https://raw.githubusercontent.com/$path" || echo "::warning::the template $name could not be downloaded"
           done <<'LIST'
           marzban.yml Gozargah/Marzban/HEAD/app/templates/clash/default.yml

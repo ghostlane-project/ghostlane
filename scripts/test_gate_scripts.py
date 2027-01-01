@@ -2215,7 +2215,8 @@ class Wiring(unittest.TestCase):
 
     def test_other_peoples_images_never_run_beside_a_secret(self):
         text = self.read("panels.yml")
-        lab, proofkit = text.split("\n  lab:\n", 1)[1].split("\n  proofkit:\n", 1)
+        lab, rest = text.split("\n  lab:\n", 1)[1].split("\n  proofkit:\n", 1)
+        proofkit = re.split(r"\n  [a-z_]+:\n", rest, maxsplit=1)[0]
         self.assertIn("scripts/panels/lab.py", lab)
         self.assertEqual(1, text.count("secrets."))
         self.assertIn("LIST: ${{ secrets.PANELS_PROOFKIT_LIST }}\n", proofkit)
