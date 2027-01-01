@@ -142,6 +142,7 @@ in this document.
 | `release.yml` | by hand | the release |
 | `speed.yml` | from the release, by hand | [the speed table](../speed.md); a broken line, or a number worse than the release before or another engine has it, holds the release |
 | `speed-series.yml` | from the release once it is out, by hand | [the long measurement](../speed.md#the-long-measurement), which the site's page of benchmarks draws |
+| `speed-hours.yml` | by hand | the same minute of downloads, uploads and pages for hours: whether an engine's pace and memory hold |
 | `panels.yml` | from the gate, changes to what reads a list, by hand | the newest S-UI, 3x-ui, Remnawave, RosPanel and Marzban and a subscription on ProofKit: the list is read as the panel was told, and a page comes through every server in it ([release-gate.md](release-gate.md)) |
 | `link-click.yml` | by hand with a release's tag, changes to it | `ghostlane://add/` on a real Windows and Linux |
 | `winget.yml` | when a release becomes full, by hand | the Windows Package Manager catalogue |
