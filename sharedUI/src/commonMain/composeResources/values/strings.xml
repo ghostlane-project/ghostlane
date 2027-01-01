@@ -108,8 +108,6 @@
     <string name="desktop_mode_tunnel_linux">All programs on this computer</string>
     <string name="desktop_mode_tunnel_mac">All programs on this Mac</string>
     <string name="desktop_mode_tunnel_windows">All programs on this PC. Ghostlane restarts as administrator.</string>
-    <string name="desktop_routing_linux_rooms">In the Linux tunnel, routing applies to olcRTC rooms. With other servers, all traffic goes through the tunnel.</string>
-    <string name="desktop_routing_unavailable">The Windows tunnel carries all traffic. Routing works in proxy mode.</string>
     <string name="detail_all_traffic">All apps and system traffic</string>
     <string name="detail_exit">Exit</string>
     <string name="detail_not_routed">Not through the VPN</string>

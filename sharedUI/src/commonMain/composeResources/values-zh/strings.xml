@@ -108,8 +108,6 @@
     <string name="desktop_mode_tunnel_linux">这台电脑上的所有程序</string>
     <string name="desktop_mode_tunnel_mac">这台 Mac 上的所有程序</string>
     <string name="desktop_mode_tunnel_windows">这台电脑上的所有程序。Ghostlane 将以管理员身份重启。</string>
-    <string name="desktop_routing_linux_rooms">在 Linux 隧道中，分流只对 olcRTC 房间生效。使用其他服务器时，全部流量都走隧道。</string>
-    <string name="desktop_routing_unavailable">Windows 隧道承载全部流量。分流在代理模式下生效。</string>
     <string name="detail_all_traffic">所有应用和系统流量</string>
     <string name="detail_exit">出口</string>
     <string name="detail_not_routed">未经 VPN</string>

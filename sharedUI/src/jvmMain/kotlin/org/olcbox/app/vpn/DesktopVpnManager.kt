@@ -940,10 +940,10 @@ class DesktopVpnManager private constructor(
             }
 
             // The user's own routing with the plan of the server's list laid
-            // under it, in the modes this desktop has. What is built is this;
-            // what the screens show and save stays the user's own.
+            // under it. What is built is this; what the screens show and save
+            // stays the user's own.
             val saved = locationsRepository.getBundle()
-            val routingSettings = saved.tunnelRouting(active, desktopRoutingModes(), providerSets::ready)
+            val routingSettings = saved.tunnelRouting(active, ready = providerSets::ready)
             val verboseLogs = routingSettings.verboseDebugLogs
             val isOlcrtc = location.kind == org.olcbox.app.net.LocationKind.Olcrtc
             // A room listens on the port of the settings. Held by another program, that port would
@@ -2898,7 +2898,7 @@ class DesktopVpnManager private constructor(
             if (active == null || location == null || !location.isComplete()) return false
             // As a full start reads it: the list's plan is part of what the
             // session was built with, so a changed plan is a change of routing.
-            val routingSettings = locationsRepository.getBundle().tunnelRouting(active, desktopRoutingModes(), providerSets::ready)
+            val routingSettings = locationsRepository.getBundle().tunnelRouting(active, ready = providerSets::ready)
             val change = LineSupervision.changeOfLine(
                 session = session.built,
                 mode = DesktopMode.current(),

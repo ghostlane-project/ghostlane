@@ -27,7 +27,7 @@ The same address goes on working in Clash. You can keep both apps, one of them c
 | `proxy-providers` | Not followed. Add its `url` as a list of its own |
 | `dns`, `tun`, `hosts` and the ports | Not used. The app sets these by itself |
 
-A rule sends a site to one of three places: through the tunnel, straight out, or nowhere. A rule that names a group goes where the group's first member does. `RULE-SET`, and rules by program, port or network, are left out; **Settings**, **Routing** says how many. On Windows the rules work in proxy mode, on Linux in rooms alone: [where it applies](routing.md#where-it-applies). The details are on [the providers' page](../providers/routing.md#rules-of-a-clash-config).
+A rule sends a site to one of three places: through the tunnel, straight out, or nowhere. A rule that names a group goes where the group's first member does. `RULE-SET`, and rules by program, port or network, are left out; **Settings**, **Routing** says how many. [Where it applies](routing.md#where-it-applies) names what a room on a phone leaves out. The details are on [the providers' page](../providers/routing.md#rules-of-a-clash-config).
 
 ## What works in another way
 

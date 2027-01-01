@@ -421,6 +421,40 @@ class LinuxTunRealTest {
         )
     }
 
+    /** A person's rules on a line, the config the app writes for them: in the tunnel the line's own core serves. */
+    @Test
+    fun aLinesRulesHoldInTheTunnelItsCoreServes(): Unit = runBlocking {
+        val before = rpFilter()
+        controls("/rules")
+        val routing = RoutingSettings(mode = RoutingMode.Global, directRules = listOf(DIRECT_NAME))
+            .toRules("", DirectDns.Servers(listOf(WORLD_DNS)))
+        val port = freePort()
+        val engine = startLine(port, SocksLogin("rules-${nonce()}", "pass-${nonce()}"), served, routing)
+        val process = startEngineTunnel(port)
+        assertRulesStand(killSwitch = false)
+
+        val lineMark = queries(LINE_NAME).size
+        val byName = fetchPage(made(LINE_NAME), "/rules/name", LINE_NAME)
+        assertTrue(page(byName), "a name on no list, through the tunnel: $byName\n${tail()}")
+        assertFarSide("/rules/name", "a name on no list")
+        assertTrue(OUT4 !in queries(LINE_NAME).drop(lineMark), "$LINE_NAME was never asked from $OUT4")
+
+        // A name sent direct is answered with its own address, asked by the way out, and leaves by it.
+        val directMark = queries(DIRECT_NAME).size
+        val answered = runCatching { ask(MAPDNS, DIRECT_NAME) }.getOrDefault(emptyList())
+        assertEquals(listOf(ORIGIN), answered, "the direct name's own address\n${tail()}")
+        assertEquals(listOf(OUT4), queries(DIRECT_NAME).drop(directMark).distinct(), "asked from $OUT4")
+        val direct = fetchPage(ORIGIN, "/rules/direct", DIRECT_NAME)
+        assertTrue(page(direct), "the name the rules send direct: $direct\n${tail()}")
+        assertEquals(listOf(OUT4), requests("/rules/direct").distinct(), "the direct name left by the way out")
+        assertTrue(DIRECT_NAME !in lineCarried(), "the line never carried $DIRECT_NAME")
+
+        tun!!.stop(process)
+        assertClean(before, "a line's tunnel with rules, stopped")
+        engine.line.stopNow()
+        outcome("a core line with rules serving the tunnel: a name on no list by the line, the direct name from $OUT4; nothing left")
+    }
+
     @Test
     fun aRoomBehindItsFrontServesTheTunnelItself(): Unit = runBlocking {
         val before = rpFilter()
@@ -557,7 +591,12 @@ class LinuxTunRealTest {
         assertEquals(listOf(OUT4), queries(LINE_NAME).drop(mark).distinct(), "asked from $OUT4")
     }
 
-    private suspend fun startLine(port: Int, login: SocksLogin, tunnel: EngineTunnel? = null): HostEngine {
+    private suspend fun startLine(
+        port: Int,
+        login: SocksLogin,
+        tunnel: EngineTunnel? = null,
+        routing: Routing = Routing.Global,
+    ): HostEngine {
         val engine = HostEngine(host, binary = { Path.of(check.engine) }, sessionParent = sessions)
         this.engine = engine
         val spec = assertNotNull(LinkParser.parse(check.link), "the check's link does not parse")
@@ -566,7 +605,7 @@ class LinuxTunRealTest {
                 spec = spec,
                 kind = "Vless",
                 port = port,
-                routing = Routing.Global,
+                routing = routing,
                 verboseLogs = false,
                 login = login,
                 serverResolver = null,

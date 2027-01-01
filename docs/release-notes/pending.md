@@ -25,6 +25,11 @@
 - A large download through a meeting room is faster, most of all where the room is far away.
 - The refresh circle over the server list and the sheets no longer stay half-way after a mouse wheel or a trackpad.
 
+### Windows and Linux
+
+- In VPN mode you can now choose which sites go through it: the country modes, only blocked sites, rules of your own. The engine followed such rules before too, while the app said that this mode carries everything. When your provider's list sends some sites directly, the first screen now says so.
+- A new install in Russia, Iran or China starts with that country's sites direct, as on the phones and the Mac.
+
 ### Android, Windows, macOS and Linux
 
 - Calls: what the other side sent could be lost when the calling app had also reached a server by its name through the same socket.

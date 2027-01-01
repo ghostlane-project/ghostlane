@@ -16,8 +16,8 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 | VLESS over TLS, WebTunnel, Trojan, Shadowsocks, VMess, SOCKS5 | yes | yes | yes | yes | yes | yes | no |
 | Smart connect | yes | yes | yes | yes | yes | yes | own failover |
 | Lowest latency | yes | yes | yes | yes | yes | yes | no |
-| Country bypass and your own rules | yes | yes | yes | yes | proxy mode | olcRTC rooms | no |
-| Provider's routing | yes | yes | yes | yes | proxy mode | olcRTC rooms | no |
+| Country bypass and your own rules | yes | yes | yes | yes | yes | yes | no |
+| Provider's routing | yes | yes | yes | yes | yes | yes | no |
 | Whole device through the VPN | yes | yes | yes | yes | yes | yes | tun mode |
 | Proxy mode | yes | yes | no | yes | yes | no | yes |
 | Apps outside the VPN | yes | yes | no | no | yes | no | no |

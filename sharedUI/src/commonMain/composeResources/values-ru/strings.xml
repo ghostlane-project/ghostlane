@@ -108,8 +108,6 @@
     <string name="desktop_mode_tunnel_linux">Все программы на этом компьютере</string>
     <string name="desktop_mode_tunnel_mac">Все программы на этом Mac</string>
     <string name="desktop_mode_tunnel_windows">Все программы на этом ПК. Ghostlane перезапустится от имени администратора.</string>
-    <string name="desktop_routing_linux_rooms">В туннеле Linux маршрутизация работает для комнат olcRTC. С другими серверами весь трафик идёт через туннель.</string>
-    <string name="desktop_routing_unavailable">Туннель Windows пропускает весь трафик. Маршрутизация работает в режиме прокси.</string>
     <string name="detail_all_traffic">Все приложения и системный трафик</string>
     <string name="detail_exit">Выход</string>
     <string name="detail_not_routed">Мимо VPN</string>

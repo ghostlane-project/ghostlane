@@ -108,8 +108,6 @@
     <string name="desktop_mode_tunnel_linux">همهٔ برنامه‌های این رایانه</string>
     <string name="desktop_mode_tunnel_mac">همهٔ برنامه‌های این Mac</string>
     <string name="desktop_mode_tunnel_windows">همهٔ برنامه‌های این رایانه. Ghostlane با دسترسی مدیر دوباره باز می‌شود.</string>
-    <string name="desktop_routing_linux_rooms">در تونل Linux، مسیریابی برای اتاق‌های olcRTC اعمال می‌شود. با سرورهای دیگر، همهٔ ترافیک از تونل می‌رود.</string>
-    <string name="desktop_routing_unavailable">تونل Windows همهٔ ترافیک را منتقل می‌کند. مسیریابی در حالت پراکسی کار می‌کند.</string>
     <string name="detail_all_traffic">همهٔ برنامه‌ها و ترافیک سیستم</string>
     <string name="detail_exit">خروجی</string>
     <string name="detail_not_routed">خارج از VPN</string>

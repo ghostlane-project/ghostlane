@@ -3,7 +3,6 @@ package org.olcbox.app.vpn
 import org.olcbox.app.vpn.desktop.MacOsTunnelDaemon
 import org.olcbox.app.data.device.routingRegionFor
 import org.olcbox.app.data.device.systemRegion
-import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.desktop.DesktopOs
 import java.util.Locale
 import kotlin.test.Test
@@ -30,31 +29,6 @@ class DesktopConnectionModePreferenceTest {
         assertEquals(tun, DesktopConnectionModePreference.effective(listOf(tun), DesktopConnectionMode.Proxy))
     }
 
-    @Test fun onlyTheWindowsTunnelCannotRoute() {
-        assertNull(routingUnavailableReasonFor(DesktopOs.MacOS, DesktopConnectionMode.Tun))
-        assertNull(routingUnavailableReasonFor(DesktopOs.MacOS, DesktopConnectionMode.Proxy))
-        assertNull(routingUnavailableReasonFor(DesktopOs.Windows, DesktopConnectionMode.Proxy))
-        assertNull(routingUnavailableReasonFor(DesktopOs.Linux, DesktopConnectionMode.Tun))
-        assertNull(routingUnavailableReasonFor(DesktopOs.Linux, null))
-        assertEquals(WINDOWS_TUNNEL_CARRIES_ALL, routingUnavailableReasonFor(DesktopOs.Windows, DesktopConnectionMode.Tun))
-        assertEquals(WINDOWS_TUNNEL_CARRIES_ALL, routingUnavailableReasonFor(DesktopOs.Windows, null))
-    }
-
-    /** The Linux tunnel routes in olcRTC rooms only, and says so; "only blocked sites" would change nothing there. */
-    @Test fun linuxSaysItRoutesInRoomsAndOffersNoBlockedOnly() {
-        assertEquals(LINUX_TUNNEL_ROOMS_ONLY, routingNoteFor(DesktopOs.Linux))
-        assertEquals(RoutingMode.entries - RoutingMode.BlockedOnly, routingModesFor(DesktopOs.Linux))
-        for (os in listOf(DesktopOs.MacOS, DesktopOs.Windows, DesktopOs.Other)) {
-            assertNull(routingNoteFor(os), "$os")
-            assertEquals(RoutingMode.entries, routingModesFor(os), "$os")
-        }
-    }
-
-    /**
-     * A new install takes its country's bypass only where the mode acts in every
-     * connection: the Mac's proxy and tunnel. The Windows tunnel carries
-     * everything, and the Linux tunnel routes in rooms alone.
-     */
     // The region setting and the language are two settings on a Mac.
     @Test
     fun theRegionIsTheRegionSettingsAndNotTheLanguages() {
@@ -70,11 +44,12 @@ class DesktopConnectionModePreferenceTest {
         }
     }
 
-    @Test fun onlyTheMacStartsWithTheCountrysSitesDirect() {
-        assertEquals("RU", routingRegionFor(DesktopOs.MacOS, "RU"))
-        for (os in listOf(DesktopOs.Windows, DesktopOs.Linux, DesktopOs.Other)) {
-            assertNull(routingRegionFor(os, "RU"), "$os")
+    /** The rules act in the proxy and in the tunnel of each of the three, so each starts as a phone does. */
+    @Test fun aNewInstallStartsWithItsCountrysSitesDirectOnEveryDesktop() {
+        for (os in listOf(DesktopOs.MacOS, DesktopOs.Windows, DesktopOs.Linux)) {
+            assertEquals("RU", routingRegionFor(os, "RU"), "$os")
         }
+        assertNull(routingRegionFor(DesktopOs.Other, "RU"))
     }
 
     /** A kill switch is offered where the app owns one: a switch shown elsewhere would do nothing. */

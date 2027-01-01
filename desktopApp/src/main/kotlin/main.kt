@@ -104,6 +104,7 @@ import org.olcbox.app.data.datasource.JvmLocationsDataSourceImpl
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.exporter.JvmLogExporter
 import org.olcbox.app.data.importer.JvmConfigImporter
+import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.sets.DesktopProviderSets
 import org.olcbox.app.data.share.ConfigShareService
 import org.olcbox.app.desktop.CloseChoice
@@ -166,9 +167,6 @@ import org.olcbox.app.vpn.DesktopConnectionMode
 import org.olcbox.app.vpn.DesktopConnectionModePreference
 import org.olcbox.app.vpn.desktopKillSwitchHolds
 import org.olcbox.app.vpn.desktopKillSwitchOffered
-import org.olcbox.app.vpn.desktopRoutingModes
-import org.olcbox.app.vpn.desktopRoutingNote
-import org.olcbox.app.vpn.desktopRoutingUnavailableReason
 import org.olcbox.app.vpn.JvmDesktopSocksProxySettingsStore
 import org.olcbox.app.vpn.desktop.MacOsTunnelDaemon
 import org.olcbox.app.vpn.OutsideAppsPreference
@@ -812,7 +810,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                 selected = homeState.selectedLocation,
                 routing = routingSettings,
                 settings = subscriptionSettings,
-                offered = desktopRoutingModes(),
+                offered = RoutingMode.entries,
                 sets = dependencies.homeViewModel.providerSets
             )
             val socksProxySettings by dependencies.vpnManager.socksProxySettings.collectAsState()
@@ -929,9 +927,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         settingsAtConnectionMode = true
                         showDesktopSettings = true
                     },
-                    // Where this computer's tunnel carries everything, no list sends anything past it.
-                    providerRoutingCard = listRoutingCard
-                        .takeIf { desktopRoutingUnavailableReason(effectiveConnectionMode?.mode) == null },
+                    providerRoutingCard = listRoutingCard,
                     onRoutingClick = {
                         settingsAtRouting = true
                         showDesktopSettings = true
@@ -1075,9 +1071,6 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
                         subscriptionSettings = subscriptionSettings,
                         routingSettings = routingSettings,
                         onRoutingSettingsChanged = dependencies.homeViewModel::updateRoutingSettings,
-                        routingModes = desktopRoutingModes(),
-                        routingUnavailableReason = desktopRoutingUnavailableReason(effectiveConnectionMode?.mode)?.let { localizedDesktopText(it) },
-                        routingNote = desktopRoutingNote()?.let { localizedDesktopText(it) },
                         onSubscriptionSettingsChanged =
                             dependencies.homeViewModel::updateSubscriptionSettings,
                         providerRoutingCard = listRoutingCard,
