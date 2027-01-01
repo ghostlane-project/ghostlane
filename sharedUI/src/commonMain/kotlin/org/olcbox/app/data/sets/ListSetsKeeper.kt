@@ -176,7 +176,15 @@ class ListSetsKeeper internal constructor(
         val asked = sets.mapIndexed { at, set -> "SET$at" to set }
         if (asked.isNotEmpty()) {
             val request = request(key, out, report, asked) ?: return null
-            if (!converter.convert(request)) return null
+            val done = try {
+                converter.convert(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // An engine without the converter must not take the app down.
+                false
+            }
+            if (!done) return null
         }
         val said = store.read(report)?.let { runCatching { JSON.decodeFromString(Report.serializer(), it.decodeToString()) }.getOrNull() }
         store.delete(report)
