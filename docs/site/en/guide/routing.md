@@ -33,7 +33,7 @@ A list made for Clash can bring groups of servers: one for video, one for a mess
 ![The first screen, connected: the card By the list's rules with a server for each group](../../pictures/rules-en-dark.webp) ![The first screen, connected: the card By the list's rules with a server for each group](../../pictures/rules-en-light.webp)
 
 - **Choose a group's server.** Press the group, then a server. It changes at once, and only that group's connections open anew. A group marked **Auto** chooses by itself: the fastest server, or the first that answers. **As the list decides** takes your choice back.
-- **What goes where.** A page with the sites your apps open: the server each went through, how much was sent, and why, such as "the list names youtube.com". You can show only what goes through the VPN, directly, or nowhere.
+- **What goes where.** A page with the sites your apps open: the server each went through, how much was received, and why, such as "the list names youtube.com". You can show only what goes through the VPN, directly, or nowhere.
 - **Your sites.** Press a site on that page, or type one under **Your sites**, and choose its way: a group, a server, directly, or not at all. It covers the site's subdomains. Press **Apply** when you are done, as connections open anew. These sites belong to this list. If a server you chose leaves the list, its sites go through another server until you choose again, never directly.
 
 ![What goes where: each site with its group, the server it went through, how much and why](../../pictures/flows-en-dark.webp) ![What goes where: each site with its group, the server it went through, how much and why](../../pictures/flows-en-light.webp)

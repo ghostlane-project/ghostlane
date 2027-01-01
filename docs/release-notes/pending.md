@@ -1,7 +1,7 @@
 ### On every system
 
 - **Groups of servers.** A list made for Clash can bring them: one for video, one for a messenger, one for everything else. Each site goes through the server of its group, all in one connection. Choose a group's server with a press, or leave the choice to the app. One server for everything is a press away, as before.
-- **What goes where.** The sites your apps open, the server each went through, how much was sent and which rule decided. Press a site to send it another way. Such sites are kept for each list, under **Your sites**.
+- **What goes where.** The sites your apps open, the server each went through, how much was received and which rule decided. Press a site to send it another way. Such sites are kept for each list, under **Your sites**.
 - Meeting rooms open sooner: the app signs in over one or two connections and no longer makes a new one for every step.
 - A download over TUIC from a far server is about one and a half times as fast. Over TUIC and Hysteria2 it takes about a third less of the processor.
 - While something large is downloading, a page over VMess, Trojan or Shadowsocks opens about twice as soon, and a call waits less.
