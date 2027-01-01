@@ -31,7 +31,7 @@ olcrtc://<carrier>?<transport>@<room>#<key>$<name>
 | Yandex Telemost | `telemost` or `yandex` | `vp8channel` | the meeting's link, `https://telemost.yandex.ru/j/<number>`, or the number alone |
 
 - Take the transport from the table. With another one the card says so, and the app does not connect.
-- A Telemost room needs an olcRTC server newer than 0.22.1: the service drops most of what an older one sends. Ghostlane joins these rooms from 1.0.566 on.
+- A Telemost room needs an olcRTC server newer than 0.22.1: the service drops most of what an older one sends. Ghostlane joins these rooms from 1.0.567 on.
 - WB Stream rooms (`wbstream`) are read from a list but not joined. The `seichannel` transport is not joined either. A service the app does not know is listed, and says so at connect.
 - A service can stop letting guests in ([Protocols](../guide/protocols.md#olcrtc-and-the-meeting-services)).
 - `vp8channel` may carry the frame rate and how many frames go at once: `vp8channel<vp8-fps=30&vp8-batch=8>`. Without them it is 60 and 64, and there is seldom a reason to write them. The command-line client reads past them.
