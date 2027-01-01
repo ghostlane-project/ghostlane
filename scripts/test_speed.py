@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """The speed table without a measurement: what card.py and barometer.py make of numbers, and that every line has settings."""
+import contextlib
 import copy
+import io
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -24,7 +27,7 @@ KEYS = dict(private="PRIVATE", public="PUBLIC", short_id="ab12cd34", uuid="b8313
             wg_client=["CLIENT+KEY=", "CLIENT/PUB="], wg_server=["SERVER+KEY=", "SERVER/PUB="], wg_header="HEADER+KEY=",
             room="https://room.example.com:4430/speed", room_key="cd" * 32)
 ONE = dict(many_gbit=3.0, down_gbit=3.0, up_gbit=3.0, page_ms=50.0, down_cpu=2.0, up_cpu=2.0, many_cpu=2.0, rest_mib=5.0, peak_mib=10.0,
-           open_mib=20.0, starting_mib=6.0, start_ms=20.0)
+           open_mib=20.0, starting_mib=6.0, start_ms=20.0, call_ms=5.0, open_cpu=1.0, far_page_ms=300.0, far_mbit=250.0)
 
 
 def engine(failed=0, tries=3, **changed):
@@ -284,6 +287,51 @@ class Carried(unittest.TestCase):
         for tls in (False, True):
             with speed.through(self.port, 5, "P", tls) as conn:
                 self.assertEqual(speed.PAGE, len(speed.read_exactly(speed.raw(conn), speed.PAGE)))
+
+    def test_new_connections_are_counted(self):
+        self.assertGreaterEqual(speed.opened(self.port, 0.3), speed.MANY_NEW)
+
+    def called(self, socks=0):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            try:
+                speed.call(socks, self.port, 0.5)
+            finally:
+                speed.Way.socks = None
+        return [float(word) for word in said.getvalue().split()]
+
+    def test_a_call_says_how_late_its_packets_are(self):
+        late, lost = self.called()
+        self.assertEqual(0, lost)
+        self.assertTrue(0 < late < speed.LOST, late)
+
+    def test_a_packet_that_is_lost_counts_as_late(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as relay, socket.create_server(("127.0.0.1", 0)) as port:
+            relay.bind(("127.0.0.1", 0))
+
+            def asked():
+                conn = port.accept()[0]
+                with conn:
+                    conn.recv(3)
+                    conn.sendall(b"\x05\x00")
+                    conn.recv(10)
+                    conn.sendall(b"\x05\x00\x00\x01" + bytes(4) + relay.getsockname()[1].to_bytes(2, "big"))
+                    conn.recv(1)
+
+            def carry():
+                for number in range(1000):
+                    try:
+                        data, whose = relay.recvfrom(2048)
+                    except OSError:
+                        return
+                    if number % 10 != 5:
+                        relay.sendto(data, whose)
+
+            for work in asked, carry:
+                threading.Thread(target=work, daemon=True).start()
+            late, lost = self.called(port.getsockname()[1])
+        self.assertEqual(speed.LOST, late)
+        self.assertEqual(0.1, lost)
 
 
 def message(*parts):

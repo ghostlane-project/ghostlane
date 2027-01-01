@@ -78,6 +78,22 @@ Once more with the largest public routing lists loaded, each engine reading them
 in the compact form its project has for that: there only the start and the memory
 count.
 
+In the first three tries each engine is started twice more, for what large loads on a
+short cable do not show:
+
+- **New connections.** Thirty-two at a time are opened, asked one thing and closed, again
+  and again. Told is the engine's processor time for a thousand of them: a page of today
+  opens dozens.
+- **A call.** 200 small packets a second (UDP, 160 bytes) go to the other end and back
+  beside eight downloads. Told is how late the slowest of a hundred is; one that is lost
+  counts as a whole second late. What waits here waits inside the engine, as the cable has
+  room for everything.
+- **A server far away.** The same server over a line that is 40 ms there and back, carries
+  300 Mbit/s and loses one packet of 200, each way (`netem` on a router of its own, a third
+  network). Told is how long a page of 64 KB takes, connection and all, and how much of the
+  line one download gets. The systems of the servers send by BBR there, as most people set
+  up theirs. A computer without `netem` or BBR leaves these two out.
+
 What the engines carry is TLS 1.3, as nearly all of a person's traffic is: a
 real handshake, two short exchanges, and after them records of the right shape
 full of random bytes.
