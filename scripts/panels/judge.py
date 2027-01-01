@@ -9,6 +9,9 @@
     notice, interval, traffic and end date; every server the app carries,
     once, under the panel's name for it; the others counted as left out; a
     second device refused where the panel has a limit;
+  - a Clash list the app can go by the rules of is read as the groups the lab
+    wrote, and through the one config of that session a page has to come; not
+    with every server's address changed;
   - through every server a page has to come, fetched with the core from the
     config the app wrote. The same config with its server's address changed to
     one where nobody is must not bring the page: a config that goes round its
@@ -110,10 +113,63 @@ def compare(entry, item, seen):
     return wrong
 
 
+def compare_groups(item, seen):
+    """What is wrong with the groups and the rules the app made of a Clash list ([item] has "groups")."""
+    want, got = item["groups"], seen.get("groups")
+    if want is None:
+        return [] if got is None else [f"the app goes by rules, and the list has nothing to go by: {[g['name'] for g in got]}"]
+    if not got:
+        return ["the app does not go by the list's rules"]
+    wrong = []
+    if want != "any":
+        shown = [tag_of(s["name"], item["servers"]) or s["name"] for s in seen["servers"]]
+
+        def member(m):
+            return (tag_of(m["name"], item["servers"]) or m["name"]) if m["to"] == "server" else m["name"]
+
+        def wanted(g):
+            return sorted(x for m in g["members"] for x in (shown if m == "*" else [m]))
+
+        if [g["name"] for g in got] != [g["name"] for g in want]:
+            return [f"the groups are {[g['name'] for g in want]}, and the app has {[g['name'] for g in got]}"]
+        for g, w in zip(got, want):
+            if g["kind"] != w["kind"]:
+                wrong.append(f"group {w['name']}: a {w['kind']}, read as {g['kind']}")
+            if sorted(map(member, g["members"])) != wanted(w):
+                wrong.append(f"group {w['name']}: holds {wanted(w)}, read with {sorted(map(member, g['members']))}")
+    session = seen.get("session") or {}
+    if "config" not in session:
+        wrong.append(f"the app writes no session: {session.get('refusal') or 'no reason given'}")
+    elif item.get("whole"):
+        # Without the engine's converter a set cannot be made, and its rule is counted as missing.
+        may = {} if session.get("converter") or not item.get("sets") else {"RULE-SET": item["sets"]}
+        if seen.get("groupsLeftOut"):
+            wrong.append(f"left out of the list: {seen['groupsLeftOut']}")
+        if session.get("leftOut") != may:
+            wrong.append(f"left out of the session: {session.get('leftOut')}, and may be {may}")
+    return wrong
+
+
 def nowhere(config):
     """The app's config with its server's address changed to one where nobody is."""
     changed = json.loads(json.dumps(config))
-    line = changed["outbounds"][0]
+    away(changed["outbounds"][0])
+    return changed
+
+
+def nowhere_all(config):
+    """A session's config with the address of every server changed, whichever group takes the page."""
+    changed = json.loads(json.dumps(config))
+    servers = [o for o in changed["outbounds"] if o.get("protocol") not in ("freedom", "blackhole", "dns")]
+    if not servers:
+        raise ValueError("no server in the session's config")
+    for line in servers:
+        away(line)
+    return changed
+
+
+def away(line):
+    """One outbound sent where nobody is."""
     settings, places = line["settings"], 0
     if line.get("protocol") == "wireguard":
         # Its `address` is the tunnel's own; the server is each peer's `endpoint`.
@@ -124,12 +180,11 @@ def nowhere(config):
             if "address" in place:
                 place["address"], places = NOBODY, places + 1
     if places != 1:
-        raise ValueError(f"{places} addresses in the config's first outbound, not one")
+        raise ValueError(f"{places} addresses in an outbound, not one")
     # A second address for the way back is the server's too.
     extra = line.get("streamSettings", {}).get("xhttpSettings", {}).get("extra", {})
     if isinstance(extra, dict) and "downloadSettings" in extra:
         extra["downloadSettings"]["address"] = NOBODY
-    return changed
 
 
 def fetch(client, folder, name, config, seconds):
@@ -172,17 +227,39 @@ def dial(client, folder, servers, change, seconds, mark=""):
         return {port: job.result() for port, job in jobs.items()}
 
 
+def through_session(args, session, want):
+    """The page through a session that goes by its list's rules, and its control."""
+    if not session or "config" not in session:
+        return []
+    path = os.path.join(args.seen, session["config"])
+    folder, name = os.path.dirname(path), str(session["port"])
+    config = json.load(open(path))
+    wrong = []
+    # The core reads the list's sets from the config's own folder.
+    answer, why = fetch(args.client, folder, name, config, 30)
+    if answer != want:
+        wrong.append(f"no page through the session: {why or 'another page came'}")
+    if fetch(args.client, folder, f"{name}-nobody", nowhere_all(config), 5)[0]:
+        wrong.append("the page came with every server's address changed: the session goes round its servers")
+    return wrong
+
+
 def panel(entry, seen, args, want):
     """What is wrong with one panel's lists and servers, and through how many kinds of server the page came."""
     wrong = []
     for item in entry["lists"]:
         read = seen[item["id"]]
         wrong += [f"{item['id']}: {w}" for w in compare(entry, item, read)]
+        if "groups" in item:
+            wrong += [f"{item['id']}: {w}" for w in compare_groups(item, read)]
         if not entry.get("quiet"):
             print(f"{entry['panel']}, {item['id']}: the app says", json.dumps(
                 {**{k: v for k, v in read.items() if k not in ("panel", "list")}, "servers": [s["name"] for s in read["servers"]]}, ensure_ascii=False))
     servers = [s for s in seen["customer"]["servers"] if s.get("config") and re.search(entry.get("dial", ""), s["name"])]
-    servers += [s for item in entry["lists"] if "servers" in item for s in seen[item["id"]]["servers"] if s.get("config")]
+    servers += [s for item in entry["lists"] if "servers" in item for s in seen[item["id"]]["servers"]
+                if s.get("config") and re.search(entry.get("dial", ""), s["name"])]
+    for item in entry["lists"]:
+        wrong += [f"{item['id']}: {w}" for w in through_session(args, seen[item["id"]].get("session"), want)]
     if not servers:
         wrong.append("no server to fetch a page through")
     answers = dial(args.client, args.seen, servers, lambda c: c, 25)

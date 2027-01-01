@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -21,17 +22,26 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.olcbox.app.data.identity.DeviceIdentityProvider
 import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.sets.EngineSetsConverter
+import org.olcbox.app.data.sets.FileProviderSetsStore
+import org.olcbox.app.data.sets.ListGroupsKeeper
+import org.olcbox.app.data.sets.ListSetsKeeper
+import org.olcbox.app.data.sets.SetsConverter
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreRegistry
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.vpn.desktop.engine.LineRequest
 import org.olcbox.app.vpn.desktop.engine.host.HostSession
 import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -45,7 +55,11 @@ import kotlin.test.assertTrue
  * a person does ([LocationsRepositoryImpl.importReport], over the app's own HTTP
  * client), and writes down what the app made of it into `build/panels/seen.json`,
  * with the config the core would be started from for every server beside it,
- * `<n>.core.json`. Whether that is what the panel was told, and whether a page
+ * `<n>.core.json`. For a list that goes by its rules it writes the groups too,
+ * what was left out, and the one config of the whole session in `g<n>/`, where
+ * the list's sets are put: downloaded by the app's keeper, and made into a file
+ * by the program `GHOSTLANE_SETS_ENGINE` names (without it their rules are
+ * missing from the session). Whether that is what the panel was told, and whether a page
  * comes through each server, is the driver's to say.
  *
  * Where no driver wrote a lab (every other Gradle run) only the writer is
@@ -69,14 +83,28 @@ class LivePanelsTest {
     private val login = SocksLogin("panels-lab", "0123456789abcdef0123456789abcdef")
 
     /** Adds the list at [address] from [device] and tells what came of it; the configs go to [out], numbered from [first]. */
-    private suspend fun read(address: String, device: String, client: HttpClient, out: File, first: Int): JsonObject {
+    private suspend fun read(address: String, device: String, client: HttpClient, out: File, first: Int): JsonObject =
+        read(address, device, client, out, first) { runCatching { InetAddress.getByName(it).hostAddress }.getOrNull() }
+
+    private suspend fun read(
+        address: String,
+        device: String,
+        client: HttpClient,
+        out: File,
+        first: Int,
+        lookup: (String) -> String?,
+    ): JsonObject {
         val source = Source()
-        val repository = LocationsRepositoryImpl(source, client, Identity(device))
+        val folder = File(out, "g$first")
+        val store = FileProviderSetsStore(File(folder, "kept"), folder)
+        val repository = LocationsRepositoryImpl(source, client, Identity(device), listGroups = ListGroupsKeeper(store))
         val report = repository.importReport(address)
         val bundle = source.stored
         val refused = bundle?.refusedLists.orEmpty().firstOrNull()
         val servers = bundle?.locations.orEmpty().mapIndexed { index, server -> read(server, out, first + index) }
         val said = bundle?.locations.orEmpty().firstNotNullOfOrNull { it.metadata?.subscription } ?: refused?.subscription
+        val launch = bundle?.let { repository.groupsLaunch(it) }
+        val session = launch?.let { session(it, store, out, first, first + servers.size, lookup) }
         return buildJsonObject {
             put("imported", report.imported)
             put("failure", report.failure?.let { "${it.error::class.simpleName} ${it.statusCode ?: ""}".trim() })
@@ -97,7 +125,80 @@ class LivePanelsTest {
                 put("announce", said?.announce)
             }
             put("servers", JsonArray(servers))
+            if (launch != null) {
+                put("groups", groups(launch))
+                put("groupsLeftOut", counts(launch.groups.leftOut))
+                session?.let { put("session", it) }
+            }
         }
+    }
+
+    private fun groups(launch: GroupsLaunch) = buildJsonArray {
+        for (group in launch.groups.groups) {
+            addJsonObject {
+                put("name", group.name)
+                put("kind", group.kind.name)
+                put("members", buildJsonArray {
+                    for (member in group.members) {
+                        addJsonObject {
+                            put("to", when (member) {
+                                is GroupTarget.Server -> "server"
+                                is GroupTarget.Group -> "group"
+                                is GroupTarget.Direct -> "direct"
+                                is GroupTarget.Block -> "block"
+                            })
+                            put("name", member.name)
+                        }
+                    }
+                })
+            }
+        }
+    }
+
+    private fun counts(of: Map<String, Int>) = JsonObject(of.mapValues { JsonPrimitive(it.value) })
+
+    /**
+     * The config the desktop app starts its engine with for the whole list, written to `g<first>/<number>.core.json`.
+     * The core asks for its servers' names itself and the lab's are known to this machine alone, so they are
+     * written into the config's `dns.hosts`.
+     */
+    private suspend fun session(
+        launch: GroupsLaunch,
+        store: FileProviderSetsStore,
+        out: File,
+        first: Int,
+        number: Int,
+        lookup: (String) -> String?,
+    ): JsonObject {
+        val engine = System.getenv("GHOSTLANE_SETS_ENGINE")?.takeIf { File(it).canExecute() }
+        val converter = engine?.let { path -> EngineSetsConverter { Path.of(path) } } ?: SetsConverter { false }
+        val keeper = ListSetsKeeper(store, converter)
+        keeper.keep(launch.url, launch.groups)
+        val ready = keeper.ready(launch.url, launch.groups)
+        val port = FIRST_PORT + number
+        return runCatching {
+            val spec = launch.servers.values.first()
+            val request = LineRequest(
+                spec = spec, kind = "", port = port, routing = Routing.Global, verboseLogs = false, login = login,
+                serverResolver = null, autoDetectInterface = false, bindInterface = null, anotherPort = { it + 1 },
+                groups = launch.with(ready),
+            )
+            val line = HostSession.line(request, { host, _, _ -> InetAddress.getByName(host).hostAddress }) { null }
+            val hosts = launch.servers.values.map { it.host }.distinct().mapNotNull { host ->
+                lookup(host)?.takeIf { it != host }?.let { host to JsonPrimitive(it) }
+            }.toMap()
+            val config = Json.parseToJsonElement(line.core).jsonObject
+            val dns = JsonObject(config.getValue("dns").jsonObject + ("hosts" to JsonObject(hosts)))
+            File(out, "g$first").mkdirs()
+            File(out, "g$first/$number.core.json").writeText(JsonObject(config + ("dns" to dns)).toString())
+            buildJsonObject {
+                put("config", "g$first/$number.core.json")
+                put("port", port)
+                put("converter", engine != null)
+                put("sets", ready.sets.size)
+                put("leftOut", counts(requireNotNull(line.groups).leftOut))
+            }
+        }.getOrElse { buildJsonObject { put("refusal", it.message) } }
     }
 
     /** What the desktop app starts its engine with for [server], a name of the server's resolved as the app resolves it. */
@@ -143,7 +244,7 @@ class LivePanelsTest {
             for (panel in Json.parseToJsonElement(lab.readText()).jsonObject.getValue("panels").jsonArray) {
                 for (list in panel.jsonObject.getValue("lists").jsonArray) {
                     val read = read(list.text("add"), list.text("device"), client, LAB, number)
-                    number += read.getValue("servers").jsonArray.size
+                    number += read.getValue("servers").jsonArray.size + if ("session" in read) 1 else 0
                     addJsonObject {
                         put("panel", panel.text("panel"))
                         put("list", list.text("id"))
@@ -183,6 +284,35 @@ class LivePanelsTest {
         assertEquals("1", read.getValue("leftOut").text("notSupported"))
         assertEquals("Lab", read.getValue("says").text("name"))
         assertEquals("1830297600", read.getValue("says").text("expires"))
+        assertTrue(out.deleteRecursively())
+    }
+
+    @Test
+    fun aListThatGoesByItsRulesIsWrittenWithItsGroupsAndItsSession() = runBlocking {
+        val list = """
+            proxies:
+              - {name: "One", type: trojan, server: 203.0.113.9, port: 443, password: made-up}
+              - {name: "Two", type: trojan, server: 203.0.113.10, port: 443, password: made-up, sni: b.example}
+            proxy-groups:
+              - {name: Main, type: select, proxies: [Fast, DIRECT]}
+              - {name: Fast, type: url-test, proxies: [One, Two]}
+            rules:
+              - DOMAIN-SUFFIX,video.example.com,Fast
+              - MATCH,Main
+        """.trimIndent()
+        val out = Files.createTempDirectory("live-panels").toFile().also { it.deleteOnExit() }
+        val engine = MockEngine { respond(list, HttpStatusCode.OK) }
+        // A made-up address for each, so the names the config is to know are known.
+        val read = read("https://panel.example/sub/lab?format=clash", "phone", HttpClient(engine), out, 3) { "198.51.100.1" }
+        val groups = read.getValue("groups").jsonArray
+        assertEquals(listOf("Main", "Fast"), groups.map { it.text("name") })
+        assertEquals("FASTEST", groups[1].text("kind"))
+        val session = read.getValue("session").jsonObject
+        assertEquals(null, session["refusal"])
+        assertEquals("g3/5.core.json", session.text("config"))
+        assertEquals(FIRST_PORT + 5, session.getValue("port").jsonPrimitive.int)
+        val config = Json.parseToJsonElement(File(out, "g3/5.core.json").readText()).jsonObject
+        assertEquals(setOf("203.0.113.9", "203.0.113.10"), config.getValue("dns").jsonObject.getValue("hosts").jsonObject.keys)
         assertTrue(out.deleteRecursively())
     }
 
