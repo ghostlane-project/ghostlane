@@ -197,6 +197,7 @@ test('the method the page states is the one the scripts and docs/speed.md state'
   assert.ok(docs.includes(`${METHOD.limit} MB`));
   assert.ok(table.includes(`${METHOD.sites} million sites`));
   assert.equal(commandsOf(docs).length, 3);
+  assert.ok(docs.replace(/\s+/g, ' ').includes(`(Up to ${METHOD.apart} the server was on the same network`));
 });
 
 test('the engines\' colours keep 3:1 to their ground, and the page uses the pictures\' colours', () => {

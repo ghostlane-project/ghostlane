@@ -6,6 +6,7 @@ import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import site from '../data/site.json';
+import { TITLES, number } from '../speed-shared.mjs';
 
 const RELEASES = 'https://github.com/ghostlane-project/ghostlane/releases';
 const FILE = `${RELEASES}/latest/download/`;
@@ -44,6 +45,15 @@ const WORDS = {
       ['providers', 'Providers', 'The button on your page, what the app reads from your list, and limits.'],
       ['dev', 'Developers', 'Build the app from source, and how its parts fit together.'],
     ],
+    speed: {
+      head: 'Measured',
+      lists: (m) => `MB of memory with a list of ${m.sites} million sites`,
+      open: (m) => `MB of memory with ${m.connections} connections open`,
+      many: () => 'Gbit/s in eight downloads at once',
+      best: (engine, value) => `the best of the other engines: ${value}, ${engine}`,
+      where: (v) => `Ghostlane ${v}, its engine on Linux.`,
+      more: 'All the benchmarks',
+    },
     faq: 'Questions and answers',
     questions: [
       ['Where do I get servers?', 'From a provider. The app has no servers of its own.', '/guide/add-servers/', 'Add your servers'],
@@ -89,6 +99,15 @@ const WORDS = {
       ['providers', 'Продавцам', 'Кнопка на вашей странице, что приложение читает из списка, лимиты.'],
       ['dev', 'Разработчикам', 'Как собрать приложение из исходного кода. Страницы на английском.'],
     ],
+    speed: {
+      head: 'Замеры',
+      lists: (m) => `МБ памяти со списком из ${number(m.sites, 'ru')} миллиона сайтов`,
+      open: (m) => `МБ памяти при ${m.connections} открытых соединениях`,
+      many: () => 'Гбит/с в восьми загрузках сразу',
+      best: (engine, value) => `лучший из других движков: ${value}, ${engine}`,
+      where: (v) => `Ghostlane ${v}, его движок на Linux.`,
+      more: 'Все замеры',
+    },
     faq: 'Вопросы и ответы',
     questions: [
       ['Где взять серверы?', 'У провайдера. Своих серверов у приложения нет.', '/guide/add-servers/', 'Добавить серверы'],
@@ -134,6 +153,15 @@ const WORDS = {
       ['providers', 'ارائه‌دهندگان', 'دکمهٔ صفحهٔ شما، آنچه برنامه از فهرست می‌خواند و محدودیت‌ها. صفحه‌ها انگلیسی‌اند.'],
       ['dev', 'توسعه‌دهندگان', 'ساختن برنامه از کد منبع. صفحه‌ها انگلیسی‌اند.'],
     ],
+    speed: {
+      head: 'اندازه‌گیری‌ها',
+      lists: (m) => `مگابایت حافظه با فهرست ${m.sites} میلیون سایت`,
+      open: (m) => `مگابایت حافظه با ${m.connections} اتصال باز`,
+      many: () => 'Gbit/s در هشت دانلود هم‌زمان',
+      best: (engine, value) => `بهترین موتور دیگر: ${value}، ‏${engine}`,
+      where: (v) => `Ghostlane ${v}، موتور آن روی Linux.`,
+      more: 'همهٔ بنچمارک‌ها',
+    },
     faq: 'پرسش و پاسخ',
     questions: [
       ['سرور را از کجا بیاورم؟', 'از یک ارائه‌دهنده. برنامه سرور خودش را ندارد.', '/guide/add-servers/', 'افزودن سرورها'],
@@ -231,6 +259,22 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        {site.links.benchmarks && site.speed && (
+          <section className="container">
+            <h2 className="gl-label">{words.speed.head}</h2>
+            <ul className="gl-speed">
+              {Object.entries(site.speed.figures).filter(([, figure]) => figure).map(([name, figure]) => (
+                <li key={name}>
+                  <strong dir="ltr">{number(figure.ours, currentLocale)}</strong>
+                  <p>{words.speed[name](site.speed.method)}</p>
+                  <p>{words.speed.best(TITLES[figure.engine], number(figure.best, currentLocale))}</p>
+                </li>
+              ))}
+            </ul>
+            <p>{words.speed.where(site.speed.version)} <Link to={site.links.benchmarks}>{words.speed.more}</Link></p>
+          </section>
+        )}
 
         <section className="container">
           <h2 className="gl-label">{words.gets}</h2>

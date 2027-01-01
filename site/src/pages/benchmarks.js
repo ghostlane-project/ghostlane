@@ -1,0 +1,670 @@
+// The measurements of the releases: /benchmarks/, /ru/benchmarks/ and
+// /fa/benchmarks/. Every number comes from data/speed.json (scripts/speed.mjs),
+// the points of the charts from static/benchmarks/data. Without scripts the
+// headline, the figures, the bars and the map are on the page.
+import React, { useEffect, useState } from 'react';
+import Layout from '@theme/Layout';
+import Link from '@docusaurus/Link';
+import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
+import speed from '../data/speed.json';
+import { FOUR, PROTOCOLS, TITLES, number, times, upTo } from '../speed-shared.mjs';
+import { HistoryChart, Legend, LoadChart, ProtocolCharts } from '../components/SpeedCharts';
+
+const REPO = 'https://github.com/ghostlane-project/ghostlane';
+
+// What these measurements do not show. A point goes on the day it is measured.
+const NOT_SHOWN = [
+  {
+    id: 'apps',
+    en: 'Engines are compared, not whole apps: no interface and no system VPN of a phone is in the numbers.',
+    ru: 'Сравниваются движки, а не приложения целиком: интерфейса и системного VPN телефона в цифрах нет.',
+    fa: 'موتورها مقایسه می‌شوند، نه برنامه‌ها: رابط کاربری و VPN سیستمی گوشی در این اعداد نیست.',
+  },
+  {
+    id: 'systems',
+    en: 'The builds are for Linux on x86-64, measured on GitHub’s machines.',
+    ru: 'Сборки для Linux x86-64, замеры на машинах GitHub.',
+    fa: 'نسخه‌ها برای Linux x86-64 ساخته شده‌اند و روی ماشین‌های GitHub اندازه‌گیری می‌شوند.',
+  },
+  {
+    id: 'threads',
+    en: 'An engine has one processor thread, so how well it uses many at once is not measured.',
+    ru: 'У движка один поток процессора, поэтому работа сразу на многих потоках не измеряется.',
+    fa: 'هر موتور یک رشتهٔ پردازنده دارد، پس استفادهٔ هم‌زمان از چند رشته اندازه‌گیری نمی‌شود.',
+  },
+  {
+    id: 'cable',
+    en: 'The cable between engine and server has no delay and no loss, as no real line does.',
+    ru: 'Кабель между движком и сервером без задержки и потерь, каких на настоящей линии не бывает.',
+    fa: 'کابل میان موتور و سرور تأخیر و اتلاف ندارد و هیچ خط واقعی‌ای این‌طور نیست.',
+  },
+  {
+    id: 'packets',
+    en: 'Small packets of calls and games are not measured.',
+    ru: 'Мелкие пакеты звонков и игр не измеряются.',
+    fa: 'بسته‌های کوچک تماس‌ها و بازی‌ها اندازه‌گیری نمی‌شوند.',
+  },
+  {
+    id: 'opening',
+    en: 'How many new connections a second an engine opens is not measured.',
+    ru: 'Сколько новых соединений в секунду открывает движок, не измеряется.',
+    fa: 'این‌که موتور در هر ثانیه چند اتصال تازه باز می‌کند اندازه‌گیری نمی‌شود.',
+  },
+  {
+    id: 'hours',
+    en: 'A run of many hours is not measured.',
+    ru: 'Работа в течение многих часов не измеряется.',
+    fa: 'کارکرد چندساعته اندازه‌گیری نمی‌شود.',
+  },
+  {
+    id: 'battery',
+    en: 'Battery was not measured.',
+    ru: 'Расход батареи не измерялся.',
+    fa: 'مصرف باتری اندازه‌گیری نشده است.',
+  },
+];
+
+const plural = (n, one, many) => (n % 10 === 1 && n % 100 !== 11 ? one : many);
+
+const WORDS = {
+  en: {
+    title: 'Benchmarks: Ghostlane beside other engines',
+    description: 'Open measurements of memory, memory under load and speed of the Ghostlane engine beside sing-box, Xray-core and mihomo, with the scripts to repeat them.',
+    kicker: 'Benchmarks',
+    headline: (c) => `Ahead in ${c.ahead} comparisons of ${c.total}, level in ${c.level}, behind in ${c.behind || 'none'}`,
+    lead: 'An engine is the part of an app that carries the traffic. These are open measurements, and each of them can be repeated.',
+    repeatLink: 'How to repeat them',
+    measured: (v, e) => `Ghostlane ${v} beside ${e}.`,
+    before: (v) => `Ghostlane ${v}`,
+    memory: 'Memory: large lists of sites',
+    memoryLead: (sites) => `A VPN app can be given lists of sites that go past the tunnel. A list of ${sites} million sites is the largest in the public routing lists many people load.`,
+    starting: 'While the list loads, MB',
+    rest: 'With the list loaded, MB',
+    limit: (mb) => `${mb} MB: about as much as iOS leaves a VPN’s tunnel before it ends it`,
+    notPhone: 'Measured on Linux with the same list for every engine, not on an iPhone.',
+    load: 'Memory under load',
+    loadLead: 'Memory over the whole run: rest, one download, one upload, eight downloads at once, rest again.',
+    open: (n) => `Memory while ${n} connections are open`,
+    peakOver: (name) => `Highest point over the load, ${name}`,
+    peakOpen: (n) => `Highest point with ${n} connections`,
+    protocol: 'Protocol',
+    speed: 'Speed, and what it is for',
+    one: 'One download, Gbit/s',
+    eight: 'Eight downloads at once, Gbit/s',
+    page: (kb) => `A ${kb} KB page beside them, ms`,
+    speedLead: 'Nobody has such a line at home. What such a number says is how little the engine works for each byte.',
+    speedWhy: 'Less work is a battery that lasts longer, a phone that stays cool, a small router that keeps up with the line, and a page that opens at once while something downloads.',
+    cpu: 'Processor time for 1 GB down, seconds (less is better)',
+    wait: (kb) => `Wait for a ${kb} KB page beside eight downloads, ms (less is better)`,
+    every: 'Every protocol',
+    everyLead: 'How many times better Ghostlane is than the best of the other three in each number. A number in a cell opens its charts. ▼ marks where another is ahead.',
+    mapCaption: (v) => `Map of protocols and numbers, Ghostlane ${v}`,
+    ahead: 'ahead',
+    level: 'level',
+    behind: 'behind',
+    against: (name) => `against ${name}`,
+    numbers: {
+      down: 'One download', up: 'Upload', many: 'Eight downloads', page: 'Page beside', start: 'Start',
+      down_cpu: 'Processor: down', up_cpu: 'Processor: up', many_cpu: 'Processor: eight', mem: 'Memory under load', open: 'Memory, {n} connections', many_wait: 'Longest pause',
+    },
+    long: {
+      down: 'One download, Gbit/s', up: 'Upload, Gbit/s', many: 'Eight downloads at once, Gbit/s', page: 'A page beside eight downloads, ms', start: 'Start to the first byte, ms',
+      down_cpu: 'Processor time for 1 GB down, seconds', up_cpu: 'Processor time for 1 GB up, seconds', many_cpu: 'Processor time for 1 GB in eight downloads, seconds',
+      rest: 'Memory at rest, MB', mem: 'Memory with eight downloads, MB', open: 'Memory with {n} connections open, MB', starting: 'Memory while it starts, MB', many_wait: 'Longest pause of eight downloads, ms',
+      listsMem: 'Memory with the large list loaded, MB', listsStart: 'Start to the first byte with that list, ms', listsStarting: 'Memory while that list loads, MB',
+    },
+    notes: { vpn: 'VPN mode', plain: 'not HTTPS inside', relay: 'through a TURN relay', olcrtc: 'inside a video call', lists: 'with the large list' },
+    charts: 'Charts over time',
+    chartsLead: 'Every engine twice for each protocol. Point at a chart, or focus it and use the arrow keys.',
+    engines: 'Engines',
+    loading: 'Loading the points…',
+    failed: 'The points did not load. Reload the page.',
+    units: { s: 's', start: 'start', gbit: 'Gbit/s', ms: 'ms', mb: 'MB', cpu: 's for 1 GB' },
+    history: 'Version by version',
+    historyLead: 'Each release beside the best other engine of the same run, since the machines differ from run to run. Above the middle line Ghostlane is ahead. The tip has the numbers themselves.',
+    historyBreak: (v) => `Up to ${v} the server stood on the same network as the engine, so do not hold a number of then against one of now.`,
+    level1: 'level',
+    historyOf: (name, what) => `${name}, ${what}, by release`,
+    largeList: 'Memory with the large list',
+    others: 'Where others are ahead',
+    none: 'Nobody was ahead in this measurement.',
+    otherLine: (line, what, engine, theirs, ours, v) => `${line}, ${what}: ${engine} ${theirs}, Ghostlane ${ours} (measured for ${v}).`,
+    all: (v) => `Every number of the release’s table, ${v}`,
+    allLead: 'Every number of the table is here, those where another engine is ahead too. No row is hidden.',
+    not: 'What this does not show',
+    notEnd: 'What is missing here comes into the measurement whoever it favours. What would be unfair to another engine is a mistake to report:',
+    issues: 'open an issue',
+    how: 'How it is measured',
+    howPoints: (tries) => [
+      'On GitHub’s machines, the source every Ghostlane app is built from and the other engines’ own releases for Linux.',
+      'One program runs at a time and has one processor thread.',
+      'The server is the protocol’s own one, or that of the engine most people serve it with. It stands in a network of its own on the same machine, as on another computer with a cable between.',
+      'What is carried is TLS 1.3, as nearly all of a person’s traffic is.',
+      `A number of the table is the middle one of ${tries} tries.`,
+      'Memory is what the engine itself holds.',
+    ],
+    setup: 'How the others are set up',
+    setupText: 'Every engine gets the settings its own documentation gives, with nothing tuned.',
+    linesFile: 'The settings of every engine',
+    enginesFile: 'Their versions and sums',
+    repeat: 'Repeat it yourself',
+    repeatText: 'On a Linux computer with nothing else to do:',
+    noComputer: 'Without a computer: fork the repository, open Actions, choose Speed and press Run workflow. It is the same workflow, on the same kind of machine, that measures the releases.',
+    docs: 'How it is measured, in full',
+    run: 'The run these numbers are from',
+    files: 'The files themselves',
+  },
+  ru: {
+    title: 'Бенчмарки: Ghostlane рядом с другими движками',
+    description: 'Открытые замеры памяти, памяти под нагрузкой и скорости движка Ghostlane рядом с sing-box, Xray-core и mihomo, со скриптами, чтобы повторить.',
+    kicker: 'Бенчмарки',
+    headline: (c) => `Впереди в ${c.ahead} ${plural(c.ahead, 'сравнении', 'сравнениях')} из ${c.total}, наравне в ${c.level}, позади ${c.behind ? `в ${c.behind}` : 'ни в одном'}`,
+    lead: 'Движок это часть приложения, которая несёт трафик. Замеры открыты, каждый можно повторить.',
+    repeatLink: 'Как повторить',
+    measured: (v, e) => `Ghostlane ${v} рядом с ${e}.`,
+    before: (v) => `Ghostlane ${v}`,
+    memory: 'Память: большие списки сайтов',
+    memoryLead: (sites) => `VPN-приложению можно дать списки сайтов, которые идут мимо туннеля. Список из ${sites} миллиона сайтов самый большой в открытых списках маршрутизации, которые грузят многие.`,
+    starting: 'Пока список загружается, МБ',
+    rest: 'Со загруженным списком, МБ',
+    limit: (mb) => `${mb} МБ: примерно столько iOS оставляет туннелю VPN, прежде чем завершить его`,
+    notPhone: 'Измерено на Linux с одним и тем же списком для всех движков, не на iPhone.',
+    load: 'Память под нагрузкой',
+    loadLead: 'Память за весь прогон: покой, одна загрузка, отправка, восемь загрузок сразу, снова покой.',
+    open: (n) => `Память, пока открыты ${n} соединений`,
+    peakOver: (name) => `Самая высокая точка под нагрузкой, ${name}`,
+    peakOpen: (n) => `Самая высокая точка при ${n} соединениях`,
+    protocol: 'Протокол',
+    speed: 'Скорость и зачем она',
+    one: 'Одна загрузка, Гбит/с',
+    eight: 'Восемь загрузок сразу, Гбит/с',
+    page: (kb) => `Страница в ${kb} КБ рядом с ними, мс`,
+    speedLead: 'Такой линии дома нет ни у кого. Такое число говорит о том, как мало движок работает на каждый байт.',
+    speedWhy: 'Меньше работы: батарея держит дольше, телефон не греется, маленький роутер успевает за линией, а страница открывается сразу, пока что-то качается.',
+    cpu: 'Время процессора на 1 ГБ загрузки, секунды (меньше лучше)',
+    wait: (kb) => `Ожидание страницы в ${kb} КБ рядом с восемью загрузками, мс (меньше лучше)`,
+    every: 'Каждый протокол',
+    everyLead: 'Во сколько раз Ghostlane лучше самого сильного из трёх других в каждой цифре. Число в клетке открывает графики. Знак ▼ там, где впереди другой.',
+    mapCaption: (v) => `Карта протоколов и цифр, Ghostlane ${v}`,
+    ahead: 'впереди',
+    level: 'наравне',
+    behind: 'позади',
+    against: (name) => `против ${name}`,
+    numbers: {
+      down: 'Одна загрузка', up: 'Отправка', many: 'Восемь загрузок', page: 'Страница', start: 'Запуск',
+      down_cpu: 'Процессор: загрузка', up_cpu: 'Процессор: отправка', many_cpu: 'Процессор: восемь', mem: 'Память под нагрузкой', open: 'Память, {n} соединений', many_wait: 'Самая долгая пауза',
+    },
+    long: {
+      down: 'Одна загрузка, Гбит/с', up: 'Отправка, Гбит/с', many: 'Восемь загрузок сразу, Гбит/с', page: 'Страница рядом с восемью загрузками, мс', start: 'От запуска до первого байта, мс',
+      down_cpu: 'Процессор на 1 ГБ загрузки, секунды', up_cpu: 'Процессор на 1 ГБ отправки, секунды', many_cpu: 'Процессор на 1 ГБ в восьми загрузках, секунды',
+      rest: 'Память в покое, МБ', mem: 'Память при восьми загрузках, МБ', open: 'Память при {n} соединениях, МБ', starting: 'Память при запуске, МБ', many_wait: 'Самая долгая пауза восьми загрузок, мс',
+      listsMem: 'Память с большим списком, МБ', listsStart: 'От запуска до первого байта с этим списком, мс', listsStarting: 'Память, пока этот список загружается, МБ',
+    },
+    notes: { vpn: 'VPN-режим', plain: 'внутри не HTTPS', relay: 'через реле TURN', olcrtc: 'внутри видеозвонка', lists: 'с большим списком' },
+    charts: 'Графики по времени',
+    chartsLead: 'Каждый движок по два раза на каждом протоколе. Наведите на график или перейдите к нему клавишей Tab и двигайтесь стрелками.',
+    engines: 'Движки',
+    loading: 'Загружаю точки…',
+    failed: 'Точки не загрузились. Обновите страницу.',
+    units: { s: 'с', start: 'запуск', gbit: 'Гбит/с', ms: 'мс', mb: 'МБ', cpu: 'с на 1 ГБ' },
+    history: 'Версия за версией',
+    historyLead: 'Каждый выпуск рядом с самым сильным другим движком того же прогона, потому что машины от прогона к прогону разные. Выше средней линии Ghostlane впереди. Сами числа в подсказке.',
+    historyBreak: (v) => `До ${v} включительно сервер стоял в той же сети, что и движок, поэтому числа тех выпусков не сравнивайте с нынешними.`,
+    level1: 'наравне',
+    historyOf: (name, what) => `${name}, ${what}, по выпускам`,
+    largeList: 'Память с большим списком',
+    others: 'Где впереди другие',
+    none: 'В этом замере впереди не был никто.',
+    otherLine: (line, what, engine, theirs, ours, v) => `${line}, ${what}: ${engine} ${theirs}, Ghostlane ${ours} (замер для ${v}).`,
+    all: (v) => `Все цифры таблицы выпуска ${v}`,
+    allLead: 'Здесь каждая цифра таблицы, в том числе там, где впереди другой движок. Ни одна строка не скрыта.',
+    not: 'Чего эти замеры не показывают',
+    notEnd: 'Чего здесь не хватает, то войдёт в замеры, в чью бы пользу оно ни оказалось. Что несправедливо к другому движку, это ошибка, о которой стоит сообщить:',
+    issues: 'создать issue',
+    how: 'Как измеряется',
+    howPoints: (tries) => [
+      'На машинах GitHub: исходный код, из которого собирается каждое приложение Ghostlane, и выпуски других движков для Linux.',
+      'Работает одна программа за раз, и у неё один поток процессора.',
+      'Сервер свой у протокола или тот, с которым его чаще всего ставят. Он в отдельной сети на той же машине, как на другом компьютере через кабель.',
+      'Несётся TLS 1.3, как почти весь трафик человека.',
+      `Число в таблице это середина из ${tries} попыток.`,
+      'Память это то, что держит сам движок.',
+    ],
+    setup: 'Как настроены другие',
+    setupText: 'Каждый движок получает настройки из собственной документации, без подкручивания.',
+    linesFile: 'Настройки каждого движка',
+    enginesFile: 'Их версии и контрольные суммы',
+    repeat: 'Повторите сами',
+    repeatText: 'На компьютере с Linux, где больше ничего не работает:',
+    noComputer: 'Без компьютера: сделайте fork репозитория, откройте Actions, выберите Speed и нажмите Run workflow. Это тот же workflow, на такой же машине, что измеряет выпуски.',
+    docs: 'Как измеряется, полностью (на английском)',
+    run: 'Прогон, из которого эти числа',
+    files: 'Сами файлы',
+  },
+  fa: {
+    title: 'بنچمارک‌ها: Ghostlane در کنار موتورهای دیگر',
+    description: 'اندازه‌گیری‌های باز حافظه، حافظه زیر بار و سرعت موتور Ghostlane در کنار sing-box، ‏Xray-core و mihomo، همراه اسکریپت‌ها برای تکرار.',
+    kicker: 'بنچمارک‌ها',
+    headline: (c) => `جلوتر در ${c.ahead} مقایسه از ${c.total}، برابر در ${c.level} مقایسه و ${c.behind ? `عقب‌تر در ${c.behind}` : 'در هیچ‌کدام عقب‌تر نیست'}`,
+    lead: 'موتور بخشی از برنامه است که ترافیک را جابه‌جا می‌کند. این اندازه‌گیری‌ها باز هستند و می‌توانید هر کدام را خودتان تکرار کنید.',
+    repeatLink: 'روش تکرار',
+    measured: (v, e) => `Ghostlane ${v} در کنار ${e}.`,
+    before: (v) => `Ghostlane ${v}`,
+    memory: 'حافظه: فهرست‌های بزرگ سایت',
+    memoryLead: (sites) => `می‌شود به برنامهٔ VPN فهرست سایت‌هایی داد که از تونل رد نشوند. فهرست ${sites} میلیون سایت بزرگ‌ترین فهرست در مجموعه‌های مسیریابی عمومی است که بسیاری بارگذاری می‌کنند.`,
+    starting: 'هنگام بارگذاری فهرست، مگابایت',
+    rest: 'با فهرست بارگذاری‌شده، مگابایت',
+    limit: (mb) => `${mb} مگابایت: تقریباً همان‌قدر که iOS به تونل VPN می‌دهد و پس از آن می‌بنددش`,
+    notPhone: 'روی Linux و با همان یک فهرست برای همهٔ موتورها اندازه‌گیری شده، نه روی آیفون.',
+    load: 'حافظه زیر بار',
+    loadLead: 'حافظه در تمام اجرا: استراحت، یک دانلود، یک آپلود، هشت دانلود هم‌زمان و دوباره استراحت.',
+    open: (n) => `حافظه وقتی ${n} اتصال باز است`,
+    peakOver: (name) => `بالاترین نقطه زیر بار، ${name}`,
+    peakOpen: (n) => `بالاترین نقطه با ${n} اتصال`,
+    protocol: 'پروتکل',
+    speed: 'سرعت و فایدهٔ آن',
+    one: 'یک دانلود، Gbit/s',
+    eight: 'هشت دانلود هم‌زمان، Gbit/s',
+    page: (kb) => `صفحهٔ ${kb} کیلوبایتی در کنار آن‌ها، ms`,
+    speedLead: 'هیچ‌کس در خانه چنین خطی ندارد. چنین عددی نشان می‌دهد موتور برای هر بایت چقدر کم کار می‌کند.',
+    speedWhy: 'کار کمتر یعنی باتری بیشتر دوام می‌آورد، گوشی داغ نمی‌شود، روتر کوچک از پس خط برمی‌آید و وقتی چیزی دانلود می‌شود صفحه همان لحظه باز می‌شود.',
+    cpu: 'زمان پردازنده برای دانلود 1 گیگابایت، ثانیه (کمتر بهتر)',
+    wait: (kb) => `انتظار برای صفحهٔ ${kb} کیلوبایتی در کنار هشت دانلود، ms (کمتر بهتر)`,
+    every: 'همهٔ پروتکل‌ها',
+    everyLead: 'Ghostlane در هر عدد چند برابر بهتر از قوی‌ترینِ سه موتور دیگر است. زدن روی عدد، نمودارهای آن را باز می‌کند. نشان ▼ یعنی دیگری جلوتر است.',
+    mapCaption: (v) => `نقشهٔ پروتکل‌ها و اعداد، Ghostlane ${v}`,
+    ahead: 'جلوتر',
+    level: 'برابر',
+    behind: 'عقب‌تر',
+    against: (name) => `در برابر ${name}`,
+    numbers: {
+      down: 'یک دانلود', up: 'آپلود', many: 'هشت دانلود', page: 'صفحه', start: 'راه‌اندازی',
+      down_cpu: 'پردازنده: دانلود', up_cpu: 'پردازنده: آپلود', many_cpu: 'پردازنده: هشت‌تایی', mem: 'حافظه زیر بار', open: 'حافظه، {n} اتصال', many_wait: 'طولانی‌ترین مکث',
+    },
+    long: {
+      down: 'یک دانلود، Gbit/s', up: 'آپلود، Gbit/s', many: 'هشت دانلود هم‌زمان، Gbit/s', page: 'صفحه در کنار هشت دانلود، ms', start: 'از راه‌اندازی تا نخستین بایت، ms',
+      down_cpu: 'زمان پردازنده برای دانلود 1 گیگابایت، ثانیه', up_cpu: 'زمان پردازنده برای آپلود 1 گیگابایت، ثانیه', many_cpu: 'زمان پردازنده برای 1 گیگابایت در هشت دانلود، ثانیه',
+      rest: 'حافظه در حالت استراحت، مگابایت', mem: 'حافظه با هشت دانلود، مگابایت', open: 'حافظه با {n} اتصال باز، مگابایت', starting: 'حافظه هنگام راه‌اندازی، مگابایت', many_wait: 'طولانی‌ترین مکث هشت دانلود، ms',
+      listsMem: 'حافظه با فهرست بزرگ، مگابایت', listsStart: 'از راه‌اندازی تا نخستین بایت با آن فهرست، ms', listsStarting: 'حافظه هنگام بارگذاری آن فهرست، مگابایت',
+    },
+    notes: { vpn: 'حالت VPN', plain: 'بدون HTTPS در داخل', relay: 'از رلهٔ TURN', olcrtc: 'داخل تماس تصویری', lists: 'با فهرست بزرگ' },
+    charts: 'نمودارها در طول زمان',
+    chartsLead: 'هر موتور روی هر پروتکل دو بار اجرا می‌شود. نشانگر را روی نمودار ببرید یا با Tab به آن بروید و با کلیدهای جهت حرکت کنید.',
+    engines: 'موتورها',
+    loading: 'در حال دریافت نقطه‌ها…',
+    failed: 'نقطه‌ها دریافت نشدند. صفحه را دوباره بارگذاری کنید.',
+    units: { s: 's', start: 'اجرای', gbit: 'Gbit/s', ms: 'ms', mb: 'MB', cpu: 's/GB' },
+    history: 'نسخه به نسخه',
+    historyLead: 'هر انتشار در کنار قوی‌ترین موتور دیگرِ همان اجرا آمده، چون ماشین‌ها از اجرایی به اجرای دیگر فرق دارند. بالای خط میانی یعنی Ghostlane جلوتر است. خود اعداد در راهنمای شناور هستند.',
+    historyBreak: (v) => `تا ${v} سرور در همان شبکهٔ موتور بود، پس اعداد آن زمان را با اعداد امروز مقایسه نکنید.`,
+    level1: 'برابر',
+    historyOf: (name, what) => `${name}، ${what}، به تفکیک انتشار`,
+    largeList: 'حافظه با فهرست بزرگ',
+    others: 'جاهایی که دیگران جلوترند',
+    none: 'در این اندازه‌گیری هیچ‌کس جلوتر نبود.',
+    otherLine: (line, what, engine, theirs, ours, v) => `${line}، ${what}: ‏${engine} ${theirs}، ‏Ghostlane ${ours} (اندازه‌گیری برای ${v}).`,
+    all: (v) => `همهٔ اعداد جدول انتشار ${v}`,
+    allLead: 'همهٔ اعداد جدول اینجاست، حتی آن‌هایی که موتور دیگری جلوتر است. هیچ ردیفی پنهان نشده.',
+    not: 'آنچه این اندازه‌گیری‌ها نشان نمی‌دهند',
+    notEnd: 'آنچه اینجا کم است، به سود هر کس که باشد، به اندازه‌گیری‌ها اضافه می‌شود. اگر چیزی در حق موتور دیگری بی‌انصافی است، اشتباه است و گزارشش کنید:',
+    issues: 'ثبت issue',
+    how: 'چطور اندازه‌گیری می‌شود',
+    howPoints: (tries) => [
+      'روی ماشین‌های GitHub: کد منبعی که همهٔ برنامه‌های Ghostlane از آن ساخته می‌شوند و نسخه‌های رسمی Linux موتورهای دیگر.',
+      'در هر لحظه یک برنامه اجرا می‌شود و یک رشتهٔ پردازنده دارد.',
+      'سرور همان سرورِ خودِ پروتکل است یا سرور موتوری که بیشتر مردم با آن راهش می‌اندازند. در شبکهٔ جداگانه‌ای روی همان ماشین است، مثل کامپیوتر دیگری با یک کابل در میان.',
+      'آنچه جابه‌جا می‌شود TLS 1.3 است، مثل تقریباً همهٔ ترافیک یک کاربر.',
+      `هر عدد جدول، مقدار میانی از ${tries} بار اجراست.`,
+      'حافظه همان چیزی است که خودِ موتور نگه می‌دارد.',
+    ],
+    setup: 'تنظیم موتورهای دیگر',
+    setupText: 'هر موتور تنظیماتی را می‌گیرد که مستندات خودش داده، بدون هیچ دست‌کاری.',
+    linesFile: 'تنظیمات همهٔ موتورها',
+    enginesFile: 'نسخه‌ها و مجموع‌های کنترلی‌شان',
+    repeat: 'خودتان تکرار کنید',
+    repeatText: 'روی یک کامپیوتر Linux که کار دیگری ندارد:',
+    noComputer: 'بدون کامپیوتر: مخزن را fork کنید، Actions را باز کنید، Speed را انتخاب کنید و Run workflow را بزنید. همان workflow است، روی همان نوع ماشینی که انتشارها را اندازه می‌گیرد.',
+    docs: 'روش کامل اندازه‌گیری (انگلیسی)',
+    run: 'اجرایی که این اعداد از آن است',
+    files: 'خود فایل‌ها',
+  },
+};
+
+// The numbers of the method stand in the data, never in the words.
+for (const words of Object.values(WORDS)) {
+  for (const key of ['numbers', 'long']) {
+    for (const name of Object.keys(words[key])) words[key][name] = words[key][name].replace('{n}', speed.method?.connections);
+  }
+}
+
+const nameOf = (id, words) => (PROTOCOLS[id].note ? `${PROTOCOLS[id].name}, ${words.notes[PROTOCOLS[id].note]}` : PROTOCOLS[id].name);
+
+/** Horizontal bars of the four engines; `limit` draws a line across them. */
+function Bars({ title, values, lang, limit }) {
+  const engines = FOUR.filter((e) => values?.[e] !== undefined);
+  if (!engines.length) return null;
+  const most = Math.max(limit ?? 0, ...engines.map((e) => values[e])) * 1.02;
+  return (
+    <figure className="bm-bars">
+      <figcaption>{title}</figcaption>
+      <ul dir="ltr">
+        {engines.map((engine) => (
+          <li key={engine} data-engine={engine}>
+            <span>{TITLES[engine]}</span>
+            <i aria-hidden="true">
+              <b style={{ width: `${(values[engine] / most) * 100}%` }} />
+              {limit && <u style={{ left: `${(limit / most) * 100}%` }} />}
+            </i>
+            <strong>{number(values[engine], lang)}</strong>
+          </li>
+        ))}
+      </ul>
+    </figure>
+  );
+}
+
+function Figure({ title, values, lang }) {
+  if (values?.ghostlane === undefined) return null;
+  return (
+    <figure className="bm-figure">
+      <figcaption>{title}</figcaption>
+      <strong dir="ltr">{number(values.ghostlane, lang)}</strong>
+      <ul dir="ltr">
+        {FOUR.slice(1).filter((e) => values[e] !== undefined).map((e) => <li key={e}>{TITLES[e]} {number(values[e], lang)}</li>)}
+      </ul>
+    </figure>
+  );
+}
+
+/** A number of protocols by numbers: how many times better than the best of the others. */
+function Map({ rows, version, words, lang, onPick }) {
+  const columns = ['down', 'up', 'many', 'page', 'start', 'down_cpu', 'up_cpu', 'many_cpu', 'mem', 'open', 'many_wait']
+    .filter((c) => rows.some((r) => r.cells[c]));
+  return (
+    <div className="bm-scroll" tabIndex={0} role="region" aria-label={words.mapCaption(version)}>
+      <table className="bm-map">
+        <caption className="bm-sr">{words.mapCaption(version)}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{words.protocol}</th>
+            {columns.map((c) => <th key={c} scope="col">{words.numbers[c]}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <th scope="row">{nameOf(row.id, words)}</th>
+              {columns.map((column) => {
+                const cell = row.cells[column];
+                if (!cell) return <td key={column}><span>–</span></td>;
+                const [engine, , ratio, state] = cell.best;
+                const strong = state === 'ahead' ? Math.min(1, 0.22 + 0.28 * Math.log2(ratio)) : 0;
+                return (
+                  <td key={column}>
+                    <button
+                      type="button"
+                      className={`bm-${state}`}
+                      style={state === 'ahead' ? { '--bm-strong': `${Math.round(strong * 100)}%` } : undefined}
+                      onClick={() => onPick(row.id, column)}
+                      aria-label={`${nameOf(row.id, words)}, ${words.numbers[column]}: ${times(ratio, lang)}, ${words[state]} ${words.against(TITLES[engine])}`}
+                    >
+                      <bdi dir="ltr">{state === 'behind' ? '▼ ' : ''}{times(ratio, lang)}</bdi>
+                    </button>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const ALL = ['many', 'down', 'up', 'page', 'down_cpu', 'up_cpu', 'many_cpu', 'rest', 'mem', 'open', 'starting', 'start'];
+
+/** Every number of a release's table, for every protocol. */
+function EveryNumber({ table, words, lang }) {
+  const engines = ['ghostlane', 'singbox', 'xray', 'mihomo', 'previous'];
+  const label = (line, name) => {
+    if (line === 'lists') return words.long[{ mem: 'listsMem', start: 'listsStart', starting: 'listsStarting' }[name]] ?? words.long[name];
+    return words.long[name];
+  };
+  return (
+    <>
+      {Object.keys(PROTOCOLS).filter((line) => table.values[line]).map((line) => {
+        const rows = ALL.filter((name) => table.values[line][name]);
+        const here = engines.filter((e) => rows.some((name) => table.values[line][name][e] !== undefined));
+        return (
+          <details key={line} className="gl-question">
+            <summary>{nameOf(line, words)}</summary>
+            <div className="bm-scroll" tabIndex={0} role="region" aria-label={nameOf(line, words)}>
+              <table className="bm-every">
+                <thead>
+                  <tr>
+                    <th scope="col" />
+                    {here.map((e) => <th key={e} scope="col">{e === 'previous' ? words.before(table.engines.previous ?? '') : TITLES[e]}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((name) => (
+                    <tr key={name}>
+                      <th scope="row">{label(line, name)}</th>
+                      {here.map((e) => <td key={e}><bdi dir="ltr">{number(table.values[line][name][e], lang)}</bdi></td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        );
+      })}
+    </>
+  );
+}
+
+const HISTORY = ['many', 'down', 'up', 'down_cpu', 'mem', 'open', 'lists', 'page'];
+
+function History({ history, apart, words, lang }) {
+  const protocols = Object.keys(PROTOCOLS).filter((id) => id !== 'lists' && id !== 'reality' && history.some((h) => h.lines[id]?.many));
+  const [chosen, setChosen] = useState(protocols.includes('hysteria2') ? 'hysteria2' : protocols[0]);
+  const group = (id) => (
+    <div className="bm-grid">
+      {HISTORY.map((name) => {
+        // the large list is measured on VLESS + Reality alone
+        const line = name === 'lists' ? 'lists' : id;
+        const key = name === 'lists' ? 'mem' : name;
+        const points = history.map((h) => ({ version: h.version, ...h.lines[line]?.[key] }));
+        if (name === 'lists' && id !== 'reality') return null;
+        if (!points.some((p) => p.ratio)) return null;
+        const what = name === 'lists' ? words.largeList : words.numbers[name === 'mem' ? 'mem' : name];
+        return <HistoryChart key={name} title={what} label={words.historyOf(nameOf(id, words), what)} points={points} apart={apart} lang={lang} />;
+      })}
+    </div>
+  );
+  return (
+    <>
+      <h3>{nameOf('reality', words)}</h3>
+      {group('reality')}
+      {chosen && (
+        <>
+          <p className="bm-pick">
+            <label htmlFor="bm-history">{words.protocol}</label>
+            <select id="bm-history" value={chosen} onChange={(e) => setChosen(e.target.value)}>
+              {protocols.map((id) => <option key={id} value={id}>{nameOf(id, words)}</option>)}
+            </select>
+          </p>
+          {group(chosen)}
+        </>
+      )}
+    </>
+  );
+}
+
+export default function Benchmarks() {
+  const { i18n: { currentLocale } } = useDocusaurusContext();
+  const lang = WORDS[currentLocale] ? currentLocale : 'en';
+  const words = WORDS[lang];
+  const { table, series, method } = speed;
+  const peaksOf = (series?.peaks) ?? {};
+  const first = peaksOf.grpc ? 'grpc' : series?.protocols[0];
+  const [loadProtocol, setLoadProtocol] = useState(first);
+  const [picked, setPicked] = useState({ protocol: series?.protocols.includes('reality') ? 'reality' : series?.protocols[0], number: null });
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+  const engineList = FOUR.slice(1).map((e) => `${TITLES[e]} ${speed.engines[e] ?? ''}`.trim()).join(', ');
+  const pick = (protocol, name) => {
+    if (!series?.protocols.includes(protocol)) return;
+    setPicked({ protocol, number: name });
+    // the chart itself is there after the points are loaded
+    document.getElementById('charts')?.scrollIntoView();
+  };
+  const at = (file) => `${REPO}/blob/v${speed.version}/${file}`;
+  const reality = table?.values.reality ?? {};
+  const lists = table?.values.lists ?? {};
+  const tries = table?.tries;
+  return (
+    <Layout title={words.title} description={words.description} wrapperClassName="gl-home bm">
+      <main>
+        <section className="container">
+          <p className="gl-label">{words.kicker}</p>
+          <h1 className="bm-headline">{words.headline(speed.counts)}</h1>
+          <p className="gl-lead">{words.lead} <a href="#repeat">{words.repeatLink}</a></p>
+          <p className="bm-dim">{words.measured(speed.version, engineList)}</p>
+        </section>
+
+        {lists.starting && (
+          <section className="container">
+            <h2>{words.memory}</h2>
+            <p>{words.memoryLead(number(method.sites, lang))}</p>
+            <div className="bm-two">
+              <Bars title={words.starting} values={lists.starting} lang={lang} limit={method.limit} />
+              <Bars title={words.rest} values={lists.mem} lang={lang} limit={method.limit} />
+            </div>
+            <p className="bm-limit">{words.limit(method.limit)}</p>
+            <p className="bm-dim">{words.notPhone} Ghostlane {table.version}.</p>
+          </section>
+        )}
+
+        {series && (
+          <section className="container">
+            <h2>{words.load}</h2>
+            <p>{words.loadLead} Ghostlane {series.version}.</p>
+            <p className="bm-pick">
+              <label htmlFor="bm-load">{words.protocol}</label>
+              <select id="bm-load" value={loadProtocol} onChange={(e) => setLoadProtocol(e.target.value)}>
+                {series.protocols.map((id) => <option key={id} value={id}>{nameOf(id, words)}</option>)}
+              </select>
+            </p>
+            <div className="bm-two">
+              <Bars title={words.peakOver(nameOf(loadProtocol, words))} values={peaksOf[loadProtocol]?.g} lang={lang} />
+              <Bars title={words.peakOpen(method.connections)} values={peaksOf[loadProtocol]?.o} lang={lang} />
+            </div>
+            <Legend engines={FOUR} />
+            <div className="bm-two">
+              <LoadChart version={series.version} protocol={loadProtocol} kind="g" title={words.loadLead} words={words} lang={lang} />
+              <LoadChart version={series.version} protocol={loadProtocol} kind="o" title={words.open(method.connections)} words={words} lang={lang} />
+            </div>
+          </section>
+        )}
+
+        {reality.many && (
+          <section className="container">
+            <h2>{words.speed}</h2>
+            <p className="bm-dim">{nameOf('reality', words)}, Ghostlane {table.version}.</p>
+            <div className="bm-three">
+              <Figure title={words.one} values={reality.down} lang={lang} />
+              <Figure title={words.eight} values={reality.many} lang={lang} />
+              <Figure title={words.page(method.page)} values={reality.page} lang={lang} />
+            </div>
+            <p>{words.speedLead} {words.speedWhy}</p>
+            <div className="bm-two">
+              <Bars title={words.cpu} values={reality.down_cpu} lang={lang} />
+              <Bars title={words.wait(method.page)} values={reality.page} lang={lang} />
+            </div>
+          </section>
+        )}
+
+        <section className="container">
+          <h2>{words.every}</h2>
+          <p>{words.everyLead}</p>
+          <Map rows={speed.map} version={speed.version} words={words} lang={lang} onPick={pick} />
+          {series && hydrated && (
+            <ProtocolCharts
+              version={series.version}
+              protocols={series.protocols.map((id) => [id, nameOf(id, words)])}
+              picked={picked}
+              onProtocol={(protocol) => setPicked({ protocol, number: null })}
+              words={words}
+              lang={lang}
+              previous={series.engines.previous ? words.before(series.engines.previous) : null}
+            />
+          )}
+        </section>
+
+        {speed.history.length > 0 && (
+          <section className="container">
+            <h2>{words.history}</h2>
+            <p>{words.historyLead}</p>
+            {speed.history.some((h) => upTo(h.version, method.apart)) && <p className="bm-dim">{words.historyBreak(method.apart)}</p>}
+            <History history={speed.history} apart={method.apart} words={words} lang={lang} />
+          </section>
+        )}
+
+        <section className="container">
+          <h2>{words.others}</h2>
+          {speed.behind.length === 0 ? <p>{words.none}</p> : (
+            <ul>
+              {speed.behind.map((b) => (
+                <li key={`${b.version} ${b.line} ${b.number}`}>
+                  {words.otherLine(nameOf(b.line, words), words.numbers[b.number].toLowerCase(), TITLES[b.engine], number(b.theirs, lang), number(b.ours, lang), b.version)}
+                </li>
+              ))}
+            </ul>
+          )}
+          {table && (
+            <>
+              <h3>{words.all(table.version)}</h3>
+              <p>{words.allLead}</p>
+              <EveryNumber table={table} words={words} lang={lang} />
+            </>
+          )}
+        </section>
+
+        <section className="container">
+          <h2>{words.not}</h2>
+          <ul>
+            {NOT_SHOWN.map((point) => <li key={point.id}>{point[lang]}</li>)}
+          </ul>
+          <p>{words.notEnd} <a href={`${REPO}/issues`}>{words.issues}</a>.</p>
+        </section>
+
+        <section className="container">
+          <h2>{words.how}</h2>
+          <ul>
+            {words.howPoints(tries ?? 5).map((text) => <li key={text}>{text}</li>)}
+          </ul>
+          <h3>{words.setup}</h3>
+          <p>{words.setupText}</p>
+          <ul>
+            <li><a href={at('scripts/speed/lines.py')}>{words.linesFile}</a> <code dir="ltr">scripts/speed/lines.py</code></li>
+            <li><a href={at('scripts/speed/engines.json')}>{words.enginesFile}</a> <code dir="ltr">scripts/speed/engines.json</code></li>
+          </ul>
+          <h3 id="repeat">{words.repeat}</h3>
+          <p>{words.repeatText}</p>
+          <pre dir="ltr" tabIndex={0}><code>{speed.commands.join('\n')}</code></pre>
+          <p>{words.noComputer}</p>
+          <ul>
+            <li><a href={`${REPO}/blob/main/docs/speed.md`}>{words.docs}</a></li>
+            {speed.run && <li><a href={speed.run}>{words.run}</a></li>}
+            {!speed.run && table?.run && <li><a href={table.run}>{words.run} ({table.version})</a></li>}
+          </ul>
+          <p>{words.files}:</p>
+          <ul>
+            {speed.files.map((f) => <li key={f.url}><a href={f.url} dir="ltr">{f.version} {f.name}</a></li>)}
+          </ul>
+        </section>
+      </main>
+    </Layout>
+  );
+}

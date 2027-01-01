@@ -23,7 +23,7 @@ export const MAX_VERSIONS = 12;
 export const FILES = { table: 'ghostlane-speed-results.json', series: 'ghostlane-speed-series.json' };
 const REPO = 'https://github.com/ghostlane-project/ghostlane';
 /** What the method is, said by docs/speed.md and the scripts; speed.test.mjs holds them to it. */
-export const METHOD = { sites: 1.8, limit: 50, connections: 500, page: 64 };
+export const METHOD = { sites: 1.8, limit: 50, connections: 500, page: 64, apart: '1.0.564' };
 const MIB = 1.048576;
 // the map's number, and what the release's table calls it
 const TABLE = {
@@ -380,7 +380,7 @@ export function homeOf(data) {
     return { ours: by.ghostlane, best: by[engine], engine };
   };
   const figures = { lists: figure('lists', 'mem'), open: figure('reality', 'open'), many: figure('reality', 'many') };
-  return Object.values(figures).some(Boolean) ? { version: data.table.version, figures } : null;
+  return Object.values(figures).some(Boolean) ? { version: data.table.version, method: data.method, figures } : null;
 }
 
 /** Writes what the site is built from, below `site`. */

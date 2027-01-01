@@ -60,5 +60,8 @@ export function times(ratio, lang = 'en') {
   return `×${ratio.toLocaleString(LOCALES[lang] ?? 'en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits })}`;
 }
 
+/** Whether the release 1.0.N is `last` or older. */
+export const upTo = (version, last) => version.localeCompare(last, 'en', { numeric: true }) <= 0;
+
 /** The highest value of a list of numbers, or null. */
 export const highest = (values) => values.reduce((most, v) => (most === null || v > most ? v : most), null);

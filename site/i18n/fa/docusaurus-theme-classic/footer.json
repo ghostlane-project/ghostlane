@@ -16,5 +16,8 @@
   },
   "link.item.label.Privacy": {
     "message": "حریم خصوصی"
+  },
+  "link.item.label.Benchmarks": {
+    "message": "بنچمارک‌ها"
   }
 }
