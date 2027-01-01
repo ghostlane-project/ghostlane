@@ -16,7 +16,7 @@
 
 LK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORLD=gl-lk-world
-RUN="lk${GITHUB_RUN_ID:-$$}"
+RUN="lk53131599472"
 ASKER="${SUDO_USER:-runner}"
 in_world() { ip netns exec "$WORLD" "$@"; }
 
