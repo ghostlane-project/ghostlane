@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -72,6 +72,7 @@ jobs:
           ONLY: ${{ inputs.only }}
           TRIES: ${{ inputs.tries }}
         run: |
+          lscpu | grep 'Model name\|L2\|L3' | tee -a "$GITHUB_STEP_SUMMARY"
           sudo VARIANTS="$VARIANTS" python3 -I scripts/speed/turnlab.py measure --engines engines --ghostlane now/ghostlane-engine \
             --lines reality --only "$ONLY" --tries "$TRIES" --out results.json 2>&1 | tee numbers.txt
           grep '^reality' numbers.txt >> "$GITHUB_STEP_SUMMARY"
