@@ -19,6 +19,9 @@ import org.olcbox.app.data.model.activeListUrl
 import org.olcbox.app.data.model.goesByRules
 import org.olcbox.app.data.sets.ListGroupsKeeper
 import org.olcbox.app.data.sets.ProviderSetsStore
+import org.olcbox.app.net.core.GroupsRecord
+import org.olcbox.app.net.core.GroupsRecords
+import org.olcbox.app.net.core.GroupsSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -52,6 +55,9 @@ class ListGroupsKeepingTest {
         override suspend fun saveLocationBundle(bundle: LocationBundleV4) { stored = bundle }
         override suspend fun loadLegacyLocations(): List<Pair<String, String>> = emptyList()
         override suspend fun loadLegacyActiveLocationId(): String? = null
+        private var record: String? = null
+        override suspend fun loadSessionRecord(): String? = record
+        override suspend fun saveSessionRecord(text: String?) { record = text }
     }
 
     private class Identity : DeviceIdentityProvider {
@@ -103,6 +109,14 @@ class ListGroupsKeepingTest {
         assertNull(repo.getListGroups(address))
         assertEquals(emptyMap(), disk.files)
         assertEquals(emptyList(), source.stored!!.settings.groupChoices)
+    }
+
+    @Test fun whatIsKeptOfASessionGoesWithItsList() = runTest {
+        repo.importText(address)
+        val session = GroupsSession("", emptyMap(), emptyMap(), 0)
+        repo.keepSessionRecord(GroupsRecords.with(null, GroupsRecord(GroupsRecord.listOf(address), "c", session)))
+        repo.deleteSubscription(address)
+        assertNull(repo.sessionRecord())
     }
 
     @Test fun aListThatStopsHavingGroupsLosesItsFile() = runTest {

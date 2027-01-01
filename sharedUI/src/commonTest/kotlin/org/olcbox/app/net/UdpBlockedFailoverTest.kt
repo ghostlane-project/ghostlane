@@ -1,5 +1,8 @@
 package org.olcbox.app.net
 
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -118,5 +121,14 @@ class UdpBlockedFailoverTest {
         val failed = hysteria2("hy2", "Amsterdam · Hysteria2")
 
         assertNull(UdpBlockedFailover.tcpAlternative(failed, listOf(failed)))
+    }
+
+    @Test fun aSessionByAListsRulesIsNotAsked() {
+        val location = LocationConfig(
+            name = "h", id = "x", kind = LocationKind.Hysteria2, key = "k".repeat(64),
+            rawLink = "hysteria2://made-up@h.example.com:443#h"
+        )
+        assertTrue(UdpBlockedFailover.asks(location, byRules = false))
+        assertFalse(UdpBlockedFailover.asks(location, byRules = true))
     }
 }

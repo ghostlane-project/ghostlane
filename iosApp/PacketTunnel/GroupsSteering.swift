@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import XrayRust
 
@@ -9,6 +10,24 @@ enum GroupsSteering {
     /// of its own, and nothing else waits behind it, a stop least of all.
     private static let checks = DispatchQueue(label: "org.proofkit.groups-check", qos: .utility, attributes: .concurrent)
     private static let others = DispatchQueue(label: "org.proofkit.groups", qos: .userInitiated)
+
+    private static let lock = NSLock()
+    private static var started: String?
+
+    /// The SHA-256 of the text the running core was started from, as the app
+    /// computes it of the text it wrote: what the tags of this session are of.
+    static var session: String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return started
+    }
+
+    static func begins(config: String) {
+        let digest = SHA256.hash(data: Data(config.utf8)).map { String(format: "%02x", $0) }.joined()
+        lock.lock()
+        defer { lock.unlock() }
+        started = digest
+    }
 
     /// The largest document taken from the core.
     private static let mostBytes = 4 * 1024 * 1024
@@ -53,9 +72,11 @@ enum GroupsSteering {
         switch ask {
         case .selection:
             return document { xray_core_outbound_selection_snapshot_json(core, $0, $1, $2, &error) }
+                .map { GroupsAsk.stamped($0, session: session) }
         case .connections:
             return document { xray_core_connection_snapshot_json(core, $0, $1, $2, &error) }
                 .flatMap { GroupsAsk.bounded($0) }
+                .map { GroupsAsk.stamped($0, session: session) }
         case .select(let group, let member):
             let status = group.withCString { tag -> XrayStatus in
                 guard let member else { return xray_core_clear_outbound_selector_override(core, tag, &error) }

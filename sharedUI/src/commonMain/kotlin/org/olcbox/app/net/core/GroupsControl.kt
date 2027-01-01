@@ -144,7 +144,11 @@ class SessionGroupsControl(
         // Taken back in a select group, the author's member is chosen: a core that is only cleared
         // goes back to the config's first, which is the choice the session may have started with.
         val tag = if (member == null) of.author else of.members[member] ?: return false
-        core.select(of.tag, tag)
+        try {
+            core.select(of.tag, tag)
+        } catch (_: OtherSession) {
+            return false
+        }
         // The twin follows wherever the member has a version that reaches a server; else it stays
         // where it is. Taken back, it is the author's again.
         of.twin?.let { twin ->

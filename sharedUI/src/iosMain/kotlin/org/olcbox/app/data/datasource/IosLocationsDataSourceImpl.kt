@@ -82,6 +82,20 @@ class IosLocationsDataSourceImpl(
         )
     }
 
+    private val sessionRecordPath: String
+        get() = appDir.childPath("groups-session.json")
+
+    override suspend fun loadSessionRecord(): String? = withContext(Dispatchers.Default) { readText(sessionRecordPath) }
+
+    override suspend fun saveSessionRecord(text: String?): Unit = withContext(Dispatchers.Default) {
+        if (text == null) {
+            NSFileManager.defaultManager.removeItemAtPath(sessionRecordPath, null)
+        } else {
+            ensureDirectory(appDir)
+            writeText(sessionRecordPath, text)
+        }
+    }
+
     override suspend fun loadLegacyLocations(): List<Pair<String, String>> = emptyList()
 
     override suspend fun loadLegacyActiveLocationId(): String? = null

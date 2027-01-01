@@ -47,6 +47,13 @@ struct GroupsMessagesTests {
         expect("no room for an ended one", rows(many, "ended").isEmpty)
         expect("not a document", GroupsAsk.bounded("nonsense") == nil)
 
+        expect("a message for this session", !GroupsAsk.isForAnother(["session": "a"], running: "a"))
+        expect("one for another", GroupsAsk.isForAnother(["session": "b"], running: "a"))
+        expect("an older app says none", !GroupsAsk.isForAnother([:], running: "a"))
+        expect("the answer to another", GroupsAsk.another(running: "a") == #"{"session":"a"}"#)
+        expect("a document says its session", GroupsAsk.stamped(#"{"schemaVersion":1}"#, session: "a") == #"{"session":"a","schemaVersion":1}"#)
+        expect("and none where none is known", GroupsAsk.stamped(#"{"schemaVersion":1}"#, session: nil) == #"{"schemaVersion":1}"#)
+
         let container = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try! FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: container) }

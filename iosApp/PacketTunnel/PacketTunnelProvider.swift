@@ -341,6 +341,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             geodata: container.appendingPathComponent(CoreEngine.geodataFolder),
             tun: tun
         )
+        GroupsSteering.begins(config: coreConfig)
         GroupsSteering.restore(GroupsChoices.read(in: container))
         return config
     }
@@ -569,6 +570,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         if let ask = GroupsAsk.read(message) {
             guard let completionHandler else { return }
+            // Orders by another session's tags would steer the wrong groups.
+            if let running = GroupsSteering.session, GroupsAsk.isForAnother(message, running: running) {
+                completionHandler(Data(GroupsAsk.another(running: running).utf8))
+                return
+            }
             let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup)
             GroupsSteering.answer(ask, container: container, reply: completionHandler)
             return

@@ -40,6 +40,23 @@ enum GroupsAsk: Equatable {
         }
     }
 
+    /// Whether `message` is for another session than the one `running`: its tags
+    /// are that one's, and nothing is done by them here.
+    static func isForAnother(_ message: [String: Any], running: String?) -> Bool {
+        guard let asked = message["session"] as? String, let running else { return false }
+        return asked != running
+    }
+
+    /// What a message for another session is answered with.
+    static func another(running: String) -> String { "{\"session\":\"\(running)\"}" }
+
+    /// A document of the core's with the session it is of: the app takes it only
+    /// for that one.
+    static func stamped(_ document: String, session: String?) -> String {
+        guard let session, document.first == "{", document != "{}" else { return document }
+        return "{\"session\":\"\(session)\"," + document.dropFirst()
+    }
+
     /// The most connections one reply holds. A busy phone has hundreds, the
     /// extension about 50 MB, and the reply is copied to the app whole.
     static let mostConnections = 300

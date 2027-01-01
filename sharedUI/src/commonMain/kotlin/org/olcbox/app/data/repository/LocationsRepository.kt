@@ -13,6 +13,10 @@ interface LocationsRepository {
     val changes: StateFlow<Long>
     /** The groups of the list at [subscriptionUrl], or null for a list with none. */
     suspend fun getListGroups(subscriptionUrl: String): ListGroups? = null
+
+    /** What the iPhone keeps of its sessions by rules (`GroupsRecords`); null keeps none. */
+    suspend fun sessionRecord(): String? = null
+    suspend fun keepSessionRecord(text: String?) = Unit
     suspend fun getBundle(): LocationBundleV4
     suspend fun saveBundle(bundle: LocationBundleV4)
     /**

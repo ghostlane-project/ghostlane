@@ -48,6 +48,7 @@ import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.sets.ListGroupsKeeper
+import org.olcbox.app.net.core.GroupsRecords
 import org.olcbox.app.data.model.startingRoutingMode
 import org.olcbox.app.data.model.RatingRecord
 import org.olcbox.app.data.model.RoutingSettings
@@ -102,6 +103,10 @@ interface LocationsDataSource {
 
     /** Stores the device id; an exception when it could not be stored. */
     suspend fun saveDeviceIdentity(value: String) = Unit
+
+    /** [LocationsRepository.sessionRecord], a file beside the lists and out of backups as they are. */
+    suspend fun loadSessionRecord(): String? = null
+    suspend fun saveSessionRecord(text: String?) = Unit
 }
 
 /**
@@ -327,6 +332,10 @@ class LocationsRepositoryImpl(
     }
 
     override suspend fun getListGroups(subscriptionUrl: String): ListGroups? = listGroups?.of(subscriptionUrl)
+
+    override suspend fun sessionRecord(): String? = dataSource.loadSessionRecord()
+
+    override suspend fun keepSessionRecord(text: String?) = dataSource.saveSessionRecord(text)
 
     override suspend fun exportBundle(): String {
         return json.encodeToString(LocationBundleV4.serializer(), getBundle())
@@ -891,6 +900,8 @@ class LocationsRepositoryImpl(
                         settings = bundle.settings.withoutSubscription(normalizedUrl)
                     )
                 )
+                // What is kept of a session by this list's rules goes with it.
+                dataSource.loadSessionRecord()?.let { dataSource.saveSessionRecord(GroupsRecords.without(it, normalizedUrl)) }
             }
             removed
         }
