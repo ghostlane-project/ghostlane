@@ -181,6 +181,8 @@ data class SetEntry(
     val rest: List<GroupRule> = emptyList(),
     /** False where the set's own address lines say not to look a name up. */
     val resolve: Boolean = true,
+    /** Lines of a classical set that are in no entry and no rule. */
+    val leftOut: Int = 0,
 )
 
 /** A group that has something to choose: the targets that are left, by the name the list gave. */
@@ -292,6 +294,7 @@ private class Plan(private val input: GroupsInput) {
                 missing++
                 continue
             }
+            leave("RULE-SET", entry.leftOut)
             // Of an `AND` the whole rule then asks nothing; an alternative is a rule of its own.
             if (!entry.resolve && rule.allOf) resolve = false
             if (rule.allOf && entry.names != null && entry.addresses != null && either == null) {

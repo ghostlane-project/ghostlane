@@ -151,7 +151,8 @@ class ListSetsKeeperTest {
         assertNull(ready.sets.getValue("names").addresses)
         val mixed = ready.sets.getValue("mixed")
         assertEquals("list-sets.dat:SET1-ip", mixed.addresses)
-        assertEquals(classicalRules(listOf("DST-PORT,443", "GEOSITE,ads", "PROCESS-NAME,x")), mixed.rest)
+        assertEquals(classicalRules(listOf("DST-PORT,443", "GEOSITE,ads", "PROCESS-NAME,x")).rules, mixed.rest)
+        assertEquals(0, mixed.leftOut)
         // The entries of the rules and of the classical set's lines; the one no file has is not named.
         assertEquals(setOf("geosite:video", "geosite:ads", "geoip:zz"), ready.geo.keys)
         assertTrue(ready.geo.values.all { it.startsWith("list-geo.dat:C") })
@@ -218,7 +219,9 @@ class ListSetsKeeperTest {
     }
 
     @Test fun theLinesOfAClassicalSetAreReadAsRules() {
-        val rules = classicalRules(listOf("DST-PORT,443", "NETWORK,udp", "MATCH,DIRECT", "NONSENSE,x"))
+        val read = classicalRules(listOf("DST-PORT,443", "NETWORK,udp", "MATCH,DIRECT", "NONSENSE,x"))
+        assertEquals(2, read.leftOut)
+        val rules = read.rules
         assertEquals(listOf(listOf("443"), emptyList()), rules.map { it.ports })
         assertEquals(listOf(null, "udp"), rules.map { it.network })
     }

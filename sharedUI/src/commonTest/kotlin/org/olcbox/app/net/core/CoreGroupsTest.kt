@@ -249,6 +249,7 @@ class CoreGroupsTest {
             names = "s.dat:c2",
             addresses = "s.dat:c2-ip",
             rest = listOf(GroupRule(GroupTarget.Direct(), ports = listOf("443")), GroupRule(GroupTarget.Direct(), network = "tcp")),
+            leftOut = 3,
         )
         val session = build(
             input(
@@ -277,8 +278,9 @@ class CoreGroupsTest {
             written.map { it["domain"].texts() to it["ip"].texts() }
         )
         assertEquals(listOf(0, 0, 0, 0, 1, 2, 2, 2, 4, 5), session.rules.filterNotNull())
-        // A set that is not there, and the line that says TCP inside an `AND` with UDP.
-        assertEquals(mapOf("RULE-SET" to 2, "GEOSITE" to 1, "GEOIP" to 1), session.leftOut)
+        // A set that is not there, the line that says TCP inside an `AND` with UDP, and the three lines
+        // of the classical set no rule is made of, for each of the two rules that name it.
+        assertEquals(mapOf("RULE-SET" to 8, "GEOSITE" to 1, "GEOIP" to 1), session.leftOut)
     }
 
     @Test fun aServerTheCoreRefusesIsTakenOutOfItsGroups() {

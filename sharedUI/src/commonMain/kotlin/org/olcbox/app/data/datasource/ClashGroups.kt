@@ -42,8 +42,11 @@ internal fun readClashGroups(text: String, servers: Set<String>): ListGroups? {
     return GroupsReading(config, servers).read(global = mode == "global")
 }
 
+/** What was read of a classical set's lines, and how many of them no rule can be made of. */
+internal class ClassicalRules(val rules: List<GroupRule>, val leftOut: Int)
+
 /** [GroupsReading.setRules] of a set that stands alone: no set of a set is read, and no target. */
-internal fun classicalRules(lines: List<String>): List<GroupRule> =
+internal fun classicalRules(lines: List<String>): ClassicalRules =
     GroupsReading(JsonObject(emptyMap()), emptySet()).setRules(lines)
 
 private val KEYS = listOf("proxies", "proxy-groups", "proxy-providers", "rule-providers", "rules", "mode", "geox-url")
@@ -126,9 +129,9 @@ private class GroupsReading(private val config: JsonObject, private val servers:
         (config["geox-url"] as? JsonObject)?.word(kind)?.let(ProviderSets::fileUrl)
 
     /** The lines of a classical set that no entry of a file can hold, as rules without a target. */
-    fun setRules(lines: List<String>): List<GroupRule> {
+    fun setRules(lines: List<String>): ClassicalRules {
         for (all in inline(lines, SetBehavior.CLASSICAL, resolve = true, depth = 0)) write(GroupTarget.Direct(), all)
-        return rules.map { it.build() }
+        return ClassicalRules(rules.map { it.build() }, leftOut.values.sum())
     }
 
     // Groups

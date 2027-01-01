@@ -78,12 +78,14 @@ class ListSetsKeeper internal constructor(
             val sets = buildMap {
                 for (set in groups.sets) {
                     val made = state.converted[set.name]?.takeIf { it.source == sourceKey(set) } ?: continue
+                    val read = classicalRules(made.rest)
                     put(
                         set.name,
                         SetEntry(
                             names = "$SETS_FILE:${made.code}".takeIf { made.names && setsHere },
                             addresses = "$SETS_FILE:${made.code}-ip".takeIf { made.addresses && setsHere },
-                            rest = classicalRules(made.rest),
+                            rest = read.rules,
+                            leftOut = read.leftOut + made.dropped,
                             // Only a classical set has lines that say `no-resolve` for themselves.
                             resolve = set.behavior != SetBehavior.CLASSICAL || !made.addresses || made.resolve
                         )
@@ -198,6 +200,8 @@ class ListSetsKeeper internal constructor(
                 names = entry.names > 0,
                 addresses = entry.ranges > 0,
                 rest = entry.rest.take(MAX_REST),
+                // What the converter or the app had no room for.
+                dropped = entry.restDropped + (entry.rest.size - MAX_REST).coerceAtLeast(0),
                 resolve = entry.resolve
             )
         }.toMap()
@@ -246,7 +250,7 @@ class ListSetsKeeper internal constructor(
 
     private suspend fun keepGeo(key: String, groups: ListGroups, proxy: SubscriptionFetchProxy?) {
         val state = stateOf(key)
-        val rules = groups.rules + state.converted.values.flatMap { classicalRules(it.rest) }
+        val rules = groups.rules + state.converted.values.flatMap { classicalRules(it.rest).rules }
         val sites = rules.flatMap { it.names }.filter { it.startsWith("geosite:") }.distinct()
         // The private ranges are in the config itself.
         val ranges = rules.flatMap { it.addresses }.filter { it.startsWith("geoip:") && it != "geoip:private" }.distinct()
@@ -461,7 +465,8 @@ class ListSetsKeeper internal constructor(
         val names: Boolean,
         val addresses: Boolean,
         val rest: List<String> = emptyList(),
-        val resolve: Boolean = true
+        val resolve: Boolean = true,
+        val dropped: Int = 0
     )
 
     @Serializable
@@ -485,6 +490,7 @@ class ListSetsKeeper internal constructor(
         val names: Int = 0,
         val ranges: Int = 0,
         val rest: List<String> = emptyList(),
+        val restDropped: Int = 0,
         val resolve: Boolean = false,
         val error: String? = null
     )
