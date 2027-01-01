@@ -1,4 +1,4 @@
-7563f938ce5d2e1ab6e5be590d08c7de57e180df45c2d47ba2df5fa7559b436c  sharedUI/src/commonTest/resources/vectors/core-inputs.json
+c9d2cb212910f3a1581efcb72be6d41e1cdb8a9d6ff0e6b8aae76e7f47b873b6  sharedUI/src/commonTest/resources/vectors/core-inputs.json
 c4f1c7437fbf1d7ea85fb6db2af8e3b8c20e4234ff5c81535ab6bbd27900fba5  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-172.json
 bbc24648d4ddca0cf14cd895b8564fd455af4b10a85368be4e0c0fb49d619730  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-and-lan-verbose.json
 df9003d52061dcf4af76075b1c5c49b7792a5c1a23514b01ab5241fa8520f4d2  sharedUI/src/commonTest/resources/vectors/core-plans/proxy-login-ipv6.json
@@ -12,7 +12,7 @@ da210e3b15f2e406a9f5fefe8d5c11dd38d3a0fad81d6527f96b4ec7bdfb6de9  sharedUI/src/c
 1604d504ddae038dc74a6b9378c3b3b9594384af5f12b74e47e2576a5a5ab90d  sharedUI/src/jvmTest/resources/reference-configs/core-amneziawg-3.json
 68e3967e61d02f462054518fc6dc42068cdfbbc2c7578847748838eac896cff9  sharedUI/src/jvmTest/resources/reference-configs/core-hysteria2-gecko.json
 4abf7d3ad75cef04a898670aaf0b43a2146f90207ff8252dda634765d28e72e3  sharedUI/src/jvmTest/resources/reference-configs/core-hysteria2-insecure.json
-6eb04b65db4b483f44506098d538b1d600e7244d054624b74fce173d9400efc4  sharedUI/src/jvmTest/resources/reference-configs/core-masque-h2.json
+46ebfde8c134b908e6b5f458d972706ccd20b25455499f58863138206a86de59  sharedUI/src/jvmTest/resources/reference-configs/core-masque-h2.json
 b0565a39837a503f18d6fc51da94b2edf533d52b86d6d2bb80d1ea7090879bbb  sharedUI/src/jvmTest/resources/reference-configs/core-reality-360.json
 b0565a39837a503f18d6fc51da94b2edf533d52b86d6d2bb80d1ea7090879bbb  sharedUI/src/jvmTest/resources/reference-configs/core-reality-android.json
 ca3cba526e88c3d5d6938da062f15f73cd22cb02f2bb132a6395ba848c29f0bc  sharedUI/src/jvmTest/resources/reference-configs/core-reality-encryption.json

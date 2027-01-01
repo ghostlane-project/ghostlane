@@ -248,7 +248,7 @@
       "name": "masque-h2",
       "kind": "Masque",
       "shape": "masque",
-      "link": "masque://127.0.0.1:443?security=tls&sni=masque.example.com&alpn=h2&host=cdn.example.com&headers=%7B%22X-Key%22%3A%22value%22%7D#masque-h2",
+      "link": "masque://user:masque-fixture-password@127.0.0.1:443?security=tls&sni=masque.example.com&alpn=h2&host=cdn.example.com&headers=%7B%22X-Key%22%3A%22value%22%7D#masque-h2",
       "spec": {
         "kind": "masque",
         "host": "127.0.0.1",
@@ -262,6 +262,8 @@
           ]
         },
         "authority": "cdn.example.com",
+        "user": "user",
+        "password": "masque-fixture-password",
         "headers": {
           "X-Key": "value"
         },

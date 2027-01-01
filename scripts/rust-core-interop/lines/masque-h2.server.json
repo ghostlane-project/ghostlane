@@ -1,0 +1,49 @@
+{
+  "about": "MASQUE over HTTP/2, at the default path, with an authority and a header of its own, and the server's self-signed certificate pinned by the link",
+  "shape": "masque",
+  "since": "26.10.31",
+  "expect": "page",
+  "network": "tcp",
+  "tls_name": "masque.example.com",
+  "link": "masque://user:PASSWORD123@127.0.0.1:{port}?security=tls&alpn=h2&sni=masque.example.com&host=cdn.example.com&headers=%7B%22X-Key%22%3A%22value%22%7D&pcs={pin}#interop-masque-h2",
+  "mutant": {
+    "pointer": "/outbounds/0/streamSettings/masqueSettings/pass",
+    "value": "PASSWORD124"
+  },
+  "inbounds": [
+    {
+      "tag": "in",
+      "listen": "127.0.0.1",
+      "port": "{port}",
+      "protocol": "masque",
+      "settings": {
+        "users": [
+          {
+            "email": "user",
+            "pass": "PASSWORD123"
+          }
+        ],
+        "address": [
+          "10.77.0.1/24"
+        ]
+      },
+      "streamSettings": {
+        "network": "masque",
+        "security": "tls",
+        "masqueSettings": {},
+        "tlsSettings": {
+          "alpn": [
+            "h2"
+          ],
+          "certificates": [
+            {
+              "certificateFile": "{cert_file}",
+              "keyFile": "{key_file}"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "udp": true
+}
