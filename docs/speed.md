@@ -59,7 +59,8 @@ built and held against the release.
 
 For every protocol one server runs, its project's own or that of the engine most people
 serve it with, and the engines take turns as its
-client, five times each, the order moving on by one every time. The server and
+client, five times each: another one first every time, and the rest forwards and
+backwards in turn, so that none always starts where the same one has ended. The server and
 what the engines fetch stand in a network of their own, a network namespace at the
 other end of a cable that is in the kernel alone (`veth`), as on another computer.
 An engine has one processor thread to itself, and the kernel's work on its packets
@@ -77,6 +78,25 @@ any engine: as long as a system puts an acknowledgment off.)
 Once more with the largest public routing lists loaded, each engine reading them
 in the compact form its project has for that: there only the start and the memory
 count.
+
+In the first three tries each engine is started three times more, for what large loads on
+a short cable do not show:
+
+- **New connections.** Thirty-two at a time are opened, asked one thing and closed, again
+  and again. Told is the engine's processor time for a thousand of them: a page of today
+  opens dozens.
+- **A call.** 200 small packets a second (UDP, 160 bytes) go to the other end and back
+  beside eight downloads. Told is how late the slowest of a hundred is; one that is lost
+  counts as a whole second late. What waits here waits inside the engine, as the cable has
+  room for everything.
+- **A server far away.** The same server over a line that is 40 ms there and back, carries
+  300 Mbit/s and loses one packet of 200, each way (`netem` on a router of its own, a third
+  network). Told is how long a page of 64 KB takes, connection and all, how much of the
+  line one download gets in eight seconds (which packets are lost is chance, and four say
+  little), and the engine's processor time for a gigabyte of it: at the speed of a home line
+  packets come one by one, and an engine cannot work on many at once as it does on the
+  cable. The systems of the servers send by BBR there, as most people set up theirs. A
+  computer without `netem` or BBR leaves these three out.
 
 What the engines carry is TLS 1.3, as nearly all of a person's traffic is: a
 real handshake, two short exchanges, and after them records of the right shape
@@ -150,6 +170,25 @@ In a fork it is the workflow *Speed in motion*.
 
 Ahead and behind are said there by one rule for all: the middle value is more than three per cent better
 or worse, and it stays so in more than three of four pairs of points. What is between is level.
+
+## Hours
+
+A program that holds little in the first minute may hold much after a day. So each engine also runs for five
+hours on a machine of its own, and every minute of them is the same: twenty small pages one after another,
+eight downloads for four seconds, an upload for two, fifty connections that open, stay for two seconds and go,
+then silence until the minute is over. Written down for every minute are the memory at the end of the silence,
+the most the engine held, how long a page took, and what failed.
+
+It is the workflow *Speed for hours*, by hand, here and in a fork. On your computer, in the folder of the long
+measurement:
+
+```bash
+sudo HOURS=5 python3 -I ../ghostlane/scripts/speed/hours.py measure --engines engines \
+  --ghostlane ghostlane/ghostlane-engine --only ghostlane --lines reality --tries 1 --out hours.json
+python3 -I ../ghostlane/scripts/speed/hours_file.py --version 1.0.N --out ghostlane-speed-hours.json hours.json
+```
+
+`--only` names one engine: `ghostlane`, `xray`, `singbox` or `mihomo`.
 
 ## What it is not
 

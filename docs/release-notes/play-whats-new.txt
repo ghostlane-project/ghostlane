@@ -1,8 +1,0 @@
-• Five more protocols, among them WireGuard, TUIC and AnyTLS.
-• What your apps send goes straight into Ghostlane's own engine: less work for the processor.
-• A list made for another app works as it is.
-• Every parameter of a server's link is read.
-• When a connection fails, "Contact provider" opens your provider's support.
-• A list with a traffic limit says when it ends.
-• Calls: in some apps what the other side sent could be lost.
-• Android TV: the remote no longer pulls a sheet down.

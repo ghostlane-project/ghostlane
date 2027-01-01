@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """The speed table without a measurement: what card.py and barometer.py make of numbers, and that every line has settings."""
+import contextlib
 import copy
+import io
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -16,6 +19,8 @@ HERE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "speed")
 sys.path.insert(0, HERE)
 import barometer  # noqa: E402
 import card  # noqa: E402
+import hours  # noqa: E402
+import hours_file  # noqa: E402
 import lines  # noqa: E402
 import speed  # noqa: E402
 
@@ -24,7 +29,7 @@ KEYS = dict(private="PRIVATE", public="PUBLIC", short_id="ab12cd34", uuid="b8313
             wg_client=["CLIENT+KEY=", "CLIENT/PUB="], wg_server=["SERVER+KEY=", "SERVER/PUB="], wg_header="HEADER+KEY=",
             room="https://room.example.com:4430/speed", room_key="cd" * 32)
 ONE = dict(many_gbit=3.0, down_gbit=3.0, up_gbit=3.0, page_ms=50.0, down_cpu=2.0, up_cpu=2.0, many_cpu=2.0, rest_mib=5.0, peak_mib=10.0,
-           open_mib=20.0, starting_mib=6.0, start_ms=20.0)
+           open_mib=20.0, starting_mib=6.0, start_ms=20.0, call_ms=5.0, open_cpu=1.0, far_page_ms=300.0, far_mbit=250.0, far_cpu=2.0)
 
 
 def engine(failed=0, tries=3, **changed):
@@ -211,6 +216,18 @@ class Barometer(unittest.TestCase):
     def test_two_failed_tries_stop_the_release(self):
         self.assertTrue(barometer.summary(results(ghostlane=engine(failed=2, tries=3)))[1])
 
+    def test_a_number_the_new_engine_has_no_more_holds_the_release(self):
+        mute = engine(**self.SAME)
+        for one in mute["tries"]:
+            del one["call_ms"]
+        text, stop, worse = barometer.summary(results(ghostlane=mute, previous=engine(**self.SAME)))
+        self.assertIn("**No number: VLESS + Reality, A call's packet", text)
+        self.assertEqual((True, False), (stop, worse))
+        # It had one the second time, or nobody has one.
+        self.assertFalse(barometer.summary(results(ghostlane=mute), results())[1])
+        self.assertFalse(barometer.summary({"reality": {name: mute for name in ("ghostlane", "xray")}})[1])
+        self.assertEqual([("reality", "call_ms", "singbox")], barometer.lacking(results(ghostlane=mute)))
+
     def test_our_own_line_that_the_release_before_carried_stops_the_release(self):
         self.assertTrue(barometer.summary({"relay": {"ghostlane": {"tries": [], "failed": 2}, "previous": engine()}})[1])
 
@@ -285,6 +302,56 @@ class Carried(unittest.TestCase):
             with speed.through(self.port, 5, "P", tls) as conn:
                 self.assertEqual(speed.PAGE, len(speed.read_exactly(speed.raw(conn), speed.PAGE)))
 
+    def test_new_connections_are_counted(self):
+        self.assertGreaterEqual(speed.opened(self.port, 0.3), speed.MANY_NEW)
+
+    def called(self, socks=0):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            try:
+                speed.call(socks, self.port, 0.5)
+            finally:
+                speed.Way.socks = None
+        return [float(word) for word in said.getvalue().split()]
+
+    def test_the_programs_beside_the_downloads_are_there(self):
+        for words in ("pages", "call"):
+            said = subprocess.run([sys.executable, "-I", os.path.join(HERE, "speed.py"), words, "-h"], capture_output=True, text=True)
+            self.assertEqual(0, said.returncode, said.stderr)
+
+    def test_a_call_says_how_late_its_packets_are(self):
+        late, lost = self.called()
+        self.assertEqual(0, lost)
+        self.assertTrue(0 < late < speed.LOST, late)
+
+    def test_a_packet_that_is_lost_counts_as_late(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as relay, socket.create_server(("127.0.0.1", 0)) as port:
+            relay.bind(("127.0.0.1", 0))
+
+            def asked():
+                conn = port.accept()[0]
+                with conn:
+                    conn.recv(3)
+                    conn.sendall(b"\x05\x00")
+                    conn.recv(10)
+                    conn.sendall(b"\x05\x00\x00\x01" + bytes(4) + relay.getsockname()[1].to_bytes(2, "big"))
+                    conn.recv(1)
+
+            def carry():
+                for number in range(1000):
+                    try:
+                        data, whose = relay.recvfrom(2048)
+                    except OSError:
+                        return
+                    if number % 10 != 5:
+                        relay.sendto(data, whose)
+
+            for work in asked, carry:
+                threading.Thread(target=work, daemon=True).start()
+            late, lost = self.called(port.getsockname()[1])
+        self.assertEqual(speed.LOST, late)
+        self.assertEqual(0.1, lost)
+
 
 def message(*parts):
     """A protobuf message of (number, value) pairs."""
@@ -318,6 +385,77 @@ class Releases(unittest.TestCase):
         self.assertEqual("1.0.557", speed.before("1.0.558", known))
         self.assertEqual("1.0.555", speed.before("1.0.557", known))
         self.assertIsNone(speed.before("1.0.99", known))
+
+
+class Turns(unittest.TestCase):
+    def test_every_engine_goes_once_in_a_try_and_first_in_its_turn(self):
+        names = ["a", "b", "c", "d", "e"]
+        turns = [speed.in_turn(names, number) for number in range(10)]
+        for turn in turns:
+            self.assertEqual(sorted(turn), names)
+        self.assertEqual([turn[0] for turn in turns[:5]], names)
+        self.assertEqual(speed.in_turn(["a"], 3), ["a"])
+
+    def test_no_engine_always_follows_the_same_one(self):
+        names = ["a", "b", "c", "d", "e"]
+        for name in names:
+            before = {turn[turn.index(name) - 1] for turn in (speed.in_turn(names, number) for number in range(5)) if turn[0] != name}
+            self.assertEqual(len(before), 2, name)
+
+
+class Workflow(unittest.TestCase):
+    def test_every_line_has_a_job_of_its_own(self):
+        with open(os.path.join(HERE, "..", "..", ".github", "workflows", "speed.yml"), encoding="utf-8") as f:
+            jobs = json.loads(re.search(r"\|\| '(\[[^']*\])'\) \}\}", f.read())[1])
+        every = [*lines.LINES, *lines.OWN, lines.VPN, lines.PLAIN, lines.LISTS]
+        self.assertEqual(sorted(every), sorted([*jobs, "olcrtc"]), "the room has jobs that are made for it")
+
+
+class Hours(unittest.TestCase):
+    def test_every_minute_has_its_row_and_a_failed_page_is_counted(self):
+        class Engine:
+            held = 10.0
+
+            def own_mib(self):
+                return self.held
+
+            def cpu_seconds(self):
+                return 1.0
+
+            def end(self):
+                self.held = None
+
+        group = Engine()
+        times = iter([(20.0, 0), (None, 20), (22.0, 1)])
+
+        def used(port, tls):
+            group.held += 1
+            return next(times)
+
+        with mock.patch.multiple(hours, HOURS=3 * 1.02 / 3600, MINUTE=1.02, used=used), \
+                mock.patch.object(speed, "started", lambda *_: (group, 0, 0)):
+            found = hours.at_work([], [1, 2], "0", 4, "log", "1", "reality")
+        self.assertEqual([[0, 10.0, None, None, 0], [1, 11.0, 11.0, 20.0, 0], [2, 12.0, 12.0, None, 20], [3, 13.0, 13.0, 22.0, 1]], found["hours"])
+        self.assertIsNone(group.held, "the engine is ended")
+
+    def test_the_file_and_its_table(self):
+        with tempfile.TemporaryDirectory() as folder:
+            files = []
+            for name, held in (("ghostlane", 5), ("xray", 50)):
+                measured = [[0, held, None, None, 0]] + [[m, held + m / 100, held * 2, 30.0, 0] for m in range(1, 121)]
+                files.append("%s/%s.json" % (folder, name))
+                with open(files[-1], "w") as f:
+                    json.dump({"lines": {"reality": {name: {"tries": [{"hours": measured}]}}}}, f)
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                hours_file.main(["--version", "1.0.999", "--out", folder + "/out.json", *files])
+            with open(folder + "/out.json") as f:
+                out = json.load(f)
+        self.assertEqual(["1.0.999", speed.engines()["xray"]["version"]], [out["engines"][e] for e in ("ghostlane", "xray")])
+        self.assertEqual(121, len(out["hours"]["xray"]))
+        self.assertEqual([120, 6.5, 10.49, 30.0, 0], out["hours"]["ghostlane"][-1], "in MB")
+        self.assertIn("after 10 min | after 1 h | after 2 h", said.getvalue())
+        self.assertIn("| ghostlane 1.0.999 | 5.3 MB | 5.8 MB | 6.5 MB | 10.5 MB | 0 |", said.getvalue())
 
 
 class OtherComputer(unittest.TestCase):

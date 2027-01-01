@@ -61,13 +61,18 @@ html[data-theme='light'] {
 /*rtl:end:ignore*/
 
 .bm-scroll { overflow-x: auto; max-width: 100%; margin-bottom: 1.5rem; }
+/* The widest table takes the room beside the column of text, so that all of it is seen at once. */
+@media (min-width: 1100px) { .bm-wide { max-width: none; margin-inline: calc(50% - min(50vw - 1.25rem, 41rem)); } }
 .bm .bm-map, .bm .bm-every { display: table; width: 100%; border-collapse: separate; border-spacing: 3px; margin: 0; }
 .bm-map { min-width: 60rem; }
 .bm-map th, .bm-map td, .bm-every th, .bm-every td { border: 0; padding: 0; background: none; }
 .bm-map thead th { font-size: .8rem; font-weight: 400; color: var(--gl-dim); padding: .25rem; vertical-align: bottom; line-height: 1.25; }
 .bm-map tbody th { position: sticky; inset-inline-start: 0; background: var(--gl-ground); text-align: start; font-size: .85rem; line-height: 1.25; width: 11rem; min-width: 9rem; padding-inline-end: .5rem; }
-.bm-map thead th:first-child { position: sticky; inset-inline-start: 0; background: var(--gl-ground); text-align: start; }
+.bm-map thead tr:first-child th:first-child { position: sticky; inset-inline-start: 0; background: var(--gl-ground); text-align: start; }
+.bm-map thead th[scope='colgroup'] { color: var(--gl-text); font-weight: 600; text-align: start; border-bottom: 1px solid var(--gl-line-strong); }
+.bm-map thead tr:nth-child(2) th { text-align: center; overflow-wrap: break-word; }
 .bm-map td button, .bm-map td span { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 40px; border-radius: 6px; font: inherit; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.bm-map td bdi { white-space: nowrap; }
 .bm-map td button { border: 1px solid transparent; background: var(--gl-raised); color: var(--gl-text); cursor: pointer; }
 .bm-map td .bm-ahead { background: color-mix(in srgb, var(--gl-e-ghostlane) calc(var(--bm-strong) * .6), var(--gl-raised)); border: 1px solid var(--gl-e-ghostlane); font-weight: 600; }
 .bm-map td .bm-same { color: var(--gl-dim); }

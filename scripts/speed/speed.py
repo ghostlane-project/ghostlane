@@ -22,12 +22,13 @@ The parts, as the release uses them:
 Measuring needs root: it makes cgroups and a second network and changes the three system settings in SYSTEM; all of it
 it takes back. The programs it starts run as whoever called sudo. The second network stands for another computer: the
 servers are in it, and what the engines are to reach, and a cable between the two is the only way there. For every
-line of lines.py it starts one official server over there and then, try after try, each engine in turn, the order
-moving on by one each time. An engine has one processor thread to itself, and the work on its packets is on it too;
+line of lines.py it starts one official server over there and then, try after try, each engine in turn (`in_turn`). An
+engine has one processor thread to itself, and the work on its packets is on it too;
 what loads it runs on the thread beside it, the servers on another core. A try is the engine started twice. First: its
 start, the first answer through it, a rest, and 500 connections held open. Then, fresh again: one download, one
 upload, and eight downloads at once with a small page fetched again and again beside them, each for the same few
-seconds.
+seconds. The first few tries have three starts more: many new connections; a call beside eight downloads; and a page and
+a download over the line between two towns, a router with a delay, a limit and some loss (ROAD).
 
 What is carried is TLS 1.3, as nearly all of a person's traffic is: a real handshake, two short exchanges, and then
 records of the right shape full of random bytes, so that the load is not spent on a cipher. It matters: with the
@@ -53,6 +54,7 @@ import hashlib
 import io
 import ipaddress
 import json
+import math
 import os
 import re
 import resource
@@ -86,6 +88,13 @@ PHASES = (("down", "D", 1), ("up", "U", 1), ("many", "D", 8))
 SLOW = 0.1  # Gbit/s: a line below it takes seconds to carry what was queued in it, and the next load would share it with that
 OPEN = 500  # connections held at once: a phone with a few busy apps has this many
 PAGE = 1 << 16
+# The line between two towns, which the cable is not: what the servers of most people are behind.
+ROAD = {"rate": "300mbit", "delay": "20ms", "loss": "0.5%", "limit": "2500"}  # each way; the limit is the packets a router holds
+ROAD_NET, ROAD_ENDS = "ghostlane-road", (("gl-road-near", "10.78.1."), ("gl-road-far", "10.78.2."))
+CALL, CALL_EVERY = 160, 0.005  # bytes of a call's packet, and seconds from one to the next: enough of them for the slowest of a hundred
+LOST = 1000.0  # ms: a packet that never came counts as this late
+MANY_NEW = 32  # connections that are opened at the same time
+FORGET = "net.ipv4.tcp_max_tw_buckets"  # how many closed connections the system remembers
 REPO = "ghostlane-project/ghostlane"
 RELEASE_KEY = os.path.join(HERE, "..", "..", "cli", "packaging", "cli-release.pub.pem")
 # a full TLS 1.3 record as it is on the wire: its head, 16 KB, the kind of what is in it and the tag
@@ -328,19 +337,78 @@ def make_other_computer(engine_cpu, server_cpus):
         ip("-n", NET, "address", "add", address, "dev", device)
         ip("-n", NET, "link", "set", device, "up")
     there = ["ip", "netns", "exec", NET]
-    for where, device, cpus in ([], NEAR, engine_cpu), (there, FAR, server_cpus):
-        subprocess.run(where + ["unshare", "--mount", "bash", "-ec", 'at=$(mktemp -d); mount -t sysfs none "$at"; trap \'umount "$at"; rmdir "$at"\' EXIT; '
-                                'echo "$1" > "$at/class/net/$0/queues/rx-0/rps_cpus"', device, mask(cpus)], check=True)
+    worked_on_by([], [NEAR], engine_cpu)
+    worked_on_by(there, [FAR], server_cpus)
     for name in ("net.ipv4.tcp_rmem", "net.ipv4.tcp_wmem"):
         value = subprocess.run(["sysctl", "-n", name], check=True, capture_output=True, text=True).stdout
         subprocess.run(there + ["sysctl", "-qw", "%s=%s" % (name, " ".join(value.split()))], check=True)
+    subprocess.run(there + ["sysctl", "-qw", FORGET + "=0"], check=True)
+    Road.usual = subprocess.run(there + ["sysctl", "-n", "net.ipv4.tcp_congestion_control"], check=True, capture_output=True, text=True).stdout.strip()
+    Road.there = make_road(server_cpus)
     payload_by()
+
+
+def worked_on_by(where, devices, cpus):
+    """Has what arrives at these devices worked on by these processors."""
+    for device in devices:
+        subprocess.run(where + ["unshare", "--mount", "bash", "-ec", 'at=$(mktemp -d); mount -t sysfs none "$at"; trap \'umount "$at"; rmdir "$at"\' EXIT; '
+                                'echo "$1" > "$at/class/net/$0/queues/rx-0/rps_cpus"', device, mask(cpus)], check=True)
 
 
 def remove_other_computer():
     """Also what a run that was killed left behind; what is not there is no mistake."""
-    for words in (["route", "del", PAYLOAD_IP + "/32"], ["link", "del", speed_lines.TUN], ["link", "del", NEAR], ["netns", "del", NET]):
+    for words in (["route", "del", PAYLOAD_IP + "/32"], ["route", "del", speed_lines.SERVER + "/32"], ["link", "del", speed_lines.TUN],
+                  ["link", "del", NEAR], ["link", "del", ROAD_ENDS[0][0]], ["netns", "del", ROAD_NET], ["netns", "del", NET]):
         subprocess.run(["ip", *words], capture_output=True)
+
+
+def make_road(server_cpus):
+    """A second way to the other computer, over a router that holds every packet back, lets no more through than a line
+    does and loses some. Each packet is on it as it would be on a real one: what a system or an engine hands over as one
+    large piece is taken apart before. Whether it is there: a system may come without netem or BBR."""
+    for module in "sch_netem", "tcp_bbr":
+        subprocess.run(["modprobe", module], capture_output=True)
+    try:
+        ip("netns", "add", ROAD_NET)
+        for (device, network), where in zip(ROAD_ENDS, ([], ["-n", NET])):
+            ip(*where, "link", "add", device, "mtu", "1500", "gso_max_segs", "1", "type", "veth", "peer", "name", device, "netns", ROAD_NET)
+            ip(*where, "address", "add", network + "2/30", "dev", device)
+            ip(*where, "link", "set", device, "up")
+            ip("-n", ROAD_NET, "address", "add", network + "1/30", "dev", device)
+            ip("-n", ROAD_NET, "link", "set", device, "up")
+        for (device, network), end in zip(ROAD_ENDS, (HERE_IP, speed_lines.SERVER)):
+            ip("-n", ROAD_NET, "route", "add", end + "/32", "via", network + "2", "dev", device)
+            subprocess.run(["tc", "-n", ROAD_NET, "qdisc", "add", "dev", device, "root", "netem", *(word for pair in ROAD.items() for word in pair)], check=True, capture_output=True)
+        router = ["ip", "netns", "exec", ROAD_NET]
+        subprocess.run(router + ["sysctl", "-qw", "net.ipv4.ip_forward=1"], check=True, capture_output=True)
+        worked_on_by(router, [device for device, _ in ROAD_ENDS], server_cpus)
+        by_road(True)
+        by_road(False)
+        return True
+    except (SystemExit, OSError, subprocess.CalledProcessError) as e:
+        say("no line between two towns here: %s" % (getattr(e, "stderr", None) or e))
+        by_road(False)
+        return False
+
+
+def by_road(there):
+    """Has both computers send by the road, or by the cable again. The servers on the road have the system's BBR, as
+    nearly everybody who sets one up gives it; on a cable without loss it has no work."""
+    near, far = ROAD_ENDS
+    if there:
+        ip("route", "replace", speed_lines.SERVER + "/32", "via", near[1] + "1", "dev", near[0], "src", HERE_IP)
+        ip("-n", NET, "route", "replace", HERE_IP + "/32", "via", far[1] + "1", "dev", far[0], "src", speed_lines.SERVER)
+    else:
+        for where, end in ([], speed_lines.SERVER), (["-n", NET], HERE_IP):
+            subprocess.run(["ip", *where, "route", "del", end + "/32"], capture_output=True)
+    control = "bbr" if there else Road.usual
+    subprocess.run(["ip", "netns", "exec", NET, "sysctl", "-qw", "net.ipv4.tcp_congestion_control=" + control], check=there, capture_output=True)
+
+
+class Road:
+    """Whether there is one, and what the servers' system sends by otherwise."""
+    there = False
+    usual = "cubic"
 
 
 def payload_by(*way):
@@ -542,7 +610,8 @@ def drop(conn):
 def payload(port, folder):
     """What the engines carry: `D` is answered with bytes until the reader goes, `P` with one page, `?` with a line, and
     `U` and `K` are read to their end, which for `K` is all it is: a connection that is there. A connection that begins
-    with a TLS hello has its handshake first, and inside it two short exchanges, the second of them its order."""
+    with a TLS hello has its handshake first, and inside it two short exchanges, the second of them its order. A packet
+    (UDP, the same port) goes back to whoever sent it."""
     data = Records()
     cert, key = ("%s/payload-%d.%s" % (folder, port, kind) for kind in ("crt", "key"))  # two of these run at once
     openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-days", "2", "-subj", "/CN=payload",
@@ -576,6 +645,13 @@ def payload(port, folder):
         except OSError:
             conn.close()
 
+    def echo():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as packets:
+            packets.bind((PAYLOAD_IP, port))
+            while True:
+                packets.sendto(*packets.recvfrom(2048))
+
+    threading.Thread(target=echo, daemon=True).start()
     with socket.create_server((PAYLOAD_IP, port), backlog=1024) as listener:
         while True:
             conn, _ = listener.accept()
@@ -639,6 +715,31 @@ def reach(port, timeout):
         return conn
     except BaseException:
         conn.close()
+        raise
+
+
+def packets(port):
+    """A socket for packets to the payload through the engine, what stands before each of them, and the connection that
+    keeps the way open (None in VPN mode)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    if not Way.socks:
+        sock.connect((PAYLOAD_IP, port))
+        return sock, b"", None
+    asked = socket.create_connection(("127.0.0.1", Way.socks), timeout=10)
+    try:
+        asked.sendall(b"\x05\x01\x00")
+        if read_exactly(asked, 2) != b"\x05\x00":
+            raise OSError("SOCKS: no")
+        asked.sendall(b"\x05\x03\x00\x01" + bytes(6))
+        answer = read_exactly(asked, 4)
+        if answer[1] != 0 or answer[3] != 1:
+            raise OSError("SOCKS: no packets")
+        address, there = socket.inet_ntoa(read_exactly(asked, 4)), struct.unpack(">H", read_exactly(asked, 2))[0]
+        sock.connect(("127.0.0.1" if address == "0.0.0.0" else address, there))
+        return sock, b"\x00\x00\x00\x01" + socket.inet_aton(PAYLOAD_IP) + struct.pack(">H", port), asked
+    except BaseException:
+        sock.close()
+        asked.close()
         raise
 
 
@@ -713,10 +814,8 @@ def let_go(held):
         conn.close()
 
 
-def pages(socks, port, seconds, tls):
-    """The middle time in ms a page takes, one after another for so long. It runs as a program of its own, so that it
-    waits for the engine and not for the threads that load it."""
-    Way.socks = socks or None
+def page_times(port, seconds, tls):
+    """How long each page took in ms, one after another for so long."""
     took, until = [], time.monotonic() + seconds
     while time.monotonic() < until:
         began = time.monotonic()
@@ -729,7 +828,92 @@ def pages(socks, port, seconds, tls):
                 left -= count
         took.append((time.monotonic() - began) * 1000)
         time.sleep(0.03)
-    print(statistics.median(took))
+    return took
+
+
+def pages(socks, port, seconds, tls):
+    """The middle time in ms a page takes, one after another for so long. It runs as a program of its own, so that it
+    waits for the engine and not for the threads that load it."""
+    Way.socks = socks or None
+    print(statistics.median(page_times(port, seconds, tls)))
+
+
+def call(socks, port, seconds):
+    """Says how many ms 99 of 100 packets of a call take at most to the other end and back, and which share was lost; one
+    that was lost counts as LOST late. A program of its own, as `pages`."""
+    Way.socks = socks or None
+    sock, head, asked = packets(port)
+    came = {}
+
+    def listen():
+        while True:
+            try:
+                data = sock.recv(2048)
+            except TimeoutError:
+                continue
+            except OSError:
+                return
+            came.setdefault(struct.unpack(">I", data[-CALL:][:4])[0], time.monotonic())
+
+    def send(number):
+        sock.send(head + struct.pack(">I", number) + bytes(CALL - 4))
+
+    with sock, asked or contextlib.nullcontext():
+        sock.settimeout(0.5)
+        threading.Thread(target=listen, daemon=True).start()
+        for number in range(1 << 31, (1 << 31) + 50):  # the way is open when the first one is back
+            send(number)
+            time.sleep(0.1)
+            if came:
+                break
+        else:
+            raise OSError("no packet came back")
+        sent, began = [], time.monotonic()
+        for number in range(int(seconds / CALL_EVERY)):
+            time.sleep(max(0, began + number * CALL_EVERY - time.monotonic()))
+            sent.append(time.monotonic())
+            send(number)
+        time.sleep(LOST / 1000)
+    late = sorted(min(LOST, (came[number] - at) * 1000) if number in came else LOST for number, at in enumerate(sent))
+    print(late[math.ceil(len(late) * 0.99) - 1], sum(number not in came for number in range(len(sent))) / len(sent))
+
+
+def beside(*words, seconds):
+    """Starts a program of this file on its own processors; what it says is there once it has ended."""
+    cpus, *words = words
+    program = subprocess.Popen(["taskset", "-c", cpus, sys.executable, "-I", os.path.abspath(__file__), *map(str, words)],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+    def said(what):
+        out, wrong = program.communicate(timeout=seconds + 60)
+        if program.returncode:
+            raise RuntimeError("%s: %s" % (what, (wrong.strip().splitlines() or ["it ended"])[-1][:200]))
+        return [float(word) for word in out.split()]
+    return said
+
+
+def opened(port, seconds):
+    """How many connections were opened in so many seconds, each asked something and closed once it answered. Among
+    thousands a system loses one now and then: more than one of a hundred is the engine's."""
+    counts, failed, until = [0] * MANY_NEW, [], time.monotonic() + seconds
+
+    def one(i):
+        while time.monotonic() < until:
+            try:
+                with through(port, 3, "?", tls=False) as conn:
+                    read_exactly(conn, 5)
+                counts[i] += 1
+            except OSError as e:
+                failed.append(str(e))
+
+    threads = [threading.Thread(target=one, args=(i,), daemon=True) for i in range(MANY_NEW)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(seconds + 15)
+    if not sum(counts) or len(failed) * 100 > sum(counts):
+        raise RuntimeError("new connections: " + (failed or ["none"])[0])
+    return sum(counts)
 
 
 # --------------------------------------------------------------- the servers
@@ -983,9 +1167,7 @@ def moving(group, ports, seconds, page_cpus, tls):
         time.sleep(0.5)  # the first half second is not counted: connections open, windows grow
         reader = None
         if name == "many" and group:
-            reader = subprocess.Popen(["taskset", "-c", page_cpus, sys.executable, "-I", os.path.abspath(__file__), "pages",
-                                       str(Way.socks or 0), str(page_port), str(seconds)] + ["--tls"] * tls,
-                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            reader = beside(page_cpus, "pages", Way.socks or 0, page_port, seconds, *["--tls"] * tls, seconds=seconds)
         t0, cpu0, moved0 = time.monotonic(), cpu(), sum(load.moved)
         while time.monotonic() - t0 < seconds:
             if name == "many" and group:
@@ -993,10 +1175,7 @@ def moving(group, ports, seconds, page_cpus, tls):
             time.sleep(0.1)
         t1, cpu1, moved1 = time.monotonic(), cpu(), sum(load.moved)
         if reader:
-            page, wrong = reader.communicate(timeout=60)
-            if reader.returncode:
-                raise RuntimeError("a page beside the downloads: " + wrong.strip().splitlines()[-1][:200])
-            result["page_ms"] = float(page)
+            result["page_ms"], = reader("a page beside the downloads")
         load.stop()
         if load.failed or moved1 == moved0:
             raise RuntimeError("%s: %s" % (name, "; ".join(load.failed[:2]) or "nothing moved"))
@@ -1006,6 +1185,73 @@ def moving(group, ports, seconds, page_cpus, tls):
             settle(cpu)
     result["peak_mib"] = peak
     return result
+
+
+def new_connections(command, ports, cpus, seconds, log):
+    """What many new connections cost the engine."""
+    group, _, _ = started(command, ports[0], cpus, log)
+    try:
+        cpu, began = group.cpu_seconds(), time.monotonic()
+        count = opened(ports[0], seconds / 2)
+        return {"opens": count / (time.monotonic() - began), "open_cpu": (group.cpu_seconds() - cpu) / count * 1000}
+    finally:
+        group.end()
+
+
+def a_call(command, ports, cpus, seconds, log, page_cpus, line):
+    """How late a call's packets are beside eight downloads. An engine that does not carry packets has no number."""
+    group, _, _ = started(command, ports[0], cpus, log)
+    try:
+        load = Load(ports[0], "D", 8, speed_lines.inside_tls(line))
+        try:
+            time.sleep(0.5)
+            late, lost = beside(page_cpus, "call", Way.socks or 0, ports[1], seconds, seconds=seconds)("a call")
+        finally:
+            load.stop()
+        return {"call_ms": late, "call_lost": lost}
+    finally:
+        group.end()
+
+
+def on_the_road(command, ports, cpus, seconds, log, line):
+    """What a person far from the server has of the engine: a page alone, and one download."""
+    by_road(True)
+    try:
+        group, _, _ = started(command, ports[0], cpus, log)
+        try:
+            tls = speed_lines.inside_tls(line)
+            result = {"far_page_ms": statistics.median(page_times(ports[0], seconds, tls))}
+            load = Load(ports[0], "D", 1, tls)
+            time.sleep(2)  # not counted: both ends find out how wide the line is
+            at, moved, cpu = time.monotonic(), sum(load.moved), group.cpu_seconds()
+            # Twice as long as on the cable. Which packets the line loses is chance, and in four seconds it made a twelfth
+            # of the speed: one and the same engine had 193 and 221 Mbit/s.
+            time.sleep(2 * seconds)
+            moved, cpu = sum(load.moved) - moved, group.cpu_seconds() - cpu
+            result["far_mbit"] = moved * 8e-6 / (time.monotonic() - at)
+            if moved:
+                result["far_cpu"] = cpu / moved * 1e9
+            load.stop()
+            if load.failed:
+                raise RuntimeError("on the road: " + load.failed[0])
+            return result
+        finally:
+            group.end()
+    finally:
+        by_road(False)
+
+
+def further(command, ports, cpus, seconds, log, page_cpus, line):
+    """What the cable and the large loads do not show. What fails here leaves its own numbers out and no others."""
+    found, parts = {}, [lambda: new_connections(command, ports, cpus, seconds, log), lambda: a_call(command, ports, cpus, seconds, log, page_cpus, line)]
+    if Road.there and speed_lines.server_kind(speed_lines.server_line(line)) != "olcrtc":  # a room is not at the server's address
+        parts.append(lambda: on_the_road(command, ports, cpus, seconds, log, line))
+    for part in parts:
+        try:
+            found.update(part())
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+            say("%s: %s" % (os.path.basename(log)[:-4], e))
+    return found
 
 
 def layout():
@@ -1044,10 +1290,12 @@ def fit():
 
 
 # What the measuring changes in the system and takes back. The first two: the buffer Hysteria's documentation asks for. The
-# last: what a person's pipes may hold together, 64 MB. An engine hands a stream to the kernel through one, and here the
+# third: what a person's pipes may hold together, 64 MB. An engine hands a stream to the kernel through one, and here the
 # server's pipes would be counted with the engine's: after 500 connections nothing would be left for an engine but tiny ones.
+# The last: the system keeps the port of a closed connection for a minute. With thousands of new ones a second it has none
+# left, and whichever engine comes then pays for the long search: here it forgets them at once.
 SYSTEM = {"net.core.rmem_max": lambda now: max(now, 7500000), "net.core.wmem_max": lambda now: max(now, 7500000),
-          "fs.pipe-user-pages-soft": lambda now: 0}
+          "fs.pipe-user-pages-soft": lambda now: 0, FORGET: lambda now: 0}
 
 
 def measure(args):
@@ -1117,6 +1365,14 @@ def ceiling(ports, seconds):
     return found
 
 
+def in_turn(names, number):
+    """Who goes in try `number`: each is the first in its turn, and every other time the rest goes the other way round. An
+    engine that starts where a large program has just ended needs two milliseconds more, and no one always gets that."""
+    first = number % len(names)
+    order = names[first:] + names[:first]
+    return order if number % 2 == 0 else order[:1] + order[:0:-1]
+
+
 def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, server_cpus, folder):
     results = {"machine": machine(), "tries": args.tries, "seconds": args.seconds, "ceiling": ceiling(ports, args.seconds), "lines": {}}
     lists = os.path.join(os.path.abspath(args.engines), speed_lines.LISTS)
@@ -1137,8 +1393,7 @@ def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, 
             continue
         try:
             for number in range(args.tries):
-                first = number % len(clients)
-                for name in clients[first:] + clients[:first]:
+                for name in in_turn(clients, number):
                     entry = table[name]
                     if entry["error"]:
                         continue
@@ -1151,6 +1406,8 @@ def run_lines(args, programs, keys, server_port, socks_port, ports, engine_cpu, 
                         result = at_rest(command, ports, engine_cpu, log, line)
                         if line != speed_lines.LISTS:
                             result.update(at_work(command, ports, engine_cpu, args.seconds, log, server_cpus, line))
+                            if number < args.further:
+                                result.update(further(command, ports, engine_cpu, args.seconds, log, server_cpus, line))
                         entry["tries"].append(result)
                     except (RuntimeError, OSError, subprocess.TimeoutExpired) as e:
                         entry["failed"] += 1
@@ -1184,7 +1441,7 @@ def run(args):
         args.ghostlane = release(base + "/ghostlane", version)
         args.previous = args.only = None
         if args.quick:
-            args.lines, args.tries = next(iter(speed_lines.LINES)), 3
+            args.lines, args.tries, args.further = next(iter(speed_lines.LINES)), 3, 1
         give(base)
         measure(args)
     except KeyboardInterrupt:
@@ -1218,6 +1475,10 @@ def main():
     reader.add_argument("port", type=int)
     reader.add_argument("seconds", type=float)
     reader.add_argument("--tls", action="store_true")
+    caller_ = parts.add_parser("call")  # and beside eight more of them
+    caller_.add_argument("socks", type=int)
+    caller_.add_argument("port", type=int)
+    caller_.add_argument("seconds", type=float)
     whole = parts.add_parser("run")
     whole.add_argument("--quick", action="store_true", help="the first protocol alone, three tries")
     whole.add_argument("--version", help="the release of Ghostlane to measure, such as 1.0.557; the latest one if not given")
@@ -1236,6 +1497,7 @@ def main():
         one_of.add_argument("--lines", default=",".join([*speed_lines.LINES, speed_lines.VPN, speed_lines.PLAIN, speed_lines.LISTS, *speed_lines.OWN]))
         one_of.add_argument("--tries", type=int, default=5)
         one_of.add_argument("--seconds", type=float, default=4)
+        one_of.add_argument("--further", type=int, default=3, metavar="N", help="measure calls, new connections and the line with a delay in the first N tries")
     args = parser.parse_args()
     if args.part == "fetch":
         fetch(args.folder)
@@ -1243,6 +1505,8 @@ def main():
         pins()
     elif args.part == "pages":
         pages(args.socks, args.port, args.seconds, args.tls)
+    elif args.part == "call":
+        call(args.socks, args.port, args.seconds)
     elif args.part == "latest":
         version = args.version or latest()
         print(before(version, releases()) or "" if args.before else version)

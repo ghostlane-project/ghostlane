@@ -1,0 +1,116 @@
+name: Speed for hours
+
+# Every engine for five hours, the same minute again and again (scripts/speed/hours.py): whether its memory grows with the
+# time it runs. By hand, for a release that is out, in a fork as well; each engine has a machine of its own.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release to measure, such as 1.0.567 (the latest one when left empty)
+        type: string
+        required: false
+      line:
+        description: A line of scripts/speed/lines.py
+        type: string
+        default: reality
+      hours:
+        description: For how long; a job of GitHub's ends after six hours
+        type: string
+        default: '5'
+      attach:
+        description: Put the file on that release's page
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: ${{ matrix.engine }}
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [ghostlane, singbox, xray, mihomo]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: The programs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python3 -I scripts/speed/speed.py fetch engines
+          python3 -I scripts/speed/speed.py release now ${VERSION:+--version "$VERSION"}
+      - name: Measure
+        env:
+          LINE: ${{ inputs.line }}
+          HOURS: ${{ inputs.hours }}
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          set -euo pipefail
+          sudo HOURS="$HOURS" python3 -I scripts/speed/hours.py measure --engines engines \
+            --ghostlane "$(find now -name ghostlane-engine -type f)" --only "$ENGINE" \
+            --lines "$LINE" --tries 1 --out results.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: hours-numbers-${{ matrix.engine }}
+          path: results.json
+
+  file:
+    name: The file
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.file.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: hours-numbers-*
+          path: numbers
+      # One part alone is unpacked without a folder of its own.
+      - run: if [ -f numbers/results.json ]; then mkdir numbers/only && mv numbers/*.json numbers/only/; fi
+      - name: The file
+        id: file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          version="$(python3 -I scripts/speed/speed.py latest ${VERSION:+--version "$VERSION"})"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 -I scripts/speed/hours_file.py --version "$version" --run "$RUN" \
+            --out ghostlane-speed-hours.json numbers/*/results.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: speed-hours
+          path: ghostlane-speed-hours.json
+
+  attach:
+    name: On the release's page
+    needs: file
+    if: ${{ !cancelled() && needs.file.result == 'success' && inputs.attach }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: speed-hours
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.file.outputs.version }}
+        run: gh release upload "v$VERSION" ghostlane-speed-hours.json --clobber

@@ -83,12 +83,15 @@ spent=$(($(ticks_of last) - $(ticks_of before)))
   fail "with every session ended the app still works: $(ticks_of last) hundredths of a second in 3 s, $(ticks_of before) before the first session"
 
 # more <kind> <at least>: the threads or files, by name, that there are so many more of
-# than after the first session; without the pools that grow and shrink by themselves.
+# than after the first session; without the pools that grow and shrink by themselves, and
+# up to its size without the one that is filled as it is used: the core asks the app on
+# four threads, and one has the app's name for them from its first question on.
 more() {
   python3 -I - "$out/first.txt" "$out/last.txt" "$1" "$2" << 'PY'
 import collections, re, sys
 
 POOLS = re.compile(r"^(binder:|Binder:|HwBinder:|DefaultDispatch)")
+FILLED = {"ghostlane-admis": 4}
 
 
 def named(path, kind):
@@ -97,6 +100,9 @@ def named(path, kind):
 
 
 first, last = (named(p, sys.argv[3]) for p in sys.argv[1:3])
+for name, size in FILLED.items():
+    if name in last:
+        first[name] = max(first[name], size)
 print(", ".join("%s %d -> %d" % (n, first[n], c) for n, c in sorted(last.items()) if c - first[n] >= int(sys.argv[4])))
 PY
 }
