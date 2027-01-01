@@ -27,7 +27,6 @@ jobs:
         run: |
           set -euo pipefail
           GHOSTLANE_CORE_PIN_OVERRIDE="$(cat scripts/speed/knobs-pin)"; export GHOSTLANE_CORE_PIN_OVERRIDE
-          export CARGO_PROFILE_RELEASE_STRIP=none
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends cmake clang lld llvm libclang-dev >/dev/null
           bash scripts/build-ghostlane-core-host.sh out x86_64-unknown-linux-musl
@@ -47,21 +46,19 @@ jobs:
       matrix:
         lines: [vpn]
         machine: [1, 2, 3, 4, 5, 6]
-        told: [knobs-vpnup]
+        told: [knobs-mem]
         program: [knoblab.py]
         include:
-          - {lines: trojan, machine: up-1, told: knobs-none, program: perflab.py, order: U}
-          - {lines: trojan, machine: up-2, told: knobs-none, program: perflab.py, order: U}
-          - {lines: trojan, machine: up-3, told: knobs-none, program: perflab.py, order: U}
-          - {lines: trojan, machine: up-4, told: knobs-none, program: perflab.py, order: U}
-          - {lines: vpn, machine: up-1, told: knobs-vpnprof, program: perflab.py, order: U}
-          - {lines: vpn, machine: up-2, told: knobs-vpnprof, program: perflab.py, order: U}
-          - {lines: vpn, machine: up-3, told: knobs-vpnprof, program: perflab.py, order: U}
-          - {lines: hysteria2, machine: 1, told: knobs-quic, program: knoblab.py}
-          - {lines: hysteria2, machine: 2, told: knobs-quic, program: knoblab.py}
-          - {lines: hysteria2, machine: 3, told: knobs-quic, program: knoblab.py}
-          - {lines: tuic, machine: 1, told: knobs-quic, program: knoblab.py}
-          - {lines: masque, machine: 1, told: knobs-quic, program: knoblab.py}
+          - {lines: trojan, machine: 1, told: knobs-none, program: knoblab.py}
+          - {lines: trojan, machine: 2, told: knobs-none, program: knoblab.py}
+          - {lines: trojan, machine: 3, told: knobs-none, program: knoblab.py}
+          - {lines: trojan, machine: 4, told: knobs-none, program: knoblab.py}
+          - {lines: httpupgrade, machine: 1, told: knobs-none, program: knoblab.py}
+          - {lines: httpupgrade, machine: 2, told: knobs-none, program: knoblab.py}
+          - {lines: httpupgrade, machine: 3, told: knobs-none, program: knoblab.py}
+          - {lines: plain, machine: 1, told: knobs-none, program: knoblab.py}
+          - {lines: plain, machine: 2, told: knobs-none, program: knoblab.py}
+          - {lines: plain, machine: 3, told: knobs-none, program: knoblab.py}
     name: ${{ matrix.lines }} ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -122,7 +119,7 @@ jobs:
           fi
           VARIANTS="$(tr '\n' ';' < "scripts/speed/$TOLD")"; export VARIANTS="${VARIANTS%;}"
           only=ghostlane,previous
-          case "$MEASURED" in vpn|wireguard|masque) only=ghostlane,xray;; websocket) [ "$PROGRAM" != perflab.py ] || only=ghostlane,previous,xray;; amneziawg) only=ghostlane,mihomo;; tuic|anytls) only=ghostlane,sing-box;; esac
+          case "$MEASURED" in vpn) only=ghostlane,xray,mihomo;; wireguard|masque) only=ghostlane,xray;; websocket) [ "$PROGRAM" != perflab.py ] || only=ghostlane,previous,xray;; amneziawg) only=ghostlane,mihomo;; tuic|anytls) only=ghostlane,sing-box;; esac
           sudo --preserve-env=VARIANTS,ORDER,STREAMS,PERF python3 -u "scripts/speed/$PROGRAM" measure --engines engines --ghostlane lab/ghostlane-engine \
             --previous before/ghostlane-engine --only "$only" --lines "$MEASURED" --tries "$([ "$PROGRAM" = perflab.py ] && echo 1 || echo 5)" --seconds 1.5 --out results.json | tee said
           sed -n '/^### /,$p' said >> "$GITHUB_STEP_SUMMARY"

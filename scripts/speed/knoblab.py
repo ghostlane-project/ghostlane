@@ -65,9 +65,12 @@ def at_work(command, ports, cpus, seconds, log, page_cpus, line):
                     reader = subprocess.Popen(["taskset", "-c", page_cpus, sys.executable, "-I", os.path.abspath(__file__), "phases", str(speed.Way.socks or 0),
                                                str(ports[1]), str(seconds), str(int(tls))], stdout=subprocess.PIPE, text=True)
                 moved, cpu, at = sum(load.moved), group.cpu_seconds(), time.monotonic()
-                first = looked()
-                time.sleep(seconds)
+                first, held, until = looked(), 0.0, time.monotonic() + seconds
+                while time.monotonic() < until:
+                    held = max(held, group.own_mib())
+                    time.sleep(0.1)
                 last = looked()
+                row["held " + load_name] = held
                 took, bytes_, spent = time.monotonic() - at, sum(load.moved) - moved, group.cpu_seconds() - cpu
                 row[load_name] = (bytes_ * 8 / took / 1e9, spent / (bytes_ / 1e9), spent / took)
                 print("LINK %-10s %-40s %s %6.2f Gbit/s %.3f s/GB busy %.2f, %5.0f k/s of %5.1f KiB in, %5.0f k out, threads idle %s" % (
@@ -90,12 +93,13 @@ def at_work(command, ports, cpus, seconds, log, page_cpus, line):
 
 def table(line):
     print("\n### %s, %s\n" % (line, speed.machine()))
-    print("| engine | one down | s/GB | busy | up | s/GB | eight | s/GB | page: socks | hello | echo | ordered | page |\n" + "|---" * 13 + "|")
+    print("| engine | one down | s/GB | busy | up | s/GB | eight | s/GB | page: socks | hello | echo | ordered | page | MiB down | up | eight |\n" + "|---" * 16 + "|")
     for (name, variant), rows in FOUND.items():
         middle = lambda load, i: statistics.median(r[load][i] for r in rows)
-        print("| %s %s | %.2f | %.3f | %.0f%% | %.2f | %.3f | %.2f | %.3f | %s |" % (
+        print("| %s %s | %.2f | %.3f | %.0f%% | %.2f | %.3f | %.2f | %.3f | %s | %s |" % (
             name, variant, middle("D", 0), middle("D", 1), middle("D", 2) * 100, middle("U", 0), middle("U", 1), middle("M", 0), middle("M", 1),
-            " | ".join("%.1f" % middle("page", i) for i in range(len(STEPS)))))
+            " | ".join("%.1f" % middle("page", i) for i in range(len(STEPS))),
+            " | ".join("%.1f" % statistics.median(r["held " + load] for r in rows) for load in "DUM")))
 
 
 if len(sys.argv) > 1 and sys.argv[1] == "phases":
