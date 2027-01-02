@@ -14,6 +14,8 @@ What S-UI, Remnawave, 3x-ui, LucX-UI, RosPanel, Marzban and ProofKit do for Ghos
 
 Every other panel works too when it serves a list of links: put [the button](button.md) on your page.
 
+To send groups of servers, video through one and a messenger through another, see [Groups of servers](groups.md#in-your-panel): the steps for each of these panels, and for PasarGuard and Hiddify Manager.
+
 Before every release Ghostlane is tried with S-UI, Remnawave, 3x-ui and RosPanel in their newest versions, with Marzban and with ProofKit: the app has to read the list as the panel was told, and a page has to open through every kind of server it connects to.
 
 ## S-UI

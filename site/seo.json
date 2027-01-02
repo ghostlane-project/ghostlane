@@ -16,6 +16,10 @@
    "How to choose a server and measure latency",
    "The main screen: search, sorting, Lowest latency, Smart connect and olcRTC rooms."
   ],
+  "guide/services": [
+   "A country for each service in one VPN connection",
+   "YouTube through one country, Claude through another, your bank directly: how to turn it on, choose countries and see what goes where."
+  ],
   "guide/settings": [
    "All settings of the Ghostlane VPN app",
    "Every setting, where it is, what it does, what it is at first and on which systems."
@@ -111,6 +115,10 @@
   "providers/links": [
    "vless, hysteria2, trojan, ss and vmess link parameters",
    "Every parameter the app reads from a link to a server, what to write, and what is not read."
+  ],
+  "providers/groups": [
+   "Groups of servers from your panel, for Ghostlane",
+   "Send groups and rules with a list from S-UI, RosPanel, Remnawave, 3x-ui, PasarGuard, Marzban or Hiddify, and name servers by country."
   ],
   "providers/rooms": [
    "olcRTC rooms in a subscription list",
@@ -218,6 +226,10 @@
    "Как выбрать сервер и измерить задержку",
    "Главный экран: поиск, сортировка, «Наименьшая задержка», «Умное подключение» и комнаты olcRTC."
   ],
+  "guide/services": [
+   "Каждому сервису своя страна в одном VPN",
+   "YouTube через одну страну, Claude через другую, банк напрямую: как включить, выбрать страны и увидеть, что куда идёт."
+  ],
   "guide/settings": [
    "Все настройки VPN-приложения Ghostlane",
    "Каждая настройка: где она, что делает, значение по умолчанию и на каких системах."
@@ -314,6 +326,10 @@
    "Параметры ссылок vless, hysteria2, trojan, ss, vmess",
    "Каждый параметр, который приложение читает из ссылки на сервер, и что не читается."
   ],
+  "providers/groups": [
+   "Группы серверов из вашей панели для Ghostlane",
+   "Как отдать группы и правила со списком из S-UI, RosPanel, Remnawave, 3x-ui, PasarGuard, Marzban и Hiddify и как назвать серверы по странам."
+  ],
   "providers/rooms": [
    "Комнаты olcRTC в списке подписки",
    "Строка olcrtc://, собственный ключ сервера, запасные комнаты и что приложение с ними делает."
@@ -395,6 +411,10 @@
   "guide/main-screen": [
    "چطور سرور انتخاب کنیم و تأخیر را بسنجیم",
    "صفحهٔ اصلی: جست‌وجو، مرتب‌سازی، کمترین تأخیر، اتصال هوشمند و اتاق‌های olcRTC."
+  ],
+  "guide/services": [
+   "برای هر سرویس یک کشور در یک اتصال VPN",
+   "یوتیوب از یک کشور، Claude از کشوری دیگر و بانک مستقیم: روشن کردن، انتخاب کشورها و دیدن این‌که چه چیزی کجا می‌رود."
   ],
   "guide/settings": [
    "همهٔ تنظیمات برنامهٔ VPN Ghostlane",

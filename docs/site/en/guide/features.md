@@ -18,8 +18,9 @@ What Ghostlane does on each system, in one table. How to do each thing is on the
 | Lowest latency | yes | yes | yes | yes | yes | yes | no |
 | Country bypass and your own rules | yes | yes | yes | yes | yes | yes | no |
 | Provider's routing | yes | yes | yes | yes | yes | yes | no |
+| Services by country: [a country for each service](services.md) | yes | yes | yes | yes | yes | yes | no |
 | Groups of a Clash list: [a server for each site](routing.md#by-the-lists-rules) | yes | yes | yes | yes | yes | yes | no |
-| A page of what goes where, and sites sent by hand | with such a list | with such a list | with such a list | with such a list | with such a list | with such a list | no |
+| With either of the two: a page of what goes where, and sites sent by hand | yes | yes | yes | yes | yes | yes | no |
 | A list's rules by program | Android 10 and newer | Android 10 and newer | no | yes | yes | yes | no |
 | Whole device through the VPN | yes | yes | yes | yes | yes | yes | tun mode |
 | Proxy mode | yes | yes | no | yes | yes | no | yes |

@@ -23,7 +23,7 @@ Encode it in base64 and put it behind `happ://routing/onadd/`.
 
 ## Rules of a Clash config
 
-A list that is a Clash config, fetched over `https://`, brings its groups and its rules. The customer sees your groups on the first screen under **By the list's rules**, changes a group's server there, and sees which rule sent a site where ([how it looks to them](../guide/routing.md#by-the-lists-rules)). Nothing has to be changed in a config that works in Clash.
+A list that is a Clash config, fetched over `https://`, brings its groups and its rules. The customer sees your groups on the first screen under **By the list's rules**, changes a group's server there, and sees which rule sent a site where ([how it looks to them](../guide/routing.md#by-the-lists-rules)). Nothing has to be changed in a config that works in Clash. How a panel makes such a config, and the smallest one that shows groups: [Groups of servers](groups.md).
 
 | Of the config | What is read |
 | --- | --- |

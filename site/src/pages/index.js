@@ -29,6 +29,13 @@ const WORDS = {
     download: 'Download',
     add: 'Add your servers',
     phone: 'The app connected to a server in Germany, with a list of countries under it',
+    story: {
+      head: 'A country for every service',
+      text: 'YouTube through Finland, Claude through the Netherlands, your bank directly, all in one connection. The servers of any list will do: press a service and choose its country.',
+      links: [['How to set it up', '/guide/services/'], ['For providers: groups of your own', '/providers/groups/']],
+      card: 'The card Services by country: each service with its icon and its country',
+      ways: 'The countries for YouTube with the time each answers in',
+    },
     gets: 'What you get',
     cards: [
       ['Input', 'Any list opens', 'A link, a QR code or a file, also one made for another app.'],
@@ -84,6 +91,13 @@ const WORDS = {
     download: 'Скачать',
     add: 'Добавить серверы',
     phone: 'Приложение подключено к серверу в Германии, ниже список стран',
+    story: {
+      head: 'Каждому сервису своя страна',
+      text: 'YouTube через Финляндию, Claude через Нидерланды, банк напрямую, и всё в одном подключении. Подойдут серверы любого списка: нажмите на сервис и выберите страну.',
+      links: [['Как настроить', '/guide/services/'], ['Провайдерам: свои группы', '/providers/groups/']],
+      card: 'Карточка «Сервисы по странам»: у каждого сервиса значок и страна',
+      ways: 'Страны для YouTube и время ответа каждой',
+    },
     gets: 'Что вы получаете',
     cards: [
       ['Input', 'Открывается любой список', 'Ссылка, QR-код или файл, в том числе сделанный для другого приложения.'],
@@ -139,6 +153,13 @@ const WORDS = {
     download: 'دانلود',
     add: 'افزودن سرورها',
     phone: 'برنامه به سروری در آلمان وصل است و پایین آن فهرست کشورهاست',
+    story: {
+      head: 'برای هر سرویس یک کشور',
+      text: 'یوتیوب از فنلاند، Claude از هلند، بانک مستقیم، همه در یک اتصال. سرورهای هر فهرستی به کار می‌آیند: سرویس را بزنید و کشورش را انتخاب کنید.',
+      links: [['راه تنظیم', '/guide/services/'], ['برای ارائه‌دهندگان: گروه‌های خودتان', '/providers/groups/']],
+      card: 'کارت «سرویس‌ها بر اساس کشور»: هر سرویس با نشان و کشورش',
+      ways: 'کشورها برای یوتیوب با زمان پاسخ هر کدام',
+    },
     gets: 'چه به دست می‌آورید',
     cards: [
       ['Input', 'هر فهرستی باز می‌شود', 'پیوند، کد QR یا فایل، حتی آنچه برای برنامهٔ دیگری ساخته شده.'],
@@ -214,6 +235,10 @@ export default function Home() {
     dark: useBaseUrl(`/img/window-dark-${currentLocale}.webp`),
     light: useBaseUrl(`/img/window-light-${currentLocale}.webp`),
   };
+  const story = ['services', 'services-country'].map((screen) => ({
+    dark: useBaseUrl(`/img/${screen}-dark-${currentLocale}.webp`),
+    light: useBaseUrl(`/img/${screen}-light-${currentLocale}.webp`),
+  }));
   const icon = useBaseUrl('/img/icon.png');
   const systems = own === null ? words.systems : [words.systems[own], ...words.systems.filter((_, i) => i !== own)];
   // For search engines: only what stands on this page.
@@ -260,6 +285,23 @@ export default function Home() {
             <div className="gl-phone">
               <ThemedImage sources={phone} alt={words.phone} width="600" height="1301" />
             </div>
+          </div>
+        </section>
+
+        <section className="container gl-story">
+          <div>
+            <h2>{words.story.head}</h2>
+            <p className="gl-lead">{words.story.text}</p>
+            <p className="gl-actions">
+              {words.story.links.map(([label, to]) => <Link key={to} className="gl-button" to={to}>{label}</Link>)}
+            </p>
+          </div>
+          <div className="gl-pair">
+            {story.map((sources, i) => (
+              <div key={sources.dark}>
+                <ThemedImage sources={sources} alt={i ? words.story.ways : words.story.card} width="600" height="1301" loading="lazy" />
+              </div>
+            ))}
           </div>
         </section>
 
