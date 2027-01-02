@@ -1205,7 +1205,7 @@ class OlcboxVpnService : VpnService() {
 
         // A room's media path settles before the default network changes under
         // it. A core line has nothing to settle.
-        if (location.kind == LocationKind.Olcrtc) delay(TUNNEL_HANDOFF_DELAY_MS)
+        if (inRoom()) delay(TUNNEL_HANDOFF_DELAY_MS)
         coroutineContext.ensureActive()
 
         // From here on a failure is shown only where a first connect may fail
@@ -1927,10 +1927,13 @@ class OlcboxVpnService : VpnService() {
      * hears of its own losses, and a room under a large upload answers late.
      */
     private fun silentLine(mode: AndroidConnectionMode): SilentLine? {
-        if (mode != AndroidConnectionMode.Tun) return null
-        if (OlcboxVpnState.activeLocation?.kind == LocationKind.Olcrtc) return null
+        if (mode != AndroidConnectionMode.Tun || inRoom()) return null
         return SilentLine { OlcboxVpnState.channelProxy?.let { SilentLine.answersThrough(it) } ?: true }
     }
+
+    /** Whether what runs is a room. One may be picked while the session goes by groups, over servers alone. */
+    private fun inRoom(): Boolean =
+        OlcboxVpnState.activeLocation?.kind == LocationKind.Olcrtc && OlcboxVpnState.groupsControl.value == null
 
     /**
      * The running core's account of itself, whichever core that is. An olcRTC

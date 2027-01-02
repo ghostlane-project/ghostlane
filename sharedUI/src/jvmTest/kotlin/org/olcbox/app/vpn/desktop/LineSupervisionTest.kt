@@ -209,6 +209,17 @@ class LineSupervisionTest {
         assertTrue(found.indexOf("outage = silentSince") in 0..<found.indexOf("requestTransportRecovery("))
     }
 
+    /** With a room picked the person's services still go over servers, whose silence is watched for like any other's. */
+    @Test
+    fun aPickedRoomDoesNotEndTheWatchOfASessionByGroups() {
+        val android = File("src/androidMain/kotlin/org/olcbox/app/vpn/service/OlcboxVpnService.kt").readText()
+        val watch = android.substringAfter("private fun silentLine(", "").substringBefore("\n    }\n")
+        assertTrue("inRoom()" in watch, "the watch does not ask what runs")
+        val inRoom = android.substringAfter("private fun inRoom()", "").substringBefore("\n\n")
+        assertTrue("groupsControl.value == null" in inRoom, "a session by groups counts as a room")
+        assertEquals(1, android.split("kind == LocationKind.Olcrtc").size - 1, "another place takes the picked room for what runs")
+    }
+
     @Test
     fun aLanChangeRestartsTheEngineThatHoldsTheInboundAndOnlyThat() {
         val sharing = socks.copy(

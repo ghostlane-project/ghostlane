@@ -26,7 +26,7 @@ import org.olcbox.app.vpn.service.RustCore
 
 /**
  * Services by country, carried by the app's own service. A meeting room is picked, which they have no use
- * for, and there are servers of two countries, each with a far end of its own on loopback (RustLineE2eKit):
+ * for, and there are servers of two countries, each with a far end of its own in this process (RustLineE2eKit):
  * which of them answers for 192.0.2.1 (TEST-NET-1, reachable nowhere) says what country it went through.
  *
  * At first that is the country of everything with no way of its own, at the core's port and for another
@@ -53,10 +53,11 @@ class RustServicesE2ETest {
     @Test
     fun aSiteGoesThroughItsCountryAndMovesToAnotherInTheSameSession() {
         val password = "e2e-services-${System.nanoTime()}"
-        val finland = FarEnd(ShadowsocksFar(password), "finland$END")
-        val netherlands = FarEnd(ShadowsocksFar(password), "netherlands$END")
+        val here = e2e.ownAddress()
+        val finland = FarEnd(ShadowsocksFar(password), "finland$END", at = here)
+        val netherlands = FarEnd(ShadowsocksFar(password), "netherlands$END", at = here)
         fun server(name: String, far: FarEnd) = LocationEntry.from(
-            name, LocationConfig(name = name, kind = LocationKind.Shadowsocks, rawLink = "ss://aes-128-gcm:$password@127.0.0.1:${far.port}#e2e")
+            name, LocationConfig(name = name, kind = LocationKind.Shadowsocks, rawLink = "ss://aes-128-gcm:$password@${here.hostAddress}:${far.port}#e2e")
         )
         val room = LocationConfig(name = "e2e room", kind = LocationKind.Olcrtc, id = "no-such-room", key = "0".repeat(64))
         val services = ServiceRoutes(on = true, rest = ServiceWay.Country("FI").key)
