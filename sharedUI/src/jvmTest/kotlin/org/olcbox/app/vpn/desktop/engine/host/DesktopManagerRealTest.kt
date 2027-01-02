@@ -165,10 +165,13 @@ class DesktopManagerRealTest {
                 waitUntil(CONNECT_MS) { manager.status.value is VpnStatus.Connected && manager.groupsControl.value?.byServices == true },
                 "by the services with a room picked: ${manager.status.value}, ${manager.groupsControl.value}\n${logs(manager)}"
             )
-            val viaServices = fetchPage(ORIGIN, "/mgr/services")
+            val viaServices = fetchPage(PUBLIC_ORIGIN, "/mgr/services")
             assertTrue(page(viaServices), "a page through the tun and the services' server: $viaServices\n${logs(manager)}")
             val servicesSeen = requests(check, "/mgr/services")
             assertTrue(servicesSeen.isNotEmpty() && OUT4 !in servicesSeen, "the origin saw it from the far side alone: $servicesSeen")
+            val near = fetchPage(ORIGIN, "/mgr/near")
+            assertTrue(page(near), "a page of a local network, whose addresses go directly by the services: $near\n${logs(manager)}")
+            assertEquals(listOf(OUT4), requests(check, "/mgr/near").distinct(), "and it leaves by the way out")
             repository.changeSubscriptionSettings { it.copy(services = ServiceRoutes()) }
 
             // Another location inside the session: the interface stays, and the core answers every name with an address it
@@ -363,6 +366,8 @@ class DesktopManagerRealTest {
         /** The client namespace's address (manager.sh makes it) and the far side's origin. */
         const val OUT4 = "10.231.0.2"
         const val ORIGIN = "10.232.0.30"
+        /** The same one by an address that is of no local network. */
+        const val PUBLIC_ORIGIN = "203.0.113.30"
         const val BODY = "the world says hello\n"
 
         /** A connect verifies the exit through the line; a stop takes the tunnel down and waits for the processes. */

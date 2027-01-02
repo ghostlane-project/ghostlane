@@ -31,6 +31,8 @@
 #     blocked sites", a name the user sends direct goes out though Re:filter's list holds
 #     it, a name the user sends through the tunnel rides the line though the list does not
 #     hold it, and a name on no list goes out;
+#   - the line by a list's groups of two servers: the one the person chooses and a site
+#     they send direct are told to the engine while it runs, and it goes by them;
 #   - room.sh: HostRoom's session is accepted by the engine's `check-config`,
 #     the engine joins the room the session names on the interop pipe's loopback
 #     hub and fails with its own `room` error as the manager reads it. It also

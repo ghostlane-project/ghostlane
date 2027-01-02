@@ -1,16 +1,25 @@
 package org.olcbox.app.vpn.desktop.engine.host
 
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assume
+import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.OwnSite
+import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.net.CustomRules
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.SessionGroupsControl
 import org.olcbox.app.vpn.desktop.DesktopNativeAssets
 import org.olcbox.app.vpn.desktop.WindowsAdapterTraffic
 import org.olcbox.app.vpn.desktop.WindowsTunController
@@ -19,6 +28,7 @@ import org.olcbox.app.vpn.desktop.WindowsTunPlan
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
 import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.LineRequest
+import org.olcbox.app.vpn.desktop.engine.LineStarted
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.windowsPowerShellBlocking
 import org.olcbox.app.vpn.desktop.powershellString
@@ -37,6 +47,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -68,6 +79,9 @@ import kotlin.test.assertTrue
  * the person's lists win over Re:filter's: a name they send direct goes out though
  * the list holds it, and a name they send through the tunnel rides the line though it
  * does not.
+ *
+ * One goes by a list's groups: whom the person chooses of two servers, and a site they
+ * send direct, are told to the engine while it runs.
  *
  * Run by scripts/desktop-checks/windows-engine.sh (rust-desktop.yml's Windows
  * leg), as an administrator, with HEV_OUT holding hev.exe and wintun.dll.
@@ -106,6 +120,8 @@ class WindowsHostEngineRealTest {
     private lateinit var work: Path
     private lateinit var controller: WindowsTunController
     private lateinit var engine: HostEngine
+    /** What [connect] started. */
+    private lateinit var line: LineStarted
     private val log = mutableListOf<String>()
 
     private val host = DesktopEngineHost(
@@ -161,23 +177,26 @@ class WindowsHostEngineRealTest {
 
     private val login = SocksLogin("tun-user", "tun-pass")
 
-    private fun request(port: Int, routing: Routing, wayOut: String, tunnel: EngineTunnel, login: SocksLogin = this.login) = LineRequest(
+    private fun request(
+        port: Int, routing: Routing, wayOut: String, tunnel: EngineTunnel, login: SocksLogin = this.login, groups: GroupsLaunch? = null
+    ) = LineRequest(
         spec = requireNotNull(LinkParser.parse(check.link)) { "the check's link does not parse" },
         kind = "Vless",
         port = port,
         routing = routing,
         verboseLogs = false,
         login = login,
-        serverResolver = null,
+        serverResolver = groups?.let { DirectDns.Servers(listOf(check.resolver)) },
         // As the manager asks on Windows: no search for a way out, the one it read before the tun.
         autoDetectInterface = false,
         bindInterface = wayOut,
         anotherPort = { error("a line of one process asks for no second port") },
         tunnel = tunnel,
+        groups = groups,
     )
 
     /** The session as the manager starts it: sweep, read the way out, the line bound to it, then the adapter. */
-    private fun connect(routing: Routing, outsideApps: Boolean = false): String = runBlocking {
+    private fun connect(routing: Routing, outsideApps: Boolean = false, groups: GroupsLaunch? = null): String = runBlocking {
         controller.sweep()
         val way = controller.physicalRoute()
         val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
@@ -187,7 +206,8 @@ class WindowsHostEngineRealTest {
         val tunnel = EngineTunnel(WindowsTunController.ADAPTER)
         // As the manager does for a tun: the line's engine loads the driver from beside itself.
         DesktopNativeAssets.ensureWintunRuntime()
-        val started = engine.line.start(request(port, routing, way.alias, tunnel, sessionLogin))
+        val started = engine.line.start(request(port, routing, way.alias, tunnel, sessionLogin, groups))
+        line = started
         assertTrue(waitForPort(port, started.alive), "the engine's port did not open\n${logTail()}")
         assertTrue(
             started.said.contains("bound to ${way.alias}"),
@@ -306,6 +326,36 @@ class WindowsHostEngineRealTest {
         assertTrue(engine.line.anyRunning(), "the engine ended while it served\n${logTail()}")
     }
 
+
+    @Test
+    fun aLineByAListsGroupsTakesAChoiceAndNewRulesBehindTheWindowsTunnel(): Unit = runBlocking {
+        val site = freshName("taken")
+        val servers = listOf("first", "second").associateWith { requireNotNull(LinkParser.parse(check.link)) }
+        val list = ListGroups(
+            listOf(ServerGroup("Auto", GroupKind.SELECT, servers.keys.map { GroupTarget.Server(it) }, "first")),
+            rest = GroupTarget.Group("Auto"),
+        )
+        val url = "https://lists.example.org/desktop-check"
+        fun launch(vararg sites: OwnSite) = GroupsLaunch(url, "Desktop check", list, servers, emptyMap(), sites = sites.toList())
+        connect(Routing.Global, groups = launch())
+        assertEquals("page", pageOf(site), "a name that no rule takes rides the server the list starts with")
+
+        val session = assertNotNull(line.groups, "the line is one server\n${logTail()}")
+        val core = assertNotNull(line.core, "the engine takes no commands\n${logTail()}")
+        val control = SessionGroupsControl(session, core, { _, _ -> }, 100, { line.rewrite(it, Routing.Global) })
+        assertTrue(control.choose("Auto", "second"), "the engine did not take the choice\n${logTail()}")
+        withTimeout(10_000) { control.groups().first { it.single().member == "second" } }
+        assertEquals("page", pageOf(freshName("chosen")), "and the server the person chose carries it")
+
+        assertTrue(control.take(launch(OwnSite(url, site, GroupTarget.Direct()))), "the engine did not take the new rules\n${logTail()}")
+        assertEquals("direct", pageOf(site), "the site the person sends direct while it runs goes straight out")
+        assertEquals("page", pageOf(freshName("rest")), "and the rest still rides the server")
+        check.outcomes.appendText(
+            "Windows tunnel, by a list's groups: a name rode the server the list starts with and the one the person chose, and a site " +
+                "sent direct while it ran went out\n"
+        )
+        assertTrue(engine.line.anyRunning(), "the engine ended while it served\n${logTail()}")
+    }
 
     /** A copy of a system program under [folder], so that its image path is its own. */
     private fun copyOf(system: String, folder: Path): Path {
