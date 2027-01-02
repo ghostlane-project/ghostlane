@@ -10,7 +10,7 @@ Video through one country, a messenger through another, a bank directly, in one 
 
 Names make it work well:
 
-- **Say the country in every name**: a flag, the country's name, or its two letters in front (`🇫🇮 Finland`, `FI Helsinki`). A server whose name says none stands under no country.
+- **Say the country in every name**: a flag, the country's name, or its two letters in front (`🇫🇮 Finland`, `FI Helsinki`). In the name of a route write an arrow between its two ends, `🇷🇺 Moscow → 🇩🇪`: the country after it counts. A server whose name says none stands under no country.
 - **One server over several protocols has one name**, with the protocol after a dot: `🇫🇮 Finland`, `🇫🇮 Finland · Hysteria2`, `🇫🇮 Finland · TUIC`. The app then knows that they lead to one place, and takes another of them when one does not get through. The endings it knows are `Hysteria2`, `XHTTP`, `WebTunnel`, `TUIC`, `AnyTLS`, `WireGuard`, `AmneziaWG` and `MASQUE`.
 - **Two countries or more.** With one there is nothing to choose, and the card is not shown.
 

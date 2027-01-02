@@ -73,6 +73,20 @@ class ServicesPlanTest {
         assertFalse(lines.carries(country("DE")))
     }
 
+    @Test fun aRouteStandsUnderTheCountryItsArrowLeadsTo() {
+        val names = listOf(
+            "🇷🇺 Санкт-Петербург · XHTTP → 🇩🇪" to "DE", "🇷🇺 Москва · Hy2 → 🇫🇮" to "FI", "🇷🇺→🇩🇪 #2" to "DE",
+            "RU → DE" to "DE", "RU -> UK" to "GB", "🇷🇺 ➡️ NL Amsterdam" to "NL", "Россия => Германия" to "DE",
+            "🇷🇺 → 🇫🇮 → 🇸🇪" to "SE", "DE via RU" to "DE", "➡️ Германия" to "DE", "🇩🇪 Берлин →" to "DE",
+            // Where it leads is not said, or two are: nobody may guess.
+            "🇷🇺 Москва → быстрый" to null, "🇷🇺 → 🇩🇪🇫🇮" to null, "🇷🇺 🇩🇪" to null
+        )
+        for ((name, code) in names) assertEquals(code, ServiceLines.countryOf(name), name)
+
+        val list = ServiceLines(names.take(2).mapIndexed { at, (name, _) -> entry("$at", name, trojan("ru$at.example.com")) }, null)
+        assertEquals(setOf("DE", "FI"), list.countries.keys)
+    }
+
     @Test fun twoServersWithOneNameAreTwo() {
         val twins = ServiceLines(listOf(entry("a", "FI", trojan("a.example.com")), entry("b", "FI", trojan("b.example.com"))), null)
         assertEquals(listOf("FI", "FI (2)"), twins.all.map { it.name })

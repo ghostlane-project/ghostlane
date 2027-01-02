@@ -80,9 +80,20 @@ class ServiceLines(
             (it.location.transportKind() !in LEFT_OUT || it.storageId == activeId) && lineOf(it, HashSet()) != null
         }
 
-        /** The country a server's name says: by its code or flag, else in words. */
-        fun countryOf(name: String): String? =
-            (TransportGroup.countryOf(name) ?: Countries.inName(name))?.let { if (it == "UK") "GB" else it }
+        /** What many lists write between a route's entry and its exit, as in `🇷🇺 Москва → 🇩🇪`. */
+        private val ARROWS = listOf("→", "⟶", "⇒", "➔", "➜", "➝", "➞", "➡", "->", "=>")
+
+        /**
+         * The country a server's name says it comes out in: by its code or flag, else in words. Of a route
+         * only what its last arrow leads to counts, and where that says none there is none: the country
+         * before it is on the way.
+         */
+        fun countryOf(name: String): String? {
+            val end = ARROWS.maxOf { arrow -> name.lastIndexOf(arrow).let { if (it < 0) 0 else it + arrow.length } }
+            // ➡ is mostly followed by the sign that asks for its picture.
+            val exit = name.substring(end).trim { it.isWhitespace() || it == '\uFE0F' }.ifEmpty { name }
+            return (TransportGroup.countryOf(exit) ?: Countries.inName(exit))?.let { if (it == "UK") "GB" else it }
+        }
 
         private fun lineOf(entry: LocationEntry, taken: MutableSet<String>): ServiceLine? {
             if (entry.kind == LocationKind.Olcrtc) return null
