@@ -479,11 +479,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     /// A tunnel that holds every network and is given none by iOS ends itself,
-    /// for iOS to bring up the next (`StartWatch`). Only under the kill switch:
-    /// its profile is the one this was seen with, and the one that has the rule
-    /// by which the next start comes by itself.
+    /// for iOS to bring up the next (`StartWatch`). Only under the kill switch,
+    /// whose profile is the one this was seen with, and only where the rule is
+    /// up by which the next start comes by itself: without it the VPN would go
+    /// off, and the phone's traffic out beside it.
     private func watchStart(container: URL) {
-        guard protocolConfiguration.includeAllNetworks else { return }
+        guard protocolConfiguration.includeAllNetworks, ProfileFlags.comesBack(protocolConfiguration) else { return }
         lookAtStart(StartWatch(began: ProcessInfo.processInfo.systemUptime), container: container)
     }
 

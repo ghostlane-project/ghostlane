@@ -28,6 +28,9 @@ enum VpnProfile {
     /// the VPN off. A running app reads it, so as not to take that stop for a
     /// tunnel that died and bring it back.
     private static let stoppedKey = "stoppedByControl"
+    /// There too, beside on-demand: what the extension reads of it
+    /// (`ProfileFlags`, which the app writes it by).
+    private static let comesBackKey = "comesBack"
 
     static func load() async throws -> NETunnelProviderManager? {
         try await NETunnelProviderManager.loadAllFromPreferences().first {
@@ -67,6 +70,7 @@ enum VpnProfile {
         if (manager.protocolConfiguration as? NETunnelProviderProtocol)?.includeAllNetworks == true {
             manager.onDemandRules = [NEOnDemandRuleConnect()]
             manager.isOnDemandEnabled = true
+            write(true, for: comesBackKey, to: manager)
         }
         try await manager.saveToPreferences()
         // A start from the object that was just saved fails as stale.
@@ -80,6 +84,7 @@ enum VpnProfile {
     private static func stop(_ manager: NETunnelProviderManager) async {
         for _ in 0..<2 {
             mark(manager, stopped: Date())
+            write(false, for: comesBackKey, to: manager)
             manager.isOnDemandEnabled = false
             do {
                 try await manager.saveToPreferences()
@@ -93,9 +98,13 @@ enum VpnProfile {
     }
 
     private static func mark(_ manager: NETunnelProviderManager, stopped: Date?) {
+        write(stopped?.timeIntervalSince1970, for: stoppedKey, to: manager)
+    }
+
+    private static func write(_ value: Any?, for key: String, to manager: NETunnelProviderManager) {
         guard let proto = manager.protocolConfiguration as? NETunnelProviderProtocol else { return }
         var configuration = proto.providerConfiguration ?? [:]
-        configuration[stoppedKey] = stopped?.timeIntervalSince1970
+        configuration[key] = value
         proto.providerConfiguration = configuration
         manager.protocolConfiguration = proto
     }
