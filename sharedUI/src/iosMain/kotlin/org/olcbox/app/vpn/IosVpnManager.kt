@@ -105,6 +105,7 @@ class IosVpnManager(
 ) : VpnManager {
 
     override val takesGroups: Boolean get() = true
+    override val memberLimit: Int get() = ListGroupsLimits.IPHONE_MEMBERS
 
     private val _groupsControl = MutableStateFlow<GroupsControl?>(null)
     override val groupsControl: StateFlow<GroupsControl?> = _groupsControl.asStateFlow()
@@ -492,7 +493,7 @@ class IosVpnManager(
         }
         val routing = IosRouting(bundle, entry, providerSets::ready)
         // A list that goes by its rules: its servers and groups in one core, and the sets they name.
-        val groups = locationsRepository.groupsLaunch(bundle, ListGroupsLimits.IPHONE_MEMBERS)
+        val groups = locationsRepository.groupsLaunch(bundle, memberLimit)
             ?.let { if (it.services != null) it else it.with(listSets?.ready(it.url, it.groups) ?: ListSetsReady()) }
         if (groups == null) bundle.providerRoutingLogLine(entry, routing.settings)?.let { addLog(it) }
         startPacketTunnel(location, entry, bundle, routing, groups, requestedGeneration, isRestart, onlyIfDown)

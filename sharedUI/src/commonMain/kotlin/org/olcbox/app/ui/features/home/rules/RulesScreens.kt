@@ -14,7 +14,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import org.olcbox.app.data.model.OwnSite
+import org.olcbox.app.net.services.ServicesPlan
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
+import org.olcbox.app.ui.features.home.services.ServicesSitesScreen
 
 /** What both pages of a list's rules stand on. */
 private class PageOfList(
@@ -25,9 +27,9 @@ private class PageOfList(
     val pending: RulesPending
 )
 
-/** Follows the running session while the page is seen, and never else. */
+/** Follows the running session while the screen that calls it is seen, and never else. */
 @Composable
-private fun pageOfList(viewModel: HomeScreenViewModel, address: String, onGone: () -> Unit): PageOfList? {
+internal fun FollowSession(viewModel: HomeScreenViewModel) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -35,6 +37,11 @@ private fun pageOfList(viewModel: HomeScreenViewModel, address: String, onGone: 
             launch { viewModel.rules.watchConnections() }
         }
     }
+}
+
+@Composable
+private fun pageOfList(viewModel: HomeScreenViewModel, address: String, onGone: () -> Unit): PageOfList? {
+    FollowSession(viewModel)
     val lists by viewModel.rules.lists.collectAsState()
     val live by viewModel.rules.live.collectAsState()
     val settings by viewModel.subscriptionSettings.collectAsState()
@@ -78,10 +85,11 @@ private fun SheetOfSite(
     )
 }
 
-/** "What goes where" of the list at [address]. */
+/** "What goes where" of the list at [address], or of the person's services. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SitesScreen(viewModel: HomeScreenViewModel, address: String, onBack: () -> Unit, onOwnSites: () -> Unit) {
+    if (address == ServicesPlan.ADDRESS) return ServicesSitesScreen(viewModel, onBack)
     // Escape on a computer, the swipe from the edge on an iPhone: as the arrow.
     BackHandler(onBack = onBack)
     val page = pageOfList(viewModel, address, onBack) ?: return

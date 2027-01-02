@@ -39,7 +39,10 @@ import multiplatform_app.sharedui.generated.resources.smart_unchecked
 import multiplatform_app.sharedui.generated.resources.smart_whitelist_through
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+import org.olcbox.app.net.core.goesByGroups
 import org.olcbox.app.net.core.groupsLaunch
+import org.olcbox.app.net.core.linesForServices
+import org.olcbox.app.net.services.ServiceLines
 import org.olcbox.app.net.ListAddress
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.ui.features.home.rules.HomeRules
@@ -67,6 +70,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,6 +93,7 @@ import org.olcbox.app.data.model.RatingRecord
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.log.LogsExport
 import org.olcbox.app.net.ImportPreview
+import org.olcbox.app.data.model.ServicesChoice
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.model.settingsHidden
 import org.olcbox.app.data.model.shownName
@@ -155,10 +160,21 @@ class HomeScreenViewModel(
     /** The lists that have groups of their own, and the running session's view of them. */
     val rules = HomeRules(viewModelScope, vpnManager, locationsRepository)
 
+    private val _serviceLines = MutableStateFlow<ServiceLines?>(null)
+    /**
+     * The servers the person's services can go by, over all lists; null until they have been read, and
+     * where no session holds groups.
+     */
+    val serviceLines: StateFlow<ServiceLines?> = _serviceLines.asStateFlow()
+
+    private suspend fun loadServiceLines() {
+        if (vpnManager.takesGroups) _serviceLines.value = linesForServices(locationsRepository.getBundle())
+    }
+
     private val _rulesPending = MutableStateFlow(RulesPending())
     /**
-     * How what is stored differs from what the running session was written from. A core takes no
-     * new rule while it runs, so one press of "Apply" starts it again ([applyRules]).
+     * How what is stored differs from what the running session was written from, where the core did not
+     * take it while it runs: one press of "Apply" starts it again ([applyRules]).
      */
     val rulesPending: StateFlow<RulesPending> = _rulesPending.asStateFlow()
 
@@ -169,6 +185,8 @@ class HomeScreenViewModel(
     private val setsRetried = mutableSetOf<String>()
 
     private suspend fun pendingOf(control: GroupsControl?): RulesPending {
+        // What changes in the services goes to the session by itself ([rulesChanged]).
+        if (_subscriptionSettings.value.services.on) return RulesPending()
         val built = control?.built?.takeUnless { it == BuiltFrom.UNKNOWN } ?: return RulesPending()
         val now = rulesLaunch()?.built ?: return RulesPending()
         return RulesPending(list = now.list != built.list, sites = now.sites != built.sites)
@@ -188,9 +206,57 @@ class HomeScreenViewModel(
         restartVpnIfRunning()
     }
 
-    /** With [site] of the list at [address] going [to], or, with none, as the list has it. */
+    /** Told when something a running session's rules are written from was changed; several at once are one. */
+    private val rulesChanged = Channel<Unit>(Channel.CONFLATED)
+
+    /**
+     * Puts the running session on the rules as they are stored now, with no end to what they leave as it
+     * is. False where that takes a new start.
+     */
+    private suspend fun takeRules(): Boolean {
+        if (!vpnManager.status.value.isRunning()) return true
+        val control = vpnManager.groupsControl.value ?: return false
+        val launch = rulesLaunch() ?: return false
+        val sets = listSets.takeIf { launch.services == null }?.ready(launch.url, launch.groups)
+        return control.take(if (sets == null) launch else launch.with(sets))
+    }
+
+    /**
+     * With [site] of the list at [address] going [to], or, with none, as the list has it. A running
+     * session takes it at once; where its core cannot, it waits for the press of "Apply".
+     */
     fun setOwnSite(address: String, site: String, to: GroupTarget?) {
-        changeSubscriptionSettings { it.withOwnSite(address, site, to) }
+        if (!_subscriptionSettingsLoaded.value) return
+        _subscriptionSettings.update { it.withOwnSite(address, site, to).normalized() }
+        viewModelScope.launch {
+            locationsRepository.changeSubscriptionSettings { it.withOwnSite(address, site, to) }
+            val byThisList = rulesLaunch()?.let { it.services == null && ListAddress.of(it.url).address == address } == true
+            if (byThisList && vpnManager.groupsControl.value != null) takeRules()
+            settingsWritten.update { it + 1 }
+        }
+    }
+
+    /**
+     * Changes where the person's services go. A running session goes on by it at once, or is started again
+     * where its core cannot take it: nobody presses "Apply" for a country.
+     */
+    fun changeServices(change: (ServicesChoice) -> ServicesChoice) {
+        if (!_subscriptionSettingsLoaded.value) return
+        val mode = _routingSettings.value.mode
+        val next = change(ServicesChoice(_subscriptionSettings.value.services, mode))
+        _subscriptionSettings.update { it.copy(services = next.routes).normalized() }
+        _routingSettings.update { it.copy(mode = next.mode) }
+        viewModelScope.launch {
+            locationsRepository.changeSubscriptionSettings {
+                it.copy(services = change(ServicesChoice(it.services, mode)).routes)
+            }
+            if (next.mode != mode) {
+                locationsRepository.saveRoutingSettings(locationsRepository.getRoutingSettings().copy(mode = next.mode))
+            }
+            settingsWritten.update { it + 1 }
+            loadCurrentConfigNow()
+            rulesChanged.trySend(Unit)
+        }
     }
 
     /** Starts the running session again by what is stored; connections open anew. */
@@ -470,8 +536,8 @@ class HomeScreenViewModel(
 
     /** An exit with several transports is asked every time, and its memory is the check's alone. */
     private suspend fun rememberWhetherTheLineCarries(carries: Boolean) {
-        // By a list's rules the active entry only says which list: its line carried nothing of this.
-        if (rulesLaunch() != null) return
+        // With groups the active entry was not what carried this, or not alone.
+        if (goesByGroups()) return
         val active = locationsRepository.getActiveLocation() ?: return
         if (active.location.kind == LocationKind.Olcrtc || active.location.kind == LocationKind.Socks) return
         if (TransportGroup.siblings(active, locationsRepository.getAllLocations()).size != 1) return
@@ -609,7 +675,8 @@ class HomeScreenViewModel(
             val kept = normalized.copy(
                 listsByRules = stored.listsByRules,
                 groupChoices = stored.groupChoices,
-                ownSites = stored.ownSites
+                ownSites = stored.ownSites,
+                services = stored.services
             )
             locationsRepository.saveSubscriptionSettings(kept)
             _subscriptionSettings.value = kept
@@ -655,7 +722,8 @@ class HomeScreenViewModel(
                 lowestSubscriptionUrls = stored.lowestSubscriptionUrls,
                 listsByRules = stored.listsByRules,
                 groupChoices = stored.groupChoices,
-                ownSites = stored.ownSites
+                ownSites = stored.ownSites,
+                services = stored.services
             )
         }
     }
@@ -698,26 +766,33 @@ class HomeScreenViewModel(
         }
     }
 
-    /** What a session by a list's rules would be started from now; null when by a server. */
+    /** What a session with groups would be started from now; null when by a server. */
     private suspend fun rulesLaunch(): GroupsLaunch? {
         if (!vpnManager.takesGroups) return null
-        return locationsRepository.groupsLaunch(locationsRepository.getBundle())
+        return locationsRepository.groupsLaunch(locationsRepository.getBundle(), vpnManager.memberLimit)
     }
+
+    /** Whether there is such a launch. */
+    private suspend fun goesByGroups(): Boolean =
+        vpnManager.takesGroups && locationsRepository.goesByGroups(locationsRepository.getBundle())
 
     private val _routingSettings = MutableStateFlow(RoutingSettings())
     val routingSettings = _routingSettings.asStateFlow()
 
     /**
-     * Saves and, if a tunnel is up, restarts it: a routing choice that takes
+     * Saves and, if a tunnel is up, puts it to work: a routing choice that takes
      * effect at some unannounced later connect is the kind of setting people
-     * toggle twice and stop trusting. Same gesture as a connection-mode change.
+     * toggle twice and stop trusting. A session with groups takes other rules
+     * while it runs; anything else is a new start, as a connection-mode change is.
      */
     fun updateRoutingSettings(settings: RoutingSettings) {
-        if (_routingSettings.value == settings) return
+        val before = _routingSettings.value
+        if (before == settings) return
         _routingSettings.value = settings
+        val onlyRules = settings.copy(mode = before.mode, directRules = before.directRules, tunnelRules = before.tunnelRules) == before
         viewModelScope.launch {
             locationsRepository.saveRoutingSettings(settings)
-            restartVpnIfRunning()
+            if (onlyRules && vpnManager.groupsControl.value != null) rulesChanged.trySend(Unit) else restartVpnIfRunning()
         }
     }
 
@@ -771,6 +846,8 @@ class HomeScreenViewModel(
             _subscriptionSettingsLoaded.value = true
         }
         viewModelScope.launch { rules.load() }
+        viewModelScope.launch { loadServiceLines() }
+        viewModelScope.launch { for (changed in rulesChanged) if (!takeRules()) restartVpnIfRunning() }
         viewModelScope.launch {
             combine(vpnManager.groupsControl, locationsRepository.changes, settingsWritten) { control, _, _ -> control }
                 .collectLatest { _rulesPending.value = pendingOf(it) }
@@ -800,6 +877,7 @@ class HomeScreenViewModel(
                     syncListSettings()
                     loadCurrentConfigNow()
                     rules.load()
+                    loadServiceLines()
                     // A refresh ends a search only by taking the pressed line away.
                     val tapped = searchingFor
                     if (tapped != null && locationsRepository.getAllLocations().none { it.storageId == tapped }) {
@@ -918,7 +996,7 @@ class HomeScreenViewModel(
         )
 
         val blocked = if (normalized.isComplete()) null else getString(Res.string.blocked_incomplete)
-        val byRules = rulesLaunch() != null
+        val byRules = goesByGroups()
         _state.update {
             it.copy(
                 byRules = byRules,
@@ -1015,9 +1093,9 @@ class HomeScreenViewModel(
                         }
                         return@launch
                     }
-                    // By its list's rules: the groups pick among the servers and watch them, so
-                    // nothing here picks one, and one server's transport says nothing.
-                    if (rulesLaunch() != null) {
+                    // By its list's rules or the person's services: the groups pick among the servers and
+                    // watch them, so nothing here picks one, and one server's transport says nothing.
+                    if (goesByGroups()) {
                         vpnManager.startVpn()
                         return@launch
                     }

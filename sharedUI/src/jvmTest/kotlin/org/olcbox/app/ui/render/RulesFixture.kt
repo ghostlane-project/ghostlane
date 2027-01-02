@@ -3,6 +3,7 @@ package org.olcbox.app.ui.render
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -25,12 +26,14 @@ import org.olcbox.app.net.core.FlowKind
 import org.olcbox.app.net.core.FlowState
 import org.olcbox.app.net.core.GroupState
 import org.olcbox.app.net.core.GroupsControl
+import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.MemberState
 import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.vpn.TrafficCounters
 import org.olcbox.app.vpn.VpnManager
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.util.nowMillis
+import kotlin.io.encoding.Base64
 
 /**
  * A Clash list with groups, read and kept by the app's own repository: the groups of the picture
@@ -45,7 +48,9 @@ internal class RulesFixture(
     /** The list also names a set, which nothing has downloaded yet. */
     private val withSet: Boolean = false,
     /** Other words for the names and sites below, by the ones written here. */
-    private val reworded: Map<String, String> = emptyMap()
+    private val reworded: Map<String, String> = emptyMap(),
+    /** What the list calls itself. */
+    private val listName: String? = null
 ) {
     private fun said(word: String) = reworded[word] ?: word
 
@@ -122,7 +127,7 @@ internal class RulesFixture(
 
     val repository = LocationsRepositoryImpl(
         dataSource = source,
-        httpClient = HttpClient(MockEngine { respond(answer) }),
+        httpClient = HttpClient(MockEngine { respond(answer, headers = listName?.let { headersOf("profile-title", "base64:" + Base64.encode(it.encodeToByteArray())) } ?: headersOf()) }),
         deviceIdentityProvider = Identity(),
         listGroups = ListGroupsKeeper(disk, Dispatchers.Unconfined)
     )
@@ -199,6 +204,17 @@ internal class FakeControl(initial: List<GroupState>) : GroupsControl {
     override suspend fun test(group: String) {
         tested += group
         measured.await()
+    }
+
+    /** The rules the session was given while it ran, and whether its core takes them. */
+    val taken = mutableListOf<GroupsLaunch>()
+    var takesRules = false
+
+    override suspend fun take(launch: GroupsLaunch): Boolean {
+        if (!takesRules) return false
+        taken += launch
+        built = launch.built
+        return true
     }
     override suspend fun close(connection: Long) = Unit
 

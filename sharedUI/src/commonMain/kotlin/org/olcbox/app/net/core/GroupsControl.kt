@@ -54,7 +54,9 @@ data class FlowState(
     val received: Long,
     val ended: Boolean,
     /** Through a server, past the VPN, or stopped: [server] of the latter two is the list's own word. */
-    val kind: FlowKind = FlowKind.SERVER
+    val kind: FlowKind = FlowKind.SERVER,
+    /** In a session by the person's services, whose rule took it ([GroupsSession.said]); null for none of them. */
+    val said: String? = null
 )
 
 enum class FlowKind { SERVER, DIRECT, BLOCKED }
@@ -149,8 +151,8 @@ class SessionGroupsControl(
     /** What runs, by its rules of now. Its groups are [started]'s whatever the rules are. */
     @Volatile private var session: GroupsSession = started
 
-    /** The rules of before, each with when they ended: a connection names its rule by the place it had then. */
-    @Volatile private var ended: List<Pair<Long, List<Int?>>> = emptyList()
+    /** What ran before, each with when it ended: a connection names its rule by the place it had then. */
+    @Volatile private var ended: List<Pair<Long, GroupsSession>> = emptyList()
     private val chosen = MutableStateFlow(started.start)
     private val taking = Mutex()
     private val byTag = started.groups.flatMap { group ->
@@ -212,7 +214,7 @@ class SessionGroupsControl(
                 false
             }
             if (!taken) return false
-            ended = (ended + (nowMillis() to from.rules)).takeLast(KEPT_RULES)
+            ended = (ended + (nowMillis() to from.copy(config = ""))).takeLast(KEPT_RULES)
         }
         session = next
         // Where what no service takes goes is a choice in a group of the session's own.
@@ -259,12 +261,14 @@ class SessionGroupsControl(
         // The core's own questions for names are nobody's connection.
         if (outbound == CoreGroups.DNS_OUT || connection.text("inboundTag") == CoreGroups.DNS_RULES) return null
         val groups = (connection["groups"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+        val of = sessionAt(connection.number("startedUnixMs"))
+        val rule = connection.number("rule")?.toInt()
         return FlowState(
             id = connection.number("id") ?: return null,
             site = connection.text("site") ?: connection.text("address").orEmpty(),
             port = connection.number("port")?.toInt() ?: 0,
             network = connection.text("network").orEmpty(),
-            rule = connection.number("rule")?.toInt()?.let { rulesAt(connection.number("startedUnixMs")).getOrNull(it) },
+            rule = rule?.let(of.rules::getOrNull),
             group = groups.firstOrNull()?.let { byTag[it]?.name },
             server = outbound?.let { session.tags[it] ?: it },
             program = connection.text("program"),
@@ -275,12 +279,13 @@ class SessionGroupsControl(
                 CoreGroups.DIRECT -> FlowKind.DIRECT
                 CoreRouting.BLOCK -> FlowKind.BLOCKED
                 else -> FlowKind.SERVER
-            }
+            },
+            said = rule?.let(of.said::getOrNull)
         )
     }
 
-    private fun rulesAt(startedMillis: Long?): List<Int?> =
-        ended.firstOrNull { (until, _) -> startedMillis != null && startedMillis < until }?.second ?: session.rules
+    private fun sessionAt(startedMillis: Long?): GroupsSession =
+        ended.firstOrNull { (until, _) -> startedMillis != null && startedMillis < until }?.second ?: session
 
     private fun document(text: String): JsonObject? = runCatching { Json.parseToJsonElement(text) as? JsonObject }
         .getOrNull()?.takeIf { it.number("schemaVersion") == 1L }

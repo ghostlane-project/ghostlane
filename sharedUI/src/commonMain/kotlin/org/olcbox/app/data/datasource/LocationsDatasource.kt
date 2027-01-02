@@ -953,7 +953,7 @@ class LocationsRepositoryImpl(
             saveBundleUnlocked(
                 bundle.copy(
                     activeLocationId = entry?.storageId,
-                    settings = bundle.settings.withListByRules(url, false)
+                    settings = bundle.settings.withListByRules(url, false).withoutServices()
                 )
             )
         }
@@ -975,7 +975,7 @@ class LocationsRepositoryImpl(
                     activeLocationId = active.storageId,
                     // "Lowest latency" is a way of picking a server, which the rules are not.
                     settings = bundle.settings.withLowestEnabled(url, enabled = false, known)
-                        .withListByRules(address, true)
+                        .withListByRules(address, true).withoutServices()
                 )
             )
         }

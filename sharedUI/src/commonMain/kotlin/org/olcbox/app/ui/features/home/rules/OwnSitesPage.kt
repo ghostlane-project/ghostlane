@@ -52,6 +52,8 @@ import org.olcbox.app.ui.components.kit.PkIconButton
 import org.olcbox.app.ui.components.kit.PkNameLine
 import org.olcbox.app.ui.components.kit.PkPageList
 import org.olcbox.app.ui.components.kit.pkHighlight
+import org.olcbox.app.ui.components.marks.MarkTile
+import org.olcbox.app.ui.components.marks.Marks
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 
@@ -164,7 +166,7 @@ private fun OwnLine(row: OwnSiteRow, onSite: (String) -> Unit, onRemove: (String
             .background(MaterialTheme.colorScheme.surfaceContainer),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .weight(1f)
                 .clickable(
@@ -173,38 +175,42 @@ private fun OwnLine(row: OwnSiteRow, onSite: (String) -> Unit, onRemove: (String
                     role = Role.Button
                 ) { onSite(row.site) }
                 .heightIn(min = 56.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            PkNameLine(
-                modifier = Modifier.fillMaxWidth(),
-                nameLines = 3,
-                name = {
+            MarkTile(Marks.ofSite(row.site), 36.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                PkNameLine(
+                    modifier = Modifier.fillMaxWidth(),
+                    nameLines = 3,
+                    name = {
+                        Text(
+                            text = row.site,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    end = {
+                        Text(
+                            text = way,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = when {
+                                row.gone -> palette.textMuted
+                                row.to is GroupTarget.Direct -> palette.accent2
+                                row.to is GroupTarget.Block -> palette.danger
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                )
+                if (row.gone) {
                     Text(
-                        text = row.site,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                },
-                end = {
-                    Text(
-                        text = way,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = when {
-                            row.gone -> palette.textMuted
-                            row.to is GroupTarget.Direct -> palette.accent2
-                            row.to is GroupTarget.Block -> palette.danger
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
+                        text = stringResource(Res.string.own_gone, row.to.name),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.danger
                     )
                 }
-            )
-            if (row.gone) {
-                Text(
-                    text = stringResource(Res.string.own_gone, row.to.name),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.danger
-                )
             }
         }
         PkIconButton(

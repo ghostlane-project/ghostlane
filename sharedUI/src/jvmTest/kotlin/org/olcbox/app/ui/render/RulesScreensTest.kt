@@ -179,7 +179,7 @@ class RulesScreensTest {
             // A measurement is no choice: its figures are read in the sheet.
             onNodeWithText(fixture.telegram, useUnmergedTree = true).performClick()
             waitForIdle()
-            onNodeWithText("MEASURE", useUnmergedTree = true).performClick()
+            onNodeWithContentDescription("Measure").performClick()
             waitForIdle()
             onNodeWithText("It changes at once. No need to reconnect.", useUnmergedTree = true).assertExistsHere()
         }

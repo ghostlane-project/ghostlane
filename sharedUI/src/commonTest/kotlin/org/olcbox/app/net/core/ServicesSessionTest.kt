@@ -54,8 +54,10 @@ class ServicesSessionTest {
 
     private suspend fun launch(bundle: LocationBundleV4 = bundle()) = servicesLaunch(bundle, "Services")
 
-    private suspend fun written(routes: ServiceRoutes = this.routes, settings: RoutingSettings = RoutingSettings()): GroupsSession {
-        val launch = assertNotNull(launch(bundle(routes)))
+    private suspend fun written(
+        routes: ServiceRoutes = this.routes, settings: RoutingSettings = RoutingSettings(), active: String = "nl"
+    ): GroupsSession {
+        val launch = assertNotNull(launch(bundle(routes, active)))
         val mode = settings.toRules("/sets", resolvers).ready({ null }, { "/geo" })
         val input = launch.input(mode.routing, resolvers, ProgramSupport.NONE, lists = mode.lists)
         val own = CoreInbound.System(1080, SocksLogin("tunnel", "made-up"))
@@ -77,11 +79,18 @@ class ServicesSessionTest {
     private fun Any?.text() = (this as JsonPrimitive).content
     private fun Any?.texts() = (this as? JsonArray).orEmpty().map { it.text() }
 
-    @Test fun withServicesOffOrARoomPickedThereIsNone() = runTest {
+    @Test fun withServicesOffOrWithNoServerThereIsNone() = runTest {
         assertNull(launch(bundle(routes.copy(on = false))))
-        assertNull(launch(bundle(active = "room")))
         assertNull(launch(LocationBundleV4(activeLocationId = null, settings = SubscriptionSettings(services = routes))))
         assertEquals(ServicesPlan.ADDRESS, assertNotNull(launch()).url)
+    }
+
+    /** A room is no member of a group: everything else then goes by a server of its country, or by the fastest. */
+    @Test fun aPickedRoomLeavesTheRestToTheServers() = runTest {
+        val session = written(active = "room")
+        val rest = session.groups.single { it.name == ServicesPlan.REST }
+        assertTrue(session.groups.none { it.name == ServicesPlan.PICKED })
+        assertEquals("country:FI", session.tags[rest.author])
     }
 
     @Test fun aServiceGoesByItsCountryAndTheRestByThePickedServer() = runTest {
@@ -128,9 +137,13 @@ class ServicesSessionTest {
         val settings = RoutingSettings(directRules = listOf("bank.example", "shop.example"), tunnelRules = listOf("far.example"))
             .copy(listed = ListedSets(block = listOf("ads.example"), ownRules = setOf("bank.example")))
         val rules = written(settings = settings).after()
+        // A service has many sites; each of the others here has the one written above.
         assertEquals(
             listOf("bank.example", "youtube.com", "ads.example", "far.example", "shop.example"),
-            rules.mapNotNull { it.fields["domain"].texts().firstOrNull()?.removePrefix("domain:") }
+            rules.mapNotNull { rule ->
+                val names = rule.fields["domain"].texts().map { it.removePrefix("domain:") }
+                names.firstOrNull { it == "youtube.com" } ?: names.firstOrNull()
+            }
         )
         assertEquals(listOf("DIRECT", "country:FI", "block", "rest", "DIRECT", "rest"), rules.map { it.to })
     }

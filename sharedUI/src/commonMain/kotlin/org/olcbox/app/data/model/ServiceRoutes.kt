@@ -59,6 +59,38 @@ data class ServiceRoutes(
     }
 }
 
+/**
+ * What the screen of the services shows and changes: the routes, and with them the mode of the settings,
+ * which says the same of one country's own sites. Past the tunnel those are the mode, here as in the
+ * settings; anywhere else they are a route.
+ */
+data class ServicesChoice(val routes: ServiceRoutes, val mode: RoutingMode) {
+    /** Everything that has a way of its own, in the screen's order. */
+    val shown: List<Pair<Routed, ServiceWay>>
+        get() {
+            val known = routes.known
+            val region = mode.region?.let(Routed::Region)?.takeIf { region -> known.none { it.first == region } }
+            return known + listOfNotNull(region?.let { it to ServiceWay.Direct })
+        }
+
+    fun wayOf(what: Routed): ServiceWay? = shown.firstOrNull { it.first == what }?.second
+
+    /** With [what] going by [way]; with none, by no way of its own. */
+    fun with(what: Routed, way: ServiceWay?): ServicesChoice {
+        val own = (what as? Routed.Region)?.let { region -> RoutingMode.entries.first { it.region == region.code } }
+            ?: return copy(routes = routes.with(what, way))
+        // The settings hold one mode: beside another one the sites of this country are a route.
+        if (way == ServiceWay.Direct && (mode == own || mode == RoutingMode.Global)) {
+            return ServicesChoice(routes.with(what, null), own)
+        }
+        return ServicesChoice(routes.with(what, way), if (mode == own) RoutingMode.Global else mode)
+    }
+
+    fun withRest(way: ServiceWay): ServicesChoice = copy(routes = routes.withRest(way))
+
+    fun turned(on: Boolean): ServicesChoice = copy(routes = routes.copy(on = on))
+}
+
 @Serializable
 data class ServiceRoute(
     /** [Routed.key]. */

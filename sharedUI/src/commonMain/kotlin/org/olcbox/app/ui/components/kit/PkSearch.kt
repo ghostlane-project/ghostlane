@@ -97,7 +97,10 @@ fun PkSearchField(
     onEscape: () -> Unit,
     modifier: Modifier = Modifier,
     autoFocus: Boolean = false,
-    onFocusedChange: (Boolean) -> Unit = {}
+    onFocusedChange: (Boolean) -> Unit = {},
+    keyboard: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    /** The keyboard's own button; with none it closes the keyboard, since the list is searched by the letter. */
+    onDone: (() -> Unit)? = null
 ) {
     val palette = LocalPkPalette.current
     val focusManager = LocalFocusManager.current
@@ -129,8 +132,8 @@ fun PkSearchField(
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(palette.accent),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+        keyboardOptions = keyboard,
+        keyboardActions = KeyboardActions { if (onDone != null) onDone() else focusManager.clearFocus() },
         decorationBox = { inner ->
             Row(
                 modifier = Modifier

@@ -1,5 +1,7 @@
 package org.olcbox.app.net.core
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.services_title
@@ -66,14 +68,31 @@ class GroupsLaunch(
     class ServicesLines(val lines: ServiceLines, val limit: Int)
 
     val built: BuiltFrom by lazy {
-        BuiltFrom(
-            list = shortHash(
-                ListAddress.of(url).address,
-                Json.encodeToString(ListGroups.serializer(), groups),
-                servers.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" },
-            ),
-            sites = shortHash(sites.map { "${it.site}=${it.to}" }.sorted().joinToString("\n")),
-        )
+        val own = sites.map { "${it.site}=${it.to}" }.sorted().joinToString("\n")
+        if (services != null) {
+            // The servers and the groups over them, by no name of theirs: a list may say the traffic or the
+            // days that are left in them, and then they are others after every refresh.
+            val number = servers.keys.withIndex().associate { (at, name) -> name to "$at" }
+            BuiltFrom(
+                list = shortHash(
+                    url,
+                    servers.values.joinToString("\n") { it.toString().replace("tag=${it.tag}", "") },
+                    groups.groups.joinToString("\n") { group ->
+                        "${group.name} ${group.kind} ${group.members.joinToString { number[it.name] ?: it.name }}"
+                    },
+                ),
+                sites = shortHash(own, groups.rules.toString(), choices.toString()),
+            )
+        } else {
+            BuiltFrom(
+                list = shortHash(
+                    ListAddress.of(url).address,
+                    Json.encodeToString(ListGroups.serializer(), groups),
+                    servers.entries.sortedBy { it.key }.joinToString("\n") { "${it.key}=${it.value}" },
+                ),
+                sites = shortHash(own),
+            )
+        }
     }
 
     /** The sets and country lists the list's rules name that are not on the device. */
@@ -173,15 +192,22 @@ private suspend fun planned(services: GroupsLaunch.ServicesLines, routes: Servic
     )
 }
 
+/** The servers [bundle]'s lists have for the person's services. Every link is read, so this is not for the main thread. */
+suspend fun linesForServices(bundle: LocationBundleV4): ServiceLines = withContext(Dispatchers.Default) {
+    ServiceLines(bundle.locations, bundle.locations.firstOrNull { it.storageId == bundle.activeLocationId })
+}
+
 /**
  * What a session of [bundle] by the person's services is started from, called [label]; null when they are
- * off, while a room is picked, and with no server any of them could go by.
+ * off, and with no server any of them could go by.
  */
 suspend fun servicesLaunch(bundle: LocationBundleV4, label: String, memberLimit: Int = ListGroupsLimits.MEMBERS): GroupsLaunch? {
     if (!goesByServices(bundle)) return null
-    val lines = ServiceLines(bundle.locations, bundle.locations.firstOrNull { it.storageId == bundle.activeLocationId })
+    val lines = linesForServices(bundle)
     if (lines.isEmpty) return null
-    return planned(GroupsLaunch.ServicesLines(lines, minOf(memberLimit, ServicesPlan.LINES)), bundle.settings.services, label)
+    return withContext(Dispatchers.Default) {
+        planned(GroupsLaunch.ServicesLines(lines, minOf(memberLimit, ServicesPlan.LINES)), bundle.settings.services, label)
+    }
 }
 
 /** What a session of [bundle] is started from when it goes by the rules of [groups]; null when by a server. */
@@ -222,5 +248,16 @@ suspend fun LocationsRepository.groupsLaunch(
     if (goesByServices(bundle)) servicesLaunch(bundle, getString(Res.string.services_title), memberLimit)?.let { return it }
     val url = bundle.activeListUrl() ?: return null
     if (ListAddress.of(url).address !in bundle.settings.listsByRules) return null
-    return groupsLaunch(bundle, getListGroups(url))
+    return groupsLaunch(bundle.withoutServices(), getListGroups(url))
 }
+
+/** Whether [groupsLaunch] of [bundle] is any, without making it: one server the services can go by is enough. */
+suspend fun LocationsRepository.goesByGroups(bundle: LocationBundleV4): Boolean {
+    if (goesByServices(bundle) && withContext(Dispatchers.Default) { ServiceLines.any(bundle.locations, bundle.activeLocationId) }) return true
+    val url = bundle.activeListUrl() ?: return false
+    if (ListAddress.of(url).address !in bundle.settings.listsByRules) return false
+    return groupsLaunch(bundle.withoutServices(), getListGroups(url)) != null
+}
+
+/** With no server for any of them, services that are on are no reason to leave a list's rules. */
+private fun LocationBundleV4.withoutServices(): LocationBundleV4 = copy(settings = settings.withoutServices())

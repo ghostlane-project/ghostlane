@@ -152,17 +152,15 @@ class ServicesPlan(
      * country a route names.
      */
     private fun rules(regions: Map<String, XrayGeodata.Lists>): List<GroupRule> {
-        val placed = ArrayList<Pair<Service, GroupTarget>>()
-        for ((what, way) in routes.known) {
-            val service = (what as? Routed.Service)?.let { Services.of(it.id) } ?: continue
-            val wider = placed.indexOfFirst { (other, _) -> other.holds(service) }
-            placed.add(if (wider < 0) placed.size else wider, service to target(way))
-        }
-        return placed.map { (service, to) ->
-            GroupRule(to, names = service.sites.map(::inForm), addresses = service.ranges, resolve = false)
+        val services = routes.known
+            .mapNotNull { (what, way) -> (what as? Routed.Service)?.let { Services.of(it.id) }?.let { it to way } }
+            .sortedByDescending { (service, _) -> service.depth }
+        return services.map { (service, way) ->
+            val of = Routed.Service(service.id).key
+            GroupRule(target(way), names = service.sites, addresses = service.ranges, resolve = false, of = of)
         } + routes.known.mapNotNull { (what, way) ->
             val lists = (what as? Routed.Region)?.let { regions[it.code] } ?: return@mapNotNull null
-            GroupRule(target(way), names = lists.domains, addresses = lists.cidrs, resolve = false)
+            GroupRule(target(way), names = lists.domains, addresses = lists.cidrs, resolve = false, of = what.key)
         }
     }
 
@@ -208,18 +206,8 @@ class ServicesPlan(
         fun countryGroup(code: String, kind: TransportKind? = null): String =
             if (kind == null) "country:$code" else "country:$code:${kind.name}"
 
-        private fun inForm(site: String): String = if (':' in site) site else "domain:$site"
-
         /** The first of each, then the second of each, and so on. */
         private fun <T> inTurn(of: List<List<T>>): List<T> =
             (0 until (of.maxOfOrNull { it.size } ?: 0)).flatMap { at -> of.mapNotNull { it.getOrNull(at) } }
-    }
-}
-
-/** Whether a name of [other] is a name of this service, or lies under one. */
-private fun Service.holds(other: Service): Boolean {
-    val mine = sites.mapTo(HashSet()) { it.substringAfter(':') }
-    return other.sites.any { site ->
-        generateSequence(site.substringAfter(':')) { it.substringAfter('.', "").ifEmpty { null } }.any { it in mine }
     }
 }

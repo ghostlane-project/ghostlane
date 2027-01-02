@@ -41,6 +41,8 @@ import org.olcbox.app.ui.components.kit.LocalCloseSheet
 import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkSearchField
 import org.olcbox.app.ui.components.kit.PkSheetSurface
+import org.olcbox.app.ui.components.marks.MarkTile
+import org.olcbox.app.ui.components.marks.Marks
 import org.olcbox.app.ui.theme.LocalPkPalette
 
 /** What the sheet of one site does. */
@@ -56,7 +58,8 @@ fun SiteSheet(state: SiteSheetState, actions: SiteSheetActions, onDismiss: () ->
     PkBottomSheet(
         title = state.site,
         subtitle = stringResource(Res.string.site_which),
-        onDismiss = onDismiss
+        onDismiss = onDismiss,
+        lead = { MarkTile(Marks.ofSite(state.site), 44.dp) }
     ) {
         SiteWays(state, actions)
     }
@@ -65,7 +68,12 @@ fun SiteSheet(state: SiteSheetState, actions: SiteSheetActions, onDismiss: () ->
 /** [SiteSheet] without the window it opens in, which a picture can be taken of. */
 @Composable
 fun SiteSheetSurface(state: SiteSheetState, actions: SiteSheetActions, modifier: Modifier = Modifier) {
-    PkSheetSurface(title = state.site, subtitle = stringResource(Res.string.site_which), modifier = modifier) {
+    PkSheetSurface(
+        title = state.site,
+        subtitle = stringResource(Res.string.site_which),
+        modifier = modifier,
+        lead = { MarkTile(Marks.ofSite(state.site), 44.dp) }
+    ) {
         SiteWays(state, actions)
     }
 }

@@ -88,6 +88,8 @@ import org.olcbox.app.ui.components.kit.pkMono
 import org.olcbox.app.ui.components.kit.pkPageMargins
 import org.olcbox.app.ui.components.kit.pkScreenBackground
 import org.olcbox.app.ui.components.kit.pkTied
+import org.olcbox.app.ui.components.marks.MarkTile
+import org.olcbox.app.ui.components.marks.Marks
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 import org.olcbox.app.util.formatByteSize
@@ -191,7 +193,11 @@ fun SitesPage(
     onSite: (String) -> Unit,
     onApply: () -> Unit,
     /** How many sites of their own the list has. */
-    ownSites: Int = 0
+    ownSites: Int = 0,
+    /** What stands over the sites in place of the link to "Your sites". */
+    head: (@Composable () -> Unit)? = null,
+    /** A row in words of its own, where a list's rules are not what decides. */
+    line: (@Composable (SiteRow) -> Unit)? = null
 ) {
     var filter by rememberSaveable { mutableStateOf(SiteFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -221,7 +227,7 @@ fun SitesPage(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 item(key = "\u0000own") {
-                    OwnSitesLink(ownSites, onOwnSites)
+                    if (head != null) head() else OwnSitesLink(ownSites, onOwnSites)
                 }
                 if (rows.isNotEmpty()) {
                     item(key = "\u0000filters") {
@@ -275,7 +281,7 @@ fun SitesPage(
                     }
                 }
                 items(visible, key = { it.site }) { row ->
-                    SiteLine(row, why(row), onSite)
+                    if (line != null) line(row) else SiteLine(row, whyWords(why(row)), onSite)
                 }
             }
             if (waiting > 0) {
@@ -353,11 +359,19 @@ private fun OwnSitesLink(count: Int, onClick: () -> Unit) {
     }
 }
 
+/** One site: its mark and name, by what it went, how much came, and why it went so. */
 @Composable
-private fun SiteLine(row: SiteRow, why: Why, onSite: (String) -> Unit) {
+internal fun SiteLine(
+    row: SiteRow,
+    /** Null where [SiteRow.group] says it already. */
+    why: String?,
+    onSite: (String) -> Unit,
+    /** Where it went; the name of the server with none. */
+    place: (@Composable () -> Unit)? = null
+) {
     val palette = LocalPkPalette.current
     val shape = RoundedCornerShape(12.dp)
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
@@ -370,47 +384,51 @@ private fun SiteLine(row: SiteRow, why: Why, onSite: (String) -> Unit) {
                     role = Role.Button
                 ) { onSite(row.site) }
             )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        PkNameLine(
-            modifier = Modifier.fillMaxWidth(),
-            nameLines = 3,
-            name = {
-                Text(
-                    text = row.site,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            end = {
-                Text(
-                    text = if (row.end == WayEnd.Block) stringResource(Res.string.flows_stopped)
-                    else pkTied(wayName(row.end)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = wayColor(row.end)
-                )
-            }
-        )
-        val by = listOfNotNull(row.group, row.program).joinToString(" · ")
-        if (by.isNotEmpty() || row.end != WayEnd.Block) {
+        MarkTile(Marks.ofSite(row.site), 36.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             PkNameLine(
                 modifier = Modifier.fillMaxWidth(),
-                nameLines = 2,
-                name = { Text(text = pkTied(by), style = pkMono(11, 0.2), color = palette.textMuted) },
-                end = if (row.end == WayEnd.Block) null else {
-                    {
-                        // Figure then unit in Persian too: on its own the line would turn them round.
-                        Text(
-                            text = "\u2066${formatByteSize(row.received)}\u2069",
-                            style = pkMono(11, 0.2),
-                            color = palette.textMuted
-                        )
-                    }
+                nameLines = 3,
+                name = {
+                    Text(
+                        text = row.site,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                end = place ?: {
+                    Text(
+                        text = if (row.end == WayEnd.Block) stringResource(Res.string.flows_stopped)
+                        else pkTied(wayName(row.end)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = wayColor(row.end)
+                    )
                 }
             )
+            val by = listOfNotNull(row.group, row.program).joinToString(" · ")
+            if (by.isNotEmpty() || row.end != WayEnd.Block) {
+                PkNameLine(
+                    modifier = Modifier.fillMaxWidth(),
+                    nameLines = 2,
+                    name = { Text(text = pkTied(by), style = pkMono(11, 0.2), color = palette.textMuted) },
+                    end = if (row.end == WayEnd.Block) null else {
+                        {
+                            // Figure then unit in Persian too: on its own the line would turn them round.
+                            Text(
+                                text = "\u2066${formatByteSize(row.received)}\u2069",
+                                style = pkMono(11, 0.2),
+                                color = palette.textMuted
+                            )
+                        }
+                    }
+                )
+            }
+            if (why != null) Text(text = why, style = MaterialTheme.typography.bodySmall, color = palette.textDim)
         }
-        Text(text = whyWords(why), style = MaterialTheme.typography.bodySmall, color = palette.textDim)
     }
 }
 

@@ -112,13 +112,14 @@ interface LocationsRepository {
     suspend fun setActiveLocationId(storageId: String?)
 
     /**
-     * The person's pick of a server: [setActiveLocationId], and its list no longer goes by its
-     * rules. A session that moves by itself is not a pick and does not come here.
+     * The person's pick of a server: [setActiveLocationId], and neither its list's rules nor the
+     * person's services decide any longer. A session that moves by itself is not a pick and does not
+     * come here.
      */
     suspend fun chooseServer(storageId: String) = setActiveLocationId(storageId)
 
     /**
-     * The person's pick of the rules of the list at [subscriptionUrl]. The active entry stays
+     * The person's pick of the rules of the list at [subscriptionUrl], over their services too. The active entry stays
      * when it is of that list; else the list's first becomes it. Nothing for a list with no server.
      */
     suspend fun chooseRules(subscriptionUrl: String) = Unit

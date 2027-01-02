@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +61,8 @@ import org.olcbox.app.ui.components.kit.pkHighlight
 import org.olcbox.app.ui.components.kit.pkMono
 import org.olcbox.app.ui.components.kit.pkPingColor
 import org.olcbox.app.ui.components.kit.pkTied
+import org.olcbox.app.ui.components.marks.MarkTile
+import org.olcbox.app.ui.components.marks.Marks
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 
@@ -237,13 +240,14 @@ fun RulesCard(
 }
 
 @Composable
-private fun Hairline(color: Color) {
+internal fun Hairline(color: Color) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(color))
 }
 
 @Composable
 private fun GroupLine(row: GroupRow, onClick: () -> Unit) {
     val palette = LocalPkPalette.current
+    val named = remember(row.name) { Marks.ofGroup(row.name) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -253,10 +257,12 @@ private fun GroupLine(row: GroupRow, onClick: () -> Unit) {
                 role = Role.Button,
                 onClick = onClick
             )
-            .heightIn(min = 46.dp)
+            .heightIn(min = 50.dp)
             .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        MarkTile(named.mark, 34.dp)
+        Spacer(Modifier.width(11.dp))
         PkNameLine(
             modifier = Modifier.weight(1f),
             nameLines = 2,
@@ -264,7 +270,7 @@ private fun GroupLine(row: GroupRow, onClick: () -> Unit) {
             lineGap = 3.dp,
             name = {
                 Text(
-                    text = pkTied(row.name),
+                    text = pkTied(named.name),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -304,7 +310,7 @@ private fun GroupLine(row: GroupRow, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CardLink(
+internal fun CardLink(
     text: String,
     onClick: () -> Unit,
     note: String? = null,

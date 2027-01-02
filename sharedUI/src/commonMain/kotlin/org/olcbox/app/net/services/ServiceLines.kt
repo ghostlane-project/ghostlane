@@ -75,6 +75,11 @@ class ServiceLines(
     companion object {
         private val LEFT_OUT = setOf(TransportKind.Socks, TransportKind.Plain, TransportKind.Relay)
 
+        /** Whether the lines of these [entries] would be any. */
+        fun any(entries: List<LocationEntry>, activeId: String?): Boolean = entries.any {
+            (it.location.transportKind() !in LEFT_OUT || it.storageId == activeId) && lineOf(it, HashSet()) != null
+        }
+
         /** The country a server's name says: by its code or flag, else in words. */
         fun countryOf(name: String): String? =
             (TransportGroup.countryOf(name) ?: Countries.inName(name))?.let { if (it == "UK") "GB" else it }

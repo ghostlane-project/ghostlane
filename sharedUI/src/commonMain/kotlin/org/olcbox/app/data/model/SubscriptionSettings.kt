@@ -321,6 +321,9 @@ data class SubscriptionSettings(
     }
 
     /** With [member] chosen in [group] of the list at [subscriptionUrl]; with none, the group as its author wrote it. */
+    /** With the person's services out of use, and kept as they are for when they are wanted again. */
+    fun withoutServices(): SubscriptionSettings = copy(services = services.copy(on = false))
+
     fun withGroupChoice(subscriptionUrl: String, group: String, member: String?): SubscriptionSettings {
         val url = ListAddress.of(subscriptionUrl.trim()).address
         val rest = groupChoices.filterNot { it.subscriptionUrl == url && it.group == group }

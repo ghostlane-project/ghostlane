@@ -58,7 +58,23 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.pluralStringResource
 import org.olcbox.app.ui.features.home.components.listWords
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
+import multiplatform_app.sharedui.generated.resources.services_all_by
+import multiplatform_app.sharedui.generated.resources.services_rules_now
+import multiplatform_app.sharedui.generated.resources.services_short
+import multiplatform_app.sharedui.generated.resources.services_undo
+import org.olcbox.app.data.model.RoutingMode
+import org.olcbox.app.data.model.ServicesChoice
+import org.olcbox.app.ui.features.home.services.ServicesCardActions
+import org.olcbox.app.ui.features.home.services.ServicesCardState
+import org.olcbox.app.ui.features.home.services.ServicesSheet
+import org.olcbox.app.ui.features.home.services.ServicesSheets
+import org.olcbox.app.ui.features.home.services.ServicesView
+import org.olcbox.app.ui.features.home.services.servicesSaid
+import org.olcbox.app.ui.features.home.services.servicesSheetsHost
 import org.olcbox.app.net.ListAddress
+import org.olcbox.app.net.services.ServicesPlan
 import org.olcbox.app.ui.features.home.rules.GroupSheet
 import org.olcbox.app.ui.features.home.rules.GroupSheetActions
 import org.olcbox.app.ui.features.home.rules.RulesCardState
@@ -109,6 +125,7 @@ import org.olcbox.app.ui.features.home.components.pin
 import org.olcbox.app.ui.features.home.components.pingFor
 import org.olcbox.app.ui.features.home.components.rememberBoardModel
 import org.olcbox.app.ui.features.locations.LocationViewModel
+import org.olcbox.app.ui.features.locations.PingsState
 import org.olcbox.app.ui.features.onboarding.OnboardingScreen
 import org.olcbox.app.update.currentUpdatePlatform
 import org.olcbox.app.util.formatByteSize
@@ -502,9 +519,11 @@ fun HomeScreen(
 
     val selectedId = locationViewModel.selectedLocationId
     val selectedItem = locations.firstOrNull { it.storageId == selectedId }
-    // ── by a list's rules ───────────────────────────────────────────────────
-    // The selected entry then only says which list: no server is "the one in use", and
-    // everything below that names one asks this first.
+    // ── by the person's services, or by a list's rules ──────────────────────
+    // No server is "the one in use" then, and everything below that names one asks first.
+    val serviceLines by viewModel.serviceLines.collectAsState()
+    val servicesChoice = ServicesChoice(subscriptionSettings.services, routingSettings.mode)
+    val byServices = servicesChoice.routes.on && serviceLines?.isEmpty == false
     val readLists by viewModel.rules.lists.collectAsState()
     val rulesLists = readLists.orEmpty()
     val rulesLive by viewModel.rules.live.collectAsState()
@@ -514,8 +533,8 @@ fun HomeScreen(
     val rulesPending by viewModel.rulesPending.collectAsState()
     val rulesAddress = selectedItem?.subscriptionUrl?.trim()?.takeIf(String::isNotEmpty)
         ?.let { ListAddress.of(it).address }
-        ?.takeIf { it in subscriptionSettings.listsByRules && it in rulesLists }
-    val byRules = rulesAddress != null
+        ?.takeIf { !byServices && it in subscriptionSettings.listsByRules && it in rulesLists }
+    val byRules = rulesAddress != null || byServices
     // The core is asked once a second, so only while somebody looks at the card.
     LaunchedEffect(byRules, lifecycle) {
         if (byRules) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -529,6 +548,17 @@ fun HomeScreen(
     }
     val chosenView = rulesAddress?.let { rulesViews[it] }
     var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    // Kept as it is while the phone is turned over, and made again when what it says has changed.
+    val servicesView = serviceLines?.takeIf { it.countries.size > 1 || byServices }?.let { lines ->
+        val groups = live.takeIf { byServices }
+        remember(servicesChoice, lines, groups, pingsState.takeIf { groups == null }) {
+            ServicesView(
+                servicesChoice, lines, groups,
+                if (groups == null) locationViewModel.pingSnapshot(lines.all.map { it.storageId }) else emptyMap()
+            )
+        }
+    }
+    var servicesSheet by rememberSaveable(stateSaver = ServicesSheet.Saver) { mutableStateOf<ServicesSheet?>(null) }
     val selectedConfig = selectedItem?.config.takeUnless { byRules }
     // Servers on the board and none of them selected: a refusal took the
     // selected one with its list (LocationBundleV4.selectionWithdrawn). The
@@ -559,7 +589,7 @@ fun HomeScreen(
     val actualSelectedName = selectedItem?.let { locationDisplayParts(it).second }
     // "Lowest latency" is the choice before a session; the server it stands
     // for is said in the line below, and is the name once there is one.
-    val rulesTitle = stringResource(Res.string.rules_title)
+    val rulesTitle = stringResource(if (byServices) Res.string.services_short else Res.string.rules_title)
     val selectedName = if (byRules) {
         rulesTitle
     } else if (lowestActive) {
@@ -568,7 +598,7 @@ fun HomeScreen(
         actualSelectedName
     }
     val selectedSlots = if (lowestActive || byRules) null else selectedId?.let { locationViewModel.olcrtcSlots[it] }
-    val serversAtWork = chosenView?.serversAtWork()?.takeIf { it > 0 }
+    val serversAtWork = (if (byServices) servicesView?.serversAtWork else chosenView?.serversAtWork())?.takeIf { it > 0 }
         ?.let { pluralStringResource(Res.plurals.rules_servers_at_work, it, it) }
 
     fun startLowestConnection(subscriptionUrl: String) {
@@ -605,6 +635,17 @@ fun HomeScreen(
                 viewModel.queueLowestAfterPermission(ranked)
                 onToggleClick()
             }
+        }
+    }
+
+    /** One press on a server and the services are out of use: said, and taken back by one more. */
+    fun sayServicesAreOff(words: suspend () -> String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val undone = snackbarHostState.showSnackbar(
+                words(), actionLabel = getString(Res.string.services_undo), duration = SnackbarDuration.Long
+            )
+            if (undone == SnackbarResult.ActionPerformed) viewModel.changeServices { it.turned(true) }
         }
     }
 
@@ -646,7 +687,7 @@ fun HomeScreen(
     HomeScreenContent(
         chrome = HomeChrome(
             tag = remember { headerTag(currentUpdatePlatform().os) },
-            // By a list's rules the line says that, where it would name a server.
+            // By rules or by services the line says that, where it would name a server.
             statusLabel = if (byRules && state.isVpnConnected) rulesTitle else statusLabel(
                 isConnected = state.isVpnConnected,
                 isConnecting = state.isVpnLoading,
@@ -746,6 +787,16 @@ fun HomeScreen(
                     connections = rulesConnections?.count { !it.ended }?.takeIf { chosen && state.isVpnConnected }
                 )
             },
+            services = servicesView?.let { view ->
+                ServicesCardState(
+                    on = byServices,
+                    rows = view.rows,
+                    rest = view.rest,
+                    connections = rulesConnections?.count { !it.ended }?.takeIf { byServices && state.isVpnConnected },
+                    onlyBlocked = routingSettings.mode == RoutingMode.BlockedOnly,
+                    where = !state.isVpnConnected || rulesControl != null
+                )
+            },
             isConnected = state.isVpnConnected,
             pingsState = pingsState,
             pingsStale = locationViewModel.stalePingIds.any { id -> locations.any { it.storageId == id } },
@@ -770,7 +821,9 @@ fun HomeScreen(
                 viewModel.chooseRules(url) {
                     // The chosen entry may have moved to this list.
                     locationViewModel.loadLocations()
-                    if (wasConnected) {
+                    if (byServices) {
+                        sayServicesAreOff { getString(Res.string.services_rules_now) }
+                    } else if (wasConnected) {
                         scope.launch {
                             snackbarHostState.showSnackbar(getString(Res.string.rules_reconnecting))
                         }
@@ -781,6 +834,16 @@ fun HomeScreen(
             onRulesWhere = onOpenSites?.let { open -> { url -> open(ListAddress.of(url.trim()).address) } },
             onRulesOwn = onOpenOwnSites?.let { open -> { url -> open(ListAddress.of(url.trim()).address) } },
             onRulesApply = viewModel::applyRules,
+            services = ServicesCardActions(
+                onTurn = { on ->
+                    viewModel.changeServices { it.turned(on) }
+                    // With nothing in it yet the card says little: what it is for is in the sheet.
+                    if (on && servicesChoice.routes.routes.isEmpty()) servicesSheet = ServicesSheet.Add
+                },
+                onService = { servicesSheet = ServicesSheet.Ways(it) },
+                onAdd = { servicesSheet = ServicesSheet.Add },
+                onWhere = onOpenSites?.let { open -> { open(ServicesPlan.ADDRESS) } }
+            ),
             // Hidden admin gesture: 7 taps on the brand within ~3s.
             onBrandTap = { if (AdminState.registerTitleTap(nowMillis())) showAdminDialog = true },
             onDiagnosticsClick = { isLogsSheetOpen = true },
@@ -834,7 +897,9 @@ fun HomeScreen(
                     locationViewModel.selectLocation(id) {
                         viewModel.loadCurrentConfig()
                         viewModel.restartVpnIfRunning()
-                        if (wasConnected) {
+                        if (byServices) {
+                            sayServicesAreOff { getString(Res.string.services_all_by, name?.takeIf { it.isNotBlank() } ?: target?.fullName.orEmpty()) }
+                        } else if (wasConnected) {
                             scope.launch {
                                 snackbarHostState.showSnackbar(
                                     name?.takeIf { it.isNotBlank() }
@@ -860,7 +925,9 @@ fun HomeScreen(
                     val selectId = if (alreadyInList) selectedId else fallbackId
                     locationViewModel.selectLocation(selectId ?: fallbackId) {
                         viewModel.loadCurrentConfig()
-                        if (wasConnected) {
+                        if (byServices) {
+                            sayServicesAreOff { getString(Res.string.services_all_by, getString(Res.string.lowest_latency)) }
+                        } else if (wasConnected) {
                             scope.launch {
                                 snackbarHostState.showSnackbar(getString(Res.string.reconnecting_lowest))
                             }
@@ -933,6 +1000,36 @@ fun HomeScreen(
         snackbarHostState = snackbarHostState,
         covered = covered
     )
+
+    servicesSheet?.let { up ->
+        if (servicesView == null) return@let
+        val steered = live != null && byServices
+        val sites by viewModel.rules.sites.collectAsState()
+        ServicesSheets(
+            up,
+            servicesSheetsHost(
+                viewModel, servicesChoice, servicesView, sites,
+                onSheet = { servicesSheet = it },
+                say = { what, way, before ->
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val undone = snackbarHostState.showSnackbar(
+                            servicesSaid(what, way), actionLabel = getString(Res.string.services_undo), duration = SnackbarDuration.Short
+                        )
+                        if (undone == SnackbarResult.ActionPerformed) viewModel.changeServices { before }
+                    }
+                },
+                onMeasure = when {
+                    steered -> ({ viewModel.rules.test(ServicesPlan.FASTEST) })
+                    // With no session each country is asked by one of its servers, as the list's own "Measure" does.
+                    !state.isVpnConnected -> ({ refreshHttpPings(servicesView.toMeasure()) })
+                    else -> null
+                },
+                measuring = if (steered) ServicesPlan.FASTEST in rulesTesting
+                else pingsState is PingsState.Loading
+            )
+        )
+    }
 
     val sheet = openGroup?.let { chosenView?.sheet(it) }
     if (sheet != null && rulesAddress != null) {

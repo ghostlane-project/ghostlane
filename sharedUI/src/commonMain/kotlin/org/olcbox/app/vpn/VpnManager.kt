@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.olcbox.app.net.core.GroupsControl
+import org.olcbox.app.data.model.ListGroupsLimits
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 
@@ -116,6 +117,9 @@ interface VpnManager {
 
     /** Whether a session here can go by a list's rules: its servers, groups and rules in one core. */
     val takesGroups: Boolean get() = false
+
+    /** The most servers such a session holds here. */
+    val memberLimit: Int get() = ListGroupsLimits.MEMBERS
 
     /** The running session's groups, to show and steer; null while there is none to ask. */
     val groupsControl: StateFlow<GroupsControl?> get() = NO_GROUPS_CONTROL

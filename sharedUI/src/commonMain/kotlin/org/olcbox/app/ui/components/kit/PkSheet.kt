@@ -93,6 +93,8 @@ fun PkSheetSurface(
     showHandle: Boolean = true,
     /** A control at the title's end, for a sheet that does something to what it names. */
     action: (@Composable () -> Unit)? = null,
+    /** What stands before the title: a picture of what the sheet is of, the way back to the one before. */
+    lead: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalPkPalette.current
@@ -151,6 +153,7 @@ fun PkSheetSurface(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                lead?.invoke()
                 Box(Modifier.weight(1f)) {
                     if (action == null) {
                         heading()
@@ -220,6 +223,7 @@ fun PkBottomSheet(
     dismissible: Boolean = true,
     /** See [PkSheetSurface]. */
     action: (@Composable () -> Unit)? = null,
+    lead: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     // A sheet that may not be waved away must not move at all. Material hides
@@ -277,6 +281,7 @@ fun PkBottomSheet(
                 modifier = if (dismissible && !LocalTelevision.current) Modifier.pkSheetPull(pull) else Modifier,
                 showHandle = dismissible,
                 action = action,
+                lead = lead,
                 content = content
             )
         }

@@ -282,6 +282,19 @@ class RulesModelTest {
         until("applied") { model.rulesPending.value == RulesPending() }
     }
 
+    @Test fun aSiteOfTheirOwnGoesToASessionThatTakesItAndWaitsForNoPress() {
+        val tunnel = running()
+        fixture.control.takesRules = true
+        val model = model(tunnel)
+        until("by the rules") { model.state.value.byRules }
+        model.setOwnSite(fixture.address, "youtube.com", GroupTarget.Server(fixture.states))
+        until("taken") { fixture.control.taken.isNotEmpty() }
+        assertEquals("youtube.com", fixture.control.taken.single().sites.single().site)
+        Thread.sleep(100)
+        assertEquals(RulesPending(), model.rulesPending.value)
+        assertEquals(0, tunnel.starts)
+    }
+
     @Test fun withNoSessionASiteOfTheirOwnHasNothingToApply() {
         val model = model(RulesTunnel(up = false))
         model.setOwnSite(fixture.address, "youtube.com", GroupTarget.Direct())

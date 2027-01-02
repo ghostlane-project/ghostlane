@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
@@ -22,10 +23,15 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.detail_all_traffic
 import multiplatform_app.sharedui.generated.resources.detail_exit
@@ -39,11 +45,14 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationMetadata
+import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.share.SubscriptionShareItem
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OlcrtcSlots
+import org.olcbox.app.net.services.ServicesPlan
+import org.olcbox.app.ui.OlcboxAppContent
 import org.olcbox.app.ui.components.ApplicationSettingsSheet
 import org.olcbox.app.ui.components.RoutingSettingsScreen
 import org.olcbox.app.ui.components.VpnDisclosureScreen
@@ -52,14 +61,18 @@ import org.olcbox.app.ui.components.kit.ThroughputWindow
 import org.olcbox.app.ui.features.home.components.AddConfigurationSheet
 import org.olcbox.app.ui.features.home.headerTag
 import org.olcbox.app.ui.features.locations.LocationItem
+import org.olcbox.app.ui.navigation.AppScreen
 import org.olcbox.app.ui.theme.AppTheme
 import org.olcbox.app.ui.theme.Look
 import org.olcbox.app.ui.theme.inLook
 import org.olcbox.app.update.AppUpdateSettings
+import org.olcbox.app.util.flagOf
 import org.olcbox.app.util.nowMillis
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 
 /**
@@ -76,6 +89,11 @@ import kotlin.test.Test
  */
 @OptIn(ExperimentalTestApi::class)
 class StoreScreensRenderTest {
+    private val app = AppFixture()
+
+    @BeforeTest fun begin() = app.begin()
+    @AfterTest fun end() = app.end()
+
     private class Words(val list: String, val countries: List<String>)
 
     private val words = mapOf(
@@ -142,6 +160,59 @@ class StoreScreensRenderTest {
         delayMs = 43
     )
 
+    /** The groups of a list, by what they are for: a store's picture names nobody else's app. */
+    private val kinds = mapOf(
+        "en" to mapOf("YouTube" to "Video", "Telegram" to "Messengers", "Russian sites" to "Local sites"),
+        "ru" to mapOf("YouTube" to "Видео", "Telegram" to "Мессенджеры", "Российские сайты" to "Местные сайты")
+    )
+
+    /** The app over a list with groups, and for the README over an ordinary one with the person's services. */
+    private fun grouped(language: String): AppFixture.Models {
+        val fixture = RulesFixture(language, reworded = kinds.getValue(language), listName = words.getValue(language).list)
+        val tunnel = RulesTunnel(up = true, control = fixture.control)
+        val clock = HandClock()
+        val models = app.models(fixture.source, tunnel, clock, repository = fixture.repository)
+        runBlocking {
+            models.home.subscriptionSettingsLoaded.first { it }
+            models.home.rules.lists.first { !it.isNullOrEmpty() }
+        }
+        return models.also { it.watched(tunnel, clock) }
+    }
+
+    private fun serviced(language: String): AppFixture.Models {
+        val said = codes.map { it.first }.zip(words.getValue(language).countries).toMap()
+        val fixture = ServicesFixture(
+            mode = if (language == "ru") RoutingMode.BypassRussia else RoutingMode.Global,
+            servers = ServicesFixture.ALL_WELL, listName = words.getValue(language).list,
+            named = { code -> flagOf(code) + " " + said.getValue(code) }
+        )
+        val tunnel = RulesTunnel(up = true, control = fixture.control())
+        val clock = HandClock()
+        val models = app.models(fixture.source, tunnel, clock, repository = fixture.repository)
+        runBlocking {
+            models.home.subscriptionSettingsLoaded.first { it }
+            models.home.serviceLines.first { it != null }
+        }
+        return models.also { it.watched(tunnel, clock) }
+    }
+
+    @Composable
+    private fun App(models: AppFixture.Models, screen: AppScreen = AppScreen.Home) =
+        CompositionLocalProvider(LocalLifecycleOwner provides Seen()) {
+            OlcboxAppContent(
+                homeViewModel = models.home,
+                locationViewModel = models.locations,
+                currentScreen = screen,
+                onNavigate = {},
+                onToggleClick = {},
+                onImportFileRequested = {},
+                onImportFromClipboardRequested = { _, _ -> },
+                onSaveLogsRequested = { _, _ -> },
+                showAppSettingsButton = true,
+                onAppSettingsClick = {}
+            )
+        }
+
     private val rules = RoutingSettings(
         directRules = listOf("bank.example.com", "shop.example.net", "203.0.113.0/24"),
         tunnelRules = listOf("news.example.org", "video.example.com")
@@ -202,6 +273,8 @@ class StoreScreensRenderTest {
     @Test fun theScreens() {
         val dir = renderDir() ?: return
         val places = StringBuilder("{")
+        val grouped = words.keys.associateWith { grouped(it) }
+        val serviced = words.keys.associateWith { serviced(it) }
         for (look in listOf(Look.Dark, Look.Light)) inLook(look) {
             for (language in words.keys) for ((device, shape) in shapes) {
                 val system = if (device == "ios") "ios" else "android"
@@ -211,6 +284,8 @@ class StoreScreensRenderTest {
                     content: @Composable () -> Unit,
                     /** What is pressed before the picture: a page the first one opens. */
                     press: String? = null,
+                    /** What is scrolled to the top of the page before the picture. */
+                    top: String? = null,
                     /** Pixels to a point of the picture; the places are in points whatever it is. */
                     density: Float = DENSITY,
                     parts: DesktopComposeUiTest.() -> Map<String, Rect> = { emptyMap() }
@@ -222,11 +297,15 @@ class StoreScreensRenderTest {
                         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
                     }
                     // A scene draws a sheet and the screen under it as one picture; a page that
-                    // has to be opened first is taken from the test that opens it.
-                    if (press == null) file.writeBytes(picture(phone.copy(language = language), density, whole))
+                    // has to be opened or scrolled first is taken from the test that does it.
+                    val asItOpens = press == null && top == null
+                    if (asItOpens) file.writeBytes(picture(phone.copy(language = language), density, whole))
                     measuredOn(phone.copy(language = language), whole, DENSITY) {
-                        if (press != null) {
-                            onNode(hasText(press, substring = true) and hasClickAction()).apply { runCatching { performScrollTo() } }.performClick()
+                        if (!asItOpens) {
+                            if (top != null) scrolledTo(top)
+                            if (press != null) {
+                                onNode(hasText(press, substring = true) and hasClickAction()).apply { runCatching { performScrollTo() } }.performClick()
+                            }
                             mainClock.advanceTimeBy(1_500)
                             waitForIdle()
                             val taken = Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap())
@@ -256,6 +335,11 @@ class StoreScreensRenderTest {
                 draw("other", content = { Servers(language, system, id = "server-1") }, parts = {
                     mapOf("strip" to strip(), "heading" to heading(), "card" to card(words.getValue(language).countries[1]))
                 })
+                // From the list on: the card over the lists is off while the list goes by its rules.
+                draw("groups", content = { App(grouped.getValue(language)) }, top = words.getValue(language).list, parts = {
+                    val said = kinds.getValue(language)
+                    mapOf("strip" to strip(), "first" to card(said.getValue("YouTube")), "second" to card(said.getValue("Telegram")))
+                })
                 draw("routing", content = { RoutingSettingsScreen(settings = rules, enabled = true, onChanged = {}, onBack = {}) })
                 draw("disclosure", content = {
                     Servers(language, system, connected = false)
@@ -278,6 +362,11 @@ class StoreScreensRenderTest {
                     draw("more", content = { Settings(language, connected = true) }, press = names.getValue("more"), parts = { mapOf("kill" to card(names.getValue("kill"))) })
                 }
                 if (system == "ios") {
+                    // Only the README's: these show services by their names.
+                    draw("services", content = { App(serviced.getValue(language)) }, parts = {
+                        mapOf("strip" to strip(), "first" to card("YouTube"), "second" to card("Claude"))
+                    })
+                    draw("flows", content = { App(serviced.getValue(language), AppScreen.Sites(ServicesPlan.ADDRESS)) })
                     // Every room on one screen, twice as fine: the wall behind the wide pictures.
                     draw("wall", Phone("wall", 392, 1330), density = 2 * DENSITY, content = { Rooms(language, system, connected = true) }, parts = {
                         mapOf("strip" to strip()) + codes.associate { (code, _) -> code to room(code) }
@@ -287,6 +376,16 @@ class StoreScreensRenderTest {
             }
         }
         File(dir, "screens.json").writeText(places.append("}\n").toString())
+    }
+
+    /** Brings the line that says [text] to the top of the page it scrolls in. */
+    private fun DesktopComposeUiTest.scrolledTo(text: String) {
+        val page = onNode(SemanticsMatcher("scrolls down") {
+            (it.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f
+        })
+        val line = onAllNodes(hasText(text), useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot.top
+        val by = line - page.fetchSemanticsNode().boundsInRoot.top - 14 * DENSITY
+        page.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
     }
 
     /** Draws as if on that system: the app asks the machine what it is, and says what holds there. */
@@ -367,7 +466,7 @@ class StoreScreensRenderTest {
         val TIME = Regex("""\d+:\d\d:\d\d""")
 
         /** The strip's first line, which names the server; the tag on the server's card is the bare word. */
-        val LABEL = Regex("^(CONNECTED|ПОДКЛЮЧЕНО).{3,}")
+        val LABEL = Regex("^(CONNECTED|ПОДКЛЮЧЕНО).{3,}|^(BY THE LIST'S RULES|ПО ПРАВИЛАМ СПИСКА|BY SERVICES|ПО СЕРВИСАМ)$")
 
         /** Google Play's pictures are 9:16, shorter than an iPhone's: its phone is a wider one. */
         val shapes = listOf("ios" to Phone("iphone", 392, 852), "android" to Phone("android", 412, 800), "tablet" to Phone("tablet", 600, 960))
@@ -384,20 +483,12 @@ class StoreScreensRenderTest {
             "trojan://password@HOST:443?sni=www.example.com"
         )
 
-        /** A session that ends in the middle of a video: the newest bars are the tall ones, beside the figures. */
         fun session(): ThroughputWindow = ThroughputWindow().apply {
             var received = 0L
             var sent = 0L
             record(received, sent, atMillis = 0L)
             repeat(45) { second ->
-                val (down, up) = when {
-                    second < 6 -> 500L to 350L
-                    second < 10 -> 4_200_000L + second * 300_000L to 96_000L
-                    second < 17 -> 22_400L to 11_100L
-                    second < 23 -> 600_000L to 2_780_000L + (second % 3) * 410_000L
-                    second < 27 -> 11_800L to 9_900L
-                    else -> 11_650_000L + (second % 5) * 1_240_000L to 252_000L + (second % 3) * 28_000L
-                }
+                val (down, up) = carriedIn(second)
                 received += down
                 sent += up
                 record(received, sent, atMillis = (second + 1) * 1_000L)
