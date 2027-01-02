@@ -67,7 +67,9 @@ way, then one `FAIL` line each.
 
 A browser whose page has to be seen and was not is started anew with a fresh profile, up to five times
 (`browsers.py`): now and then a fresh Firefox opens no page at all. The log then says `start 1: its page was
-not seen`. A page that the tunnel loses is lost each time, and the run is red.
+not seen`. A page that the tunnel loses is lost each time, and the run is red. Firefox also looks its own
+machine's name up as it starts, so on Linux that name stands in the hosts file while a check runs
+(`own_name_known`): without it five starts of five were ended before they got as far as the network.
 
 A seen `system`, `http` or other TCP question may be its connection attempt alone: a connection nobody
 answers never carries its mark, so `judge.py` also knows a question by its sockets.

@@ -1,5 +1,0 @@
-• A list can bring groups of servers: one for video, one for a messenger, one for the rest. Each site goes through the server of its group.
-• "What goes where" shows the server of every site, and why. Press a site to send it another way.
-• Rooms open sooner, and move to mobile data sooner when the Wi-Fi is lost.
-• TUIC from a far server is about one and a half times as fast.
-• A page opens sooner while something large is downloading.

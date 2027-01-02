@@ -1,3 +1,3 @@
 # The iPhone's tunnel as a phone last tried it: the sum of its files and the version the phone ran.
 # Read by scripts/release-guard.sh phone, printed by scripts/release-guard.sh phone-record 1.0.N.
-1aa9223d206e8d1fe66c7503cdddc986417b8f0016dd67a3f455675cd231f8d7 1.0.566
+1aa9223d206e8d1fe66c7503cdddc986417b8f0016dd67a3f455675cd231f8d7 1.0.568
