@@ -184,7 +184,7 @@ private fun CloseButton(onClick: () -> Unit) {
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(
                     interactionSource = null,
                     indication = pkHighlight(CircleShape),

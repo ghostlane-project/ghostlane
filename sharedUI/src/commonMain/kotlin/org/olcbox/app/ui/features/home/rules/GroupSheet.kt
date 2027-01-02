@@ -107,7 +107,7 @@ private fun measureButton(actions: GroupSheetActions): (@Composable () -> Unit)?
         Row(
             modifier = Modifier
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(
                     enabled = !actions.testing,
                     interactionSource = null,
