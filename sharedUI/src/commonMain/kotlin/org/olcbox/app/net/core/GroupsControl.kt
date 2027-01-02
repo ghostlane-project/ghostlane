@@ -20,7 +20,10 @@ import org.olcbox.app.util.nowMillis
 /** One member of a group as it stands, by the name the list gives it. */
 data class MemberState(
     val name: String,
-    /** What it answered in the last time it was asked; null when nobody has asked it, or when [silent]. */
+    /**
+     * The round trip of its last answer, which is what a person knows as the delay. The groups themselves
+     * choose by the whole time, with the opening of the connection in it. Null when nobody has asked it, or when [silent].
+     */
     val delayMs: Int?,
     /** It was asked and did not answer. */
     val silent: Boolean
@@ -244,7 +247,8 @@ class SessionGroupsControl(
                 server = state?.text("outbound")?.let { session.tags[it] },
                 members = group.members.map { (name, tag) ->
                     val member = said[tag]
-                    MemberState(name, member?.number("delayMs")?.toInt(), member?.text("silent") == "true")
+                    val delay = member?.number("roundTripMs") ?: member?.number("delayMs")
+                    MemberState(name, delay?.toInt(), member?.text("silent") == "true")
                 }
             )
         }

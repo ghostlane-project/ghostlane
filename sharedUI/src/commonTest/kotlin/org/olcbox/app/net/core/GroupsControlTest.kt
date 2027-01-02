@@ -49,13 +49,14 @@ class GroupsControlTest {
             {"tag":"g0","strategy":"select","overrideTag":null,"current":"g1","outbound":"s1",
              "members":[{"tag":"g1","outbound":"s1","delayMs":null,"silent":false}]},
             {"tag":"g1","strategy":"fastest","overrideTag":null,"current":"s1","outbound":"s1",
-             "members":[{"tag":"s0","outbound":"s0","delayMs":null,"silent":true},{"tag":"s1","outbound":"s1","delayMs":84,"silent":false}]}]}"""
+             "members":[{"tag":"s0","outbound":"s0","delayMs":null,"roundTripMs":null,"silent":true},
+                        {"tag":"s1","outbound":"s1","delayMs":184,"roundTripMs":41,"silent":false}]}]}"""
         val (main, fast) = control.groups().first()
         assertEquals("Fast", main.member)
         assertEquals("Oslo", main.server)
         assertEquals(listOf("Fast", "Berlin", "Twin", "No VPN"), main.members.map { it.name })
         assertEquals(MemberState("Berlin", null, true), fast.members[0])
-        assertEquals(MemberState("Oslo", 84, false), fast.members[1])
+        assertEquals(MemberState("Oslo", 41, false), fast.members[1])
         assertEquals(true, fast.hidden)
     }
 
