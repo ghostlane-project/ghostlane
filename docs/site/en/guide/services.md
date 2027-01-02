@@ -74,7 +74,7 @@ A list made for Clash can bring groups of its own, [By the list's rules](routing
 ## Good to know
 
 - The country of a server is read from its name: a flag, the country's name or its two letters. Of a route, such as `🇷🇺 Moscow → 🇩🇪` or `My VPN DE via RU`, it is the country the route comes out in. A server whose name says none of these can be the picked one or the fastest, and stands under no country.
-- The route is read from the name too: what stands before the arrow, or after `via`, is the country on the way. A server whose name tells of no such country counts as direct.
+- The route is read from the name too: what stands before the arrow, or after `via`, is the country on the way. A server whose name tells of no route counts as direct. Of a route that begins with no country, such as `LTE → 🇩🇪`, nobody can tell: only **Any** takes it.
 - Meeting rooms, Hysteria2 through a relay, SOCKS5 proxies and servers without encryption do not carry services. With a room picked, everything else goes through a server of the same country, or the fastest one.
 - An iPhone keeps up to 200 servers at hand, other devices 400, those of the countries you use first.
 - The names of the services' sites are inside the app, made from v2fly's open [list](https://github.com/v2fly/domain-list-community). Nothing is asked of the network to know them, and your choices stay on your device.

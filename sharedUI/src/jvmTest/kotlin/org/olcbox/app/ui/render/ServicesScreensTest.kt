@@ -252,6 +252,11 @@ class ServicesScreensTest {
             until("the sheet of another") { stands(WAYS) }
             press("DIRECT")
             until("at once") { session.kept.wayOf(ServicesFixture.claude) == ServiceWay.Country("NL", TransportKind.Tuic, Road.Straight) }
+            // Trojan leads there at once and not through Russia: the road that was pressed is taken by any kind.
+            press("TROJAN", last = true)
+            until("by Trojan") { session.kept.wayOf(ServicesFixture.claude) == ServiceWay.Country("NL", TransportKind.Trojan, Road.Straight) }
+            press("VIA RUSSIA")
+            until("through Russia by any") { session.kept.wayOf(ServicesFixture.claude) == ServiceWay.Country("NL", road = Road.Via("RU")) }
         }
         assertEquals(0, session.tunnel.starts)
     }

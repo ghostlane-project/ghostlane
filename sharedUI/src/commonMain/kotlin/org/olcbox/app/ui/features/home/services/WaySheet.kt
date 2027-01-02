@@ -138,11 +138,14 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<LineFil
     val typed = query.trim().takeIf { searchable }.orEmpty()
     val shown = order.filter { it in cells && (typed.isEmpty() || Countries.name(it, language).contains(typed, ignoreCase = true)) }
 
-    fun pick(next: LineFilter) {
-        filter = next
-        // It counts for the country that is chosen already, where that one has it.
-        if (country == null || country.lines == next || state.view.has(country.code, next) != next) return
-        actions.onKind(ServiceWay.Country(country.code, next.kind, next.road))
+    /** [next] is what stands in the chips with [pressed], which is the chip's own part of it. */
+    fun pick(pressed: LineFilter, next: LineFilter) {
+        // It counts for the country that is chosen already, where that one has it: together with the other
+        // row of chips, or else by itself, and that row goes back to any.
+        val taken = if (country == null) null else listOf(next, pressed).firstOrNull { state.view.has(country.code, it) == it }
+        filter = taken ?: next
+        if (country == null || taken == null || country.lines == taken) return
+        actions.onKind(ServiceWay.Country(country.code, taken.kind, taken.road))
     }
 
     val scale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
@@ -165,8 +168,8 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<LineFil
                 Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PkSectionEyebrow(stringResource(Res.string.services_road))
                     Chips {
-                        PkFilterChip(stringResource(Res.string.services_road_any), selected = lines.road == null, onClick = { pick(lines.copy(road = null)) })
-                        for (road in roads) PkFilterChip(roadName(road), selected = lines.road == road, onClick = { pick(lines.copy(road = road)) })
+                        PkFilterChip(stringResource(Res.string.services_road_any), selected = lines.road == null, onClick = { pick(LineFilter(), lines.copy(road = null)) })
+                        for (road in roads) PkFilterChip(roadName(road), selected = lines.road == road, onClick = { pick(LineFilter(road = road), lines.copy(road = road)) })
                     }
                     Text(
                         text = roadMeans(lines.road),
@@ -182,8 +185,8 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<LineFil
                     // Alone the chips say what they are; under those of the roads they have to be told apart.
                     if (roads.isNotEmpty()) PkSectionEyebrow(stringResource(Res.string.services_kind))
                     Chips {
-                        PkFilterChip(stringResource(Res.string.services_kind_auto), selected = lines.kind == null, onClick = { pick(lines.copy(kind = null)) })
-                        for (of in state.view.kinds) PkFilterChip(of.label(), selected = lines.kind == of, onClick = { pick(lines.copy(kind = of)) })
+                        PkFilterChip(stringResource(Res.string.services_kind_auto), selected = lines.kind == null, onClick = { pick(LineFilter(), lines.copy(kind = null)) })
+                        for (of in state.view.kinds) PkFilterChip(of.label(), selected = lines.kind == of, onClick = { pick(LineFilter(kind = of), lines.copy(kind = of)) })
                     }
                 }
             }

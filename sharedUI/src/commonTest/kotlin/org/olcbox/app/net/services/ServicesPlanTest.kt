@@ -102,11 +102,17 @@ class ServicesPlanTest {
         val names = listOf(
             "🇷🇺 Санкт-Петербург · XHTTP → 🇩🇪" to russia, "RU -> UK" to russia, "Россия => Германия" to russia, "🇷🇺 ➡️ NL Amsterdam" to russia,
             "Мой VPN FI 2 via RU 3" to russia, "DE via RU" to russia, "Германия через Россию" to russia, "Finland via Turkey" to Road.Via("TR"),
+            // What follows the country on the way is of something else, and so is what stands around it.
+            "Германия через Россию 🇩🇪" to russia, "Через Россию | Германия" to russia, "🇩🇪 Germany (via Russia)" to russia, "🇫🇮 Finland |via RU" to russia,
+            "🇰🇷 через Южную Корею 2" to Road.Via("KR"), "🇩🇪 via the Netherlands" to Road.Via("NL"), "🇩🇪 via 🇹🇷 🇩🇪" to Road.Via("TR"), "FI via UK" to Road.Via("GB"),
+            "🇩🇪 آلمان از طریق روسیه" to russia, "🇩🇪 德国 经俄罗斯中转" to russia, "德国 经济型" to Road.Straight,
+            // Not every `via` is of a country, and an arrow beside it still is.
+            "🇩🇪 Germany via Reality" to Road.Straight, "🇷🇺 → 🇩🇪 via Hysteria2" to russia, "DE via WARP" to Road.Straight, "Bolivia 🇧🇴" to Road.Straight,
             // It begins where its first stop is.
             "🇷🇺 → 🇫🇮 → 🇸🇪" to russia,
             "Мой VPN NL Direct" to Road.Straight, "🇫🇮 Helsinki" to Road.Straight, "➡️ Германия" to Road.Straight, "🇩🇪 Берлин →" to Road.Straight,
             // There is a server on the way, and nobody says where.
-            "LTE → 🇩🇪" to null, "DE via WARP" to null
+            "LTE → 🇩🇪" to null
         )
         for ((name, road) in names) assertEquals(road, ServiceLines.roadOf(name), name)
     }

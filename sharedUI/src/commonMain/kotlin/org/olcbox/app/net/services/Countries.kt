@@ -44,11 +44,18 @@ object Countries {
     fun nameThrough(code: String, language: String): String =
         name(code, language).let { if (language.baseLanguage() == "ru") throughInRussian(it) else it }
 
-    /** The country [text] opens with as it stands after "through", or says in words: of `Россию #2` and of `Russia`. */
-    fun inNameThrough(text: String): String? = inName(text) ?: table.keys.filter { code ->
-        val name = nameThrough(code, "ru")
-        code.isNotEmpty() && text.startsWith(name, ignoreCase = true) && text.getOrNull(name.length)?.isLetter() != true
-    }.maxByOrNull { nameThrough(it, "ru").length }
+    /** Every name a country may be said by, and in Russian as it stands after "through"; the longest first. */
+    private val openings: List<Pair<String, String>> by lazy {
+        table.filterKeys { it.isNotEmpty() }
+            .flatMap { (code, names) -> names.filterNot { it.startsWith(UNSAID) }.map { it to code } + (nameThrough(code, "ru") to code) }
+            .sortedByDescending { it.first.length }
+    }
+
+    /** The country whose name [text] opens with, whatever follows it: of `Россию 🇩🇪` and of `Russia | fast`. */
+    fun atStart(text: String): String? = openings.firstOrNull { (name, _) ->
+        // Chinese is written without spaces, so what follows may be a letter there.
+        text.startsWith(name, ignoreCase = true) && (name.last() >= '\u3400' || text.getOrNull(name.length)?.isLetter() != true)
+    }?.second
 
     private fun throughInRussian(name: String): String {
         // Islands are many, and what follows them is whose they are.

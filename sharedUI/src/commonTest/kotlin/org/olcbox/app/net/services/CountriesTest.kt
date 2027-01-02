@@ -39,9 +39,10 @@ class CountriesTest {
         )
         for ((code, name) in russian) assertEquals(name, Countries.nameThrough(code, "ru-RU"))
         assertEquals("Russia", Countries.nameThrough("RU", "en"))
-        assertEquals("RU", Countries.inNameThrough("Россию #2"))
-        assertEquals("NE", Countries.inNameThrough("Нигер"))
-        assertEquals(null, Countries.inNameThrough("WARP"))
+        assertEquals("RU", Countries.atStart("Россию #2"))
+        assertEquals("NE" to "NG", Countries.atStart("Нигер") to Countries.atStart("Нигерию"))
+        assertEquals("RU", Countries.atStart("俄罗斯中转"))
+        assertEquals(null, Countries.atStart("WARP"))
     }
 
     @Test fun aSearchKnowsWhatElseACountryIsCalledAndNoOtherCountryByIt() {

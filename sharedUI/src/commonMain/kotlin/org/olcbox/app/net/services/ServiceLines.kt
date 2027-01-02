@@ -113,16 +113,28 @@ class ServiceLines(
             return if (code == "UK") "GB" else code
         }
 
-        /** Before the country a route goes through: `DE via RU`, `Германия через Россию`. */
-        private val THROUGH = Regex("""(?:^|\s)(?:via|through|через)\s+(.+)""", RegexOption.IGNORE_CASE)
+        /** Before the country a route goes through: `DE via RU`, `Германия (через Россию)`, `德国 经俄罗斯`. */
+        private val THROUGH = Regex(
+            """(?:^|[^\p{L}\p{N}])(?:(?:via|through|через|از طریق|از راه)\s+(?:the\s+)?|经由?|經由?)(.+)""", RegexOption.IGNORE_CASE
+        )
+
+        /** The country [text] opens with, by its flag, its code or its name: what comes after is of something else. */
+        private fun countryAtStart(text: String): String? = TransportGroup.countryOf(text.take(FLAG))?.takeIf { text[0] == '\uD83C' }
+            ?: text.takeWhile { it in 'A'..'Z' }.takeIf { it.length == 2 && text.getOrNull(2)?.isLetter() != true && Countries.isCode(it) }
+                ?.let { if (it == "UK") "GB" else it }
+            ?: Countries.atStart(text)
+
+        /** The chars of a flag. */
+        private const val FLAG = 4
 
         /**
          * How a server is reached, by its name: a route names the country it begins in, before its first
          * arrow or behind `via`. A name that tells of no route is of a server the device connects to
-         * itself; null where there is a route, and no word of where it begins.
+         * itself, and so is one that goes `via` what is no country; null where an arrow tells of a route
+         * and nothing before it says where that begins.
          */
         fun roadOf(name: String): Road? {
-            THROUGH.find(name)?.let { said -> return said.groupValues[1].let { countryOf(it) ?: Countries.inNameThrough(it) }?.let(Road::Via) }
+            THROUGH.find(name)?.let { said -> countryAtStart(said.groupValues[1]) }?.let { return Road.Via(it) }
             val stops = name.split(*ARROWS.toTypedArray()).map { stop -> stop.trim { it.isWhitespace() || it == '\uFE0F' } }
             // An arrow with nothing before it, or nothing behind it, is a picture.
             if (stops.last().isEmpty()) return Road.Straight
