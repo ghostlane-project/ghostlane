@@ -41,7 +41,7 @@ enum GroupsSteering {
         if case .check = ask { queue = checks } else { queue = others }
         queue.async {
             if case .rules(let session) = ask {
-                let taken = container.map { autoreleasepool { take(session, in: $0) } } ?? false
+                let taken = container.map { folder in autoreleasepool { take(session, in: folder) } } ?? false
                 answer.give(taken ? Data(GroupsAsk.done.utf8) : nil)
                 return
             }
