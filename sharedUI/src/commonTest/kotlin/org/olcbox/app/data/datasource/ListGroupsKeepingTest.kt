@@ -3,7 +3,9 @@ package org.olcbox.app.data.datasource
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.respondError
 import io.ktor.http.Headers
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -83,7 +85,11 @@ class ListGroupsKeepingTest {
     private val source = Source()
     private val repo = LocationsRepositoryImpl(
         dataSource = source,
-        httpClient = HttpClient(MockEngine { respond(answer, headers = headers) }),
+        httpClient = HttpClient(
+            MockEngine { request ->
+                if (request.url.encodedPath == "/p") respondError(HttpStatusCode.NotFound) else respond(answer, headers = headers)
+            }
+        ),
         deviceIdentityProvider = Identity(),
         listGroups = ListGroupsKeeper(disk, Dispatchers.Unconfined)
     )
@@ -126,7 +132,7 @@ class ListGroupsKeepingTest {
         assertEquals(emptyMap(), disk.files)
     }
 
-    // Every group gets its servers from providers, which the app does not read.
+    // Every group gets its servers from a list inside the list, and that one does not answer.
     private val providersOnly = """
         proxies:
           - {name: nl, type: trojan, server: nl.example.com, port: 443, password: made-up}

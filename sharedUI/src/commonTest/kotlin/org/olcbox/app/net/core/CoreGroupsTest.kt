@@ -301,6 +301,23 @@ class CoreGroupsTest {
         assertEquals("Video", through.target(through.json().list("routing", "rules")[0]))
     }
 
+    /** What a config's reader makes of groups whose servers are in a list inside it that has not come yet. */
+    @Test fun aGroupThatWaitsForItsServersLetsNothingThrough() {
+        val office = choose("Office", GroupTarget.Block(), kind = GroupKind.FASTEST)
+        val mail = choose("Mail", GroupTarget.Block(), GroupTarget.Direct())
+        val video = choose("Video", server("Amsterdam"))
+        val rules = listOf(office, mail).map { GroupRule(group(it.name), names = listOf("full:${it.name.lowercase()}.example.com")) }
+        for (rest in listOf(video, office)) {
+            val session = build(input(list(rules, groups = listOf(office, mail, video), rest = group(rest.name))))
+            val (toOffice, toMail, toRest) = session.listRules()
+            assertEquals(listOf("Office", "Mail", rest.name), listOf(toOffice, toMail, toRest).map { session.target(it) })
+            assertEquals(listOf("block"), session.balancer("Office")["members"].texts())
+            assertEquals(listOf("block", "direct"), session.balancer("Mail")["members"].texts())
+            // The session's own questions have a server to go by all the same.
+            assertEquals("Video", session.target(session.json().list("routing", "rules")[0]))
+        }
+    }
+
     @Test fun aListThatIsNotHereYetSendsNothingPastTheTunnelForWantOfIt() {
         val video = choose("Video", server("Amsterdam"))
         val open = choose("Open", GroupTarget.Direct(), server("Amsterdam"))

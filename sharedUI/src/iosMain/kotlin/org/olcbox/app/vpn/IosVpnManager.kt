@@ -1322,7 +1322,7 @@ class IosVpnManager(
         }
     }
 
-    private fun addLog(message: String) {
+    internal fun addLog(message: String) {
         // After handleRtcLine, never before it: that matcher reads the raw text.
         _logs.value =
             (_logs.value + LogScrubber.default.scrub(message)).takeLast(MAX_LOG_LINES)

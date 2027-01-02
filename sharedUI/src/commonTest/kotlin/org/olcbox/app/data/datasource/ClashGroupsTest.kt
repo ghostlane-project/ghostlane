@@ -368,8 +368,12 @@ class ClashGroupsTest {
         val members = read.groups.associate { group -> group.name to group.members.map { it.name } }
         assertEquals(listOf("No VPN", "Nowhere", "US 1", "US 2", "🇩🇪 Berlin", "🇳🇱 Amsterdam"), members["All"])
         assertEquals(listOf("US 1", "US 2"), members["Only US"])
-        // Name by name, whichever pattern finds it.
-        assertEquals(listOf("US 1", "🇳🇱 Amsterdam"), members["Two"])
+        // Beside a nested list, here or not, the patterns are an order too; without one they find name by name.
+        assertEquals(listOf("🇳🇱 Amsterdam", "US 1"), members["Two"])
+        assertEquals(
+            listOf("US 1", "🇳🇱 Amsterdam"),
+            read(config(groups, rules = listOf("MATCH,All"))).group("Two")!!.members.map { it.name }
+        )
         // "No VPN" has a VPN in it, and goes too.
         assertEquals(listOf("🇩🇪 Berlin", "🇳🇱 Amsterdam"), members["Not US"])
         assertEquals(listOf("US 1", "🇩🇪 Berlin", "🇳🇱 Amsterdam"), members["No ss"])

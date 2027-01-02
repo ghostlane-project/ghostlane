@@ -521,7 +521,7 @@ object LinkParser {
 
     /** Standard or URL-safe base64, padding optional, as links carry it; null for anything else. */
     @OptIn(ExperimentalEncodingApi::class)
-    private fun decodeBase64(text: String): String? {
+    internal fun decodeBase64(text: String): String? {
         val compact = text.trim().replace("\n", "").replace("\r", "").replace(" ", "")
         if (compact.isEmpty()) return null
         val urlSafe = compact.replace('-', '+').replace('_', '/')
