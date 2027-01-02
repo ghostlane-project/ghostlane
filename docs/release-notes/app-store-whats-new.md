@@ -1,7 +1,8 @@
 # App Store: What's New
 
-Paste the section below the line into App Store Connect, in the version's
-*What's New in This Version*. English only: the listing has one language.
+The section below the line is the version's *What's New in This Version* in App
+Store Connect. The workflow *App Store listing* puts it there, or it is pasted
+by hand. English only: the listing has one language.
 
 How it is written, because two rejections were about this text:
 
@@ -17,22 +18,21 @@ How it is written, because two rejections were about this text:
 ---
 
 A country for every service
-• Send each service through a country of its own: video through one, messages through another, your bank directly. It is one connection, with the servers of any list you have.
+• Send each service through a country of its own: video through one, messages through another, your bank directly. It is all one connection, with the servers of any list you have.
 • Press a service and choose its country. It changes at once, with no reconnect.
 • What goes where: the sites your apps open, the country each went through, and why. Press a site to send it another way.
-• A list can also bring groups of servers with rules of their own.
+• A list can bring groups of servers of its own, and they work the same way.
 
 Rooms
 • A room opens sooner.
 • When the Wi-Fi is lost, a room moves to mobile data sooner.
 • A room is two to three times as fast on a good network, and no longer nearly stops on a poor one.
+• A large download no longer keeps the next page waiting.
 • A room whose connection drops is back in seconds.
 • Rooms work over more meeting services.
+• While a room reconnects, the names of the sites you open wait for it.
 • Each connection to a room has keys of its own when the room's server is new enough, so a key that leaks later opens nothing recorded before.
 • A room's link can name the key of its server. The app then takes no other.
-
-Screens
-• A sheet closes by a short swipe down, and goes away by itself once you have chosen.
 
 Servers
 • Five more protocols, among them WireGuard, TUIC and AnyTLS: by a link, or by the text of a .conf file.
@@ -58,10 +58,9 @@ A clearer app
 • A list near its end can say so under its name and, with your permission, remind you in its last three days.
 • A list that has ended, or has no place for one more device, says so.
 • When a connection fails, Contact provider opens the support of your list's provider.
+• What slides up from the bottom goes away with a short swipe down.
 • Settings are in four plain groups: General, Connection, Server lists, Help. Help opens the guide.
-• The camera screen speaks your language.
 • VoiceOver reads the buttons of every question by name.
-• A new icon you can see at small sizes.
 
 Connecting
 • What your apps send goes straight into the app's own engine, with no second program in between.

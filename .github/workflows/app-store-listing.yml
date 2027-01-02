@@ -1,0 +1,72 @@
+name: App Store listing
+
+# Fills the version being prepared in App Store Connect (scripts/app-store-listing.py): its texts from
+# docs/release-notes/, its iPhone pictures from a run of Screen renders, and its build. By hand only, and it reads
+# until `fill` is ticked: what the store shows is a decision, not a side effect of a push. The press that submits the
+# version for review stays in App Store Connect.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version the store gets next, such as 1.0.569'
+        type: string
+        required: true
+      renders:
+        description: 'The run of Screen renders whose pictures to send (empty = leave the pictures as they are)'
+        type: string
+        default: ''
+      fill:
+        description: 'Write it. Without this the run only says what the store has and what would be sent'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  listing:
+    name: The version being prepared
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Before the key is in the job: every package at one version, checked by its hash.
+      - name: Tools for App Store Connect
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/asc-venv"
+          "$RUNNER_TEMP/asc-venv/bin/pip" install --quiet --require-hashes --only-binary=:all: -r scripts/requirements-apple.txt
+
+      - name: The pictures
+        if: inputs.renders
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: screen-renders
+          run-id: ${{ inputs.renders }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/renders
+
+      # The key that uploads the builds.
+      - name: Read it, and fill it where asked
+        env:
+          KEY: ${{ secrets.MACOS_NOTARY_KEY_BASE64 }}
+          KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+          VERSION: ${{ inputs.version }}
+          RENDERS: ${{ inputs.renders }}
+          FILL: ${{ inputs.fill }}
+        run: |
+          set -euo pipefail
+          [ -n "$KEY" ] || { echo "::error::MACOS_NOTARY_KEY_BASE64 is not set: the store cannot be asked"; exit 1; }
+          key="$RUNNER_TEMP/asc.p8"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s' "$KEY" | tr -d '[:space:]' | base64 --decode > "$key")
+          args=(--key-id "$KEY_ID" --issuer-id "$ISSUER_ID" --key-path "$key" --version "$VERSION")
+          [ -z "$RENDERS" ] || args+=(--pictures "$RUNNER_TEMP/renders/store")
+          [ "$FILL" != true ] || args+=(--fill)
+          "$RUNNER_TEMP/asc-venv/bin/python" scripts/app-store-listing.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

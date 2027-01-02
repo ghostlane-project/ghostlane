@@ -1,7 +1,8 @@
 # App Store: Description
 
-Paste the section below the line into App Store Connect, in the version's
-*Description*. It goes out with the version's review. English only: the listing
+The section below the line is the version's *Description* in App Store Connect.
+The workflow *App Store listing* puts it there, with the pictures and the
+build, or it is pasted by hand. It goes out with the version's review. English only: the listing
 has one language. At most 4,000 characters. The store keeps every line break,
 so a paragraph is one line here.
 
@@ -41,7 +42,7 @@ BRINGING YOUR OWN SERVERS
 
 Add a server list by pasting its link, scanning its QR code, or importing a file. A list made for another app works as it is: its servers, the captions under them, its settings and its rules. The app refreshes the list on a schedule you choose and remembers the server you last used.
 
-Connecting routes the whole device through the server you picked, using Apple's own packet tunnel. A list can also bring groups of servers with rules of their own. Sites you choose can stay outside it. The status screen shows the session's time and traffic.
+Connecting routes the whole device through the server you picked, using Apple's own packet tunnel. A list can also bring groups of servers with rules of their own. Sites you choose can stay outside the tunnel. The status screen shows the session's time and traffic.
 
 A COUNTRY FOR EVERY SERVICE
 
