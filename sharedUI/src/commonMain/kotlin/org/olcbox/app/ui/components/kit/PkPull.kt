@@ -13,11 +13,10 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 
 /**
- * For what scrolls inside something that can be pulled down: the list under the
- * refresh circle, the text of a sheet. What a list has left over at its top goes
+ * For the list under the refresh circle. What a list has left over at its top goes
  * to what is around it, which follows a finger and settles when the finger lets
  * go. A wheel and two fingers on a trackpad never let go: the circle stayed half
- * out, and the sheet half down. What they have left over ends here.
+ * out. What they have left over ends here.
  */
 @Composable
 internal fun Modifier.pkNoPullByWheel(): Modifier {

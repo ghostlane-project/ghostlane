@@ -145,7 +145,6 @@ class IosAppSession internal constructor(
         // is what makes the models, and they are not made while a screen is
         // being composed.
         val built = dependencies
-        countTheDraggedWay()
         return ComposeUIViewController {
             IosApp(platformBridge, built)
         }
