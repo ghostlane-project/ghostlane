@@ -18,10 +18,14 @@ these carry obligations the MIT licence does not.
 | [dbus-java](https://github.com/hypfvieh/dbus-java) 5.2.2 | MIT, Copyright (c) 2005-2006 Matthew Johnson, Copyright (c) 2017-2021 David M. | The D-Bus connection of the Linux tray icon (`dbus-java-core`, `dbus-java-transport-native-unixsocket`). |
 | [SLF4J API](https://www.slf4j.org/) | MIT, Copyright (c) 2004-2022 QOS.ch | The logging interface dbus-java is written against; no logger is shipped, so nothing is written. |
 | [Twemoji](https://github.com/twitter/twemoji), in the font build of [twemoji-colr](https://github.com/mozilla/twemoji-colr) 0.7.0 | Graphics [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/), Copyright 2020 Twitter, Inc and other contributors; font Apache-2.0, Copyright 2016-2018 Mozilla Foundation | In the Windows and Linux desktop packages only: the pictures of flags and of a few signs, for a system whose own fonts have none (`desktopApp/carried/fonts`). Changed: cut down to those pictures, and their black made lighter, by `tools/picture-fonts.sh` from the pinned release. |
+| [domain-list-community](https://github.com/v2fly/domain-list-community) of v2fly | MIT, Copyright (c) 2018-2019 V2Ray; the text is below | Which sites belong to which service (`ServiceSites.kt`). Changed: cut down to some eighty services, and with names taken out and added by hand, by `scripts/services`. The address ranges of Telegram beside them are those it publishes itself. |
+| [Simple Icons](https://github.com/simple-icons/simple-icons) | The drawings CC0-1.0 | The marks that stand in front of the services' names (`MarkPaths.kt`). Each is the trademark of its owner. It is shown to say which service is meant, and not that its owner has anything to do with this project. |
+| [Unicode CLDR](https://cldr.unicode.org/) | Unicode-3.0, Copyright © 2001–2026 Unicode, Inc.; the text is below | The names of countries in English, Russian, Persian and Chinese (`CountryNames.kt`). Changed: some are shorter, and others that people use are added, by `scripts/services`. |
 
 Their sources are the upstream repositories above, at the versions pinned in
-`scripts/ghostlane-core-pin.sh` and `scripts/hev-pins.sh`. xray-rust is our own
-fork, so its source is the repository linked above.
+`scripts/ghostlane-core-pin.sh`, `scripts/hev-pins.sh` and
+`scripts/services/services.lock`. xray-rust is our own fork, so its source is the
+repository linked above.
 
 Earlier releases also shipped sing-box (GPL-3.0-or-later), libbox, Xray-core
 (MPL-2.0, with a patch published in `scripts/patches/`), libXray and the Go
@@ -104,6 +108,78 @@ Adapted code:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+```
+
+## Licences of the data
+
+domain-list-community:
+
+```
+MIT License
+
+Copyright (c) 2018-2019 V2Ray
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+Unicode CLDR:
+
+```
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2001–2026 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
 ```
 
 <!-- notices:begin (generated by scripts/notices.py; do not edit) -->
