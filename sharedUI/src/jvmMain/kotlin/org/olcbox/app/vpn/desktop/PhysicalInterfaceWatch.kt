@@ -307,23 +307,6 @@ private class WatchedLine(
     }
 }
 
-/** [this] with its sockets bound to [name]. */
-private fun LineRequest.boundTo(name: String) = LineRequest(
-    spec = spec,
-    kind = kind,
-    port = port,
-    routing = routing,
-    verboseLogs = verboseLogs,
-    login = login,
-    serverResolver = serverResolver,
-    autoDetectInterface = autoDetectInterface,
-    bindInterface = name,
-    anotherPort = anotherPort,
-    runner = runner,
-    beforeLaunch = beforeLaunch,
-    tunnel = tunnel,
-)
-
 /**
  * The interface the default route leaves by, the tun's own aside, read as
  * the desktop reads it for a line beside the tun: `ip route` on Linux

@@ -171,7 +171,7 @@ class SessionGroupsControl(
     }.toMap()
     override val built: BuiltFrom get() = session.built
     override val missing: Set<String> get() = session.missing
-    override val byServices: Boolean get() = session.said.isNotEmpty()
+    override val byServices: Boolean get() = session.byServices
 
     override fun groups(): Flow<List<GroupState>> = flow {
         while (true) {

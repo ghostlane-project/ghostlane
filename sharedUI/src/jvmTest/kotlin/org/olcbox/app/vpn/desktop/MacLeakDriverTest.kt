@@ -1,17 +1,27 @@
 package org.olcbox.app.vpn.desktop
 
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assume
+import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.OwnSite
+import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.SessionGroupsControl
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
 import org.olcbox.app.vpn.desktop.engine.EngineTunnel
 import org.olcbox.app.vpn.desktop.engine.LineRequest
+import org.olcbox.app.vpn.desktop.engine.LineStarted
 import org.olcbox.app.vpn.desktop.engine.SessionHooks
 import org.olcbox.app.vpn.desktop.engine.host.HostEngine
 import java.io.File
@@ -72,7 +82,9 @@ class MacLeakDriverTest {
         val login = SocksLogin("leak-user", "leak-pass-${System.nanoTime()}")
 
         /** [byHelper]: in a tunnel the helper runs the engine; in proxy mode the app does. */
-        suspend fun startLine(link: String, at: Int = ServerSocket(0).use { it.localPort }, byHelper: Boolean = true) {
+        suspend fun startLine(
+            link: String, at: Int = ServerSocket(0).use { it.localPort }, byHelper: Boolean = true, groups: GroupsLaunch? = null
+        ): LineStarted {
             port = at
             val line = engine.line.start(
                 LineRequest(
@@ -84,10 +96,11 @@ class MacLeakDriverTest {
                     anotherPort = { error("a line of one process asks for no second port") },
                     runner = tunnel.takeIf { byHelper },
                     tunnel = served,
+                    groups = groups,
                 )
             )
             repeat(100) {
-                if (runCatching { Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", port), 200) } }.isSuccess) return
+                if (runCatching { Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", port), 200) } }.isSuccess) return line
                 check(line.alive()) { "the engine ended" }
                 delay(100)
             }
@@ -98,6 +111,29 @@ class MacLeakDriverTest {
             val of = served ?: return
             check(of.awaitTaken(30_000)) { "the engine did not take the daemon's ${of.interfaceName} in 30 s" }
             log("the engine serves ${of.interfaceName}")
+        }
+
+        /**
+         * The line by a list's groups behind the tunnel that stands: two servers, whom the person chooses of them,
+         * and then other rules, all told to an engine that the helper runs.
+         */
+        suspend fun goByGroups() {
+            val servers = mapOf("first" to s("link"), "second" to s("link2")).mapValues { requireNotNull(LinkParser.parse(it.value)) }
+            val list = ListGroups(
+                listOf(ServerGroup("Auto", GroupKind.SELECT, servers.keys.map { GroupTarget.Server(it) }, "first")),
+                rest = GroupTarget.Group("Auto")
+            )
+            val url = "https://lists.example.org/mac-leaks"
+            fun launch(vararg sites: OwnSite) = GroupsLaunch(url, "Mac leaks", list, servers, emptyMap(), sites = sites.toList())
+            val line = startLine(s("link"), at = port, groups = launch())
+            awaitTaken()
+            val session = checkNotNull(line.groups) { "the line is one server" }
+            val core = checkNotNull(line.core) { "the helper that runs the engine hands it no commands" }
+            val control = SessionGroupsControl(session, core, { _, _ -> }, 100, { line.rewrite(it, Routing.Global) })
+            check(control.choose("Auto", "second")) { "the engine did not take the choice" }
+            withTimeout(10_000) { control.groups().first { all -> all.single().member == "second" } }
+            check(control.take(launch(OwnSite(url, "own.example.com", GroupTarget.Server("first"))))) { "the engine did not take the new rules" }
+            log("the line goes by groups, and took a choice and new rules")
         }
 
         /** The session as the app starts it: the line first, told of the tunnel, then the tunnel. */
@@ -140,6 +176,10 @@ class MacLeakDriverTest {
                         // On the port the tunnel already hands to, as the app does.
                         startLine(s("link2"), at = port)
                         awaitTaken()
+                    }
+                    "groups" -> {
+                        engine.line.stopNow()
+                        goByGroups()
                     }
                     "stop" -> stop()
                     "proxy-on" -> {

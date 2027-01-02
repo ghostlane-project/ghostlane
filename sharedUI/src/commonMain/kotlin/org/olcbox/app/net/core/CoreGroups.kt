@@ -121,7 +121,9 @@ data class GroupsSession(
      * Everything of [config] but its rules, as a hash: a session with the same one can go on by the rules
      * of the other. Empty for one that was not written for a host.
      */
-    val frame: String = ""
+    val frame: String = "",
+    /** It goes by the person's services, and not by a list's rules. */
+    val byServices: Boolean = false
 ) {
     companion object {
         /** In [said]: "Your rules" of the settings. */
@@ -672,7 +674,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
     fun session(config: String) =
         GroupsSession(
             config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules,
-            writtenSaid.takeIf { input.byServices }.orEmpty(), writtenChoices, input.built, input.missing, reached.notes, input.choices
+            writtenSaid.takeIf { input.byServices }.orEmpty(), writtenChoices, input.built, input.missing, reached.notes, input.choices,
+            byServices = input.byServices
         )
 
     fun JsonObjectBuilder.putNames() {

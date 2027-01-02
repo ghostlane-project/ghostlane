@@ -631,6 +631,9 @@ class DesktopVpnManager private constructor(
         write: suspend (GroupsLaunch) -> GroupsSession
     ): GroupsControl = SessionGroupsControl(session, core, keep = { group, member -> launch.keep(locationsRepository, group, member) }, write = write)
 
+    private fun whoseGroups(launch: GroupsLaunch): String =
+        if (launch.services != null) "Going by the person's services" else "Going by the rules of the list: ${launch.label}"
+
     /** The routing of the settings as they are kept now, with what the session was started with outside the line. */
     private suspend fun routingNow(started: Routing): Routing {
         val bundle = locationsRepository.getBundle()
@@ -993,7 +996,7 @@ class DesktopVpnManager private constructor(
             // under it. What is built is this; what the screens show and save
             // stays the user's own.
             val routingSettings = saved.tunnelRouting(active, ready = providerSets::ready)
-            groups?.let { addLog(if (it.services != null) "Going by the person's services" else "Going by the rules of the list: ${it.label}") }
+            groups?.let { addLog(whoseGroups(it)) }
             // Refused before anything is started: a server's name asked for in the tunnel would
             // wait for the tunnel it is to raise.
             if (desktopMode == DesktopMode.LinuxTun && !LinuxTunController.machineCanMarkOwnPackets()) {
@@ -3014,6 +3017,7 @@ class DesktopVpnManager private constructor(
                 "Changing to the selected location behind the ${next.heldName()}, which stays as it is; " +
                     "nothing passes until the new line is up"
             )
+            groups?.let { addLog(whoseGroups(it)) }
             if (next.isOlcrtc && next.desktopMode == DesktopMode.LinuxTun && engine.room.rootBesideLinuxTun) {
                 // As for a restart: pkexec asks at every launch.
                 addLog(

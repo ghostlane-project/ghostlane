@@ -61,6 +61,7 @@ class GroupsRecord(
             }
         }
         putJsonArray("rules") { session.rules.forEach { add(it) } }
+        if (session.byServices) put("services", true)
         if (session.said.isNotEmpty()) putJsonArray("said") { session.said.forEach { add(it) } }
         putJsonObject("start") { session.start.forEach { (group, member) -> put(group, member) } }
         put("frame", session.frame)
@@ -133,6 +134,7 @@ object GroupsRecords {
             missing = (root["missing"] as? JsonArray).orEmpty().mapNotNull { it.word() }.toSet(),
             start = (root["start"] as? JsonObject).orEmpty().mapValues { it.value.word().orEmpty() },
             frame = root["frame"]?.word().orEmpty(),
+            byServices = root["services"]?.word() == "true",
         )
         return GroupsRecord(root.getValue("list").word()!!, root.getValue("config").word()!!, session)
     }

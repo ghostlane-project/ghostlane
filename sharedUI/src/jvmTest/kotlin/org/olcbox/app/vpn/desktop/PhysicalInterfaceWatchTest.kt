@@ -1,12 +1,17 @@
 package org.olcbox.app.vpn.desktop
 
 import kotlinx.coroutines.runBlocking
+import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.vpn.DesktopMode
 import org.olcbox.app.vpn.desktop.engine.DesktopEngine
 import org.olcbox.app.vpn.desktop.engine.DesktopEngineHost
@@ -26,6 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -268,6 +274,24 @@ class PhysicalInterfaceWatchTest {
         assertSame(helper, started.runner, "under the kill switch the line would be the app's own child, and refused")
         assertSame(hears, started.beforeLaunch, "the server would get no route past the Windows tunnel")
         assertSame(tunnel, started.tunnel, "the engine would serve no tunnel, and none would come up")
+    }
+
+    /** In a tunnel beside which the line is bound, a session by groups went by the one server of its request. */
+    @Test
+    fun aLineTheWatchBindsKeepsItsGroupsAndEverythingElse() {
+        val session = Session(Machine())
+        val target = GroupTarget.Server("a")
+        val groups = ListGroups(listOf(ServerGroup("Auto", GroupKind.SELECT, listOf(target), "a")), emptyList(), rest = GroupTarget.Group("Auto"))
+        val asked = request(tunnel = EngineTunnel("ghostlane-app0"))
+            .by(GroupsLaunch("https://lists.example.org/abc", "List", groups, mapOf("a" to requireNotNull(LinkParser.parse(LINK))), emptyMap()), Routing.Global)
+        session.connect(asked)
+        val started = session.line.started.single()
+        assertEquals("wlan0", started.bindInterface)
+        assertNotNull(started.groups)
+        for (field in LineRequest::class.java.declaredFields.filter { it.name != "bindInterface" }) {
+            field.isAccessible = true
+            assertEquals(field.get(asked), field.get(started), field.name)
+        }
     }
 
     /** The row's case: the default interface changes, and the line is started again bound to the new one. */

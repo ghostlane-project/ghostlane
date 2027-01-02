@@ -176,6 +176,20 @@ class ServicesSessionTest {
     }
 
     /** What has to go through a server goes by the picked one, whose name may say no country, and not by the first of the lists. */
+    /** On a computer a session of the settings as they come has no rule at all, and is by the services none the less. */
+    @Test fun withNoServiceChosenItIsASessionByTheServicesToo() = runTest {
+        val launch = assertNotNull(launch(bundle(ServiceRoutes(on = true))))
+        val session = CoreInbound.groups(
+            launch.input(Routing.Global, DirectDns.Servers(emptyList()), ProgramSupport.NONE),
+            CoreInbound.Plan(CoreInbound.System(1080, SocksLogin("tunnel", "made-up")))
+        )
+        assertTrue(session.byServices)
+        assertEquals(session.rules.size, session.said.size)
+        val kept = GroupsRecords.read(GroupsRecords.with(null, GroupsRecord("list", "config", session))).single().session
+        assertTrue(kept.byServices)
+        assertEquals(session.said, kept.said)
+    }
+
     @Test fun withTheRestDirectlyTheLineIsThePickedServer() = runTest {
         val odd = bundle(routes.withRest(ServiceWay.Direct), active = "odd").let { it.copy(locations = it.locations + entry("odd", "My server")) }
         val session = assertNotNull(launch(odd)).let { launch ->

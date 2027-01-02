@@ -261,6 +261,11 @@ drive switch
 sleep 2
 ask switch
 
+# The line by the groups of a list: two servers, and the engine told a choice and new rules through the helper.
+drive groups
+sleep 2
+ask groups
+
 kill_engine
 sleep 1
 ask engine
@@ -326,12 +331,12 @@ import json, sys
 work, released = sys.argv[1], int(sys.argv[2])
 offs = [dict(zip(("start", "end"), map(float, pair.split(":")))) for pair in sys.argv[3:]]
 kinds = sorted({row["kind"] for row in map(json.loads, open(work + "/asked.jsonl")) if row["moment"] == "ctl"})
-closed = ["tun", "pushed", "switch", "engine", "held", "hevup", "hevgrace", "hevheld"]
+closed = ["tun", "pushed", "switch", "groups", "engine", "held", "hevup", "hevgrace", "hevheld"]
 through = ["sni", "http", "tcp", "udp"]
 moments = [{"name": "ctl", "rule": "control"}, {"name": "connect", "rule": "noted"}]
 for name in closed:
     moment = {"name": name, "rule": "closed"}
-    if name in ("tun", "switch", "hevup"):
+    if name in ("tun", "switch", "groups", "hevup"):
         moment["through"] = through
     if name not in ("tun", "held"):  # the browsers are asked in these two
         moment["kinds"] = kinds

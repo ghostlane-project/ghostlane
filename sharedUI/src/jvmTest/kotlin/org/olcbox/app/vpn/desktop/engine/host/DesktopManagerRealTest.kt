@@ -158,10 +158,12 @@ class DesktopManagerRealTest {
             )
             repository.setActiveLocationId("e2e-room")
             repository.changeSubscriptionSettings { it.copy(services = ServiceRoutes(on = true)) }
+            val tunnel = interfaceIndex()
+            assertNotNull(tunnel, "the tunnel's interface stands")
             manager.startVpn()
             assertTrue(
                 waitUntil(CONNECT_MS) { manager.status.value is VpnStatus.Connected && manager.groupsControl.value?.byServices == true },
-                "by the services with a room picked: ${manager.status.value}\n${logs(manager)}"
+                "by the services with a room picked: ${manager.status.value}, ${manager.groupsControl.value}\n${logs(manager)}"
             )
             val viaServices = fetchPage(ORIGIN, "/mgr/services")
             assertTrue(page(viaServices), "a page through the tun and the services' server: $viaServices\n${logs(manager)}")
@@ -171,8 +173,6 @@ class DesktopManagerRealTest {
 
             // Another location inside the session: the interface stays, and the core answers every name with an address it
             // made up. This one's server is named, so its name has to be asked for beside the tunnel.
-            val tunnel = interfaceIndex()
-            assertNotNull(tunnel, "the tunnel's interface stands")
             repository.saveLocation(
                 "e2e-named",
                 LocationConfig(name = "e2e named line", kind = LocationKind.Vless, rawLink = check.namedLink),
@@ -181,10 +181,10 @@ class DesktopManagerRealTest {
             assertEquals(emptyList(), asksFor(check.name, check), "nobody asked for the name before")
             manager.startVpn()
             assertTrue(
-                waitUntil(30_000) { "Changing to the selected location behind the" in logs(manager) },
+                waitUntil(30_000) { Regex("Changing to the selected location behind the").findAll(logs(manager)).count() == 2 },
                 "the new location is taken behind the tunnel that stands\n${logs(manager)}"
             )
-            val again = waitUntil(CONNECT_MS) { manager.status.value is VpnStatus.Connected }
+            val again = waitUntil(CONNECT_MS) { manager.status.value is VpnStatus.Connected && manager.groupsControl.value == null }
             assertTrue(again, "the manager connected the named server: ${manager.status.value}\n${logs(manager)}")
             val viaNamed = fetchPage(ORIGIN, "/mgr/named")
             assertTrue(page(viaNamed), "a page through the tun and the named server's line: $viaNamed\n${logs(manager)}")
