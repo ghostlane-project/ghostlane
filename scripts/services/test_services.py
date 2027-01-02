@@ -61,7 +61,7 @@ class Made(unittest.TestCase):
 
 
 def service(id, **more):
-    return catalogue.Service(id=id, part="World", name=id.capitalize(), **{"lists": (id,), **more})
+    return catalogue.Service(id=id, part="World", name=id.capitalize(), **{"lists": (id,), "site": None, **more})
 
 
 class Sites(Made):
@@ -96,6 +96,8 @@ class Sites(Made):
         self.refused("v2fly has no list c", service("a", lists=("c",)))
         self.refused("is no name of a site", service("a", own="A_b.example"))
         self.refused("a has no site", service("a", drop="a.example"))
+        self.refused("b.example is not in a", service("a", site="b.example"))
+        self.assertEqual(self.sites(service("a", site="www.a.example"))["a"], "a.example")
 
     def test_two_services_share_a_name_only_as_part_and_whole(self):
         self.lists(a="one.example\ntwo.example", b="two.example")

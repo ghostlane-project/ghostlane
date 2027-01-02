@@ -14,6 +14,11 @@ class Service internal constructor(
     val id: String,
     val part: ServicePart,
     name: String,
+    /**
+     * The address people know it by, `youtube.com`; null where it is many services. Of [sites] it is the one
+     * to show or to offer: among the others are names that only look like it, kept by its owner or by others.
+     */
+    val site: String?,
     ru: String? = null,
     fa: String? = null,
     zh: String? = null,

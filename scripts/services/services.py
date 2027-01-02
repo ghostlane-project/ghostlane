@@ -337,6 +337,8 @@ def settle(services, lists):
         raw[service.id].tidy()
         if not raw[service.id].names():
             raise Wrong(f"{service.id} has no site")
+        if service.site and not raw[service.id].covers(service.site):
+            raise Wrong(f"{service.site} is not in {service.id}")
     owner = {}
     for service in services:
         for name in raw[service.id].names():
@@ -423,7 +425,8 @@ def sites_kotlin(services, sites, ranges):
     out.append("/**\n * Every service, in the order people look for them. Of its sites a bare name covers everything under it,\n"
                " * `=` a name alone, `~` is a pattern.\n */\ninternal val SERVICE_TABLE: List<Service> = listOf(\n")
     for service in services:
-        out.append(f"    Service(\n        {quoted(service.id)}, {service.part}, {quoted(service.name)},")
+        site = quoted(service.site) if service.site else "null"
+        out.append(f"    Service(\n        {quoted(service.id)}, {service.part}, {quoted(service.name)}, {site},")
         own = [f"{language} = {quoted(getattr(service, language))}" for language in LANGUAGES[1:] if getattr(service, language)]
         if own:
             out.append(" " + ", ".join(own) + ",")

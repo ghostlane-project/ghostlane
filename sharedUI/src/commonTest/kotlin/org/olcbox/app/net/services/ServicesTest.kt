@@ -101,6 +101,12 @@ class ServicesTest {
             }
             for (range in service.ranges) assertEquals(range, RoutingRule.parse(range)?.text)
         }
+        // The address of each is its own, and written as people type it.
+        for (service in Services.all) service.site?.let {
+            assertEquals(service, Services.ofSite(it))
+            assertEquals(it, RoutingRule.parse(it)?.text)
+        }
+        assertEquals(listOf("banks-ru", "banks-ir"), Services.all.filter { it.site == null }.map { it.id })
         assertNull(Services.of("a service of a later build"))
         assertEquals(listOf("telegram"), Services.all.filter { it.ranges.isNotEmpty() }.map { it.id })
     }

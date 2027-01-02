@@ -13,7 +13,7 @@ import org.olcbox.app.net.services.ServicePart.World
  */
 internal val SERVICE_TABLE: List<Service> = listOf(
     Service(
-        "youtube", World, "YouTube",
+        "youtube", World, "YouTube", "youtube.com",
         said = "Ютуб, Ютьюб, یوتیوب, 油管, YT",
         under = "google",
         table = """
@@ -44,7 +44,7 @@ youtubetv.com yt.be ytimg.com =jnn-pa.googleapis.com =wide-youtube.l.google.com 
 """,
     ),
     Service(
-        "instagram", World, "Instagram",
+        "instagram", World, "Instagram", "instagram.com",
         said = "Insta, Инстаграм, Инстаграмм, Инста, اینستاگرام, اینستا",
         under = "facebook",
         table = """
@@ -63,7 +63,7 @@ theinstagramhack.com web-instagram.net wwwinstagram.com ~^instagram\.[a-z0-9-]+\
 """,
     ),
     Service(
-        "telegram", World, "Telegram",
+        "telegram", World, "Telegram", "telegram.org",
         said = "TG, Телеграм, Телеграмм, تلگرام, 电报, 電報",
         ranges = """
 91.108.56.0/22 91.108.4.0/22 91.108.8.0/22 91.108.16.0/22 91.108.12.0/22 149.154.160.0/20 91.105.192.0/23
@@ -77,7 +77,7 @@ toncenter.com tx.me usercontent.dev
 """,
     ),
     Service(
-        "whatsapp", World, "WhatsApp",
+        "whatsapp", World, "WhatsApp", "whatsapp.com",
         said = "Ватсап, Вотсап, واتساپ, واتس‌اپ",
         table = """
 wa.me whatsapp-plus.info whatsapp-plus.me whatsapp-plus.net whatsapp.cc whatsapp.com whatsapp.info whatsapp.net
@@ -85,7 +85,7 @@ whatsapp.org whatsapp.tv whatsappbrand.com
 """,
     ),
     Service(
-        "chatgpt", World, "ChatGPT",
+        "chatgpt", World, "ChatGPT", "chatgpt.com",
         said = "Chat GPT, GPT, OpenAI, Open AI, ЧатГПТ, چت جی پی تی",
         table = """
 chat.com chatgpt.com chatgpt.livekit.cloud chatgpt.site crixet.com host.livekit.cloud oaistatic.com oaistatsig.com
@@ -96,7 +96,7 @@ searchgpt.com sora.com turn.livekit.cloud =openaiapi-site.azureedge.net =openaia
 """,
     ),
     Service(
-        "claude", World, "Claude",
+        "claude", World, "Claude", "claude.ai",
         said = "Anthropic, Клод",
         table = """
 ant.dev anthropic.com anthropic.team antspace.dev chatbotclaude.com clau.de claude.ai claude.app claude.com claude.dev
@@ -105,7 +105,7 @@ claudeusercontent.com =o1158394.ingest.us.sentry.io =servd-anthropic-website.b-c
 """,
     ),
     Service(
-        "tiktok", World, "TikTok",
+        "tiktok", World, "TikTok", "tiktok.com",
         said = "Тикток, Тик Ток, تیک‌تاک, تیکتاک, 抖音国际版",
         table = """
 bytedapm.com byteglb.com byteoversea.com byteoversea.net ibytedtos.com ibyteimg.com muscdn.com musical.ly
@@ -119,7 +119,7 @@ tiktokw.us ttcdn-us.com ttlivecdn.com ttoverseaus.net ttwstatic.com =bytedance.m
 """,
     ),
     Service(
-        "netflix", World, "Netflix",
+        "netflix", World, "Netflix", "netflix.com",
         said = "Нетфликс, نتفلیکس, 奈飞, 奈飛, 网飞",
         table = """
 fast.com netflix.ca netflix.com netflix.com.edgesuite.net netflix.net netflixdnstest0.com netflixdnstest1.com
@@ -129,7 +129,7 @@ netflixtechblog.com nflxext.com nflximg.com nflximg.net nflxsearch.net nflxso.ne
 """,
     ),
     Service(
-        "discord", World, "Discord",
+        "discord", World, "Discord", "discord.com",
         said = "Дискорд, دیسکورد",
         under = "google",
         table = """
@@ -141,7 +141,7 @@ discordpartygames.com discordsays.com discordstatus.com watchanimeattheoffice.co
 """,
     ),
     Service(
-        "spotify", World, "Spotify",
+        "spotify", World, "Spotify", "spotify.com",
         said = "Спотифай, اسپاتیفای",
         table = """
 byspotify.com lifeatspotify.com pscdn.co scdn.co spoti.fi spotify-everywhere.com spotify.com spotify.com.edgesuite.net
@@ -152,7 +152,7 @@ spotifyforvendors.com spotifyjobs.com tospotify.com =audio-ak-spotify-com.akamai
 """,
     ),
     Service(
-        "x", World, "X",
+        "x", World, "X", "x.com",
         said = "Twitter, Твиттер, توییتر, 推特",
         alone = true,
         table = """
@@ -162,7 +162,7 @@ twitteroauth.com twitterstat.us twtrdns.net twttr.com twttr.net twvid.com vine.c
 """,
     ),
     Service(
-        "facebook", World, "Facebook",
+        "facebook", World, "Facebook", "facebook.com",
         said = "FB, Фейсбук, فیسبوک, فیس‌بوک, 脸书",
         table = """
 aboutfacebook.com accessfacebookfromschool.com acebooik.com acebook.com advancediddetection.com askfacebook.net
@@ -226,7 +226,7 @@ worldhack.com www-facebook.com wwwfacebok.com wwwfacebook.com wwwmfacebook.com z
 """,
     ),
     Service(
-        "gemini", World, "Gemini",
+        "gemini", World, "Gemini", "gemini.google.com",
         said = "Google AI, NotebookLM",
         under = "google",
         table = """
@@ -248,7 +248,7 @@ opal.google.com stitch.google.com stitch.withgoogle.com =aicode.clients.google.c
 """,
     ),
     Service(
-        "twitch", World, "Twitch",
+        "twitch", World, "Twitch", "twitch.tv",
         said = "Твич, توییچ",
         table = """
 ext-twitch.tv jtvnw.net live-video.net ttvnw.net twitch.tv twitchcdn.net twitchcon.com twitchsvc.net
@@ -264,7 +264,7 @@ ext-twitch.tv jtvnw.net live-video.net ttvnw.net twitch.tv twitchcdn.net twitchc
 """,
     ),
     Service(
-        "steam", World, "Steam",
+        "steam", World, "Steam", "steampowered.com",
         said = "Стим, استیم",
         table = """
 client-update.queniuqe.com csgo.com.cn csgo.wmsj.cn dl.steam.clngaa.com dota2.com dota2.com.cn dota2.wmsj.cn
@@ -282,7 +282,7 @@ steamusercontent.com underlords.com valve.net valvesoftware.com wmsjsteam.com =a
 """,
     ),
     Service(
-        "github", World, "GitHub",
+        "github", World, "GitHub", "github.com",
         said = "Гитхаб, گیت‌هاب",
         table = """
 atom.io dependabot.com gh.io ghcr.io ghe.com git.io github.ai github.blog github.career github.com github.community
@@ -296,7 +296,7 @@ octocaptcha.com opensource.guide repo.new thegithubshop.com =copilotprodattachme
 """,
     ),
     Service(
-        "reddit", World, "Reddit",
+        "reddit", World, "Reddit", "reddit.com",
         said = "Реддит",
         table = """
 redd.it reddit.app.link reddit.com reddit.map.fastly.net redditblog.com reddithelp.com redditinc.com redditmail.com
@@ -304,7 +304,7 @@ redditmedia.com redditspace.com redditstatic.com redditstatus.com reddituploads.
 """,
     ),
     Service(
-        "linkedin", World, "LinkedIn",
+        "linkedin", World, "LinkedIn", "linkedin.com",
         said = "Линкедин, لینکدین, 领英",
         under = "microsoft",
         table = """
@@ -313,14 +313,14 @@ lnkd.in =e122475.dscg.akamaiedge.net =licdn.cn.cdn20.com =linkedin.sc.omtrdc.net
 """,
     ),
     Service(
-        "signal", World, "Signal",
+        "signal", World, "Signal", "signal.org",
         said = "سیگنال",
         table = """
 signal.art signal.group signal.link signal.me signal.org signal.tube signalusers.org whispersystems.org
 """,
     ),
     Service(
-        "roblox", World, "Roblox",
+        "roblox", World, "Roblox", "roblox.com",
         said = "Роблокс, روبلاکس",
         table = """
 blox.com goblocks.com goblox.com gooblox.com humancoexperience.com rblx.co rblx.com rblx.org rbx.com rbxcdn.com
@@ -334,7 +334,7 @@ roblox.vn robloxlabs.com rowblocks.com rowblox.com =d1unuk07s6td74.cloudfront.ne
 """,
     ),
     Service(
-        "google", World, "Google",
+        "google", World, "Google", "google.com",
         said = "Гугл, گوگل, 谷歌",
         table = """
 0emm.com 1e100.net 1ucrs.com 265.com 466453.com actifio.com adgoogle.net admeld.com android android.com androidify.com
@@ -407,32 +407,32 @@ xn--p8j9a0d9c9a.xn--q9jyb4c xn--qcka1pmc xplr.co zukunftswerkstatt.de =apps5.oin
 """,
     ),
     Service(
-        "perplexity", World, "Perplexity",
+        "perplexity", World, "Perplexity", "perplexity.ai",
         table = """
 perplexity.ai perplexity.com pplx.ai =ppl-ai-file-upload.s3.amazonaws.com =pplx-res.cloudinary.com
 """,
     ),
     Service(
-        "grok", World, "Grok",
+        "grok", World, "Grok", "grok.com",
         under = "x",
         table = """
 grok.com grok.x.com grokbot.com grokipedia.com x.ai
 """,
     ),
     Service(
-        "deepseek", World, "DeepSeek",
+        "deepseek", World, "DeepSeek", "deepseek.com",
         table = """
 deepseek.com deepseeksvc.com
 """,
     ),
     Service(
-        "notion", World, "Notion",
+        "notion", World, "Notion", "notion.com",
         table = """
 notion-static.com notion-status.com notion.com notion.new notion.site notion.so notionusercontent.com
 """,
     ),
     Service(
-        "pinterest", World, "Pinterest",
+        "pinterest", World, "Pinterest", "pinterest.com",
         said = "Пинтерест, پینترست",
         table = """
 pin.it pinimg.com pinimg.com.cdn.cloudflare.net pinterest.at pinterest.be pinterest.ca pinterest.ch pinterest.cl
@@ -445,7 +445,7 @@ pinterest.th pinterest.tw pinterest.uk pinterest.vn pinterestmail.com
 """,
     ),
     Service(
-        "snapchat", World, "Snapchat",
+        "snapchat", World, "Snapchat", "snapchat.com",
         said = "Снапчат, اسنپ‌چت",
         table = """
 sc-cdn.net sc-gw.com sc-static.net snap-dev.net snap.com snapchat.com snapkit.co
@@ -453,21 +453,21 @@ sc-cdn.net sc-gw.com sc-static.net snap-dev.net snap.com snapchat.com snapkit.co
 """,
     ),
     Service(
-        "viber", World, "Viber",
+        "viber", World, "Viber", "viber.com",
         said = "Вайбер, وایبر",
         table = """
 s-bid.rmp.rakuten.com vbcdn.com vbcdn.net viber.co viber.com viber.me
 """,
     ),
     Service(
-        "soundcloud", World, "SoundCloud",
+        "soundcloud", World, "SoundCloud", "soundcloud.com",
         said = "ساندکلاد",
         table = """
 sndcdn.com soundcloud.cloud soundcloud.com
 """,
     ),
     Service(
-        "primevideo", World, "Prime Video",
+        "primevideo", World, "Prime Video", "primevideo.com",
         said = "Amazon Prime, Amazon Prime Video, Amazon Video",
         table = """
 aiv-cdn.net aiv-delivery.net amazonprimevideo.cn amazonprimevideo.com.cn amazonprimevideos.com amazonvideo.cc
@@ -479,7 +479,7 @@ prod.service.minerva.devices.a2z.com pv-cdn.net =atv-ps-eu.amazon.co.uk =atv-ps-
 """,
     ),
     Service(
-        "disney", World, "Disney+",
+        "disney", World, "Disney+", "disneyplus.com",
         said = "Disney, Disney Plus, DisneyPlus, 迪士尼",
         table = """
 20thcenturystudios.com 20thcenturystudios.com.au 20thcenturystudios.com.br 20thcenturystudios.jp
@@ -507,7 +507,7 @@ thisispolaris.com tokyodisneyresort.jp waltdisneystudios.com watchdisneyfe.com =
 """,
     ),
     Service(
-        "hbomax", World, "HBO Max",
+        "hbomax", World, "HBO Max", "hbomax.com",
         said = "HBO, HBOMax",
         table = """
 beforeigners.com brightline.tv cinemax.com discomax.com elpionero.es forthethrone.com h264.io hbo hbo-europe.com
@@ -521,14 +521,14 @@ homeboxoffice.com max.com maxgo.com redbyhbo.com =d1mgq2hv32qvw2.cloudfront.net
 """,
     ),
     Service(
-        "playstation", World, "PlayStation",
+        "playstation", World, "PlayStation", "playstation.com",
         said = "PSN, Плейстейшен, پلی‌استیشن, 索尼",
         table = """
 playstation playstation.com playstation.net playstationnetwork.com sonyentertainmentnetwork.com
 """,
     ),
     Service(
-        "xbox", World, "Xbox",
+        "xbox", World, "Xbox", "xbox.com",
         said = "ایکس‌باکس",
         table = """
 gamepass.com orithegame.com renovacionxboxlive.com tellmewhygame.com xbox xbox.co xbox.com xbox.eu xbox.org xbox360.co
@@ -537,7 +537,7 @@ xboxone.com xboxone.eu xboxplayanywhere.com xboxservices.com xboxstudios.com xbx
 """,
     ),
     Service(
-        "epicgames", World, "Epic Games",
+        "epicgames", World, "Epic Games", "epicgames.com",
         said = "Epic, EpicGames",
         table = """
 3lateral.com battlebreakers.com capturingreality.com cubicmotion.com eac-cdn.com easy.ac easyanticheat.net
@@ -548,40 +548,40 @@ roborecall.com shadowcomplex.com sketchfab.com spyjinx.com twinmotion.com unreal
 """,
     ),
     Service(
-        "duolingo", World, "Duolingo",
+        "duolingo", World, "Duolingo", "duolingo.com",
         said = "Дуолинго",
         table = """
 duolingo.cn duolingo.com
 """,
     ),
     Service(
-        "canva", World, "Canva",
+        "canva", World, "Canva", "canva.com",
         table = """
 affinity-beta.s3.amazonaws.com affinity-lessons.s3.amazonaws.com affinity.api.serifservices.com affinity.studio
 canva.com canvastatus.com
 """,
     ),
     Service(
-        "figma", World, "Figma",
+        "figma", World, "Figma", "figma.com",
         table = """
 figma.com
 """,
     ),
     Service(
-        "zoom", World, "Zoom",
+        "zoom", World, "Zoom", "zoom.us",
         said = "زوم",
         table = """
 zoom.com zoom.com.cn zoom.us
 """,
     ),
     Service(
-        "cursor", World, "Cursor",
+        "cursor", World, "Cursor", "cursor.com",
         table = """
 cursor-cdn.com cursor.com cursor.sh cursorapi.com cursorvm.com
 """,
     ),
     Service(
-        "wikipedia", World, "Wikipedia", ru = "Википедия", fa = "ویکی‌پدیا", zh = "维基百科",
+        "wikipedia", World, "Wikipedia", "wikipedia.org", ru = "Википедия", fa = "ویکی‌پدیا", zh = "维基百科",
         said = "Вики",
         table = """
 mediawiki.org toolforge.org w.wiki wikibooks.org wikidata.org wikimedia.org wikimediacloud.org wikimediafoundation.org
@@ -590,7 +590,7 @@ wmflabs.org wmfusercontent.org
 """,
     ),
     Service(
-        "speedtest", World, "Speedtest",
+        "speedtest", World, "Speedtest", "speedtest.net",
         said = "Ookla, Спидтест, 测速",
         table = """
 cdnst.net cellmaps.com ekahau.cloud ekahau.com ookla-speedtest-central.hgconair.hgc.com.hk ookla.com ooklaserver.net
@@ -599,7 +599,7 @@ speedtest.tv speedtestcustom.com webtest.net =www.speedtest.net.cdn.cloudflare.n
 """,
     ),
     Service(
-        "apple", World, "Apple",
+        "apple", World, "Apple", "apple.com",
         said = "App Store, iCloud, Эппл, اپل, 苹果",
         table = """
 12diasdepresentesdeitunes.com 12diasderegalosdeitunes.cl 12diasderegalosdeitunes.co 12diasderegalosdeitunes.co.cr
@@ -719,7 +719,7 @@ xn--ruq8a011kt6y.xn--hxt814e =appleworldwidedeveloper.hb-api.omtrdc.net =applewo
 """,
     ),
     Service(
-        "microsoft", World, "Microsoft",
+        "microsoft", World, "Microsoft", "microsoft.com",
         said = "Bing, Office 365, OneDrive, Майкрософт, مایکروسافت, 微软",
         table = """
 1drv.com 1drv.ms a-msedge.net adaptivecards.io aka.ms ankarazirvesi2018.com api-extractor.com apisof.net appcenter.ms
@@ -791,7 +791,7 @@ xamarin.com yammer.com =aurora-customization-usw2.lithium.com =az764295.vo.msecn
 """,
     ),
     Service(
-        "gosuslugi", Russia, "Gosuslugi", ru = "Госуслуги",
+        "gosuslugi", Russia, "Gosuslugi", "gosuslugi.ru", ru = "Госуслуги",
         said = "Гос услуги",
         table = """
 49gov.ru adm-achinsk.ru adm-nao.ru adm-yeisk.ru adm44.ru admbal.ru admbrk.ru admgor.nnov.ru admhmao.ru
@@ -833,7 +833,7 @@ zskuzbass.ru zsnso.ru zsperm.ru zspo.ru zsro.ru zsso.ru zsto.ru zsvo.ru
 """,
     ),
     Service(
-        "vk", Russia, "VK", ru = "ВКонтакте",
+        "vk", Russia, "VK", "vk.com", ru = "ВКонтакте",
         said = "VKontakte, VK Video, ВК, ВК Видео",
         under = "ok",
         table = """
@@ -846,7 +846,7 @@ vkuserphoto.ru vkuservideo.com vkuservideo.net vkuservideo.ru vkvideo.ru ~^vkvd[
 """,
     ),
     Service(
-        "yandex", Russia, "Yandex", ru = "Яндекс",
+        "yandex", Russia, "Yandex", "yandex.ru", ru = "Яндекс",
         table = """
 berizaryad.ru beru.ru bookmate.ru cabconnect.org clck.ru clstorage.net delivery-club.ru driveawaytaxi.org edadeal.ru
 elama.ru foodfox.ru gogettaxi.org goup.ai hayya.ae market.ru meteum.ai my-manager-account.com naydex.net
@@ -863,7 +863,7 @@ yango.tech yangofellowship.com yastat.net yastatic-net.ru yastatic.net yccdn.ru 
 """,
     ),
     Service(
-        "sber", Russia, "Sber", ru = "Сбер",
+        "sber", Russia, "Sber", "sberbank.ru", ru = "Сбер",
         said = "Sberbank, Сбербанк",
         under = "banks-ru",
         table = """
@@ -875,7 +875,7 @@ spasibo.market spasibobonus.ru spasibosb.ru spasibosberbank.ru =sberpro.vedomost
 """,
     ),
     Service(
-        "tbank", Russia, "T-Bank", ru = "Т-Банк",
+        "tbank", Russia, "T-Bank", "tbank.ru", ru = "Т-Банк",
         said = "TBank, Tinkoff, ТБанк, Тинькофф",
         under = "banks-ru",
         table = """
@@ -897,7 +897,7 @@ xn--h1ao.site
 """,
     ),
     Service(
-        "banks-ru", Russia, "Russian banks", ru = "Банки России", fa = "بانک‌های روسیه", zh = "俄罗斯银行",
+        "banks-ru", Russia, "Russian banks", null, ru = "Банки России", fa = "بانک‌های روسیه", zh = "俄罗斯银行",
         said = "Российские банки",
         under = "yandex ozon",
         table = """
@@ -949,7 +949,7 @@ ziraatbank.ru =sberpro.vedomosti.ru
 """,
     ),
     Service(
-        "ozon", Russia, "Ozon",
+        "ozon", Russia, "Ozon", "ozon.ru",
         said = "Озон",
         table = """
 ewisdom.us.kg o-courier.ru o3.ru o3t.ru o3team.ru ocourier.ru ozon-credit.ru ozon-dostavka.ru ozon-tech.ru ozon.app
@@ -961,7 +961,7 @@ xn--e1adjldbbpv.xn--90ais
 """,
     ),
     Service(
-        "wildberries", Russia, "Wildberries",
+        "wildberries", Russia, "Wildberries", "wildberries.ru",
         said = "WB, ВБ, Вайлдберриз",
         table = """
 digital-wb.ru digitalwb.ru etradebook.ru geobasket.ru mp.world onlyjobs.ru paywb.com paywb.ru russoutdoor.ru rwb.ru
@@ -979,27 +979,27 @@ xn--80acbjgmges7ca.xn--p1ai xn--80acbjgsdq2cl.xn--p1ai xn--90ab.com
 """,
     ),
     Service(
-        "avito", Russia, "Avito", ru = "Авито",
+        "avito", Russia, "Avito", "avito.ru", ru = "Авито",
         table = """
 avito.com avito.ru avito.st avito.tech
 """,
     ),
     Service(
-        "max", Russia, "MAX",
+        "max", Russia, "MAX", "max.ru",
         alone = true,
         table = """
 max.ru oneme.ru
 """,
     ),
     Service(
-        "rutube", Russia, "Rutube",
+        "rutube", Russia, "Rutube", "rutube.ru",
         said = "Рутуб",
         table = """
 rtbcdn.ru rutube.ru rutube.sport rutubelist.ru
 """,
     ),
     Service(
-        "kinopoisk", Russia, "Kinopoisk", ru = "Кинопоиск",
+        "kinopoisk", Russia, "Kinopoisk", "kinopoisk.ru", ru = "Кинопоиск",
         under = "yandex",
         table = """
 kinopoisk-ru.clstorage.net kinopoisk.ru kp.yandex.net strm.yandex.net strm.yandex.ru =kp-config-smart-tv.akamaized.net
@@ -1007,7 +1007,7 @@ kinopoisk-ru.clstorage.net kinopoisk.ru kp.yandex.net strm.yandex.net strm.yande
 """,
     ),
     Service(
-        "ok", Russia, "OK", ru = "Одноклассники",
+        "ok", Russia, "OK", "ok.ru", ru = "Одноклассники",
         alone = true,
         table = """
 apiok.ru insideok.ru mycdn.me odkl.ru odnoklasniki.by odnoklasniki.ua odnoklassniki.am odnoklassniki.by
@@ -1016,14 +1016,14 @@ oktech.ru
 """,
     ),
     Service(
-        "dzen", Russia, "Dzen", ru = "Дзен",
+        "dzen", Russia, "Dzen", "dzen.ru", ru = "Дзен",
         said = "Яндекс Дзен",
         table = """
 dzen.ru dzeninfra.ru
 """,
     ),
     Service(
-        "mailru", Russia, "Mail.ru",
+        "mailru", Russia, "Mail.ru", "mail.ru",
         said = "Почта Mail",
         table = """
 appsmail.ru attachmail.ru attachmy.com bk.ru cdnmail.ru datacloudmy.com imgsmail.ru inbox.ru internet.ru list.ru
@@ -1032,81 +1032,81 @@ xn--e1aigb.xn--p1ai
 """,
     ),
     Service(
-        "2gis", Russia, "2GIS", ru = "2ГИС",
+        "2gis", Russia, "2GIS", "2gis.ru", ru = "2ГИС",
         table = """
 2gis.ae 2gis.am 2gis.az 2gis.by 2gis.com 2gis.com.cy 2gis.cz 2gis.ge 2gis.kg 2gis.kz 2gis.ru 2gis.tech 2gis.tj 2gis.uz
 """,
     ),
     Service(
-        "hh", Russia, "hh.ru",
+        "hh", Russia, "hh.ru", "hh.ru",
         said = "HeadHunter, Хедхантер",
         table = """
 hh.by hh.kz hh.ru hhcdn.ru rabota.by setka.ru talantix.ru zarplata.ru
 """,
     ),
     Service(
-        "habr", Russia, "Habr", ru = "Хабр",
+        "habr", Russia, "Habr", "habr.com", ru = "Хабр",
         table = """
 habr.com habrastorage.org
 """,
     ),
     Service(
-        "pikabu", Russia, "Pikabu", ru = "Пикабу",
+        "pikabu", Russia, "Pikabu", "pikabu.ru", ru = "Пикабу",
         table = """
 pikabu.ru
 """,
     ),
     Service(
-        "aparat", Iran, "Aparat", fa = "آپارات",
+        "aparat", Iran, "Aparat", "aparat.com", fa = "آپارات",
         table = """
 aparat.com aparatkids.com aparatsport.com
 """,
     ),
     Service(
-        "filimo", Iran, "Filimo", fa = "فیلیمو",
+        "filimo", Iran, "Filimo", "filimo.com", fa = "فیلیمو",
         table = """
 filimo.com filimo.school
 """,
     ),
     Service(
-        "rubika", Iran, "Rubika", fa = "روبیکا",
+        "rubika", Iran, "Rubika", "rubika.ir", fa = "روبیکا",
         table = """
 iranlms.ir rubika.ir
 """,
     ),
     Service(
-        "eitaa", Iran, "Eitaa", fa = "ایتا",
+        "eitaa", Iran, "Eitaa", "eitaa.com", fa = "ایتا",
         table = """
 eitaa.com eitaa.ir
 """,
     ),
     Service(
-        "bale", Iran, "Bale", fa = "بله",
+        "bale", Iran, "Bale", "bale.ai", fa = "بله",
         table = """
 bale.ai ble.ir
 """,
     ),
     Service(
-        "digikala", Iran, "Digikala", fa = "دیجی‌کالا",
+        "digikala", Iran, "Digikala", "digikala.com", fa = "دیجی‌کالا",
         table = """
 digi-kala.com digikala.com digikalabusiness.com digikalajet.com
 """,
     ),
     Service(
-        "divar", Iran, "Divar", fa = "دیوار",
+        "divar", Iran, "Divar", "divar.ir", fa = "دیوار",
         table = """
 divar.cloud divar.ir divarcdn.com
 """,
     ),
     Service(
-        "snapp", Iran, "Snapp", fa = "اسنپ",
+        "snapp", Iran, "Snapp", "snapp.ir", fa = "اسنپ",
         table = """
 cdnsnapptrip.com snapp-box.com snapp.cab snapp.doctor snapp.express snapp.ir snapp.ninja snapp.site snapp.supply
 snapp.taxi snapp.tech snappcloud.io snappfood.dev snappfood.ir snappmaps.ir snapproom.com snappshop.ir snapptrip.com
 """,
     ),
     Service(
-        "banks-ir", Iran, "Iranian banks", ru = "Банки Ирана", fa = "بانک‌های ایران", zh = "伊朗银行",
+        "banks-ir", Iran, "Iranian banks", null, ru = "Банки Ирана", fa = "بانک‌های ایران", zh = "伊朗银行",
         said = "Иранские банки",
         table = """
 agri-bank.com ansarbank.com bank-maskan.ir bankmellat.ir banksepah.ir bim.ir blubank.com bmi.ir bpi.ir bsi.ir cbi.ir
@@ -1116,7 +1116,7 @@ tejaratbank.ir
 """,
     ),
     Service(
-        "wechat", China, "WeChat", zh = "微信",
+        "wechat", China, "WeChat", "wechat.com", zh = "微信",
         under = "qq",
         table = """
 finder.video.qq.com mmbiz.qlogo.cn mmbiz.qpic.cn mmbizurl.cn mmsns.qpic.cn servicewechat.com wechat.com wechatpay.cn
@@ -1125,20 +1125,20 @@ wxmpurl.cn
 """,
     ),
     Service(
-        "qq", China, "QQ",
+        "qq", China, "QQ", "qq.com",
         table = """
 gtimg.cn gtimg.com idqqimg.com imqq.com qlogo.cn qmail.com qpic.cn qq.com qq.com.cn qqmail.com qzone.com url.cn
 """,
     ),
     Service(
-        "weibo", China, "Weibo", zh = "微博",
+        "weibo", China, "Weibo", "weibo.com", zh = "微博",
         table = """
 krcom.cn sinaimg.cn sinaimg.com sinajs.cn sinajs.com t.cn wbimg.cn wbimg.com weibo weibo.cn weibo.com weibo.com.cn
 weibocdn.com weibopay.com xn--9krt00a
 """,
     ),
     Service(
-        "bilibili", China, "Bilibili", zh = "哔哩哔哩",
+        "bilibili", China, "Bilibili", "bilibili.com", zh = "哔哩哔哩",
         said = "B站",
         table = """
 acg.tv acgvideo.com animetamashi.cn animetamashi.com anitama.cn anitama.net b23.tv bigfun.cn bigfunapp.cn bili22.cn
@@ -1150,7 +1150,7 @@ maoercdn.com mincdn.com missevan.com updream.cn yo9.com =upos-hz-mirrorakam.akam
 """,
     ),
     Service(
-        "xiaohongshu", China, "RedNote", zh = "小红书",
+        "xiaohongshu", China, "RedNote", "xiaohongshu.com", zh = "小红书",
         said = "Xiaohongshu",
         table = """
 askdiandian.com diandianlife.top redelight.cn rednote.com rednote.com.my rednotecdn.com rnote.com xhscdn.com
@@ -1158,13 +1158,13 @@ xhscdn.net xhslink.com xhsrcdn.com xiaohongshu.com
 """,
     ),
     Service(
-        "zhihu", China, "Zhihu", zh = "知乎",
+        "zhihu", China, "Zhihu", "zhihu.com", zh = "知乎",
         table = """
 laiyagushi.com vzuu.com zhihu.com zhimg.com
 """,
     ),
     Service(
-        "baidu", China, "Baidu", zh = "百度",
+        "baidu", China, "Baidu", "baidu.com", zh = "百度",
         table = """
 91.com aipage.cn aipage.com antpcdn.com apollo.auto baidu baidu-cdn.cn baidu-cdn.com baidu-cdn.net baidu.cn baidu.com
 baidu.com.cn baiduapp.com baidubce.com baidubcr.com baiducontent.com baidupcs.com baidustatic.com baiduyijian.com
@@ -1179,7 +1179,7 @@ yoojia.com
 """,
     ),
     Service(
-        "taobao", China, "Taobao", zh = "淘宝",
+        "taobao", China, "Taobao", "taobao.com", zh = "淘宝",
         said = "天猫",
         table = """
 alicdn.com etao.com juhuasuan.com taobao taobao.com taobao.net taobao.org taobaocdn.com tb.cn tbcache.com tbcdn.cn
@@ -1187,14 +1187,14 @@ tmall tmall.com tmall.hk tmall.ru
 """,
     ),
     Service(
-        "alipay", China, "Alipay", zh = "支付宝",
+        "alipay", China, "Alipay", "alipay.com", zh = "支付宝",
         table = """
 alipay alipay-eco.com alipay.cn alipay.com alipay.com.cn alipay.hk alipaydns.com alipaylog.com alipaymo.com
 alipayobjects.com alipayplus.com
 """,
     ),
     Service(
-        "jd", China, "JD.com", zh = "京东",
+        "jd", China, "JD.com", "jd.com", zh = "京东",
         said = "JD",
         table = """
 1huizhan.com 3.cn 300hu.com 360buy.cn 360buy.com 360buy.com.cn 360buyimg.com 360buyinternational.com 360top.com
@@ -1232,20 +1232,20 @@ yihaodianimg.com yiyaojd.com yizhitou.com yunpei.com yunxiu.com zhongyouex.com
 """,
     ),
     Service(
-        "iqiyi", China, "iQIYI", zh = "爱奇艺",
+        "iqiyi", China, "iQIYI", "iqiyi.com", zh = "爱奇艺",
         table = """
 71.am 71edge.com iq.com iqiyi.com iqiyipic.com pps.tv ppsimg.com qiyi.com qiyipic.com qy.net
 """,
     ),
     Service(
-        "neteasemusic", China, "NetEase Music", zh = "网易云音乐",
+        "neteasemusic", China, "NetEase Music", "music.163.com", zh = "网易云音乐",
         said = "网易云, 网易音乐",
         table = """
 163cn.tv music.126.net music.163.com
 """,
     ),
     Service(
-        "douban", China, "Douban", zh = "豆瓣",
+        "douban", China, "Douban", "douban.com", zh = "豆瓣",
         table = """
 douban.com douban.fm doubanio.com
 """,

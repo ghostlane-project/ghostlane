@@ -247,5 +247,5 @@ dbe27bc02a01b8d89b6259cacef328c9fa70bb13c29f38c36eb1421863f6f0b6  simple-icons/i
 da5b2f13d38ca61c88a227f58e3bebcbcbb55412d97678ecff49ae7c603f9a7b  simple-icons/icons/zoom.svg
 # Made of them:
 f00e9170398a39505e3a56b075dc8a3025902f589649bc4f9fd0b3a4ad90541b  net/services/CountryNames.kt
-f26b2860591da95585a63ce949ee8f0f38ac16d8008eb17b28ebbfc7972208ff  net/services/ServiceSites.kt
+740c6ad0f34473837cb3168336ee812c932f607bd74af3dd21014b32a352e9b6  net/services/ServiceSites.kt
 12ca17dfdd81944608f1b224995d5604e655dc037e82aa49c218cc5b01ddcc21  ui/components/marks/MarkPaths.kt

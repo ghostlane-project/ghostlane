@@ -16,6 +16,7 @@ class Service:
     id: str                 # kept in people's settings: it never changes and never comes to mean something else
     part: str               # ServicePart
     name: str               # as it is written in most of the world
+    site: str | None        # the address people know it by; none where it is many
     ru: str = ""            # and where people write it in letters of their own
     fa: str = ""
     zh: str = ""
@@ -31,91 +32,91 @@ class Service:
     ranges: bool = False    # Telegram's address ranges: its programs dial addresses, not names
 
 
-def world(id, name, **more):
-    return Service(id=id, part="World", name=name, **{"lists": (id,), **more})
+def world(id, name, site, **more):
+    return Service(id=id, part="World", name=name, site=site, **{"lists": (id,), **more})
 
 
-def russia(id, name, **more):
-    return Service(id=id, part="Russia", name=name, **{"lists": (id,), **more})
+def russia(id, name, site, **more):
+    return Service(id=id, part="Russia", name=name, site=site, **{"lists": (id,), **more})
 
 
-def iran(id, name, **more):
-    return Service(id=id, part="Iran", name=name, **{"lists": (id,), **more})
+def iran(id, name, site, **more):
+    return Service(id=id, part="Iran", name=name, site=site, **{"lists": (id,), **more})
 
 
-def china(id, name, **more):
-    return Service(id=id, part="China", name=name, **{"lists": (id,), **more})
+def china(id, name, site, **more):
+    return Service(id=id, part="China", name=name, site=site, **{"lists": (id,), **more})
 
 
 # In the order people look for them, the most wanted first.
 SERVICES = [
-    world("youtube", "YouTube", said="Ютуб, Ютьюб, یوتیوب, 油管, YT"),
+    world("youtube", "YouTube", "youtube.com", said="Ютуб, Ютьюб, یوتیوب, 油管, YT"),
     # Its pictures and films also come from machines inside providers' networks, whose names it shares with Facebook but
     # for the first word: without them a feed has no pictures where Facebook goes another way.
-    world("instagram", "Instagram", said="Insta, Инстаграм, Инстаграмм, Инста, اینستاگرام, اینستا", own="instagr.am",
+    world("instagram", "Instagram", "instagram.com", said="Insta, Инстаграм, Инстаграмм, Инста, اینستاگرام, اینستا", own="instagr.am",
           patterns=(r"^instagram\.[a-z0-9-]+\.fna\.fbcdn\.net$",)),
-    world("telegram", "Telegram", said="TG, Телеграм, Телеграмм, تلگرام, 电报, 電報", ranges=True),
-    world("whatsapp", "WhatsApp", said="Ватсап, Вотсап, واتساپ, واتس‌اپ"),
+    world("telegram", "Telegram", "telegram.org", said="TG, Телеграм, Телеграмм, تلگرام, 电报, 電報", ranges=True),
+    world("whatsapp", "WhatsApp", "whatsapp.com", said="Ватсап, Вотсап, واتساپ, واتس‌اپ"),
     # An answer may come over one of Azure's machines, where those of many others stand beside it.
-    world("chatgpt", "ChatGPT", said="Chat GPT, GPT, OpenAI, Open AI, ЧатГПТ, چت جی پی تی", lists=("openai",),
+    world("chatgpt", "ChatGPT", "chatgpt.com", said="Chat GPT, GPT, OpenAI, Open AI, ЧатГПТ, چت جی پی تی", lists=("openai",),
           patterns=(r"^chatgpt-async-webps-prod-[a-z0-9-]+\.webpubsub\.azure\.com$",)),
-    world("claude", "Claude", said="Anthropic, Клод", lists=("anthropic",),
+    world("claude", "Claude", "claude.ai", said="Anthropic, Клод", lists=("anthropic",),
           # Datadog's door for all who keep their logs there.
           drop="full:http-intake.logs.us5.datadoghq.com"),
     # ByteDance's own network abroad, which its app cannot do without.
-    world("tiktok", "TikTok", said="Тикток, Тик Ток, تیک‌تاک, تیکتاک, 抖音国际版",
+    world("tiktok", "TikTok", "tiktok.com", said="Тикток, Тик Ток, تیک‌تاک, تیکتاک, 抖音国际版",
           pick={"bytedance": "byteglb.com byteoversea.com byteoversea.net full:bytedance.map.fastly.net ibytedtos.com "
                              "ibyteimg.com"}),
-    world("netflix", "Netflix", said="Нетфликс, نتفلیکس, 奈飞, 奈飛, 网飞"),
-    world("discord", "Discord", said="Дискорд, دیسکورد"),
-    world("spotify", "Spotify", said="Спотифай, اسپاتیفای"),
-    world("x", "X", alone=True, said="Twitter, Твиттер, توییتر, 推特", lists=("twitter",)),
-    world("facebook", "Facebook", said="FB, Фейсбук, فیسبوک, فیس‌بوک, 脸书", lists=("facebook", "messenger")),
-    world("gemini", "Gemini", said="Google AI, NotebookLM", lists=("google-gemini",)),
-    world("twitch", "Twitch", said="Твич, توییچ"),
-    world("steam", "Steam", said="Стим, استیم"),
-    world("github", "GitHub", said="Гитхаб, گیت‌هاب", without=("npmjs",)),
-    world("reddit", "Reddit", said="Реддит"),
-    world("linkedin", "LinkedIn", said="Линкедин, لینکدین, 领英"),
-    world("signal", "Signal", said="سیگنال"),
-    world("roblox", "Roblox", said="Роблокс, روبلاکس"),
-    world("google", "Google", said="Гугл, گوگل, 谷歌", without=("youtube", "gemini", "blogspot"),
+    world("netflix", "Netflix", "netflix.com", said="Нетфликс, نتفلیکس, 奈飞, 奈飛, 网飞"),
+    world("discord", "Discord", "discord.com", said="Дискорд, دیسکورد"),
+    world("spotify", "Spotify", "spotify.com", said="Спотифай, اسپاتیفای"),
+    world("x", "X", "x.com", alone=True, said="Twitter, Твиттер, توییتر, 推特", lists=("twitter",)),
+    world("facebook", "Facebook", "facebook.com", said="FB, Фейсбук, فیسبوک, فیس‌بوک, 脸书", lists=("facebook", "messenger")),
+    world("gemini", "Gemini", "gemini.google.com", said="Google AI, NotebookLM", lists=("google-gemini",)),
+    world("twitch", "Twitch", "twitch.tv", said="Твич, توییچ"),
+    world("steam", "Steam", "steampowered.com", said="Стим, استیم"),
+    world("github", "GitHub", "github.com", said="Гитхаб, گیت‌هاب", without=("npmjs",)),
+    world("reddit", "Reddit", "reddit.com", said="Реддит"),
+    world("linkedin", "LinkedIn", "linkedin.com", said="Линкедин, لینکدین, 领英"),
+    world("signal", "Signal", "signal.org", said="سیگنال"),
+    world("roblox", "Roblox", "roblox.com", said="Роблокс, روبلاکس"),
+    world("google", "Google", "google.com", said="Гугл, گوگل, 谷歌", without=("youtube", "gemini", "blogspot"),
           drop="appspot.com cloudfunctions.net crashlytics.com firebaseapp.com firebaseio.com gateway.dev page.link "
                "run.app web.app"),
-    world("perplexity", "Perplexity"),
-    world("grok", "Grok", lists=("xai",)),
-    world("deepseek", "DeepSeek"),
-    world("notion", "Notion"),
-    world("pinterest", "Pinterest", said="Пинтерест, پینترست"),
-    world("snapchat", "Snapchat", said="Снапчат, اسنپ‌چت", lists=("snap",)),
-    world("viber", "Viber", said="Вайбер, وایبر"),
-    world("soundcloud", "SoundCloud", said="ساندکلاد"),
-    world("primevideo", "Prime Video", said="Amazon Prime, Amazon Prime Video, Amazon Video",
+    world("perplexity", "Perplexity", "perplexity.ai"),
+    world("grok", "Grok", "grok.com", lists=("xai",)),
+    world("deepseek", "DeepSeek", "deepseek.com"),
+    world("notion", "Notion", "notion.com"),
+    world("pinterest", "Pinterest", "pinterest.com", said="Пинтерест, پینترست"),
+    world("snapchat", "Snapchat", "snapchat.com", said="Снапчат, اسنپ‌چت", lists=("snap",)),
+    world("viber", "Viber", "viber.com", said="Вайбер, وایبر"),
+    world("soundcloud", "SoundCloud", "soundcloud.com", said="ساندکلاد"),
+    world("primevideo", "Prime Video", "primevideo.com", said="Amazon Prime, Amazon Prime Video, Amazon Video",
           # Where its programs ask for a film, by part of the world, and where one comes from.
           own="aiv-delivery.net full:atv-ps.amazon.com full:atv-ps-eu.amazon.co.uk full:atv-ps-eu.amazon.de "
               "full:atv-ps-fe.amazon.co.jp"),
-    world("disney", "Disney+", said="Disney, Disney Plus, DisneyPlus, 迪士尼",
+    world("disney", "Disney+", "disneyplus.com", said="Disney, Disney Plus, DisneyPlus, 迪士尼",
           without=("abc", "espn", "hotstar", "hulu", "marvel", "nationalgeographic", "starplus")),
-    world("hbomax", "HBO Max", said="HBO, HBOMax", lists=("hbo",)),
-    world("playstation", "PlayStation", said="PSN, Плейстейшен, پلی‌استیشن, 索尼"),
-    world("xbox", "Xbox", said="ایکس‌باکس", without=("bethesda", "forza", "mojang")),
-    world("epicgames", "Epic Games", said="Epic, EpicGames", without=("artstation",),
+    world("hbomax", "HBO Max", "hbomax.com", said="HBO, HBOMax", lists=("hbo",)),
+    world("playstation", "PlayStation", "playstation.com", said="PSN, Плейстейшен, پلی‌استیشن, 索尼"),
+    world("xbox", "Xbox", "xbox.com", said="ایکس‌باکس", without=("bethesda", "forza", "mojang")),
+    world("epicgames", "Epic Games", "epicgames.com", said="Epic, EpicGames", without=("artstation",),
           own="full:epicgames-download1.akamaized.net"),
-    world("duolingo", "Duolingo", said="Дуолинго"),
-    world("canva", "Canva"),
-    world("figma", "Figma"),
-    world("zoom", "Zoom", said="زوم"),
-    world("cursor", "Cursor"),
-    world("wikipedia", "Wikipedia", ru="Википедия", fa="ویکی‌پدیا", zh="维基百科", said="Вики", lists=("wikimedia",)),
-    world("speedtest", "Speedtest", said="Ookla, Спидтест, 测速"),
+    world("duolingo", "Duolingo", "duolingo.com", said="Дуолинго"),
+    world("canva", "Canva", "canva.com"),
+    world("figma", "Figma", "figma.com"),
+    world("zoom", "Zoom", "zoom.us", said="زوم"),
+    world("cursor", "Cursor", "cursor.com"),
+    world("wikipedia", "Wikipedia", "wikipedia.org", ru="Википедия", fa="ویکی‌پدیا", zh="维基百科", said="Вики", lists=("wikimedia",)),
+    world("speedtest", "Speedtest", "speedtest.net", said="Ookla, Спидтест, 测速"),
     # `beats` is a name of its own, with some six hundred addresses.
-    world("apple", "Apple", said="App Store, iCloud, Эппл, اپل, 苹果", without=("beats",)),
-    world("microsoft", "Microsoft", said="Bing, Office 365, OneDrive, Майкрософт, مایکروسافت, 微软",
+    world("apple", "Apple", "apple.com", said="App Store, iCloud, Эппл, اپل, 苹果", without=("beats",)),
+    world("microsoft", "Microsoft", "microsoft.com", said="Bing, Office 365, OneDrive, Майкрософт, مایکروسافت, 微软",
           without=("github", "xbox", "azure"),
           # Azure's too: the files, the machines and the programs of its customers, and one door of Microsoft's own.
           drop="cloudapp.net msecnd.net signalr.net windows.net", own="full:login.windows.net"),
 
-    russia("gosuslugi", "Gosuslugi", ru="Госуслуги", said="Гос услуги", lists=("category-gov-ru",),
+    russia("gosuslugi", "Gosuslugi", "gosuslugi.ru", ru="Госуслуги", said="Гос услуги", lists=("category-gov-ru",),
            # Names of cities and regions. Under many of them anybody may have a site, and whose the others are the list
            # does not say.
            drop="adygeya.ru altai.ru amur.ru arkhangelsk.ru astrakhan.ru bashkiria.ru belgorod.ru bir.ru bryansk.ru "
@@ -131,84 +132,84 @@ SERVICES = [
                 # The church.
                 "mospat.ru patriarchia.ru",
            own="gov.spb.ru gu.spb.ru"),
-    russia("vk", "VK", ru="ВКонтакте", said="VKontakte, VK Video, ВК, ВК Видео",
+    russia("vk", "VK", "vk.com", ru="ВКонтакте", said="VKontakte, VK Video, ВК, ВК Видео",
            pick={"mailru-group": "vk-apps.com vk-apps.ru vk-records.ru vk-stadium.ru vk.company vk.kz vk.team "
                                  "vkclips.app vkfest.ru vkgo.app vklive.app vkplay-arena.ru vkplay.live vkplay.ru "
                                  "vkvideo.ru"},
            # The films of VK Video stand on the network of Odnoklassniki, and a film's address names who asked VK for
            # it: asked for from another address it does not play.
            patterns=(r"^vkvd[0-9]+\.okcdn\.ru$",)),
-    russia("yandex", "Yandex", ru="Яндекс", without=("kinopoisk",), drop="yandex-bank.net yb-payment.ru"),
-    russia("sber", "Sber", ru="Сбер", said="Sberbank, Сбербанк", without=("2gis", "okko"),
+    russia("yandex", "Yandex", "yandex.ru", ru="Яндекс", without=("kinopoisk",), drop="yandex-bank.net yb-payment.ru"),
+    russia("sber", "Sber", "sberbank.ru", ru="Сбер", said="Sberbank, Сбербанк", without=("2gis", "okko"),
            # Businesses of its own that go by other names, and its part in every shop's checkout.
            drop="21-school.ru accesspoint.uz afisha.ru citydrive.ru cloud.ru cloudru.cn eaptechka.online eapteka.ru "
                 "getsynapse.io gitverse.ru jivo.chat jivo.ru jivochat.co.in jivochat.co.za jivochat.com "
                 "jivochat.com.br jivochat.com.co jivochat.com.pe jivochat.com.tr jivochat.de jivochat.es jivochat.ng jivochat.ru "
                 "jivosite.com jivosite.ru kuper.ru megamarket.ru megamarket.tech otello.ru restnproducts.ru samokat.ru "
                 "yookassa.ru yoomoney.ru zvuk-b2b.com zvuk.com"),
-    russia("tbank", "T-Bank", ru="Т-Банк", said="TBank, Tinkoff, ТБанк, Тинькофф", lists=("tbank-ru",)),
-    russia("banks-ru", "Russian banks", ru="Банки России", fa="بانک‌های روسیه", zh="俄罗斯银行", said="Российские банки",
-           lists=("category-bank-ru",), drop="ubs.com", holds=("sber", "tbank")),
-    russia("ozon", "Ozon", said="Озон"),
-    russia("wildberries", "Wildberries", said="WB, ВБ, Вайлдберриз", drop="wb-bank.ru"),
-    russia("avito", "Avito", ru="Авито"),
-    russia("max", "MAX", alone=True, lists=(), pick={"mailru-group": "max.ru oneme.ru"}),
-    russia("rutube", "Rutube", said="Рутуб"),
+    russia("tbank", "T-Bank", "tbank.ru", ru="Т-Банк", said="TBank, Tinkoff, ТБанк, Тинькофф", lists=("tbank-ru",)),
+    russia("banks-ru", "Russian banks", None, ru="Банки России", fa="بانک‌های روسیه", zh="俄罗斯银行",
+           said="Российские банки", lists=("category-bank-ru",), drop="ubs.com", holds=("sber", "tbank")),
+    russia("ozon", "Ozon", "ozon.ru", said="Озон"),
+    russia("wildberries", "Wildberries", "wildberries.ru", said="WB, ВБ, Вайлдберриз", drop="wb-bank.ru"),
+    russia("avito", "Avito", "avito.ru", ru="Авито"),
+    russia("max", "MAX", "max.ru", alone=True, lists=(), pick={"mailru-group": "max.ru oneme.ru"}),
+    russia("rutube", "Rutube", "rutube.ru", said="Рутуб"),
     # Its films come from Yandex's network for video.
-    russia("kinopoisk", "Kinopoisk", ru="Кинопоиск", own="strm.yandex.net strm.yandex.ru"),
-    russia("ok", "OK", ru="Одноклассники", alone=True, pick={"mailru-group": "mycdn.me"},
+    russia("kinopoisk", "Kinopoisk", "kinopoisk.ru", ru="Кинопоиск", own="strm.yandex.net strm.yandex.ru"),
+    russia("ok", "OK", "ok.ru", ru="Одноклассники", alone=True, pick={"mailru-group": "mycdn.me"},
            # On the network of VK, which has its films on this one: only one of two can stand before the other.
            drop="full:st-ok-pts.cdn-vk.ru full:st-ok.cdn-vk.ru"),
-    russia("dzen", "Dzen", ru="Дзен", said="Яндекс Дзен"),
-    russia("mailru", "Mail.ru", said="Почта Mail", lists=(),
+    russia("dzen", "Dzen", "dzen.ru", ru="Дзен", said="Яндекс Дзен"),
+    russia("mailru", "Mail.ru", "mail.ru", said="Почта Mail", lists=(),
            pick={"mailru-group": "appsmail.ru attachmail.ru attachmy.com bk.ru cdnmail.ru datacloudmy.com imgsmail.ru "
                                  "inbox.ru internet.ru list.ru mail.ru mradx.net mrgcdn.ru my.com smailru.net "
                                  "sportmail.ru staticmy.com vmailru.net xmail.ru xn--80asgb.xn--p1ai "
                                  "xn--e1aigb.xn--p1ai"}),
-    russia("2gis", "2GIS", ru="2ГИС"),
-    russia("hh", "hh.ru", said="HeadHunter, Хедхантер", lists=("headhunter",)),
-    russia("habr", "Habr", ru="Хабр"),
-    russia("pikabu", "Pikabu", ru="Пикабу", lists=(), own="pikabu.ru"),
+    russia("2gis", "2GIS", "2gis.ru", ru="2ГИС"),
+    russia("hh", "hh.ru", "hh.ru", said="HeadHunter, Хедхантер", lists=("headhunter",)),
+    russia("habr", "Habr", "habr.com", ru="Хабр"),
+    russia("pikabu", "Pikabu", "pikabu.ru", ru="Пикабу", lists=(), own="pikabu.ru"),
 
-    iran("aparat", "Aparat", fa="آپارات"),
-    iran("filimo", "Filimo", fa="فیلیمو"),
+    iran("aparat", "Aparat", "aparat.com", fa="آپارات"),
+    iran("filimo", "Filimo", "filimo.com", fa="فیلیمو"),
     # Its messenger asks the machines it shares with the messenger of Iran's schools.
-    iran("rubika", "Rubika", fa="روبیکا", lists=(), pick={"category-social-media-ir": "rubika.ir"}, own="iranlms.ir"),
-    iran("eitaa", "Eitaa", fa="ایتا", lists=(), pick={"category-social-media-ir": "eitaa.com eitaa.ir"}),
-    iran("bale", "Bale", fa="بله", lists=(), pick={"category-social-media-ir": "bale.ai"}, own="ble.ir"),
-    iran("digikala", "Digikala", fa="دیجی‌کالا", lists=(),
+    iran("rubika", "Rubika", "rubika.ir", fa="روبیکا", lists=(), pick={"category-social-media-ir": "rubika.ir"}, own="iranlms.ir"),
+    iran("eitaa", "Eitaa", "eitaa.com", fa="ایتا", lists=(), pick={"category-social-media-ir": "eitaa.com eitaa.ir"}),
+    iran("bale", "Bale", "bale.ai", fa="بله", lists=(), pick={"category-social-media-ir": "bale.ai"}, own="ble.ir"),
+    iran("digikala", "Digikala", "digikala.com", fa="دیجی‌کالا", lists=(),
          pick={"category-shopping-ir": "digi-kala.com digikala.com digikalabusiness.com digikalajet.com"}),
-    iran("divar", "Divar", fa="دیوار"),
-    iran("snapp", "Snapp", fa="اسنپ"),
-    iran("banks-ir", "Iranian banks", ru="Банки Ирана", fa="بانک‌های ایران", zh="伊朗银行", said="Иранские банки",
+    iran("divar", "Divar", "divar.ir", fa="دیوار"),
+    iran("snapp", "Snapp", "snapp.ir", fa="اسنپ"),
+    iran("banks-ir", "Iranian banks", None, ru="Банки Ирана", fa="بانک‌های ایران", zh="伊朗银行", said="Иранские банки",
          lists=("category-bank-ir",)),
 
-    china("wechat", "WeChat", zh="微信", lists=(),
+    china("wechat", "WeChat", "wechat.com", zh="微信", lists=(),
           pick={"tencent": "mmbizurl.cn servicewechat.com wechat.com wechatpay.cn weixin.com weixinbridge.com "
                            "wxaurl.cn wxcloudrun.com wxgateway.com wxlivecdn.com wxmpurl.cn"},
           # Its part of what it shares with QQ.
           own="finder.video.qq.com mmbiz.qlogo.cn mmbiz.qpic.cn mmsns.qpic.cn weixin.qq.com wx.qlogo.cn wx.qq.com"),
-    china("qq", "QQ", lists=(),
+    china("qq", "QQ", "qq.com", lists=(),
           pick={"tencent": "gtimg.cn gtimg.com idqqimg.com imqq.com qlogo.cn qmail.com qpic.cn qq.com qq.com.cn "
                            "qqmail.com qzone.com url.cn"}),
-    china("weibo", "Weibo", zh="微博", lists=(),
+    china("weibo", "Weibo", "weibo.com", zh="微博", lists=(),
           pick={"sina": "krcom.cn sinaimg.cn sinaimg.com sinajs.cn sinajs.com t.cn wbimg.cn wbimg.com weibo weibo.cn "
                         "weibo.com weibo.com.cn weibocdn.com weibopay.com xn--9krt00a"}),
-    china("bilibili", "Bilibili", zh="哔哩哔哩", said="B站"),
-    china("xiaohongshu", "RedNote", zh="小红书", said="Xiaohongshu"),
-    china("zhihu", "Zhihu", zh="知乎"),
-    china("baidu", "Baidu", zh="百度"),
-    china("taobao", "Taobao", zh="淘宝", said="天猫", lists=(),
+    china("bilibili", "Bilibili", "bilibili.com", zh="哔哩哔哩", said="B站"),
+    china("xiaohongshu", "RedNote", "xiaohongshu.com", zh="小红书", said="Xiaohongshu"),
+    china("zhihu", "Zhihu", "zhihu.com", zh="知乎"),
+    china("baidu", "Baidu", "baidu.com", zh="百度"),
+    china("taobao", "Taobao", "taobao.com", zh="淘宝", said="天猫", lists=(),
           pick={"alibaba": "alicdn.com etao.com juhuasuan.com taobao taobao.com taobao.net taobao.org taobaocdn.com "
                            "tb.cn tbcache.com tbcdn.cn tmall tmall.com tmall.hk tmall.ru"}),
-    china("alipay", "Alipay", zh="支付宝", lists=(),
+    china("alipay", "Alipay", "alipay.com", zh="支付宝", lists=(),
           pick={"alibaba": "alipay alipay-eco.com alipay.cn alipay.com alipay.com.cn alipay.hk alipaydns.com "
                            "alipaylog.com alipaymo.com alipayobjects.com alipayplus.com"}),
-    china("jd", "JD.com", zh="京东", said="JD"),
-    china("iqiyi", "iQIYI", zh="爱奇艺"),
-    china("neteasemusic", "NetEase Music", zh="网易云音乐", said="网易云, 网易音乐", lists=(),
+    china("jd", "JD.com", "jd.com", zh="京东", said="JD"),
+    china("iqiyi", "iQIYI", "iqiyi.com", zh="爱奇艺"),
+    china("neteasemusic", "NetEase Music", "music.163.com", zh="网易云音乐", said="网易云, 网易音乐", lists=(),
           own="163cn.tv music.126.net music.163.com"),
-    china("douban", "Douban", zh="豆瓣"),
+    china("douban", "Douban", "douban.com", zh="豆瓣"),
 ]
 
 # Of Simple Icons, by its own names for them. A service without one has letters or a drawing of ours (Marks.kt).
@@ -327,7 +328,8 @@ COUNTRIES = Countries(
         "TW": "Taiwan China, China Taiwan, 中国台湾, 中國台灣, 台灣, 臺灣",
         "UA": "Україна, 烏克蘭",
         "US": "USA, America, United States of America, New England, New Jersey, New Mexico, Jersey City, "
-              "Atlanta Georgia, Georgia US, Georgia USA, US Georgia, USA Georgia, Америка, Соединенные Штаты Америки, Нью-Джерси, Нью-Мексико, ایالات متحده آمریکا, 美國, 新墨西哥, 马里兰",
+              "Atlanta Georgia, Georgia US, Georgia USA, US Georgia, USA Georgia, Америка, Соединенные Штаты Америки, "
+              "Нью-Джерси, Нью-Мексико, ایالات متحده آمریکا, 美國, 新墨西哥, 马里兰",
         "UZ": "Ozbekiston",
         "VN": "Viet Nam, Việt Nam",
         "ZA": "Южная Африка, آفریقای جنوبی",
