@@ -169,6 +169,12 @@ enum TunPlatform {
         NetworkDiagnostics.record("\(stage) ipv4=\(v4?.summary ?? "none") ipv6=\(v6?.summary ?? "none") system=\(systemLabel(system)) candidates=\(candidates.map(\.summary).joined(separator: ","))")
     }
 
+    /// Whether any interface of the phone has a route out, whatever the system
+    /// says of the path.
+    static func hasWayOut() -> Bool {
+        probePhysicalInterfaces().contains { $0.routesIPv4 || $0.routesIPv6 }
+    }
+
     /// Records the interfaces the system routes through, most preferred first,
     /// from the provider's path monitor; an empty list when the path is not
     /// satisfied, and before the monitor's first answer. The pin prefers them

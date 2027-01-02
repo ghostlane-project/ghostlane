@@ -51,6 +51,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// outbound socket is pinned to that one when it can be (#58), so it runs
     /// from the first line of `startTunnel`, before any engine dials.
     private let pathMonitor = NWPathMonitor()
+    private let paths = DispatchQueue(label: "org.proofkit.path")
 
     /// Where the app's requests to change the line are worked, one at a time.
     private let reloads = DispatchQueue(label: "org.proofkit.reload")
@@ -115,6 +116,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // or pins is evidence about this one.
         TunPlatform.noteSystemPath([])
         TunPlatform.invalidatePinCache()
+        PhoneNetwork.note(nil)
         // Before any engine starts, not once it is ready: the path's first
         // answer is what pins the engine's first dials (#58). It arrives on
         // the monitor's queue while the tunnel settings are being applied.
@@ -244,6 +246,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             NetworkDiagnostics.record("core memory at ready: \(memoryStats())")
             setUp(Up(arrangement: arrangement, resolvers: resolvers, container: container))
             completionHandler(nil)
+            watchStart(container: container)
         } catch {
             mark("failed: \(error.localizedDescription)")
             // The tun's owner first, as in stopTunnel: hev stops reading the
@@ -475,13 +478,45 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         log.info("tun up, engine=\(engine, privacy: .public)")
     }
 
+    /// A tunnel that holds every network and is given none by iOS ends itself,
+    /// for iOS to bring up the next (`StartWatch`). Only under the kill switch:
+    /// its profile is the one this was seen with, and the one that has the rule
+    /// by which the next start comes by itself.
+    private func watchStart(container: URL) {
+        guard protocolConfiguration.includeAllNetworks else { return }
+        lookAtStart(StartWatch(began: ProcessInfo.processInfo.systemUptime), container: container)
+    }
+
+    private func lookAtStart(_ watch: StartWatch, container: URL) {
+        paths.asyncAfter(deadline: .now() + StartWatch.interval) { [weak self] in
+            guard let self, !self.isStopping else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            switch watch.finding(hasNetwork: PhoneNetwork.isUsable == true, hasRoute: TunPlatform.hasWayOut(), at: now) {
+            case .done:
+                return
+            case .wait:
+                self.lookAtStart(watch, container: container)
+            case .held:
+                TunPlatform.tracePhysicalInterfaces("held")
+                guard StartWatch.mayStartAnew(in: container, at: Date().timeIntervalSince1970) else {
+                    NetworkDiagnostics.record("iOS gives the tunnel no network; it was started anew for that already")
+                    return
+                }
+                NetworkDiagnostics.record("iOS gives the tunnel no network; ending it for a new start")
+                self.cancelTunnelWithError(Self.failure("iOS gave the tunnel no network; it starts again"))
+            }
+        }
+    }
+
     private func startWatchingNetworkChanges() {
         var lastInterface: String?
         pathMonitor.pathUpdateHandler = { [weak self] path in
             // Record before the existing early return: availableInterfaces.first
             // can stay unchanged even when the usable path or family changes.
             let interfaces = path.availableInterfaces.map { "\($0.name):\($0.type)" }.joined(separator: ",")
-            NetworkDiagnostics.record("path status=\(path.status) wifi=\(path.usesInterfaceType(.wifi)) cellular=\(path.usesInterfaceType(.cellular)) ipv4=\(path.supportsIPv4) ipv6=\(path.supportsIPv6) interfaces=\(interfaces)")
+            let why = path.status == .satisfied ? "" : " reason=\(path.unsatisfiedReason)"
+            NetworkDiagnostics.record("path status=\(path.status)\(why) wifi=\(path.usesInterfaceType(.wifi)) cellular=\(path.usesInterfaceType(.cellular)) ipv4=\(path.supportsIPv4) ipv6=\(path.supportsIPv6) interfaces=\(interfaces)")
+            PhoneNetwork.note(path.status == .satisfied)
             // Before anything else: whatever moved, the next socket should look
             // at the interfaces afresh rather than trust a pin from before it,
             // and should prefer the one the system itself now routes through.
@@ -520,7 +555,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 NetworkDiagnostics.record("network changed; hev keeps its tun, the room follows")
             }
         }
-        pathMonitor.start(queue: DispatchQueue(label: "org.proofkit.path"))
+        pathMonitor.start(queue: paths)
     }
 
     override func stopTunnel(

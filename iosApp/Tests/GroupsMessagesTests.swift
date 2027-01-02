@@ -55,6 +55,9 @@ struct GroupsMessagesTests {
         expect("the answer to another", GroupsAsk.another(running: "a") == #"{"session":"a"}"#)
         expect("a document says its session", GroupsAsk.stamped(#"{"schemaVersion":1}"#, session: "a") == #"{"session":"a","schemaVersion":1}"#)
         expect("and none where none is known", GroupsAsk.stamped(#"{"schemaVersion":1}"#, session: nil) == #"{"schemaVersion":1}"#)
+        expect("and that the phone has no network", GroupsAsk.stamped(#"{"schemaVersion":1}"#, session: "a", hasNetwork: false)
+            == #"{"session":"a","network":false,"schemaVersion":1}"#)
+        expect("an empty one says nothing", GroupsAsk.stamped("{}", session: "a", hasNetwork: false) == "{}")
 
         let container = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try! FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)

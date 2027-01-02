@@ -57,10 +57,12 @@ enum GroupsAsk: Equatable {
     static func another(running: String) -> String { "{\"session\":\"\(running)\"}" }
 
     /// A document of the core's with the session it is of: the app takes it only
-    /// for that one.
-    static func stamped(_ document: String, session: String?) -> String {
-        guard let session, document.first == "{", document != "{}" else { return document }
-        return "{\"session\":\"\(session)\"," + document.dropFirst()
+    /// for that one. Where the phone has no network it says that too, which the
+    /// core takes for servers that do not answer.
+    static func stamped(_ document: String, session: String?, hasNetwork: Bool = true) -> String {
+        guard document.first == "{", document != "{}" else { return document }
+        let said = [session.map { "\"session\":\"\($0)\"" }, hasNetwork ? nil : "\"network\":false"].compactMap { $0 }
+        return said.isEmpty ? document : "{" + said.joined(separator: ",") + "," + document.dropFirst()
     }
 
     /// The most connections one reply holds. A busy phone has hundreds, the
