@@ -87,6 +87,15 @@ class ServicesPlanTest {
         assertEquals(setOf("DE", "FI"), list.countries.keys)
     }
 
+    @Test fun aRouteBehindAProvidersNameStandsUnderItsExit() {
+        val names = listOf(
+            "Мой VPN FI via RU" to "FI", "Мой VPN 🚀 NL Direct" to "NL", "E2E FI 2 via RU 3" to "FI", "MY VPN SE via RU" to "SE", "IT Shop UK Direct" to "GB",
+            // No two letters before the word, or none that are a country's: nothing is made up.
+            "Мой VPN Direct" to null, "Fast via RU" to null, "My QX Direct" to null, "AB via CD DE" to null
+        )
+        for ((name, code) in names) assertEquals(code, ServiceLines.countryOf(name), name)
+    }
+
     @Test fun twoServersWithOneNameAreTwo() {
         val twins = ServiceLines(listOf(entry("a", "FI", trojan("a.example.com")), entry("b", "FI", trojan("b.example.com"))), null)
         assertEquals(listOf("FI", "FI (2)"), twins.all.map { it.name })

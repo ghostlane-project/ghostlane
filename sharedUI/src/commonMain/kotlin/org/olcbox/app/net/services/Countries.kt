@@ -37,6 +37,9 @@ object Countries {
         return names[LANGUAGES.indexOf(language.baseLanguage()).coerceAtLeast(0)].removePrefix("$UNSAID")
     }
 
+    /** Whether two capital letters are a country's; `UK` is taken for one, as people write it. */
+    fun isCode(code: String): Boolean = code == "UK" || code.isNotEmpty() && code in table
+
     /**
      * What somebody may type who looks for [code]: its name in [language] and in English, and what else it is
      * called. Without the names that have another country's in them, as Northern Ireland has. Empty for no country.

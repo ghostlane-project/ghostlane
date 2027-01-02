@@ -83,6 +83,9 @@ class ServiceLines(
         /** What many lists write between a route's entry and its exit, as in `🇷🇺 Москва → 🇩🇪`. */
         private val ARROWS = listOf("→", "⟶", "⇒", "➔", "➜", "➝", "➞", "➡", "->", "=>")
 
+        /** A route as ProofKit writes it, behind a seller's own name too: `Мой VPN FI 2 via RU`, `Shop NL Direct`. */
+        private val ROUTE = Regex("""(?:^|\s)([A-Z]{2})(?: \d+)? (?:Direct|via)(?=\s|$)""")
+
         /**
          * The country a server's name says it comes out in: by its code or flag, else in words. Of a route
          * only what its last arrow leads to counts, and where that says none there is none: the country
@@ -92,7 +95,10 @@ class ServiceLines(
             val end = ARROWS.maxOf { arrow -> name.lastIndexOf(arrow).let { if (it < 0) 0 else it + arrow.length } }
             // ➡ is mostly followed by the sign that asks for its picture.
             val exit = name.substring(end).trim { it.isWhitespace() || it == '\uFE0F' }.ifEmpty { name }
-            return (TransportGroup.countryOf(exit) ?: Countries.inName(exit))?.let { if (it == "UK") "GB" else it }
+            val code = ROUTE.find(exit)?.let { it.groupValues[1] }?.takeIf(Countries::isCode)
+                ?: TransportGroup.countryOf(exit)?.takeIf(Countries::isCode)
+                ?: Countries.inName(exit)
+            return if (code == "UK") "GB" else code
         }
 
         private fun lineOf(entry: LocationEntry, taken: MutableSet<String>): ServiceLine? {

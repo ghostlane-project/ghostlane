@@ -1,6 +1,7 @@
 ### On every system
 
 - **Services by country.** YouTube goes through Finland, Claude through the Netherlands, your bank directly: each service through a country of its own, all in one connection and with the servers of any list. Press a service on the new card above your lists, choose its country and, if you like, the kind of line. It changes at once, with no reconnect. [How it works](https://ghostlane-project.github.io/guide/services/).
+- The card reads a server's country from its name. Of a route, such as `🇷🇺 Moscow → 🇩🇪` or `My VPN DE via RU`, it is the country the route comes out in.
 - Services have icons, the main ones of Russia, Iran and China among them: on the new card, on the page **What goes where** and beside the groups of a Clash list.
 - Your own site for a Clash list, and a change of the routing mode while the card is on, act at once, with no **Apply** and no new connection.
 - A Clash list may name other lists inside it (`proxy-providers`). Their servers now come into its groups.
