@@ -16,21 +16,23 @@ How it is written, because two rejections were about this text:
 
 ---
 
-Groups of servers
-• A list can bring groups of servers: one for video, one for a messenger, one for everything else. Each site goes through the server of its group, all in one connection.
-• Choose a group's server with a press, or leave the choice to the app.
-• What goes where: the sites your apps open, the server each went through, and why. Press a site to send it another way.
+A country for every service
+• Send each service through a country of its own: video through one, messages through another, your bank directly. It is one connection, with the servers of any list you have.
+• Press a service and choose its country. It changes at once, with no reconnect.
+• What goes where: the sites your apps open, the country each went through, and why. Press a site to send it another way.
+• A list can also bring groups of servers with rules of their own.
 
 Rooms
 • A room opens sooner.
 • When the Wi-Fi is lost, a room moves to mobile data sooner.
 • A room is two to three times as fast on a good network, and no longer nearly stops on a poor one.
-• A large download no longer keeps the next page waiting.
 • A room whose connection drops is back in seconds.
 • Rooms work over more meeting services.
-• While a room reconnects, the names of the sites you open wait for it.
 • Each connection to a room has keys of its own when the room's server is new enough, so a key that leaks later opens nothing recorded before.
 • A room's link can name the key of its server. The app then takes no other.
+
+Screens
+• A sheet closes by a short swipe down, and goes away by itself once you have chosen.
 
 Servers
 • Five more protocols, among them WireGuard, TUIC and AnyTLS: by a link, or by the text of a .conf file.

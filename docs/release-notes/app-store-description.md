@@ -41,7 +41,11 @@ BRINGING YOUR OWN SERVERS
 
 Add a server list by pasting its link, scanning its QR code, or importing a file. A list made for another app works as it is: its servers, the captions under them, its settings and its rules. The app refreshes the list on a schedule you choose and remembers the server you last used.
 
-Connecting routes the whole device through the server you picked, using Apple's own packet tunnel. A list can also bring groups of servers, one for video, one for everything else: each site then goes through the server of its group, and the app shows which one and why. Sites you choose can stay outside it. The status screen shows how long the session has been up and how much has gone through it.
+Connecting routes the whole device through the server you picked, using Apple's own packet tunnel. A list can also bring groups of servers with rules of their own. Sites you choose can stay outside it. The status screen shows the session's time and traffic.
+
+A COUNTRY FOR EVERY SERVICE
+
+One server for everything is one press. Or send each service through a country of its own: video through one, messages through another, your bank directly. It is all one connection, with the servers of any list you have. A change acts at once, with no reconnect, and a page shows what goes where: every site your apps open, the country it went through and why.
 
 MEASURED IN THE OPEN
 
