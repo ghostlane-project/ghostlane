@@ -81,6 +81,9 @@ interface GroupsControl {
     /** Whether it goes by the person's services, and not by a list's rules. */
     val byServices: Boolean get() = false
 
+    /** Whether the device has a network at all, as [groups] last heard of it: an iPhone's tunnel says when it has none. */
+    val hasNetwork: Boolean get() = true
+
     fun groups(): Flow<List<GroupState>>
     fun connections(): Flow<List<FlowState>>
 
@@ -176,6 +179,9 @@ class SessionGroupsControl(
     override val missing: Set<String> get() = session.missing
     override val byServices: Boolean get() = session.byServices
 
+    @Volatile override var hasNetwork: Boolean = true
+        private set
+
     override fun groups(): Flow<List<GroupState>> = flow {
         while (true) {
             core.selection()?.let { states(it) }?.let { emit(it) }
@@ -254,7 +260,9 @@ class SessionGroupsControl(
     override suspend fun close(connection: Long) = core.close(connection)
 
     private fun states(document: String): List<GroupState>? {
-        val found = document(document)?.list("groups")?.associateBy { it.text("tag") } ?: return null
+        val root = document(document) ?: return null
+        hasNetwork = root.text("network") != "false"
+        val found = root.list("groups").associateBy { it.text("tag") }
         val chosen = chosen.value
         return session.groups.map { group ->
             val state = found[group.tag]

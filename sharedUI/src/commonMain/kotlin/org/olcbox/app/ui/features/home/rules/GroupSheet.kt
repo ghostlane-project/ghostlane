@@ -155,6 +155,8 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
         close()
     }
     var query by rememberSaveable(state.name) { mutableStateOf("") }
+    // The sheet is whole while somebody looks for a server, however few are found.
+    var searching by remember { mutableStateOf(false) }
     val searchable = state.members.size >= SEARCH_FROM
     val direct = stringResource(Res.string.group_directly)
     val block = stringResource(Res.string.group_block)
@@ -180,13 +182,14 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
             onEscape = {
                 query = ""
                 focus.clearFocus()
-            }
+            },
+            onFocusedChange = { searching = it }
         )
         Spacer(Modifier.height(10.dp))
     }
     // Lazy: a group may hold every server of a list, and a list hundreds.
     LazyColumn(
-        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+        modifier = Modifier.weight(1f, fill = searching || typed.isNotEmpty()).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         if (state.offersList && typed.isEmpty()) {

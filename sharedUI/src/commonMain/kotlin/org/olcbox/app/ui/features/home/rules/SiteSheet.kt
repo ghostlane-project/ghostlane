@@ -86,6 +86,8 @@ private fun ColumnScope.SiteWays(state: SiteSheetState, actions: SiteSheetAction
         close()
     }
     var query by rememberSaveable(state.site) { mutableStateOf("") }
+    // The sheet is whole while somebody looks for a server, however few are found.
+    var searching by remember { mutableStateOf(false) }
     val searchable = state.groups.size + state.servers.size >= SEARCH_FROM
     val typed = query.trim().takeIf { searchable }.orEmpty()
     fun found(rows: List<MemberRow>) =
@@ -107,12 +109,13 @@ private fun ColumnScope.SiteWays(state: SiteSheetState, actions: SiteSheetAction
             onEscape = {
                 query = ""
                 focus.clearFocus()
-            }
+            },
+            onFocusedChange = { searching = it }
         )
         Spacer(Modifier.height(10.dp))
     }
     LazyColumn(
-        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+        modifier = Modifier.weight(1f, fill = searching || typed.isNotEmpty()).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // First, so that it is read before a press and not under the last way of a long list.

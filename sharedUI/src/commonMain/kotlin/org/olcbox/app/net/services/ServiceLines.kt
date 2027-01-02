@@ -1,6 +1,7 @@
 package org.olcbox.app.net.services
 
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.ServiceWay
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
@@ -21,8 +22,19 @@ class ServiceLine(
     val country: String?,
     /** The exit it leads to: lines of one exit differ only in the way to it. */
     val exit: TransportGroup.Key,
-    val spec: OutboundSpec
+    val spec: OutboundSpec,
+    /** How it gets there; null where its name tells of a server on the way and not in which country. */
+    val road: Road? = Road.Straight
 )
+
+/** Which of a country's servers are meant: those of one [kind] of line, by one [road], or any. */
+data class LineFilter(val kind: TransportKind? = null, val road: Road? = null) {
+    val isAny: Boolean get() = this == LineFilter()
+
+    fun takes(line: ServiceLine): Boolean = (kind == null || line.kind == kind) && (road == null || line.road == road)
+}
+
+val ServiceWay.Country.lines: LineFilter get() = LineFilter(kind, road)
 
 /**
  * The servers of every list that a session by services can hold, by the country each comes out in.
@@ -67,7 +79,7 @@ class ServiceLines(
 
     /** Whether a server here can carry [way], the kind it names too. */
     fun carries(way: ServiceWay): Boolean = when (way) {
-        is ServiceWay.Country -> countries[way.code].orEmpty().let { of -> if (way.kind == null) of.isNotEmpty() else of.any { it.kind == way.kind } }
+        is ServiceWay.Country -> countries[way.code].orEmpty().any(way.lines::takes)
         ServiceWay.Fastest, ServiceWay.Picked -> !isEmpty
         ServiceWay.Direct, ServiceWay.Block -> true
     }
@@ -101,6 +113,23 @@ class ServiceLines(
             return if (code == "UK") "GB" else code
         }
 
+        /** Before the country a route goes through: `DE via RU`, `Германия через Россию`. */
+        private val THROUGH = Regex("""(?:^|\s)(?:via|through|через)\s+(.+)""", RegexOption.IGNORE_CASE)
+
+        /**
+         * How a server is reached, by its name: a route names the country it begins in, before its first
+         * arrow or behind `via`. A name that tells of no route is of a server the device connects to
+         * itself; null where there is a route, and no word of where it begins.
+         */
+        fun roadOf(name: String): Road? {
+            THROUGH.find(name)?.let { said -> return said.groupValues[1].let { countryOf(it) ?: Countries.inNameThrough(it) }?.let(Road::Via) }
+            val stops = name.split(*ARROWS.toTypedArray()).map { stop -> stop.trim { it.isWhitespace() || it == '\uFE0F' } }
+            // An arrow with nothing before it, or nothing behind it, is a picture.
+            if (stops.last().isEmpty()) return Road.Straight
+            val begins = stops.dropLast(1).firstOrNull { it.isNotEmpty() } ?: return Road.Straight
+            return countryOf(begins)?.let(Road::Via)
+        }
+
         private fun lineOf(entry: LocationEntry, taken: MutableSet<String>): ServiceLine? {
             if (entry.kind == LocationKind.Olcrtc) return null
             // An entry that only shows a text leads nowhere.
@@ -112,10 +141,16 @@ class ServiceLines(
             var name = plain
             var more = 2
             while (!taken.add(name)) name = "$plain (${more++})"
-            return ServiceLine(name, entry.storageId, entry.location.transportKind(), countryOf(exit.baseName), exit, spec)
+            return ServiceLine(
+                name, entry.storageId, entry.location.transportKind(), countryOf(exit.baseName), exit, spec, roadOf(exit.baseName)
+            )
         }
     }
 }
 
 /** The kinds of these lines, the most preferred first. */
 internal fun List<ServiceLine>.kinds(): List<TransportKind> = map { it.kind }.distinct().sortedBy(TransportSelector::rank)
+
+/** The roads of these lines there is a choice between, the one without a stop first; none where all go by one. */
+internal fun List<ServiceLine>.roads(): List<Road> = map { it.road }.distinct().takeIf { it.size > 1 }.orEmpty()
+    .filterNotNull().sortedBy { if (it == Road.Straight) "" else it.key }

@@ -102,6 +102,7 @@ internal fun ColumnScope.AddService(state: AddServiceState, onPick: (Routed) -> 
     var typed by rememberSaveable { mutableStateOf("") }
     var refusal by remember { mutableStateOf<String?>(null) }
     var all by rememberSaveable { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
     val bad = stringResource(Res.string.own_bad)
     val local = stringResource(Res.string.own_local)
     val taken = state.rows.mapNotNull { it.what }.toSet()
@@ -151,7 +152,8 @@ internal fun ColumnScope.AddService(state: AddServiceState, onPick: (Routed) -> 
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Done
             ),
-            onDone = ::add
+            onDone = ::add,
+            onFocusedChange = { searching = it }
         )
         AddButton(::add)
     }
@@ -166,7 +168,8 @@ internal fun ColumnScope.AddService(state: AddServiceState, onPick: (Routed) -> 
     val parts = partsFor(Locale.current.language)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(TILE * scale),
-        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+        // Whole while somebody looks for a service: a sheet that shrank with what is found sank behind the keyboard.
+        modifier = Modifier.weight(1f, fill = searching || text.isNotEmpty()).fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {

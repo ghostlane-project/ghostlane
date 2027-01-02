@@ -531,6 +531,7 @@ fun HomeScreen(
     val rulesLists = readLists.orEmpty()
     val rulesLive by viewModel.rules.live.collectAsState()
     val rulesTesting by viewModel.rules.testing.collectAsState()
+    val hasNetwork by viewModel.rules.hasNetwork.collectAsState()
     // Not read here: it changes with everything that is opened, and only one line says it.
     val rulesConnections = viewModel.rules.open.collectAsState()
     val rulesControl by viewModel.rules.control.collectAsState()
@@ -555,10 +556,11 @@ fun HomeScreen(
     // Kept as it is while the phone is turned over, and made again when what it says has changed.
     val servicesView = serviceLines?.takeIf { it.countries.size > 1 || byServices }?.let { lines ->
         val groups = live.takeIf { byServices }
-        remember(servicesChoice, lines, groups, pingsState.takeIf { groups == null }) {
+        remember(servicesChoice, lines, groups, hasNetwork, pingsState.takeIf { groups == null }) {
             ServicesView(
                 servicesChoice, lines, groups,
-                if (groups == null) locationViewModel.pingSnapshot(lines.all.map { it.storageId }) else emptyMap()
+                if (groups == null) locationViewModel.pingSnapshot(lines.all.map { it.storageId }) else emptyMap(),
+                hasNetwork
             )
         }
     }
@@ -1038,9 +1040,9 @@ fun HomeScreen(
                     }
                 },
                 onMeasure = when {
-                    steered -> ({ kind -> viewModel.rules.test(servicesView.groupsToMeasure(kind)) })
+                    steered -> ({ lines -> viewModel.rules.test(servicesView.groupsToMeasure(lines)) })
                     // With no session each country is asked by one of its servers, as the list's own "Measure" does.
-                    !state.isVpnConnected -> ({ kind -> refreshHttpPings(servicesView.toMeasure(kind)) })
+                    !state.isVpnConnected -> ({ lines -> refreshHttpPings(servicesView.toMeasure(lines)) })
                     else -> null
                 },
                 measuring = if (steered) rulesTesting.isNotEmpty()

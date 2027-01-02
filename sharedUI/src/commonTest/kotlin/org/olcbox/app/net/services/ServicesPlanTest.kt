@@ -4,6 +4,7 @@ import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServiceRoutes
 import org.olcbox.app.data.model.ServiceWay
@@ -51,7 +52,7 @@ class ServicesPlanTest {
         of.fold(ServiceRoutes(on = true, rest = rest.key)) { all, (what, way) -> all.with(what, way) }
 
     private fun service(id: String) = Routed.Service(id)
-    private fun country(code: String, kind: TransportKind? = null) = ServiceWay.Country(code, kind)
+    private fun country(code: String, kind: TransportKind? = null, road: Road? = null) = ServiceWay.Country(code, kind, road)
 
     /** Every server a group can lead to, by its name. */
     private fun ServicesPlan.reach(target: GroupTarget): Set<String> = when (target) {
@@ -94,6 +95,59 @@ class ServicesPlanTest {
             "Мой VPN Direct" to null, "Fast via RU" to null, "My QX Direct" to null, "AB via CD DE" to null
         )
         for ((name, code) in names) assertEquals(code, ServiceLines.countryOf(name), name)
+    }
+
+    @Test fun aNameSaysByWhichRoadItsServerIsReached() {
+        val russia = Road.Via("RU")
+        val names = listOf(
+            "🇷🇺 Санкт-Петербург · XHTTP → 🇩🇪" to russia, "RU -> UK" to russia, "Россия => Германия" to russia, "🇷🇺 ➡️ NL Amsterdam" to russia,
+            "Мой VPN FI 2 via RU 3" to russia, "DE via RU" to russia, "Германия через Россию" to russia, "Finland via Turkey" to Road.Via("TR"),
+            // It begins where its first stop is.
+            "🇷🇺 → 🇫🇮 → 🇸🇪" to russia,
+            "Мой VPN NL Direct" to Road.Straight, "🇫🇮 Helsinki" to Road.Straight, "➡️ Германия" to Road.Straight, "🇩🇪 Берлин →" to Road.Straight,
+            // There is a server on the way, and nobody says where.
+            "LTE → 🇩🇪" to null, "DE via WARP" to null
+        )
+        for ((name, road) in names) assertEquals(road, ServiceLines.roadOf(name), name)
+    }
+
+    private val twoRoads = listOf(
+        entry("1", "FI Direct", trojan("fi.example.com")), entry("2", "FI Direct · Hysteria2", hysteria("fi.example.com"), LocationKind.Hysteria2),
+        entry("3", "FI via RU", trojan("ru.example.com")), entry("4", "FI via RU · Hysteria2", hysteria("ru.example.com"), LocationKind.Hysteria2),
+        entry("5", "FI 2 via RU", trojan("ru2.example.com")), entry("6", "NL via RU", trojan("ru3.example.com"))
+    )
+
+    @Test fun aServiceKeepsToTheRoadItWasGivenAndThenToItsCountry() {
+        val plan = ServicesPlan(ServiceLines(twoRoads, null), routes(service("youtube") to country("FI", road = Road.Via("RU"))))
+        val groups = plan.groups()
+        val through = groups.group(groups.rules.single().to.name)!!
+        assertEquals(GroupKind.FIRST_ALIVE, through.kind)
+        assertEquals("country:FI", through.members.last().name)
+        // The fastest of those it leads through, before anything else of the country.
+        val fastest = groups.group(through.members.first().name)!!
+        assertEquals(GroupKind.FASTEST, fastest.kind)
+        assertEquals(setOf("FI via RU", "FI via RU · Hysteria2", "FI 2 via RU"), plan.reach(GroupTarget.Group(fastest.name)))
+        // By a kind too: that kind by that road, then the road, and by it the country.
+        val both = groups.group(plan.target(country("FI", TransportKind.Hysteria2, Road.Via("RU"))).name)!!
+        assertEquals(listOf("FI via RU · Hysteria2", through.name), both.members.map { it.name })
+        // One exit is its own group.
+        val straight = groups.group(plan.target(country("FI", road = Road.Straight)).name)!!
+        assertEquals(setOf("FI Direct", "FI Direct · Hysteria2"), plan.reach(straight.members.first()))
+    }
+
+    @Test fun aCountryWithOneRoadGoesByIt() {
+        val plan = ServicesPlan(ServiceLines(twoRoads, null), routes(service("youtube") to country("NL", road = Road.Via("RU"))))
+        for (road in listOf(Road.Via("RU"), Road.Straight, Road.Via("TR"), null)) {
+            assertEquals(GroupTarget.Group("country:NL"), plan.target(country("NL", road = road)))
+        }
+        assertTrue(plan.groups().groups.none { it.name.startsWith("road:NL") || it.name.startsWith("country:NL::") })
+    }
+
+    @Test fun anotherRoadChangesRulesAndNothingElse() {
+        fun by(road: Road?) = ServicesPlan(ServiceLines(twoRoads, null), routes(service("youtube") to country("FI", road = road))).groups()
+        assertEquals(by(null).groups, by(Road.Via("RU")).groups)
+        assertEquals(by(Road.Straight).groups, by(Road.Via("RU")).groups)
+        assertEquals(3, listOf(null, Road.Straight, Road.Via("RU")).map { by(it).rules.single().to }.distinct().size)
     }
 
     @Test fun twoServersWithOneNameAreTwo() {
@@ -180,6 +234,18 @@ class ServicesPlanTest {
         assertEquals(ServiceWay.Picked, later.restWay)
     }
 
+    @Test fun aRoadIsKeptSoThatABuildThatKnowsNoneReadsTheCountry() {
+        val ways = mapOf(
+            country("FI", road = Road.Via("RU")) to "country:FI::RU", country("FI", TransportKind.Tuic, Road.Straight) to "country:FI:Tuic:straight",
+            country("FI", TransportKind.Tuic) to "country:FI:Tuic", country("FI") to "country:FI"
+        )
+        for ((way, key) in ways) {
+            assertEquals(key, way.key)
+            assertEquals(way, ServiceWay.of(key))
+        }
+        assertEquals(country("FI"), ServiceWay.of("country:FI::by-sea"))
+    }
+
     @Test fun aChangedRouteChangesRulesAndNothingElse() {
         val one = plan(routes(service("youtube") to country("FI")))
         val other = plan(routes(service("youtube") to country("NL", TransportKind.Hysteria2), service("claude") to ServiceWay.Fastest, rest = ServiceWay.Direct))
@@ -193,9 +259,9 @@ class ServicesPlanTest {
             val host = "s${at / 3}.example.com"
             val code = codes[(at / 3) % codes.size]
             when (at % 3) {
-                0 -> entry("$at", "$code ${at / 3} · Relay", trojan(host))
-                1 -> entry("$at", "$code ${at / 3}", reality(host))
-                else -> entry("$at", "$code ${at / 3} · Hysteria2", hysteria(host), LocationKind.Hysteria2)
+                0 -> entry("$at", "$code ${at / 3} ${if (at % 2 == 0) "via RU" else "Direct"} · Relay", trojan(host))
+                1 -> entry("$at", "$code ${at / 3} ${if (at % 2 == 0) "via RU" else "Direct"}", reality(host))
+                else -> entry("$at", "$code ${at / 3} ${if (at % 2 == 0) "via RU" else "Direct"} · Hysteria2", hysteria(host), LocationKind.Hysteria2)
             }
         }
         val lines = ServiceLines(many, many[500])

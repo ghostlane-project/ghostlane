@@ -16,6 +16,8 @@ import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.flows_services_about
 import multiplatform_app.sharedui.generated.resources.rules_blocked
 import multiplatform_app.sharedui.generated.resources.rules_directly
+import multiplatform_app.sharedui.generated.resources.services_by_straight
+import multiplatform_app.sharedui.generated.resources.services_by_via
 import multiplatform_app.sharedui.generated.resources.services_changed
 import multiplatform_app.sharedui.generated.resources.services_fastest
 import multiplatform_app.sharedui.generated.resources.services_picked
@@ -26,13 +28,14 @@ import multiplatform_app.sharedui.generated.resources.why_mode
 import multiplatform_app.sharedui.generated.resources.why_rules
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServiceWay
 import org.olcbox.app.data.model.ServicesChoice
-import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.core.GroupState
 import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.net.services.Countries
+import org.olcbox.app.net.services.LineFilter
 import org.olcbox.app.net.services.ServiceLines
 import org.olcbox.app.net.services.Services
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
@@ -65,7 +68,7 @@ internal fun servicesSheetsHost(
     sites: List<SiteRow>,
     onSheet: (ServicesSheet?) -> Unit,
     say: (what: Routed?, way: ServiceWay?, before: ServicesChoice) -> Unit,
-    onMeasure: ((TransportKind?) -> Unit)?,
+    onMeasure: ((LineFilter) -> Unit)?,
     measuring: Boolean
 ): ServicesSheetsHost {
     fun send(what: Routed?, way: ServiceWay?) = viewModel.changeServices { now ->
@@ -97,7 +100,15 @@ internal suspend fun servicesSaid(what: Routed?, way: ServiceWay?): String {
     }
     val place = when (way) {
         null -> return getString(Res.string.services_removed, name)
-        is ServiceWay.Country -> listOfNotNull(Countries.name(way.code, language), way.kind?.label()).joinToString(" · ")
+        is ServiceWay.Country -> listOfNotNull(
+            Countries.name(way.code, language),
+            when (val road = way.road) {
+                null -> null
+                Road.Straight -> getString(Res.string.services_by_straight)
+                is Road.Via -> getString(Res.string.services_by_via, Countries.nameThrough(road.code, language))
+            },
+            way.kind?.label()
+        ).joinToString(" · ")
         ServiceWay.Direct -> getString(Res.string.rules_directly)
         ServiceWay.Block -> getString(Res.string.rules_blocked)
         ServiceWay.Fastest -> getString(Res.string.services_fastest)
@@ -117,13 +128,14 @@ fun ServicesSitesScreen(viewModel: HomeScreenViewModel, onBack: () -> Unit) {
     val lines by viewModel.serviceLines.collectAsState()
     val live by viewModel.rules.live.collectAsState()
     val testing by viewModel.rules.testing.collectAsState()
+    val hasNetwork by viewModel.rules.hasNetwork.collectAsState()
     val state by viewModel.state.collectAsState()
     val rows by viewModel.rules.sites.collectAsState()
     val of = lines ?: return
     val running = state.isVpnConnected
     val choice = ServicesChoice(settings.services, routing.mode)
     val groups: List<GroupState>? = live.takeIf { running }
-    val view = remember(choice, of, groups) { ServicesView(choice, of, groups) }
+    val view = remember(choice, of, groups, hasNetwork) { ServicesView(choice, of, groups, hasNetwork = hasNetwork) }
     var sheet by rememberSaveable(stateSaver = ServicesSheet.Saver) { mutableStateOf<ServicesSheet?>(null) }
     val shown = rows.takeIf { running }.orEmpty()
     ServicesSitesPage(
@@ -139,7 +151,7 @@ fun ServicesSitesScreen(viewModel: HomeScreenViewModel, onBack: () -> Unit) {
             up,
             servicesSheetsHost(
                 viewModel, choice, view, shown, onSheet = { sheet = it }, say = { _, _, _ -> },
-                onMeasure = if (groups == null) null else ({ kind -> viewModel.rules.test(view.groupsToMeasure(kind)) }),
+                onMeasure = if (groups == null) null else ({ lines -> viewModel.rules.test(view.groupsToMeasure(lines)) }),
                 measuring = testing.isNotEmpty()
             )
         )

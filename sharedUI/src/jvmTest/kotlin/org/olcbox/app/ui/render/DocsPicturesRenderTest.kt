@@ -31,8 +31,10 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.LocationMetadata
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
+import org.olcbox.app.data.model.ServiceWay
 import org.olcbox.app.data.model.SubscriptionMetadata
 import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.share.SubscriptionShareItem
@@ -292,11 +294,12 @@ class DocsPicturesRenderTest {
     private val home = mapOf("en" to RoutingMode.Global, "ru" to RoutingMode.BypassRussia, "fa" to RoutingMode.BypassIran)
 
     /** A session by the person's services, over an ordinary list. */
-    private fun serviced(language: String): ServicedApp {
+    private fun serviced(language: String, twoRoads: Boolean = false): ServicedApp {
         val said = served.getValue(language)
         val mode = home.getValue(language)
         val fixture = ServicesFixture(
-            routes = ServicesFixture.pictured, mode = mode, servers = ServicesFixture.ALL_WELL, listName = words.getValue(language).list,
+            routes = if (twoRoads) ServicesFixture.pictured.with(ServicesFixture.youtube, ServiceWay.Country("FI", road = Road.Via("RU"))) else ServicesFixture.pictured,
+            mode = mode, servers = if (twoRoads) ServicesFixture.ALL_WELL + ServicesFixture.THROUGH else ServicesFixture.ALL_WELL, listName = words.getValue(language).list,
             named = { code -> flagOf(code) + " " + said.getValue(code) }
         )
         val tunnel = RulesTunnel(up = true, control = fixture.control())
@@ -341,6 +344,7 @@ class DocsPicturesRenderTest {
         val dir = renderDir() ?: return
         val ruled = words.keys.associateWith { ruled(it) }
         val serviced = words.keys.associateWith { serviced(it) }
+        val byRoad = words.keys.associateWith { serviced(it, twoRoads = true) }
         for (look in listOf(Look.Dark, Look.Light)) inLook(look) {
             for (language in words.keys) {
                 fun write(name: String, shape: Phone, content: @Composable () -> Unit) =
@@ -379,6 +383,7 @@ class DocsPicturesRenderTest {
                 write("services", phone) { App(services.models, AppScreen.Home) }
                 write("services-add", phone) { Over(services, ServicesSheet.Add) }
                 write("services-country", phone) { Over(services, ServicesSheet.Ways(ServicesFixture.youtube)) }
+                write("services-road", phone) { Over(byRoad.getValue(language), ServicesSheet.Ways(ServicesFixture.youtube)) }
                 write("services-flows", phone) { App(services.models, AppScreen.Sites(ServicesPlan.ADDRESS)) }
             }
         }

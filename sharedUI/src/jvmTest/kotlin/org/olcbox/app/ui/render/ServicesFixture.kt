@@ -47,11 +47,15 @@ internal class ServicesFixture(
     /** What of the list's is in the person's language. */
     listName: String? = null
 ) {
-    /** One server: the country, the kind of line its name says, and how long it answers in; null for one that does not. */
-    class Server(val code: String, val kind: String?, val delayMs: Int?)
+    /**
+     * One server: the country, the kind of line its name says, and how long it answers in, null for one that
+     * does not; and with [through] what its name says of a server on the way.
+     */
+    class Server(val code: String, val kind: String?, val delayMs: Int?, val through: String? = null)
 
-    private fun nameOf(server: Server) = named(server.code) + (server.kind?.let { " · $it" } ?: "")
-    private fun name(code: String, kind: String?) = nameOf(servers.first { it.code == code && it.kind == kind })
+    private fun nameOf(server: Server) =
+        (server.through?.let { "$it → " } ?: "") + named(server.code) + (server.kind?.let { " · $it" } ?: "")
+    private fun name(code: String, kind: String?) = nameOf(servers.first { it.code == code && it.kind == kind && it.through == null })
     private val delays: Map<String, Int?> = servers.associate { nameOf(it) to it.delayMs }
 
     private class Identity : DeviceIdentityProvider {
@@ -177,6 +181,13 @@ internal class ServicesFixture(
             Server("DE", null, 66), Server("DE", "TUIC", 52), Server("SE", null, 47), Server("FR", null, 71),
             Server("GB", "Hysteria2", 78), Server("PL", null, 55), Server("US", null, null), Server("US", "Hysteria2", null)
         )
+
+        /** A second road to three of the countries. */
+        val THROUGH = listOf(
+            Server("FI", null, 69, "🇷🇺 Moscow"), Server("FI", "Hysteria2", 63, "🇷🇺 Moscow"),
+            Server("NL", "TUIC", 74, "🇷🇺 Moscow"), Server("DE", null, 81, "🇷🇺 Moscow")
+        )
+        val TWO_ROADS = SERVERS + THROUGH
 
         /** For a picture of how it is when all is well: every country answers, and every line says itself in one line. */
         val pictured = routes.with(netflix, ServiceWay.Country("US", TransportKind.Hysteria2))

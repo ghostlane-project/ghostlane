@@ -6,6 +6,7 @@ import org.olcbox.app.data.model.GroupRule
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.OwnSite
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.data.model.ServiceRoutes
@@ -21,7 +22,7 @@ import org.olcbox.app.net.XrayGeodata
  * ([ListGroups], `CoreGroups`).
  *
  * All the ways a service can go are there from the start, whoever goes by them: a country
- * ([countryGroup]), a country by one kind of line, the fastest of all ([FASTEST]) and the picked server
+ * ([countryGroup]), a country by one kind of line or one road, the fastest of all ([FASTEST]) and the picked server
  * ([PICKED]). So a service that is sent another way changes a rule and nothing else, and the running
  * core takes that without an end to anything. What no rule takes goes by one more group, [REST], in which
  * the person's choice stands.
@@ -65,8 +66,7 @@ class ServicesPlan(
      * through, where any other answer would send them through a country the person did not name.
      */
     fun target(way: ServiceWay): GroupTarget = when (way) {
-        is ServiceWay.Country -> listOfNotNull(way.kind?.let { countryGroup(way.code, it) }, countryGroup(way.code))
-            .firstOrNull { it in made }?.let { GroupTarget.Group(it) } ?: GroupTarget.Block()
+        is ServiceWay.Country -> groupsFor(way).firstOrNull { it in made }?.let { GroupTarget.Group(it) } ?: GroupTarget.Block()
         ServiceWay.Fastest -> GroupTarget.Group(listOf(FASTEST, PICKED).first { it in made })
         ServiceWay.Picked -> GroupTarget.Group(
             listOfNotNull(PICKED, of.pickedCountry?.let { countryGroup(it) }, FASTEST).first { it in made }
@@ -78,13 +78,22 @@ class ServicesPlan(
     private fun write(inUse: List<ServiceWay.Country>) {
         if (lines.isEmpty()) return
         // The core holds so many groups and no more. What is in use has its place first, then the
-        // exits; a country of a huge list may have to do without a group for each kind of its lines.
+        // exits; a country of a huge list may have to do without a group for each road and kind of its lines.
         var room = GROUPS - ALWAYS - countries.size
-        val kinds = countries.flatMap { (code, of) -> of.kinds().map { code to it } }
-        val (used, unused) = kinds.partition { (code, kind) -> inUse.any { it.code == code && it.kind == kind } }
-        val kept = used.take(room).toMutableSet().also { room -= it.size }
+        val asks = countries.flatMap { (code, here) -> here.asks(code) }
+        val kept = mutableSetOf<ServiceWay.Country>()
+        fun keep(ask: ServiceWay.Country) {
+            // A road of several exits is two groups: the fastest of them, and the country behind it.
+            val takes = if (ask.road != null && ask.kind == null) 2 else 1
+            if (ask !in kept && takes <= room) {
+                kept += ask
+                room -= takes
+            }
+        }
+        // One by a kind and a road goes on to the road's own group.
+        asks.filter { ask -> inUse.any { it == ask || it.copy(kind = null) == ask } }.forEach(::keep)
         val manyWays = exits.filterValues { it.size > 1 }.keys.take(room).toSet().also { room -= it.size }
-        kept += unused.take(room)
+        asks.sortedBy { if (it.kind == null) 0 else if (it.road == null) 1 else 2 }.forEach(::keep)
 
         // An exit is its lines, the most preferred first; with one line it is that line.
         val ends = exits.entries.withIndex().associate { (at, exit) ->
@@ -95,12 +104,21 @@ class ServicesPlan(
             }
         }
         for ((code, here) in countries) {
-            add(countryGroup(code), GroupKind.FASTEST, here.map { it.exit }.distinct().flatMap { ends.getValue(it) }, STAYS_IN_COUNTRY)
-            for (kind in here.kinds()) {
-                if (code to kind !in kept) continue
-                val first = here.filter { it.kind == kind }.map { GroupTarget.Server(it.name) }
-                // The rest of the country once none of that kind answers.
-                add(countryGroup(code, kind), GroupKind.FIRST_ALIVE, first + GroupTarget.Group(countryGroup(code)))
+            fun exitsOf(of: List<ServiceLine>) = of.map { it.exit }.distinct().flatMap { ends.getValue(it) }
+            add(countryGroup(code), GroupKind.FASTEST, exitsOf(here), STAYS_IN_COUNTRY)
+            for (ask in here.asks(code)) {
+                if (ask !in kept) continue
+                val of = here.filter(ask.lines::takes)
+                val first = if (ask.kind != null) of.map { GroupTarget.Server(it.name) } else exitsOf(of).let { ends ->
+                    if (ends.size == 1) ends else {
+                        val road = "$ROAD$code:${ask.road!!.key}"
+                        add(road, GroupKind.FASTEST, ends, STAYS_IN_COUNTRY)
+                        listOf(GroupTarget.Group(road))
+                    }
+                }
+                // Once none of these answers: the others of the road, where one was asked for, and the country's.
+                val then = groupsFor(ask).drop(1).first { it in made }
+                add(countryGroup(code, ask.kind, ask.road), GroupKind.FIRST_ALIVE, first + GroupTarget.Group(then))
             }
         }
         asked().flatMap { ends.getValue(it) }.takeIf { it.isNotEmpty() }?.let { add(FASTEST, GroupKind.FASTEST, it, STAYS_FASTEST) }
@@ -112,7 +130,7 @@ class ServicesPlan(
                     listOfNotNull(line.country?.let { countryGroup(it) }?.takeIf { it in made }?.let { GroupTarget.Group(it) })
             )
         }
-        val ways = made.keys.filterNot { it.startsWith(EXIT) }.map { GroupTarget.Group(it) }
+        val ways = made.keys.filterNot { it.startsWith(EXIT) || it.startsWith(ROAD) }.map { GroupTarget.Group(it) }
         add(REST, GroupKind.SELECT, ways + GroupTarget.Direct(), first = target(ServiceWay.Picked).name)
     }
 
@@ -130,9 +148,10 @@ class ServicesPlan(
         if (all.size <= limit) return all
         fun ordered(codes: (String?) -> Boolean) = inTurn(
             of.all.filter { codes(it.country) }.groupBy { it.country }.map { (code, here) ->
-                val asked = inUse.filter { it.code == code }.mapNotNull { it.kind }.toSet()
-                // A line of a kind somebody asked for, then an exit's best before the second of any.
-                here.filter { it.kind in asked }.take(LINES_OF_A_KIND) + inTurn(here.groupBy { it.exit }.values.map { it.preferred() })
+                val asked = inUse.filter { it.code == code }.map { it.lines }.filterNot { it.isAny }
+                // A line of a kind or a road somebody asked for, then an exit's best before the second of any.
+                here.filter { line -> asked.any { it.takes(line) } }.take(LINES_OF_A_KIND) +
+                    inTurn(here.groupBy { it.exit }.values.map { it.preferred() })
             }
         )
         val used = inUse.map { it.code }.toSet()
@@ -140,6 +159,18 @@ class ServicesPlan(
     }
 
     private fun List<ServiceLine>.preferred() = sortedBy { TransportSelector.rank(it.kind) }
+
+    /**
+     * What can be asked of a country [code] with these servers: each road where there are two, each kind, and
+     * each kind by each road that has several. In this order each stands behind the one it goes on to.
+     */
+    private fun List<ServiceLine>.asks(code: String): List<ServiceWay.Country> {
+        val roads = roads()
+        return roads.map { ServiceWay.Country(code, road = it) } + kinds().map { ServiceWay.Country(code, it) } +
+            roads.flatMap { road ->
+                filter { it.road == road }.kinds().takeIf { it.size > 1 }.orEmpty().map { ServiceWay.Country(code, it, road) }
+            }
+    }
 
     /** The person's sites, each with what its way is; the writer puts them before every rule. */
     fun sites(): List<OwnSite> = routes.known.mapNotNull { (what, way) ->
@@ -182,6 +213,7 @@ class ServicesPlan(
         const val FASTEST = "fastest"
         const val PICKED = "picked"
         private const val EXIT = "exit:"
+        private const val ROAD = "road:"
 
         /** The most servers of a session where memory does not say less. */
         const val LINES = 400
@@ -203,8 +235,16 @@ class ServicesPlan(
 
         private val CHECK = GroupCheck(interval = 600, lazy = true)
 
-        fun countryGroup(code: String, kind: TransportKind? = null): String =
-            if (kind == null) "country:$code" else "country:$code:${kind.name}"
+        fun countryGroup(code: String, kind: TransportKind? = null, road: Road? = null): String =
+            ServiceWay.Country(code, kind, road).key
+
+        /**
+         * The groups that can carry [way], the one it asks for first. The road counts for more than the kind:
+         * of a country that has both and not together it is the road that is kept.
+         */
+        fun groupsFor(way: ServiceWay.Country): List<String> = listOf(
+            way, way.copy(kind = null), way.copy(road = null), ServiceWay.Country(way.code)
+        ).map { it.key }.distinct()
 
         /** The first of each, then the second of each, and so on. */
         private fun <T> inTurn(of: List<List<T>>): List<T> =

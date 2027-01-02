@@ -31,6 +31,19 @@ class CountriesTest {
         for (nothing in listOf("", "QQ", "Germany")) assertEquals(nothing, Countries.name(nothing, "en"))
     }
 
+    @Test fun aCountryOnTheWayIsSaidInItsCase() {
+        val russian = mapOf(
+            "RU" to "Россию", "FI" to "Финляндию", "NL" to "Нидерланды", "US" to "США", "AE" to "ОАЭ", "KZ" to "Казахстан", "PL" to "Польшу",
+            "TR" to "Турцию", "GB" to "Великобританию", "KR" to "Южную Корею", "SA" to "Саудовскую Аравию", "NZ" to "Новую Зеландию",
+            "BA" to "Боснию и Герцеговину", "NI" to "Никарагуа", "CK" to "о-ва Кука", "FO" to "Фарерские о-ва", "CN" to "Китай", "AM" to "Армению"
+        )
+        for ((code, name) in russian) assertEquals(name, Countries.nameThrough(code, "ru-RU"))
+        assertEquals("Russia", Countries.nameThrough("RU", "en"))
+        assertEquals("RU", Countries.inNameThrough("Россию #2"))
+        assertEquals("NE", Countries.inNameThrough("Нигер"))
+        assertEquals(null, Countries.inNameThrough("WARP"))
+    }
+
     @Test fun aSearchKnowsWhatElseACountryIsCalledAndNoOtherCountryByIt() {
         fun names(code: String, language: String = "en") = Countries.namesOf(code, language)
         assertEquals(listOf("Germany", "Германия"), names("de", "ru-RU").take(2))

@@ -744,6 +744,7 @@
     <string name="services_past_vpn">past the VPN</string>
     <string name="services_stopped">does not open</string>
     <string name="services_waiting">no answer, waiting</string>
+    <string name="services_no_network">no network, waiting</string>
     <string name="services_gone">no servers there any more</string>
     <string name="services_rest_gone">%1$s: no servers any more</string>
     <string name="services_only_blocked">only blocked sites</string>
@@ -760,6 +761,15 @@
     <string name="services_which">Through which country</string>
     <string name="services_site_covers">The site and all under it</string>
     <string name="services_address_covers">This address</string>
+    <string name="services_road">Route</string>
+    <string name="services_road_any">Any</string>
+    <string name="services_road_straight">Direct</string>
+    <string name="services_road_via">Via %1$s</string>
+    <string name="services_road_any_is">The fastest server of the country, whichever route leads to it.</string>
+    <string name="services_road_straight_is">Your device connects to the server in the chosen country itself.</string>
+    <string name="services_road_via_is">First to a server in another country (%1$s), and from it to the chosen one.</string>
+    <string name="services_by_straight">direct route</string>
+    <string name="services_by_via">via %1$s</string>
     <string name="services_kind">Kind of line</string>
     <string name="services_kind_auto">Auto</string>
     <string name="services_fastest">The fastest</string>

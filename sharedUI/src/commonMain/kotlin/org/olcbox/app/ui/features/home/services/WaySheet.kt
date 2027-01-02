@@ -53,19 +53,30 @@ import multiplatform_app.sharedui.generated.resources.services_fastest
 import multiplatform_app.sharedui.generated.resources.services_fastest_is
 import multiplatform_app.sharedui.generated.resources.services_fastest_may
 import multiplatform_app.sharedui.generated.resources.services_find_country
+import multiplatform_app.sharedui.generated.resources.services_kind
+import multiplatform_app.sharedui.generated.resources.services_road
+import multiplatform_app.sharedui.generated.resources.services_road_any
+import multiplatform_app.sharedui.generated.resources.services_road_any_is
+import multiplatform_app.sharedui.generated.resources.services_road_straight
+import multiplatform_app.sharedui.generated.resources.services_road_straight_is
+import multiplatform_app.sharedui.generated.resources.services_road_via
+import multiplatform_app.sharedui.generated.resources.services_road_via_is
 import multiplatform_app.sharedui.generated.resources.services_kind_auto
 import multiplatform_app.sharedui.generated.resources.services_only_site
 import multiplatform_app.sharedui.generated.resources.services_picked
 import multiplatform_app.sharedui.generated.resources.services_quiet
 import multiplatform_app.sharedui.generated.resources.services_remove
 import org.jetbrains.compose.resources.stringResource
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServiceWay
-import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.services.Countries
+import org.olcbox.app.net.services.LineFilter
+import org.olcbox.app.net.services.lines
 import org.olcbox.app.ui.components.kit.LocalCloseSheet
 import org.olcbox.app.ui.components.kit.PkFilterChip
 import org.olcbox.app.ui.components.kit.PkSearchField
+import org.olcbox.app.ui.components.kit.PkSectionEyebrow
 import org.olcbox.app.ui.components.kit.pkHighlight
 import org.olcbox.app.ui.components.kit.pkPingColor
 import org.olcbox.app.ui.features.home.rules.SEARCH_FROM
@@ -87,7 +98,7 @@ data class WaySheetState(
 data class WaySheetActions(
     /** A press on a way; the sheet then goes. */
     val onWay: (ServiceWay) -> Unit,
-    /** Another kind of line to the country that is chosen already; the sheet stays. */
+    /** Another kind of line or another road to the country that is chosen already; the sheet stays. */
     val onKind: (ServiceWay) -> Unit,
     val onRemove: () -> Unit,
     /** From the service to the one site of it ([WaySheetState.site]). */
@@ -101,7 +112,7 @@ private val CELL = 140.dp
 private const val LONG_WORD = 12
 
 @Composable
-internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<String?>, actions: WaySheetActions) {
+internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<LineFilter>, actions: WaySheetActions) {
     val close = LocalCloseSheet.current
     fun choose(way: ServiceWay) {
         actions.onWay(way)
@@ -110,13 +121,14 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<String?
     val language = Locale.current.language
     val key = state.what?.key
     val country = state.way as? ServiceWay.Country
-    var chosenKind by chosen
-    val kind = state.view.kinds.firstOrNull { it.name == chosenKind }
+    var filter by chosen
+    val lines = state.view.known(filter)
     var query by rememberSaveable(key) { mutableStateOf("") }
-    val cells = state.view.countries(kind).associateBy { it.code }
-    // In the order of the moment the sheet opened, or the kind was changed: an answer that comes in
+    var searching by remember { mutableStateOf(false) }
+    val cells = state.view.countries(lines).associateBy { it.code }
+    // In the order of the moment the sheet opened, or the lines were changed: an answer that comes in
     // later changes its figure, and moves no country from under a finger. The one in use is the first.
-    val order = remember(key, kind) {
+    val order = remember(key, lines) {
         cells.values.sortedWith(
             compareBy<CountryCell> { it.code != country?.code }.thenBy { !it.offered }
                 .thenBy { it.delayMs ?: Int.MAX_VALUE }.thenBy { Countries.name(it.code, language) }
@@ -126,20 +138,19 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<String?
     val typed = query.trim().takeIf { searchable }.orEmpty()
     val shown = order.filter { it in cells && (typed.isEmpty() || Countries.name(it, language).contains(typed, ignoreCase = true)) }
 
-    fun pick(next: TransportKind?) {
-        chosenKind = next?.name
+    fun pick(next: LineFilter) {
+        filter = next
         // It counts for the country that is chosen already, where that one has it.
-        if (country == null || country.kind == next) return
-        if (next == null || state.view.countries(next).any { it.code == country.code && it.offered }) {
-            actions.onKind(ServiceWay.Country(country.code, next))
-        }
+        if (country == null || country.lines == next || state.view.has(country.code, next) != next) return
+        actions.onKind(ServiceWay.Country(country.code, next.kind, next.road))
     }
 
     val scale = LocalDensity.current.fontScale.coerceIn(1f, 2f)
     val whole: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(CELL * scale),
-        modifier = Modifier.weight(1f, fill = false).fillMaxWidth(),
+        // Whole while somebody looks for a country: a sheet that shrank with what is found went from under their eyes.
+        modifier = Modifier.weight(1f, fill = searching || typed.isNotEmpty()).fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -148,15 +159,32 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<String?
                 Quiet(stringResource(Res.string.services_quiet, countryName(country.code), routedName(state.what)))
             }
         }
+        val roads = state.view.roads
+        if (roads.isNotEmpty()) {
+            item(key = "roads", span = whole) {
+                Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PkSectionEyebrow(stringResource(Res.string.services_road))
+                    Chips {
+                        PkFilterChip(stringResource(Res.string.services_road_any), selected = lines.road == null, onClick = { pick(lines.copy(road = null)) })
+                        for (road in roads) PkFilterChip(roadName(road), selected = lines.road == road, onClick = { pick(lines.copy(road = road)) })
+                    }
+                    Text(
+                        text = roadMeans(lines.road),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalPkPalette.current.textDim
+                    )
+                }
+            }
+        }
         if (state.view.kinds.size > 1) {
             item(key = "kinds", span = whole) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier.padding(bottom = 4.dp)
-                ) {
-                    PkFilterChip(stringResource(Res.string.services_kind_auto), selected = kind == null, onClick = { pick(null) })
-                    for (of in state.view.kinds) PkFilterChip(of.label(), selected = kind == of, onClick = { pick(of) })
+                Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Alone the chips say what they are; under those of the roads they have to be told apart.
+                    if (roads.isNotEmpty()) PkSectionEyebrow(stringResource(Res.string.services_kind))
+                    Chips {
+                        PkFilterChip(stringResource(Res.string.services_kind_auto), selected = lines.kind == null, onClick = { pick(lines.copy(kind = null)) })
+                        for (of in state.view.kinds) PkFilterChip(of.label(), selected = lines.kind == of, onClick = { pick(lines.copy(kind = of)) })
+                    }
                 }
             }
         }
@@ -174,18 +202,20 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<String?
                     onEscape = {
                         query = ""
                         focus.clearFocus()
-                    }
+                    },
+                    onFocusedChange = { searching = it }
                 )
             }
         }
-        if (typed.isEmpty()) {
+        // Neither of the two keeps to a road: with one chosen they are nothing to choose.
+        if (typed.isEmpty() && lines.road == null) {
             if (state.what == null) {
                 item(key = "picked", span = whole) {
                     val now = state.view.now(ServiceWay.Picked)
                     WayCell(
                         flag = now.country?.let(::flagOf).orEmpty(),
                         name = stringResource(Res.string.services_picked),
-                        note = now.server ?: now.country?.let { countryName(it) },
+                        notes = listOfNotNull(now.server ?: now.country?.let { countryName(it) }),
                         selected = state.way == ServiceWay.Picked,
                         onClick = { choose(ServiceWay.Picked) }
                     )
@@ -196,8 +226,10 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<String?
                 WayCell(
                     flag = now.country?.let(::flagOf).orEmpty(),
                     name = stringResource(Res.string.services_fastest),
-                    note = now.country?.let { stringResource(Res.string.services_fastest_is, countryName(it)) }
-                        ?: stringResource(Res.string.services_fastest_may),
+                    notes = listOf(
+                        now.country?.let { stringResource(Res.string.services_fastest_is, countryName(it)) }
+                            ?: stringResource(Res.string.services_fastest_may)
+                    ),
                     selected = state.way == ServiceWay.Fastest,
                     onClick = { choose(ServiceWay.Fastest) }
                 )
@@ -208,13 +240,12 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<String?
             WayCell(
                 flag = flagOf(code),
                 name = countryName(code),
-                // The kind that was asked for stands in its chip already; a country without it says what it has.
-                note = cell.kind?.label().takeIf { kind == null || !cell.offered },
+                notes = notesOf(cell, lines),
                 delayMs = cell.delayMs,
                 silent = cell.silent,
                 selected = country?.code == code,
                 faint = !cell.offered,
-                onClick = { choose(ServiceWay.Country(code, kind.takeIf { cell.offered })) }
+                onClick = { state.view.has(code, lines).let { choose(ServiceWay.Country(code, it.kind, it.road)) } }
             )
         }
         if (typed.isNotEmpty()) {
@@ -256,6 +287,36 @@ internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<String?
             }
         }
     }
+}
+
+@Composable
+private fun Chips(content: @Composable () -> Unit) = FlowRow(
+    horizontalArrangement = Arrangement.spacedBy(7.dp),
+    verticalArrangement = Arrangement.spacedBy(7.dp)
+) { content() }
+
+/** What is said of a country beside its answer: what stands in a chosen chip already is not, and one without it says what it has. */
+@Composable
+private fun notesOf(cell: CountryCell, lines: LineFilter): List<String> {
+    val road = cell.road?.takeIf { lines.road == null || it != lines.road }?.let { roadWords(it) }
+    val kind = cell.kind?.takeIf { lines.kind == null || it != lines.kind }?.label()
+    // Where its road is what keeps a country back, that alone is said.
+    return if (road != null && lines.road != null) listOf(road) else listOfNotNull(road, kind)
+}
+
+/** A road as its chip says it. */
+@Composable
+private fun roadName(road: Road): String = when (road) {
+    Road.Straight -> stringResource(Res.string.services_road_straight)
+    is Road.Via -> stringResource(Res.string.services_road_via, Countries.nameThrough(road.code, Locale.current.language))
+}
+
+/** What a road is, for who has never heard of one. */
+@Composable
+private fun roadMeans(road: Road?): String = when (road) {
+    null -> stringResource(Res.string.services_road_any_is)
+    Road.Straight -> stringResource(Res.string.services_road_straight_is)
+    is Road.Via -> stringResource(Res.string.services_road_via_is, countryName(road.code))
 }
 
 /** What is wrong with the country that is chosen, over everything else there is to choose. */
@@ -300,7 +361,7 @@ private fun cellModifier(selected: Boolean, onClick: () -> Unit, faint: Boolean 
 private fun WayCell(
     flag: String,
     name: String,
-    note: String?,
+    notes: List<String>,
     selected: Boolean,
     onClick: () -> Unit,
     delayMs: Int? = null,
@@ -331,7 +392,7 @@ private fun WayCell(
                 val small = MaterialTheme.typography.bodySmall
                 if (silent) Text(stringResource(Res.string.group_no_answer), style = small, color = palette.danger)
                 else if (delayMs != null) Text(millis(delayMs), style = small, color = pkPingColor(delayMs))
-                if (note != null && !silent) Text(note, style = small, color = palette.textDim)
+                if (!silent) for (note in notes) Text(note, style = small, color = palette.textDim)
             }
         }
     }

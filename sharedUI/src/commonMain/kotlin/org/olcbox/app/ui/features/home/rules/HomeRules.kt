@@ -44,6 +44,10 @@ class HomeRules(
     /** The running session's groups; null while there is none to ask. */
     val live: StateFlow<List<GroupState>?> = _live.asStateFlow()
 
+    private val _hasNetwork = MutableStateFlow(true)
+    /** Whether the device has a network, as the running session says with [live]. */
+    val hasNetwork: StateFlow<Boolean> = _hasNetwork.asStateFlow()
+
     private val _connections = MutableStateFlow<List<FlowState>?>(null)
     /** The running session's connections, the ended among them; null while there is none to ask. */
     val connections: StateFlow<List<FlowState>?> = _connections.asStateFlow()
@@ -105,7 +109,11 @@ class HomeRules(
     suspend fun watch() {
         vpnManager.groupsControl.collectLatest { control ->
             _live.value = null
-            control?.groups()?.collect { _live.value = it }
+            _hasNetwork.value = true
+            control?.groups()?.collect {
+                _hasNetwork.value = control.hasNetwork
+                _live.value = it
+            }
         }
     }
 

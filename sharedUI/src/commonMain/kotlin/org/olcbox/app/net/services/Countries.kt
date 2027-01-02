@@ -37,6 +37,35 @@ object Countries {
         return names[LANGUAGES.indexOf(language.baseLanguage()).coerceAtLeast(0)].removePrefix("$UNSAID")
     }
 
+    /**
+     * [name] as it stands after "through": Russian puts it in another case, `Россию` of `Россия`, and the
+     * other languages of the app leave it as it is.
+     */
+    fun nameThrough(code: String, language: String): String =
+        name(code, language).let { if (language.baseLanguage() == "ru") throughInRussian(it) else it }
+
+    /** The country [text] opens with as it stands after "through", or says in words: of `Россию #2` and of `Russia`. */
+    fun inNameThrough(text: String): String? = inName(text) ?: table.keys.filter { code ->
+        val name = nameThrough(code, "ru")
+        code.isNotEmpty() && text.startsWith(name, ignoreCase = true) && text.getOrNull(name.length)?.isLetter() != true
+    }.maxByOrNull { nameThrough(it, "ru").length }
+
+    private fun throughInRussian(name: String): String {
+        // Islands are many, and what follows them is whose they are.
+        if (name.startsWith(ISLANDS)) return name
+        return name.split(' ').joinToString(" ") { word ->
+            when {
+                word.endsWith("ая") -> word.dropLast(2) + "ую"
+                word.endsWith("я") -> word.dropLast(1) + "ю"
+                // `Никарагуа` and `Самоа` are not declined.
+                word.endsWith("а") && word != ISLANDS && word.dropLast(1).lastOrNull() !in setOf('у', 'о') -> word.dropLast(1) + "у"
+                else -> word
+            }
+        }
+    }
+
+    private const val ISLANDS = "о-ва"
+
     /** Whether two capital letters are a country's; `UK` is taken for one, as people write it. */
     fun isCode(code: String): Boolean = code == "UK" || code.isNotEmpty() && code in table
 

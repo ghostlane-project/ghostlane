@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -126,6 +127,8 @@ fun PkSheetSurface(
                 // runs to the bottom edge; its content still has to clear the
                 // home indicator, and the last thing on every sheet is a button.
                 .navigationBarsPadding()
+                // And the keyboard, where a field of the sheet has it up: what was typed for stands behind it otherwise.
+                .imePadding()
                 .padding(horizontal = 18.dp)
         ) {
             val heading: @Composable () -> Unit = {

@@ -744,6 +744,7 @@
     <string name="services_past_vpn">بدون عبور از VPN</string>
     <string name="services_stopped">باز نمی‌شود</string>
     <string name="services_waiting">پاسخی نیست، در انتظار</string>
+    <string name="services_no_network">شبکه‌ای نیست، در انتظار</string>
     <string name="services_gone">دیگر سروری در آنجا نیست</string>
     <string name="services_rest_gone">%1$s: دیگر سروری نیست</string>
     <string name="services_only_blocked">فقط سایت‌های مسدود</string>
@@ -760,6 +761,15 @@
     <string name="services_which">از کدام کشور</string>
     <string name="services_site_covers">سایت و هر آنچه زیر آن است</string>
     <string name="services_address_covers">این نشانی</string>
+    <string name="services_road">مسیر</string>
+    <string name="services_road_any">هر کدام</string>
+    <string name="services_road_straight">مستقیم</string>
+    <string name="services_road_via">از طریق %1$s</string>
+    <string name="services_road_any_is">سریع‌ترین سرور آن کشور، از هر مسیری که باشد.</string>
+    <string name="services_road_straight_is">دستگاه شما مستقیم به سرور کشور انتخاب‌شده وصل می‌شود.</string>
+    <string name="services_road_via_is">ابتدا به سروری در کشوری دیگر (%1$s) و از آنجا به کشور انتخاب‌شده.</string>
+    <string name="services_by_straight">مسیر مستقیم</string>
+    <string name="services_by_via">از طریق %1$s</string>
     <string name="services_kind">نوع خط</string>
     <string name="services_kind_auto">خودکار</string>
     <string name="services_fastest">سریع‌ترین</string>
