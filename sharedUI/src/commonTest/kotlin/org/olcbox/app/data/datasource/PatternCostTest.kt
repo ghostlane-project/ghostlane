@@ -33,7 +33,7 @@ class PatternCostTest {
     @Test fun whatNobodyWaitsForIsRefused() {
         for (dear in listOf(
             "(a+)+b", "(a*)*b", "(a|a)+b", "(a|ab)*c", "(.*a){12}", "(?:a?){30}b", "(a|a)".repeat(60) + "z", "a?".repeat(60) + "z",
-            "(\\w|a)".repeat(60), ".*.*.*.*z", ".{0,99}.{0,99}.{0,99}z", "(?=(a+)+b)a", "(?<!(a+)+)b", "(?i)(A|a)+\\b!", "(a|A){20}z",
+            "(\\w|a)".repeat(60), ".*.*.*.*z", ".{0,99}.{0,99}.{0,99}.{0,99}z", "(?=(a+)+b)a", "(?<!(a+)+)b", "(?i)(A|a)+\\b!", "(a|A){20}z",
             "((a|b)*a){3,9}c",
             // What takes nothing fits as often as it is asked for, and what follows it is still to be paid.
             "(\\b){50}(a+)+c", "(?:){60}(a+)+c", "(?:a|){41}(b+)+c", "^(?:^){99}(a+)+c",
@@ -66,6 +66,53 @@ class PatternCostTest {
             "^(?i).*(?<![0-9.])(x(1\\.[5-9]\\d*|[2-9](\\.\\d+)?|10(\\.0+)?)|(1\\.[5-9]\\d*|[2-9](\\.\\d+)?|10(\\.0+)?|best)x).*$",
             "IPLC-(.*?)倍", "(?<land>[A-Z]{2})-\\d{2,}", "[\\[(【]?VIP[\\])】]?", "\\p{L}+ \\x{1F1E9}\\u0041", "(ab)+c", "\\$1|\\.com",
         )) assertTrue(taken(pattern), told(pattern))
+    }
+
+    /** Each of several repeats has only the characters the others leave it: a filter may have a few of them. */
+    @Test fun repeatsInARowShareTheText() {
+        for (few in listOf("a.*b.*c.*d", "HK.*IPLC.*GPT.*x", ".*HK.*IPLC.*", "(HK|香港).*(IPLC|IEPL).*(01|02)")) assertTrue(taken(few), told(few))
+        for (many in listOf("a.*b.*c.*d.*e", "a(.*)b(.*)c(.*)d(.*)e")) assertTrue(!taken(many), told(many))
+        assertTrue(steps("^(a+)*b") > 1e12, "what repeats a repeat has all its ways")
+    }
+
+    /** People write a filter so that it takes the whole name, where a part of it is enough to be found by. */
+    @Test fun whatStandsOnEitherSideOfAFilterCostsNothing() {
+        for ((written, looked) in listOf(
+            ".*(HK|香港).*(IPLC|IEPL).*" to "(HK|香港).*(IPLC|IEPL)", "(?i).*us.*premium.*" to "(?i)us.*premium",
+            "(.*)(HK)(.*)(IPLC)(.*)" to "(HK)(.*)(IPLC)", ".*\\|.*\\|.*" to "\\|.*\\|", "(?:.*?)a.*?" to "a", ".*.*a" to "a",
+            ".*HK.*|.*JP.*" to "HK|JP", ".*" to "", ".*|a" to "|a",
+            // Of these a part is no longer what it was, or a group another one.
+            "(.*)a\\1" to "(.*)a\\1", ".*+a" to ".*+a", "[.*]a" to "[.*]a", "^.*a.*$" to "^.*a.*$",
+            "(.*a.*)" to "(.*a.*)", "a?+b" to "a?+b", "a{2,}b" to "a{2,}b",
+            // So is what may be there or not, and once is enough of what may be there more often.
+            "a.+" to "a.", "\\.*a" to "a", "\\d*HK\\d+" to "HK\\d", "x?(HK)+" to "(HK)", "(?i)a??b++" to "(?i)b", "a+b+" to "ab"
+        )) {
+            assertEquals(looked, PatternCost.looked(written), written)
+            for (name in listOf("", "a", "🇭🇰 HK 01 IPLC", "IPLC HK", "香港 | IEPL | 2", "US premium", "us", "JP", "aa", ".a", "..a", "*a")) {
+                assertEquals(Regex(written).containsMatchIn(name), Regex(looked).containsMatchIn(name), "$written in $name")
+            }
+        }
+        for (filter in listOf(
+            ".*(HK|香港).*(IPLC|IEPL).*", ".*HK.*IPLC.*", "(?i).*us.*premium.*", "(.*)(HK)(.*)(IPLC)(.*)", ".*\\|.*\\|.*", "\\w+ \\w+ \\d+"
+        )) assertNotNull(NamePatterns().of(filter), told(filter))
+        // All of a large list's filters, each over each of its servers.
+        val patterns = NamePatterns()
+        repeat(40) { group ->
+            val filter = assertNotNull(patterns.of(".*(香港|HK|Hong Kong|$group).*"))
+            repeat(2_000) { patterns.finds(filter.single(), "🇭🇰 Hong Kong premium line $it") }
+        }
+    }
+
+    /** What an override makes of a name is a name: a target says it again for every character of it. */
+    @Test fun aNameDoesNotGrowWithoutEnd() {
+        val patterns = NamePatterns()
+        val name = "x".repeat(ListGroupsLimits.NAME)
+        fun replaced(pattern: String, name: String, target: String) = patterns.replaced(assertNotNull(patterns.one(pattern)), name, target)
+        assertEquals(name, replaced("(?=(.*))", name, "$1".repeat(100)))
+        assertEquals("a", replaced(".", "a", "b".repeat(ListGroupsLimits.NAME + 1)))
+        assertEquals("b".repeat(ListGroupsLimits.NAME), replaced(".", "a", "b".repeat(ListGroupsLimits.NAME)))
+        assertEquals("[1] [2] x", replaced("(\\d)", "1 2 x", "[$1]"))
+        assertEquals("-a-b-", replaced("", "ab", "-"))
     }
 
     /** An engine that goes on by calling itself has a call open for every part of every repeat. */
@@ -114,7 +161,7 @@ class PatternCostTest {
     @Test fun whatEnginesReadInTwoWaysIsNotGuessedAt() {
         for (pattern in listOf(
             "a**", "*a", "a{2", "a{2}{3}", "(a", "a)", "[a", "[]a]", "[^]a]", "\\", "\\Qa+\\E", "[\\Qa]+\\E]", "(?x) a # b", "(?m)^a",
-            "(?#a)b", "\\X", "\\G", "(?", "(".repeat(40) + "a" + ")".repeat(40)
+            "(?#a)b", "\\X", "\\G", "(?", "a{09999999}", "a{1,99999}", "(".repeat(40) + "a" + ")".repeat(40)
         )) assertNull(PatternCost.of(pattern), pattern)
         // And what is no pattern to the engine stays none.
         assertNull(NamePatterns().one("[z-a]"))

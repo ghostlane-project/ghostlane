@@ -390,8 +390,10 @@ class NestedListsTest {
             |  - {name: Bank, type: select, use: [second], empty-fallback: DIRECT}
             |  - {name: Spread, type: load-balance, proxies: [DIRECT], use: [second]}
             |  - {name: Far, type: select, proxies: [Auto 2, DIRECT]}
+            |  - {name: Next, type: fallback, proxies: [Auto 2, DIRECT]}
+            |  - {name: Near, type: fallback, proxies: [Auto 2, Auto 1, DIRECT]}
         """.trimMargin()
-        val rules = listOf("Auto 2", "Mail", "Bank", "Spread", "Far").mapIndexed { at, name -> "DOMAIN,s$at.example.com,$name" }
+        val rules = listOf("Auto 2", "Mail", "Bank", "Spread", "Far", "Next", "Near").mapIndexed { at, name -> "DOMAIN,s$at.example.com,$name" }
         says(address, config(groups = groups, rules = rules + "MATCH,DIRECT"))
         says(one, servers("DE"))
         repo.importText(address)
@@ -401,7 +403,7 @@ class NestedListsTest {
         fun group(name: String) = held.group(name)!!
         val block = GroupTarget.Block()
         val direct = GroupTarget.Direct()
-        assertEquals(5, held.rules.size)
+        assertEquals(7, held.rules.size)
         assertEquals(listOf<GroupTarget>(block), group("Auto 2").members)
         // It starts on the one that has servers, and keeps the other for who chose it.
         assertEquals("Auto 1", group("Main").first)
@@ -416,6 +418,9 @@ class NestedListsTest {
         // One that chooses by itself would choose DIRECT.
         assertEquals(listOf<GroupTarget>(block), group("Spread").members)
         assertEquals("Auto 2", group("Far").first)
+        // So does one over it, unless another that has servers stands between.
+        assertEquals(listOf<GroupTarget>(block), group("Next").members)
+        assertEquals(listOf("Auto 2", "Auto 1", "DIRECT"), group("Near").members.map { it.name })
         assertSound(held, setOf("DE"))
 
         says(two, link("FI", "fi.example.net"))
@@ -440,6 +445,34 @@ class NestedListsTest {
         assertEquals(names(), entries().map { it.listName })
         assertEquals(listOf("DE", "DE · Hysteria2", "Home (first)", "Main (first)"), members("First"))
         assertTrue(groups().group("Second")!!.members.all { it is GroupTarget.Server })
+    }
+
+    /** The name of a list stands behind a server's, and a caption in it would be the server's. */
+    @Test fun aListWhoseNameHasACaptionInItTellsItsServersApart() = runTest {
+        says(
+            address,
+            config(
+                proxies = servers("DE", "DE (a", host = "c.example.com"),
+                providers = "  \"a?serverDescription=x\": {type: http, url: \"$one\"}\n  \"a?serverDescription=y\": {type: http, url: \"$two\"}",
+                groups = "  - {name: Main, type: select, include-all: true}", rules = listOf("MATCH,Main")
+            )
+        )
+        says(one, servers("DE"))
+        says(two, servers("DE", host = "b.example.com"))
+        repo.importText(address)
+        assertEquals(listOf("DE", "DE (a", "DE (a)", "DE (a 2)"), names())
+    }
+
+    /** One that names a server as another would be numbered: each keeps the name it came by, at every refresh. */
+    @Test fun aNumberThatIsANameAlreadyIsPassedOver() = runTest {
+        says(address, config())
+        says(one, listOf(link("DE", "a1.example.net"), link("DE", "a2.example.net"), link("DE-01", "a3.example.net")).joinToString("\n"))
+        says(two, servers("FI"))
+        repeat(3) {
+            repo.importText(address)
+            assertEquals(listOf("DE", "DE-02", "DE-01", "FI"), names())
+            assertEquals(listOf("a1", "a2", "a3"), entries().take(3).map { it.rawLink!!.substringAfter('@').substringBefore('.') })
+        }
     }
 
     @Test fun aChoiceNeverGoesOverToAnotherListsServer() = runTest {
@@ -603,7 +636,7 @@ class NestedListsTest {
             "{type: http, url: \"$two/a\", dialer-proxy: Home}",
             "{type: http, url: \"$two/b\", override: {dialer-proxy: Home}}",
             "{type: http, url: \"$two/c\", override: {override-expr: ['.name = \"x\"']}}",
-            "{type: http, url: \"$two/d\", filter: \"(a+)+b\"}",
+            "{type: http, url: \"$two/d\", filter: \"^(a+)+b\"}",
             "{type: http, url: \"$two/f\", override: {proxy-name: [{pattern: \"(a+)+b\", target: x}]}}",
             "{type: http, url: \"$two/g\", override: {additional-prefix: \"${"long ".repeat(50)}\"}}",
             "{type: inline, payload: []}",
@@ -660,6 +693,18 @@ class NestedListsTest {
             ),
             log
         )
+    }
+
+    /** A free list fills the room by itself; the small one beside it is there all the same. */
+    @Test fun noListIsLeftOutForBeingTheLast() = runTest {
+        says(address, config())
+        says(one, (0 until MAX_LIST_SERVERS).joinToString("\n") { link("A$it", "a$it.example.net") })
+        says(two, (0 until 50).joinToString("\n") { link("B$it", "b$it.example.net") })
+        repo.importText(address)
+        assertEquals(MAX_LIST_SERVERS, entries().size)
+        assertEquals(50, members("Second")!!.size)
+        assertEquals(MAX_LIST_SERVERS - 50, members("First")!!.size)
+        assertEquals("Nested lists: 50 servers left out, a list brings in 2000 at most", log.single())
     }
 
     @Test fun theFiltersOfALargeConfigAreAllRun() {

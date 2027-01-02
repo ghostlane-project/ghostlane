@@ -112,5 +112,5 @@ A Clash config fetched over `https://` may leave its servers to other lists, by 
 - Of two servers with one name the later gets its list's name behind it: `Germany (Work)`.
 - The whole is refreshed as often as the shortest `interval` asks, and at most once an hour.
 - The request names Clash and not the device: `User-Agent: clash.meta/…`, or what the list's `header` or the config's `global-ua` says. Of `header` the app also sends `Authorization`, `Accept` and the names that begin with `X-`. No device id goes out, so a panel that counts devices refuses the request: add its list by itself.
-- Left out and counted: `type: file`, an address at plain `http://`, `dialer-proxy`, `override-expr`, what is over 16 lists, and what is over 2,000 servers in all.
+- Left out and counted: `type: file`, an address at plain `http://`, `dialer-proxy`, `override-expr`, what is over 16 lists, and what is over 2,000 servers in all. Each list has its share of them: a long one does not push out a short one.
 - The `ghostlane` command for Linux and routers takes only the servers under `proxies`.

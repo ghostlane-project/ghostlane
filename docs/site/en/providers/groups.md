@@ -120,7 +120,7 @@ The code **GHOSTLANE (scan only)** holds the address of the links, and brings no
 
 1. Open Panel Settings › Subscription and turn on **Clash / Mihomo subscription**.
 2. On the tab **Clash / Mihomo** turn on **Enable routing**, and in **Global routing rules** write `rules:` with your rules, `- GEOIP,private,DIRECT` at least. If you write `proxy-groups` too, give them `include-all: true` and end the rules with `MATCH`.
-3. Give customers the address `/clash/<id>`. Or open **Sub Formats**, turn on **Auto-detect Clash/Mihomo clients**, set **Clash/Mihomo User-Agent regex** to `(?i)(clash|mihomo|rabbit-hole|ghostlane)` and restart the panel: the ordinary address then works for both.
+3. Give customers the address `/clash/<id>`. Or open **Sub Formats**, turn on **Auto-detect Clash/Mihomo clients**, add `ghostlane` to the names in **Clash/Mihomo User-Agent regex**, such as `(?i)(clash|mihomo|rabbit-hole|ghostlane)`, and restart the panel: the ordinary address then works for both.
 
 An olcRTC room that LucX-UI runs is not in its Clash config. Customers who use one need the ordinary address.
 

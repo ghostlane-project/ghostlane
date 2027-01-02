@@ -142,8 +142,8 @@ internal class NestedLists private constructor(
         }
 
         val mine = own?.bundle?.locations.orEmpty()
-        var room = MAX_LIST_SERVERS - mine.size
-        val within = brought.map { servers -> servers.take(room.coerceAtLeast(0)).also { room -= it.size } }
+        val shares = shares(brought.map { it.size }, MAX_LIST_SERVERS - mine.size)
+        val within = brought.zip(shares) { servers, share -> servers.take(share) }
         val over = brought.sumOf { it.size } - within.sumOf { it.size }
         if (over > 0) notes += "Nested lists: $over servers left out, a list brings in $MAX_LIST_SERVERS at most"
 
@@ -176,6 +176,20 @@ internal class NestedLists private constructor(
             notes = notes,
             failure = failure
         )
+    }
+
+    /**
+     * How many servers each list may bring, of those it has ([wanted]), where there is [room] for so many of
+     * them all: an even part, and what one does not need is the others'. None is left without any for being the last.
+     */
+    private fun shares(wanted: List<Int>, room: Int): List<Int> {
+        val shares = IntArray(wanted.size)
+        var left = room.coerceAtLeast(0)
+        wanted.indices.sortedBy { wanted[it] }.forEachIndexed { place, at ->
+            shares[at] = minOf(wanted[at], left / (wanted.size - place))
+            left -= shares[at]
+        }
+        return shares.toList()
     }
 
     /**
@@ -234,16 +248,18 @@ internal class NestedLists private constructor(
             }
         }
         return brought.mapIndexed { at, servers ->
-            servers.mapIndexed { index, server ->
+            servers.mapIndexedNotNull { index, server ->
                 val there = server.calledThere()
                 var name = named[at][index]
-                var number = 1
                 if (name == null && (at to exitOf(there)) !in told && take(at, there)) name = there
-                while (name == null) {
+                // Every number makes another exit of it, so one more than there are is always free.
+                var number = 1
+                while (name == null && number <= owners.size + 1) {
                     val label = lists[at].label + if (number == 1) "" else " $number"
                     name = withLabel(there, label).takeIf { take(at, it) }
                     number++
                 }
+                if (name == null) return@mapIndexedNotNull null
                 server.copy(
                     name = serverName(name).name.ifBlank { server.name },
                     listName = name.takeIf { it.length <= ListGroupsLimits.NAME },
@@ -382,13 +398,23 @@ private class Choice(
         return "$prefix$changed$suffix".trim().ifEmpty { name }
     }
 
-    /** One name said several times is numbered, as Mihomo numbers the links of a list: `DE`, `DE-01`, `DE-02`. */
+    /**
+     * One name said several times is numbered, as Mihomo numbers the links of a list: `DE`, `DE-01`, `DE-02`.
+     * A number another of them is called by already is passed over.
+     */
     private fun numbered(names: List<String>): List<String> {
-        val times = HashMap<String, Int>()
+        val taken = names.toHashSet()
+        val numbers = HashMap<String, Int>()
         return names.map { name ->
-            val before = times[name] ?: 0
-            times[name] = before + 1
-            if (before == 0) name else "$name-${before.toString().padStart(2, '0')}"
+            var number = numbers[name] ?: 0
+            var called = name
+            while (number > 0) {
+                called = "$name-${number.toString().padStart(2, '0')}"
+                if (taken.add(called)) break
+                number++
+            }
+            numbers[name] = number + 1
+            called
         }
     }
 }
@@ -509,7 +535,9 @@ private const val MIN_SECRET = 6
 private fun labelOf(name: String, url: String, number: Int): String {
     val pieces = url.substringAfter("://").split('/', '?', '&', '=', '#', '@', ':').filter { it.length >= MIN_SECRET }
     val tells = "://" in name || pieces.any { name.contains(it, ignoreCase = true) }
-    return sellerText(name, MAX_LABEL)?.takeUnless { tells || it.isEmpty() } ?: "$number"
+    // A caption in it would be the caption of every server it stands behind.
+    val said = sellerText(name, MAX_LABEL)?.let { it.substring(0, captionAt(it)).trim() }
+    return said?.takeUnless { tells || it.isEmpty() } ?: "$number"
 }
 
 /** One half says the list's name and the other its address, and neither can be read out of it. */
@@ -536,9 +564,9 @@ private fun LocationKind.clashWord(): String = when (this) {
     else -> name.lowercase()
 }
 
-/** What the list a server came in calls it. */
+/** What the list a server came in calls it. A link's caption is no part of it: a provider changes that, and a choice is kept by the name. */
 private fun LocationEntry.calledThere(): String =
-    nestedName ?: listName ?: rawLink?.let(LinkParser::parse)?.tag ?: name
+    nestedName ?: listName ?: rawLink?.let(LinkParser::parse)?.tag?.let { serverName(it).name } ?: name
 
 /** A stored server as it was when its nested list brought it. */
 private fun LocationEntry.asThere(): LocationEntry = copy(listName = calledThere(), nestedName = null)

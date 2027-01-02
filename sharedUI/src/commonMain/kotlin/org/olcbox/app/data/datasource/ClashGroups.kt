@@ -269,8 +269,9 @@ private class GroupsReading(
         val leads = taken.values.any(::leads)
         // Its servers are of a nested list that has not come yet. Sent on to the next rule, its sites would
         // go past the tunnel or to another country's server: until they are here it lets nothing through.
-        // DIRECT stays for who chose it, and as the start only where the list's author starts on it.
-        val waits = !leads && lacksAList(group, written)
+        // DIRECT stays for who chose it, and as the start only where the list's author starts on it. So with
+        // a group that chooses by itself over one that waits: it would go on to the DIRECT beside it.
+        val waits = !leads && (lacksAList(group, written) || group.kind != GroupKind.SELECT && taken.values.any(::waits))
         val held = when {
             !waits -> taken
             group.kind == GroupKind.SELECT -> mapOf<String, GroupTarget>(NOWHERE.name to NOWHERE) + taken
@@ -946,7 +947,7 @@ private class CorePattern(private val text: String) {
 
     private companion object {
         val GROUP_HEAD = Regex("\\?(?::|<[A-Za-z][A-Za-z0-9_]*>|[ims-]+[:)])")
-        val COUNT = Regex("([0-9]{1,4})(,?)([0-9]{0,4})\\}")
+        val COUNT = Regex("([0-9]{1,4})(?:(,)([0-9]{0,4}))?\\}")
     }
 }
 

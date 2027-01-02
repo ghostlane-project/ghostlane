@@ -120,7 +120,7 @@ rules:
 
 1. Откройте Panel Settings › Subscription и включите **Clash / Mihomo subscription**.
 2. На вкладке **Clash / Mihomo** включите **Enable routing**, а в **Global routing rules** напишите `rules:` и свои правила, хотя бы `- GEOIP,private,DIRECT`. Если пишете и `proxy-groups`, дайте им `include-all: true` и закончите правила строкой `MATCH`.
-3. Дайте клиентам адрес `/clash/<id>`. Или откройте **Sub Formats**, включите **Auto-detect Clash/Mihomo clients**, в **Clash/Mihomo User-Agent regex** поставьте `(?i)(clash|mihomo|rabbit-hole|ghostlane)` и перезапустите панель: тогда подойдёт и обычный адрес.
+3. Дайте клиентам адрес `/clash/<id>`. Или откройте **Sub Formats**, включите **Auto-detect Clash/Mihomo clients**, в **Clash/Mihomo User-Agent regex** добавьте к именам `ghostlane`, например `(?i)(clash|mihomo|rabbit-hole|ghostlane)`, и перезапустите панель: тогда подойдёт и обычный адрес.
 
 Комнаты olcRTC, которые ведёт LucX-UI, в конфиг Clash не попадают. Клиентам, которые ими пользуются, нужен обычный адрес.
 

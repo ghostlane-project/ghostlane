@@ -359,7 +359,7 @@ class ClashGroupsTest {
               - {name: Listed, type: select, proxies: [US 2, Nowhere], include-all: true, filter: Berlin}
               - {name: Empty, type: select, include-all: true, filter: Paris}
               - {name: Held, type: select, include-all: true, filter: Paris, empty-fallback: REJECT}
-              - {name: Slow, type: select, include-all: true, filter: "(a+)+b"}
+              - {name: Slow, type: select, include-all: true, filter: "^(a+)+b"}
               - {name: Broken, type: select, include-all: true, filter: "("}
               - {name: Far, type: select, use: [remote]}
               - {name: Gone, type: select, proxies: [dropped, DNS-OUT]}
@@ -456,14 +456,14 @@ class ClashGroupsTest {
         )
         val started = TimeSource.Monotonic.markNow()
         // Too dear by itself: refused before it is run, and the others are run all the same.
-        for (dear in listOf(".{0,99}".repeat(100) + "z", ".{0,99}.{0,99}.{0,99}z", "(a+)+b", "(a|a)".repeat(40) + "z", "a?".repeat(40) + "z")) {
+        for (dear in listOf(".{0,99}".repeat(100) + "z", ".{0,99}.{0,99}.{0,99}.{0,99}z", "^(a+)+b", "(a|a)".repeat(40) + "z", "^" + "a?".repeat(40) + "z")) {
             val read = read(dear, "a")
             assertNull(read.group("G0"), dear)
             assertNotNull(read.group("G1"), dear)
             assertEquals(1, read.leftOut["filter"], dear)
         }
         // Each look may be taken, and all of them are too many: the list's bound ends them, and the later filters.
-        val spent = read("a", ".*a.*a", ".*.*a", "a")
+        val spent = read("a", ".*a.*a", "a.*a.*a.*b", "a")
         assertEquals(listOf(true, true, false, false), (0..3).map { spent.group("G$it") != null })
         assertEquals(2, spent.leftOut["filter"])
         assertTrue(started.elapsedNow().inWholeMilliseconds < 5_000, "${started.elapsedNow()}")
@@ -521,9 +521,11 @@ class ClashGroupsTest {
         assertEquals(rest, members("(?i)^(?:(?!vpn|nowhere|dns|(berlin|amsterdam)).)+$"))
         assertEquals(rest, members("^(U|S| |1|2)+$"))
         // Where a repeat may go two ways at each character there are more than can be tried.
-        assertNull(members("((?!a).|b)*"))
-        assertNull(members("(\\w|S)*$"))
-        assertNull(members("a?".repeat(20)))
+        assertNull(members("^((?!a).|b)*$"))
+        assertNull(members("^(\\w|S)*$"))
+        assertNull(members("^" + "a?".repeat(20) + "$"))
+        // Nothing has to be there for these to be found, and so they are in every name.
+        for (any in listOf("((?!a).|b)*", "(\\w|S)*$", "a?".repeat(20))) assertEquals(6, members(any)?.size, any)
     }
 
     @Test fun whatTheEngineCannotCompileIsLeftOut() {

@@ -29,7 +29,7 @@ internal class NamePatterns {
     /** The patterns of a filter, several separated by a backtick; null when one cannot be run. */
     fun of(written: String): List<NamePattern>? {
         if (written.length > ListGroupsLimits.FILTER) return null
-        return written.split('`').filter { it.isNotEmpty() }.map { one(it) ?: return null }
+        return written.split('`').filter { it.isNotEmpty() }.map { one(PatternCost.looked(it) ?: return null) ?: return null }
     }
 
     /** The one pattern [written], or null when it cannot be run. */
@@ -56,10 +56,21 @@ internal class NamePatterns {
     fun finds(pattern: NamePattern, name: String): Boolean =
         name.length <= ListGroupsLimits.NAME && look(pattern, name) { pattern.regex.containsMatchIn(name) }
 
-    /** [name] with [target] in the place of every match of [pattern]. */
-    fun replaced(pattern: NamePattern, name: String, target: String): String =
+    /** [name] with [target] in the place of every match of [pattern]; as it is where that would be longer than a name may be. */
+    fun replaced(pattern: NamePattern, name: String, target: String): String {
+        if (name.length > ListGroupsLimits.NAME) return name
         // Each look goes on where the one before it ended: together they are one.
-        if (name.length > ListGroupsLimits.NAME) name else look(pattern, name) { pattern.regex.replace(name) { filled(target, it) } }
+        return look(pattern, name) {
+            val changed = StringBuilder()
+            var at = 0
+            for (match in pattern.regex.findAll(name)) {
+                changed.append(name, at, match.range.first).append(filled(target, match))
+                at = match.range.last + 1
+                if (changed.length > ListGroupsLimits.NAME) return@look name
+            }
+            changed.append(name, at, name.length).toString().takeIf { it.length <= ListGroupsLimits.NAME } ?: name
+        }
+    }
 
     /**
      * [target] with what [match] found in the place of `$1`, `${1}`, `${name}` and `$0` or `$&`, as

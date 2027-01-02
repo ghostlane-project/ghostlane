@@ -25,6 +25,17 @@ internal class PatternCost private constructor(private val whole: Part) {
         } catch (_: NotKnown) {
             null
         }
+
+        /**
+         * [pattern] as it is looked for anywhere in a name: without what may be there or not on either side of
+         * it, as `.*`, and with the last of `\d+` once. It is found in the same names, and what was there
+         * multiplies what it costs. Null where [of] is.
+         */
+        fun looked(pattern: String): String? = try {
+            PatternReader(pattern).apply { read() }.looked()
+        } catch (_: NotKnown) {
+            null
+        }
     }
 }
 
@@ -52,26 +63,31 @@ private class Part(
     val empty: Boolean,
     /** One character: engines go over a row of them without a call for each. */
     val single: Boolean = false,
+    /** Whether it fits in one way at most from one place. */
+    val sure: Boolean = false,
+    /** Whether all its ways are how many times a part that is [sure] stands there, one or more characters each. */
+    val goes: Boolean = false,
     /** By the length of the text, and whether the place is a later one than its start. */
     val tries: (length: Int, later: Boolean) -> Tries
 )
 
 private val ONE = Tries(1.0, 1.0)
 private val NONE = Tries(0.0, 1.0)
-private val ANY = Part(null, 1, empty = false, single = true) { _, _ -> ONE }
+private val ANY = Part(null, 1, empty = false, single = true, sure = true) { _, _ -> ONE }
 
 /** A condition on the place, as `\b` and `$`. */
-private val PLACE = Part(null, 1, empty = true) { _, _ -> ONE }
-private val START = Part(null, 1, empty = true) { _, later -> if (later) NONE else ONE }
+private val PLACE = Part(null, 1, empty = true, sure = true) { _, _ -> ONE }
+private val START = Part(null, 1, empty = true, sure = true) { _, later -> if (later) NONE else ONE }
 
 /** What a group took, once more. */
-private val AGAIN = Part(null, 1, empty = true) { length, _ -> Tries(1.0, length + 1.0) }
+private val AGAIN = Part(null, 1, empty = true, sure = true) { length, _ -> Tries(1.0, length + 1.0) }
 
 private fun row(parts: List<Part>): Part {
     parts.singleOrNull()?.let { return it }
     val first = parts.firstOrNull()
-    return Part(first?.begins, first?.misses ?: 0, parts.all { it.empty }) { length, later ->
+    return Part(first?.begins, first?.misses ?: 0, parts.all { it.empty }, sure = parts.all { it.sure }) { length, later ->
         var ways = 1.0
+        var going = 0
         var steps = 0.0
         var open = 0.0
         var aside = 0.0
@@ -81,7 +97,12 @@ private fun row(parts: List<Part>): Part {
             if (ways == 0.0) break
             val tries = part.tries(length, moved)
             steps += ways * tries.steps
-            ways = minOf(ways * tries.ways, ENDLESS)
+            // Of several that go as far as they can each has only what the others leave: together they have as
+            // many ways as the text has places to part it at, and not that many each.
+            val together = (length + going + 1.0) / (going + 1)
+            val goes = part.goes && tries.ways * 2 > length
+            if (goes) going++
+            ways = minOf(ways * if (goes) together else tries.ways, ENDLESS)
             open += tries.open
             aside = maxOf(aside, tries.aside)
             moved = moved || !part.empty
@@ -112,26 +133,29 @@ private fun choice(parts: List<Part>): Part {
 }
 
 /** `(?=…)`, `(?<!…)` and the like: once answered it is not asked again from its place. */
-private fun around(inner: Part, behind: Boolean) = Part(null, 1, empty = true) { length, later ->
+private fun around(inner: Part, behind: Boolean) = Part(null, 1, empty = true, sure = true) { length, later ->
     // What stands behind the place is tried from every place it may have begun at.
     val tries = inner.tries(length, later && !behind)
     Tries(1.0, 1 + (if (behind) length + 1 else 1) * tries.steps, aside = tries.open + tries.aside)
 }
 
 /** `(?>…)`: the first way it fits is the only one. */
-private fun once(inner: Part) = Part(inner.begins, inner.misses, inner.empty) { length, later ->
+private fun once(inner: Part) = Part(inner.begins, inner.misses, inner.empty, sure = true) { length, later ->
     val tries = inner.tries(length, later)
     Tries(minOf(tries.ways, 1.0), 1 + tries.steps, aside = tries.open + tries.aside)
 }
 
-private fun brackets(inner: Part) = Part(inner.begins, inner.misses, inner.empty) { length, later ->
+private fun brackets(inner: Part) = Part(inner.begins, inner.misses, inner.empty, sure = inner.sure, goes = inner.goes) { length, later ->
     val tries = inner.tries(length, later)
     Tries(tries.ways, 1 + tries.steps, 2 + tries.open, tries.aside)
 }
 
 /** [inner] from [least] to [most] times; null for as often as it fits. */
 private fun times(inner: Part, least: Int, most: Int?) =
-    Part(inner.begins.takeIf { least > 0 }, inner.misses, least == 0 || inner.empty) { length, later ->
+    Part(
+        inner.begins.takeIf { least > 0 }, inner.misses, least == 0 || inner.empty,
+        sure = inner.sure && least == most, goes = inner.sure && !inner.empty
+    ) { length, later ->
         val tries = inner.tries(length, later)
         // Each time takes a character. What may take none goes as often as it must, and a little more.
         val room = if (inner.empty) least + length + 1 else length
@@ -150,9 +174,31 @@ private fun times(inner: Part, least: Int, most: Int?) =
 private fun powers(ways: Double, count: Int): Double =
     if (ways == 1.0) count.toDouble() else (ways.pow(count) - 1) / (ways - 1)
 
+/** Anything, in brackets, as people put it on either side of what they look for. */
+private val ANYTHING = setOf("(.*)", "(.*?)", "(?:.*)", "(?:.*?)")
+
+/** A part as it is written, and behind it how often. */
+private class Place(val from: Int, val times: Int, val end: Int)
+
 /** Reads a pattern into its parts, as far as every engine has the same understanding of it. */
 private class PatternReader(private val text: String) {
     private var at = 0
+
+    /** What the whole, or one of its alternatives, can do without at its beginning and its end. */
+    private val sides = mutableListOf<IntRange>()
+
+    /** Whether a group is asked for by its number, which is another one once a group is gone. */
+    private var counted = false
+
+    /** The text without its [sides]. */
+    fun looked(): String = if (counted || sides.isEmpty()) text else buildString {
+        var from = 0
+        for (side in sides.sortedBy { it.first }) {
+            append(text, from, side.first)
+            from = side.last + 1
+        }
+        append(text, from, text.length)
+    }
 
     fun read(): Part {
         val whole = alternatives(0)
@@ -169,11 +215,37 @@ private class PatternReader(private val text: String) {
 
     private fun sequence(depth: Int): Part {
         val parts = mutableListOf<Part>()
+        val places = mutableListOf<Place>()
         while (at < text.length && text[at] != '|' && text[at] != ')') {
+            val from = at
             val part = part(depth) ?: continue
+            val times = at
             parts += repeated(part)
+            places += Place(from, times, at)
         }
+        if (depth == 0) places.drop(leave(places, last = false)).let { leave(it.asReversed(), last = true) }
         return row(parts)
+    }
+
+    /**
+     * Notes in [sides] what of [places], gone through from one side of an alternative, it is found without, and
+     * says how many of them are done with. What takes all it can and gives none back may be needed in front.
+     */
+    private fun leave(places: List<Place>, last: Boolean): Int {
+        for ((index, place) in places.withIndex()) {
+            val often = text.substring(place.times, place.end)
+            val how = if (last) often.take(1) else often.removeSuffix("?").ifEmpty { often }
+            when {
+                how == "*" || how == "?" || often.isEmpty() && text.substring(place.from, place.end) in ANYTHING ->
+                    sides += place.from until place.end
+                how == "+" -> {
+                    sides += place.times until place.end
+                    return index + 1
+                }
+                else -> return index
+            }
+        }
+        return places.size
     }
 
     private fun take(c: Char): Boolean = (at < text.length && text[at] == c).also { if (it) at++ }
@@ -225,7 +297,7 @@ private class PatternReader(private val text: String) {
             c.category == CharCategory.OTHER_LETTER || !c.isLetter() && c.uppercaseChar() == c.lowercaseChar() -> c.code
             else -> null
         }
-        return Part(begins?.let(::setOf), 1, empty = false, single = true) { _, _ -> ONE }
+        return Part(begins?.let(::setOf), 1, empty = false, single = true, sure = true) { _, _ -> ONE }
     }
 
     private fun escaped(): Part = when (val c = next()) {
@@ -235,7 +307,7 @@ private class PatternReader(private val text: String) {
         'p', 'P' -> ANY.also { if (take('{')) passTo('}') else next() }
         'x' -> ANY.also { if (take('{')) passTo('}') else repeat(2) { next() } }
         'u' -> ANY.also { repeat(4) { next() } }
-        in '1'..'9' -> AGAIN
+        in '1'..'9' -> AGAIN.also { counted = true }
         in 'a'..'z', in 'A'..'Z' -> throw NotKnown()
         else -> character(c)
     }
@@ -264,7 +336,7 @@ private class PatternReader(private val text: String) {
             first = false
         }
         val tries = Tries(1.0, 1 + (at - from) / 10.0)
-        return Part(null, 1, empty = false, single = true) { _, _ -> tries }
+        return Part(null, 1, empty = false, single = true, sure = true) { _, _ -> tries }
     }
 
     private fun group(depth: Int): Part? {
@@ -295,6 +367,6 @@ private class PatternReader(private val text: String) {
     private companion object {
         /** Deeper than any pattern a person writes. */
         const val MAX_DEPTH = 30
-        val TIMES = Regex("\\{([0-9]{1,4})(,?)([0-9]{0,4})\\}")
+        val TIMES = Regex("\\{([0-9]{1,4})(?:(,)([0-9]{0,4}))?\\}")
     }
 }

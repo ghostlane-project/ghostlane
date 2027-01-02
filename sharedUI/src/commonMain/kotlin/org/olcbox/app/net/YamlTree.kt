@@ -6,7 +6,6 @@ import it.krzeminski.snakeyaml.engine.kmp.events.AliasEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.CollectionEndEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.DocumentEndEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.MappingStartEvent
-import it.krzeminski.snakeyaml.engine.kmp.events.NodeEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.ScalarEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.SequenceStartEvent
 import kotlinx.serialization.json.JsonArray
@@ -101,7 +100,7 @@ internal object YamlTree {
                 is DocumentEndEvent -> return root
                 else -> continue
             }
-            if (event !is AliasEvent) (event as NodeEvent).anchor?.let { anchors[it.value] = node }
+            if (event !is AliasEvent) event.anchor?.let { anchors[it.value] = node }
             if (open.isEmpty()) root = node else open.last().add(node)
             if (event !is AliasEvent && node is Collection) open.addLast(node)
         }

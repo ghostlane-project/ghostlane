@@ -263,9 +263,9 @@ object ListGroupsLimits {
 
     /**
      * Steps one look of a filter may take at a name of [LONG_NAME] characters. The dearest public one takes
-     * 1.2 million, and three `.*` in a row 5.8 million.
+     * 1.3 million, three `.*` between words 2.1 million, and four of them 29 million.
      */
-    const val LOOK_STEPS = 2_000_000.0
+    const val LOOK_STEPS = 4_000_000.0
     const val LONG_NAME = 40
 
     /** Steps the look itself counts as: on Android each goes into native code and back. */
