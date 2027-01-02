@@ -1,0 +1,18 @@
+Package: ghostlane-cli
+Version: 1.0.569-1
+Architecture: armhf
+Maintainer: Ghostlane contributors <ghostlane-project@users.noreply.github.com>
+Installed-Size: 51351
+Recommends: nftables
+Homepage: https://github.com/ghostlane-project/ghostlane
+Priority: optional
+Section: net
+Filename: pool/main/g/ghostlane-cli/ghostlane-cli_1.0.569-1_armhf.deb
+Size: 25567758
+SHA256: f85505b5adfcb74ea0942dbeb9435f2311aebccb35f16ab8461282a0dbf04100
+SHA1: d1d66147a55ad0a8a268af15cc5a911bc5aa09e5
+MD5sum: 56a54316312a8446db862d579b7bbfee
+Description: Ghostlane tunnel for Linux servers and boxes.
+ Joins olcRTC rooms (a tunnel inside a video call) with carrier failover and
+ routes the machine through a tun, or serves a local SOCKS5/HTTP proxy.
+
