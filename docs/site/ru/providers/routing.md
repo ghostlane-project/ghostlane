@@ -27,13 +27,14 @@
 
 | Из конфига | Что читается |
 | --- | --- |
-| `proxy-groups` | `select`, `url-test`, `fallback` и `load-balance` со стратегиями `consistent-hashing`, `sticky-sessions` и `round-robin`. Группы внутри групп до восьми уровней. `default-selected`, `hidden`, `icon` (картинка по адресу `https://`), `include-all`, `include-all-proxies`, `filter`, `exclude-filter`, `exclude-type`, `url`, `interval`, `timeout`, `tolerance`, `lazy`, `expected-status` |
+| `proxy-groups` | `select`, `url-test`, `fallback` и `load-balance` со стратегиями `consistent-hashing`, `sticky-sessions` и `round-robin`. Группы внутри групп до восьми уровней. `default-selected`, `hidden`, `icon` (картинка по адресу `https://`), `use`, `include-all`, `include-all-proxies`, `include-all-providers`, `filter`, `exclude-filter`, `exclude-type`, `url`, `interval`, `timeout`, `tolerance`, `lazy`, `expected-status` |
+| `proxy-providers` | `http` с адресом `https://` и `inline`. `filter`, `exclude-filter`, `exclude-type`, `interval`, `header`, `health-check` (`enable`, `url`, `interval`, `timeout`), а из `override` `additional-prefix`, `additional-suffix`, `proxy-name` и `skip-cert-verify`. До 16: [списки внутри конфига Clash](list.md#списки-внутри-конфига-clash) |
 | `rules` | `DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `DOMAIN-REGEX`, `DOMAIN-WILDCARD`, `GEOSITE`, `GEOIP`, `IP-CIDR`, `IP-CIDR6`, `DST-PORT`, `SRC-PORT`, `NETWORK`, `PROCESS-NAME`, `PROCESS-PATH` и они же с `-REGEX` и `-WILDCARD`, `RULE-SET`, `AND`, `OR`, `MATCH`, а также `no-resolve`. Решает первое подходящее |
 | `rule-providers` | `http` с адресом `https://` и `inline`; `yaml`, `text` и `mrs`; `domain`, `ipcidr` и `classical`. До 64 наборов, каждый до 20 МБ |
 | `geox-url` | `geosite` и `geoip`: ваши собственные геофайлы, по адресам `https://` |
 
-- Пропускаются, а остальное работает: группы `relay`, `SUB-RULE`, `NOT`, `IP-ASN`, правила `SRC-` и `IN-`, `DSCP`, `UID` и серверы из `proxy-providers` (`use`, `include-all-providers`). На iPhone пропускаются и правила по программам, а в группы входит до 200 серверов списка.
-- Сервер по ссылке `olcrtc://` и Hysteria2 через ретранслятор в группу не входят: в конфиге Clash их нельзя назвать.
+- Пропускаются, а остальное работает: группы `relay`, `SUB-RULE`, `NOT`, `IP-ASN`, правила `SRC-` и `IN-`, `DSCP`, `UID` и `proxy-providers` с `type: file`, `dialer-proxy` или `override-expr`. На iPhone пропускаются и правила по программам, а в группы входит до 200 серверов списка.
+- Сервер по ссылке `olcrtc://` и Hysteria2 через ретранслятор в группу не входят: каждая их проверка занимала бы место в звонке. Если такой сервер пришёл из вложенного списка, он стоит только среди серверов.
 - Пока набор правил не скачан, неназванные сайты идут через сервер, а не напрямую; когда он появится, приложение подключится заново само.
 - Клиент может выбрать один сервер для всего. Тогда от правил остаётся только их цель: `DIRECT` это напрямую, `REJECT` это никуда, всё прочее идёт в туннель. Правила по программам, портам и сетям, `RULE-SET` и составные правила в этом случае не действуют, а с `MATCH,DIRECT` или без `MATCH` через туннель идёт только то, что ваши правила отправляют на сервер.
 - При `mode: global` всё идёт через группу `GLOBAL` или первую. При `mode: direct` не берётся ничего.
