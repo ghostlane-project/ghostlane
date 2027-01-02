@@ -4,6 +4,7 @@ import org.olcbox.app.data.model.ProviderRoutingPlan
 import org.olcbox.app.data.model.ProviderSets
 import org.olcbox.app.data.model.RouteStep
 import org.olcbox.app.data.model.RoutingMode
+import org.olcbox.app.net.ServerConfigs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -48,6 +49,20 @@ class ClashRoutingTest {
         assertEquals(listOf("ads.example", "2001:db8::/32"), plan.block)
         assertEquals(false, plan.onlyListed)
         assertEquals(0, plan.dropped)
+    }
+
+    @Test fun aConfigThatLeavesItsServersToOtherListsIsOneToo() {
+        val rules = "proxy-providers: {a: {type: http, url: \"https://lists.example.org/a\"}}\nrules:\n  - DOMAIN-SUFFIX,bank.example,DIRECT\n  - MATCH,A"
+        for (servers in listOf("", "proxies:\n", "proxies: ~\n", "proxies: []\n")) {
+            assertEquals(listOf("bank.example"), assertIs<SellerRouting.Plan>(clashRouting(servers + rules)).plan.direct, servers)
+            // There is no server in it all the same.
+            assertEquals(null, ServerConfigs.linksOf(servers + rules).orEmpty().firstOrNull(), servers)
+        }
+        for (other in listOf(
+            "proxies: none\n$rules",
+            "proxy-providers:\nrules:\n  - DOMAIN-SUFFIX,bank.example,DIRECT",
+            """{"outbounds":[],"proxy-providers":{"a":{}},"rules":["DOMAIN-SUFFIX,bank.example,DIRECT"]}"""
+        )) assertIs<SellerRouting.Silent>(clashRouting(other), other)
     }
 
     @Test fun setsAndWordsAreKept() {
