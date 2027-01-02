@@ -164,7 +164,10 @@ class SessionGroupsControl(
 
     /** What ran before, each with when it ended. */
     @Volatile private var ended: List<Pair<Long, GroupsSession>> = emptyList()
-    private val chosen = MutableStateFlow(if (justStarted) started.start else emptyMap())
+    private val startedWith = started.start
+
+    /** What was chosen here, by the groups' names; null where a choice was taken back. */
+    private val chosen = MutableStateFlow<Map<String, String?>>(if (justStarted) startedWith else emptyMap())
     private val taking = Mutex()
     private val byTag = started.groups.flatMap { group ->
         listOfNotNull(group.tag to group, group.twin?.let { it.tag to group })
@@ -206,7 +209,7 @@ class SessionGroupsControl(
             if (member == null && of.author == null) core.select(twin.tag, null)
             else (if (member == null) twin.author else twin.members[member])?.let { core.select(twin.tag, it) }
         }
-        chosen.update { if (member == null) it - group else it + (group to member) }
+        chosen.update { it + (group to member) }
         keep(group, member)
         return true
     }
@@ -252,17 +255,19 @@ class SessionGroupsControl(
 
     private fun states(document: String): List<GroupState>? {
         val found = document(document)?.list("groups")?.associateBy { it.text("tag") } ?: return null
+        val chosen = chosen.value
         return session.groups.map { group ->
             val state = found[group.tag]
-            // By the balancer's own tags: one outbound may stand for several names of the list.
+            // By the balancer's own tags: one outbound may stand for several names of the list, and which
+            // of them the person chose the core does not know.
             val said = state?.list("members").orEmpty().associateBy { it.text("tag") }
-            val current = state?.text("overrideTag") ?: state?.text("current")
+            val wanted = if (group.name in chosen) chosen[group.name] else startedWith[group.name]
             GroupState(
                 name = group.name,
                 kind = group.kind,
                 hidden = group.hidden,
                 icon = group.icon,
-                member = state?.text("current")?.let { tag -> group.named(tag, current) },
+                member = state?.text("current")?.let { tag -> group.named(tag, wanted) },
                 server = state?.text("outbound")?.let { session.tags[it] },
                 members = group.members.map { (name, tag) ->
                     val member = said[tag]

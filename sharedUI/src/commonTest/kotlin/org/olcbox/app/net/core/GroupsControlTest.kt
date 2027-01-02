@@ -63,6 +63,18 @@ class GroupsControlTest {
     @Test fun aChoiceOfOneOfTwoNamesWithOneOutboundKeepsItsName() = runTest {
         core.selection = """{"schemaVersion":1,"groups":[{"tag":"g0","current":"s0","overrideTag":"s0","outbound":"s0"}]}"""
         assertEquals("Berlin", control.groups().first().first().member)
+        control.choose("Main", "Twin")
+        assertEquals("Twin", control.groups().first().first().member)
+        control.choose("Main", null)
+        assertEquals("Berlin", control.groups().first().first().member)
+        // Another run of the app knows the choice the session was started with.
+        val startedWithIt = session.copy(start = mapOf("Main" to "Twin"))
+        val found = SessionGroupsControl(startedWithIt, core, keep = { _, _ -> }, justStarted = false)
+        assertEquals("Twin", found.groups().first().first().member)
+        found.choose("Main", "Berlin")
+        assertEquals("Berlin", found.groups().first().first().member)
+        found.choose("Main", null)
+        assertEquals("Berlin", found.groups().first().first().member)
         val spread = control.groups().first()[1]
         assertNull(spread.member)
         assertNull(spread.server)
