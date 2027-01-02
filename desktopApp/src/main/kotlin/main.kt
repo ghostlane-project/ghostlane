@@ -178,13 +178,18 @@ private class DesktopAppDependencies(ownsMachine: Boolean) {
     private val locationsDataSource = JvmLocationsDataSourceImpl()
     val configImporter = JvmConfigImporter()
 
-    val locationsRepository = LocationsRepositoryImpl(locationsDataSource, listGroups = DesktopProviderSets.listGroups())
+    // The log is the manager's, which is made with the lists: by the time a list is read, it is here.
+    val locationsRepository = LocationsRepositoryImpl(
+        locationsDataSource,
+        listGroups = DesktopProviderSets.listGroups(),
+        log = { vpnManager.addLog(it) }
+    )
     val updateService = AppUpdateService()
     val updateSettingsStore = JvmUpdateSettingsStore()
     val updateInstaller = JvmUpdateInstaller()
     val socksProxySettingsStore = JvmDesktopSocksProxySettingsStore()
 
-    val vpnManager = DesktopVpnManager(locationsRepository, ownsMachine = ownsMachine)
+    val vpnManager: DesktopVpnManager = DesktopVpnManager(locationsRepository, ownsMachine = ownsMachine)
 
     val homeViewModel = HomeScreenViewModel(
         vpnManager = vpnManager,

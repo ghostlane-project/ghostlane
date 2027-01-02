@@ -3,6 +3,7 @@ package org.olcbox.app.data.datasource
 import android.content.Context
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.data.sets.AndroidProviderSets
+import org.olcbox.app.vpn.service.OlcboxVpnState
 
 /**
  * The one location repository of the process.
@@ -21,7 +22,8 @@ object AndroidLocations {
         instance ?: synchronized(this) {
             instance ?: LocationsRepositoryImpl(
                 LocationsDataSourceImpl(context.applicationContext),
-                listGroups = AndroidProviderSets.listGroups(context.applicationContext)
+                listGroups = AndroidProviderSets.listGroups(context.applicationContext),
+                log = OlcboxVpnState::addLog
             )
                 .also { instance = it }
         }

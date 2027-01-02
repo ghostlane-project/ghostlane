@@ -4415,7 +4415,7 @@ class DesktopVpnManager private constructor(
         scope.launch { _notices.emit(noticeText(OlcrtcFailure.TAKEN_OVER)) }
     }
 
-    private fun addLog(message: String) {
+    fun addLog(message: String) {
         // Here and not one line earlier: the raw core output is matched for transport
         // state (see waitForCoreSocks's neighbour at the SOCKS5-listening check), and
         // a scrubbed line reaching that matcher would break reconnect silently.

@@ -15,12 +15,19 @@ import io.ktor.http.URLBuilder
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlin.io.encoding.Base64
@@ -140,7 +147,13 @@ class LocationsRepositoryImpl(
     /** The region a new install takes its starting mode from; see [platformRoutingRegion]. */
     private val routingRegion: () -> String? = ::platformRoutingRegion,
     /** Where the groups of lists are kept; with none they are not read. */
-    private val listGroups: ListGroupsKeeper? = null
+    private val listGroups: ListGroupsKeeper? = null,
+    /** Told of a list inside a list that brought nothing, which fails nothing by itself. No line has an address in it. */
+    private val log: (String) -> Unit = {},
+    /** The client of a request that goes through a proxy, by the proxy and the `ownLogin` of [createProxyHttpClient]. */
+    private val clientThrough: (SubscriptionFetchProxy, Boolean) -> HttpClient = { proxy, ownLogin ->
+        createProxyHttpClient(proxy, ownLogin = ownLogin)
+    }
 ) : LocationsRepository {
     private data class ImportSource(
         val content: String,
@@ -242,9 +255,18 @@ class LocationsRepositoryImpl(
         val answeredAtEpochMs: Long
     )
 
-    private enum class SubscriptionRequestMode {
-        Identity,
-        Compatibility
+    private sealed interface SubscriptionRequestMode {
+        /** In the app's own name, with the device's id. */
+        data object Identity : SubscriptionRequestMode
+
+        /** As a browser asks. */
+        data object Compatibility : SubscriptionRequestMode
+
+        /**
+         * For a list inside a list, as Clash asks: with [headers] and nothing else, so that an address
+         * out of somebody's config learns nothing of this device. [client] carries several at once.
+         */
+        class Nested(val headers: List<Pair<String, String>>, val client: HttpClient) : SubscriptionRequestMode
     }
 
     /**
@@ -528,6 +550,7 @@ class LocationsRepositoryImpl(
         ) ?: target.fallbackUrl?.let { spare ->
             resolveParsedImport(
                 text = spare,
+                storedAs = target.url,
                 fallbackSubscriptionInterval = target.previousInterval,
                 subscriptionProxy = subscriptionProxy,
                 onFailure = recordFailure
@@ -683,6 +706,11 @@ class LocationsRepositoryImpl(
             val reusedBySignature = previousEntries
                 .groupBy { subscriptionSignature(it.location) }
                 .mapValues { (_, entries) -> entries.toMutableList() }
+            fun reuse(entry: LocationEntry, ofSameList: Boolean): LocationEntry? {
+                val pool = reusedBySignature[subscriptionSignature(entry.location)] ?: return null
+                val at = pool.indexOfFirst { !ofSameList || it.nestedList == entry.nestedList }
+                return if (at < 0) null else pool.removeAt(at)
+            }
 
             // Which previous entry each refreshed line inherits, decided for all of them
             // first, and every inherited id taken before any new line is named. A new
@@ -690,10 +718,11 @@ class LocationsRepositoryImpl(
             // list names one origin's carriers alike): named while an inherited id was
             // still free, the new line got that very id, normalized() kept one entry per
             // id, and the new carrier vanished beside the old one.
-            val reusedEntries = refreshed.map { entry ->
-                val reusedPool = reusedBySignature[subscriptionSignature(entry.location)]
-                if (reusedPool.isNullOrEmpty()) null else reusedPool.removeAt(0)
-            }
+            //
+            // Two lists inside this one may hold one server for two accounts: each line looks
+            // among its own list's entries first, so that a selection does not change accounts.
+            val reusedEntries = refreshed.map { entry -> reuse(entry, ofSameList = true) }
+                .mapIndexed { index, reused -> reused ?: reuse(refreshed[index], ofSameList = false) }
             reusedEntries.forEach { reused -> reused?.let { usedStorageIds.add(it.storageId) } }
 
             val reassigned = refreshed.mapIndexed { index, entry ->
@@ -855,7 +884,7 @@ class LocationsRepositoryImpl(
                 location = location,
                 subscriptionUrl = current?.subscriptionUrl,
                 metadata = current?.metadata
-            ).copy(listName = current?.listName)
+            ).copy(listName = current?.listName, nestedList = current?.nestedList, nestedName = current?.nestedName)
             val locations = bundle.locations
                 .filterNot { it.storageId == entry.storageId } + entry
 
@@ -1075,8 +1104,10 @@ class LocationsRepositoryImpl(
         }
     }
 
+    /** [storedAs] is the address the store has the list under, where that is not the one in [text]. */
     private suspend fun resolveParsedImport(
         text: String,
+        storedAs: String? = null,
         fallbackSubscriptionInterval: Int? = null,
         subscriptionProxy: SubscriptionFetchProxy? = null,
         restore: Boolean = false,
@@ -1126,6 +1157,7 @@ class LocationsRepositoryImpl(
         suspend fun ask(address: String) = askList(
             address = address,
             filedAs = listed.address,
+            storedAs = storedAs ?: listed.address,
             spare = listed.spare,
             originLink = originLink,
             fallbackSubscriptionInterval = fallbackSubscriptionInterval,
@@ -1147,6 +1179,7 @@ class LocationsRepositoryImpl(
     private suspend fun askList(
         address: String,
         filedAs: String,
+        storedAs: String,
         spare: String?,
         originLink: String?,
         fallbackSubscriptionInterval: Int?,
@@ -1183,9 +1216,16 @@ class LocationsRepositoryImpl(
             }
         } ?: return null
 
-        var parsed = parseImportSource(source, fallbackSubscriptionInterval, originLink, restore)
+        suspend fun read(answer: ImportSource): ReadSource =
+            parseImportSource(answer, storedAs, subscriptionProxy, fallbackSubscriptionInterval, originLink, restore)
+
+        var read = read(source)
         var fallbackFailed = false
-        if (parsed == null && address.isHttpUrl() && source.requestMode != SubscriptionRequestMode.Compatibility) {
+        // A config that leaves its servers to other lists, none of which brought any, is the list
+        // all the same: its host has no other for a browser.
+        if (read.parsed == null && read.nestedFailure == null && address.isHttpUrl() &&
+            source.requestMode != SubscriptionRequestMode.Compatibility
+        ) {
             val fallbackSource = resolveImportSource(
                 text = address,
                 requestMode = SubscriptionRequestMode.Compatibility,
@@ -1197,15 +1237,15 @@ class LocationsRepositoryImpl(
             )?.unlessRefused()?.arranged(filedAs, spare)
             if (fallbackSource != null) {
                 source = fallbackSource
-                parsed = parseImportSource(fallbackSource, fallbackSubscriptionInterval, originLink, restore)
+                read = read(fallbackSource)
             }
         }
 
         // The host answered and there is no server in what it sent.
-        if (parsed == null && address.isHttpUrl() && !fallbackFailed) {
-            onFailure?.invoke(SubscriptionRefreshError.Empty, null)
+        if (read.parsed == null && address.isHttpUrl() && !fallbackFailed) {
+            onFailure?.invoke(read.nestedFailure?.error ?: SubscriptionRefreshError.Empty, read.nestedFailure?.status)
         }
-        return parsed?.let { Resolution.Parsed(source, it) }
+        return read.parsed?.let { Resolution.Parsed(read.source, it) }
     }
 
     /** This answer filed under [filedAs], unless it says it has moved, with the address's own [spare] kept. */
@@ -1308,36 +1348,71 @@ class LocationsRepositoryImpl(
         )
     }
 
-    private fun parseImportSource(
-        source: ImportSource,
-        fallbackSubscriptionInterval: Int? = null,
-        originLink: String? = null,
-        restore: Boolean = false
-    ): ParsedImport? {
+    /**
+     * What came of a text: [parsed] its servers, and [source] with the interval they are to be asked
+     * at. [nestedFailure] is why none came, for a config that leaves its servers to other lists.
+     */
+    private class ReadSource(
+        val source: ImportSource,
+        val parsed: ParsedImport?,
+        val nestedFailure: NestedAnswer.Silent? = null
+    )
+
+    /**
+     * Reads [answer]. A Clash config that came over https may name other lists for its servers
+     * ([NestedLists]): they are asked here, and what the store has of them under [storedAs] stands
+     * in for those that do not answer.
+     */
+    private suspend fun parseImportSource(
+        answer: ImportSource,
+        storedAs: String,
+        subscriptionProxy: SubscriptionFetchProxy?,
+        fallbackSubscriptionInterval: Int?,
+        originLink: String?,
+        restore: Boolean
+    ): ReadSource {
+        val listUrl = answer.subscriptionUrl
+        // A list that came over plain http has no say in where traffic goes nor in what else is
+        // asked, and a text that came from no address has none either.
+        val config = if (listUrl == null || !answer.secure) null else clashConfigOf(answer.content)
+        // A stranger's text: whatever it does to the reader, the list's own servers still come in.
+        val nested = if (listUrl == null || config == null) null else runCatching { NestedLists.of(config, listUrl) }.getOrNull()
+        val source = if (nested == null) answer else {
+            answer.copy(updateIntervalHours = nested.intervalHours(answer.updateIntervalHours))
+        }
         val initialSubscriptionInterval = source.updateIntervalHours
             ?: fallbackSubscriptionInterval
-            ?: source.subscriptionUrl?.let { SubscriptionMetadata.DEFAULT_UPDATE_INTERVAL_HOURS }
+            ?: listUrl?.let { SubscriptionMetadata.DEFAULT_UPDATE_INTERVAL_HOURS }
 
-        val parsed = ListReader.read(
-            source.content.normalizedImportText(),
-            source.subscriptionUrl,
-            initialSubscriptionInterval,
-            restore,
-            source.fragment
-        )?.let { found ->
-            val listUrl = source.subscriptionUrl
-            when {
+        fun listed(found: ParsedImport, inside: List<NestedServers>): ParsedImport {
+            val added = when {
                 listUrl != null -> found.asFetchedList(listUrl, initialSubscriptionInterval)
                 restore && found.mode == ImportMode.Restore -> found
                 else -> found.asAdded()
             }
-        }?.let { found ->
-            // As with its rules, a list that came over plain http has no say in where traffic goes.
-            if (listGroups == null || !source.secure) return@let found
-            val names = found.bundle.locations.mapNotNullTo(mutableSetOf()) { it.listName }
-            // A stranger's text: whatever it does to the reader, the servers still come in.
-            if (names.isEmpty()) found else found.copy(groups = runCatching { clashGroups(source.content, names) }.getOrNull())
-        } ?: return null
+            if (listGroups == null || config == null) return added
+            val names = added.bundle.locations.filter { it.canBeMember() }.mapNotNullTo(mutableSetOf()) { it.listName }
+            return if (names.isEmpty()) added else added.copy(groups = runCatching { clashGroups(config, names, inside) }.getOrNull())
+        }
+
+        val own = ListReader.read(
+            source.content.normalizedImportText(),
+            listUrl,
+            initialSubscriptionInterval,
+            restore,
+            source.fragment
+        )?.let { if (listUrl == null) it else it.ofNoListInside() }
+        // A stranger's filters over the names of up to sixteen lists: not where the screen is drawn.
+        val whole = if (nested == null || listUrl == null) null else {
+            val answers = askNestedLists(nested.requests, listUrl, subscriptionProxy)
+            val stored = getBundle().locations
+            val before = stored.filter { it.subscriptionUrl == storedAs }.ifEmpty { stored.filter { it.subscriptionUrl == listUrl } }
+            withContext(Dispatchers.Default) { nested.whole(own, answers, before) }.also { it.notes.forEach(log) }
+        }
+        val found = (if (whole == null) own else whole.parsed) ?: return ReadSource(source, null, whole?.failure)
+        val parsed = if (config == null) listed(found, emptyList()) else {
+            withContext(Dispatchers.Default) { listed(found, whole?.nested.orEmpty()) }
+        }
 
         // Stamped here rather than only on refresh.
         //
@@ -1358,26 +1433,71 @@ class LocationsRepositoryImpl(
         // refreshed, so the next due check asked its host again at once: two
         // requests for every list added from a plain file.
         val stampFetch = source.profile == null && source.subscriptionUrl != null
-        if (!stampProfile && !stampOrigin && !stampFetch) return parsed
+        if (!stampProfile && !stampOrigin && !stampFetch) return ReadSource(source, parsed)
         val stampedAt = nowEpochMs()
-        return parsed.copy(
-            bundle = parsed.bundle.copy(
-                locations = parsed.bundle.locations.map { entry ->
-                    entry.copy(
-                        metadata = when {
-                            stampProfile -> entry.metadata.withSubscriptionProfile(source.profile, stampedAt)
-                            stampFetch -> entry.metadata.withFetchedAt(stampedAt)
-                            else -> entry.metadata
-                        },
-                        subscriptionOriginLink = if (stampOrigin) {
-                            originLink
-                        } else {
-                            entry.subscriptionOriginLink
-                        }
-                    )
+        val stamped = parsed.bundle.locations.map { entry ->
+            entry.copy(
+                metadata = when {
+                    stampProfile -> entry.metadata.withSubscriptionProfile(source.profile, stampedAt)
+                    stampFetch -> entry.metadata.withFetchedAt(stampedAt)
+                    else -> entry.metadata
+                },
+                subscriptionOriginLink = if (stampOrigin) {
+                    originLink
+                } else {
+                    entry.subscriptionOriginLink
                 }
             )
+        }
+        return ReadSource(source, parsed.copy(bundle = parsed.bundle.copy(locations = stamped)))
+    }
+
+    /** Which list inside a list a server came in is for the app to say, and not for the text. */
+    private fun ParsedImport.ofNoListInside(): ParsedImport =
+        copy(bundle = bundle.copy(locations = bundle.locations.map { it.copy(nestedList = null, nestedName = null) }))
+
+    /** Asks for the lists inside a list, side by side: the whole takes little longer than its slowest. */
+    private suspend fun askNestedLists(
+        requests: List<NestedRequest>,
+        listUrl: String,
+        subscriptionProxy: SubscriptionFetchProxy?
+    ): Map<NestedRequest, NestedAnswer> {
+        if (requests.isEmpty()) return emptyMap()
+        // Through a proxy a client of their own, which logs in by itself: by the one login a JVM
+        // has for all its requests they would go one after another.
+        val through = subscriptionProxy?.let { clientThrough(it, true) }
+        val atOnce = Semaphore(NestedLists.AT_ONCE)
+        return try {
+            coroutineScope {
+                requests.map { request ->
+                    async { atOnce.withPermit { request to askNestedList(request, listUrl, through ?: httpClient) } }
+                }.awaitAll().toMap()
+            }
+        } finally {
+            through?.close()
+        }
+    }
+
+    private suspend fun askNestedList(request: NestedRequest, listUrl: String, client: HttpClient): NestedAnswer {
+        var failure = NestedAnswer.Silent(SubscriptionRefreshError.Empty)
+        val answer = resolveImportSource(
+            text = request.url,
+            requestMode = SubscriptionRequestMode.Nested(request.headers, client),
+            subscriptionProxy = null,
+            onFailure = { error, status -> failure = NestedAnswer.Silent(error, status) }
         )
+        val refusal = answer?.profile?.deviceRefusal
+        return when {
+            answer == null -> failure
+            // The request named no device, so a refusal of its device says nothing of this one: the
+            // list is as good as silent. One that is closed is closed for everybody.
+            refusal != null && refusal in DEVICE_REFUSALS ->
+                NestedAnswer.Silent(SubscriptionRefreshError.DeviceRefused("", refusal))
+            refusal != null -> NestedAnswer.Closed(refusal)
+            !answer.secure -> NestedAnswer.Silent(SubscriptionRefreshError.Unreachable)
+            // Read at once: of sixteen texts, each as large as a list may be, only its servers are held.
+            else -> NestedAnswer.Came(withContext(Dispatchers.Default) { NestedLists.read(answer.content, listUrl, answer.fragment) })
+        }
     }
 
     /**
@@ -1416,6 +1536,8 @@ class LocationsRepositoryImpl(
                 storageId = used.take("imported_${entry.location.storageSlug()}"),
                 subscriptionUrl = null,
                 subscriptionOriginLink = null,
+                nestedList = null,
+                nestedName = null,
                 metadata = entry.metadata?.copy(subscription = null)
             )
         }
@@ -1511,7 +1633,8 @@ class LocationsRepositoryImpl(
             // from its very first fetch (see subscriptionProfile).
             subscriptionUrl = profile?.movedTo ?: text.trim(),
             updateIntervalHours = updateIntervalHours(value),
-            profile = if (downloaded.secure) profile.withRoutingOf(content) else profile,
+            // Of a list inside a list only the servers are taken.
+            profile = if (downloaded.secure && requestMode !is SubscriptionRequestMode.Nested) profile.withRoutingOf(content) else profile,
             fragment = listFragment(value),
             requestMode = requestMode,
             secure = downloaded.secure
@@ -1542,10 +1665,10 @@ class LocationsRepositoryImpl(
         // Beside the id, the device it is, as Happ names its own: a provider
         // that holds a list to a number of devices shows these on each one.
         val device = if (names) describeDevice() else null
-        val client = if (subscriptionProxy == null) {
-            httpClient
-        } else {
-            createProxyHttpClient(subscriptionProxy)
+        val client = when {
+            requestMode is SubscriptionRequestMode.Nested -> requestMode.client
+            subscriptionProxy == null -> httpClient
+            else -> clientThrough(subscriptionProxy, false)
         }
 
         return try {
@@ -1553,6 +1676,10 @@ class LocationsRepositoryImpl(
                 val fetched = runCatching {
                     client.prepareGet(url) {
                         headers {
+                            if (requestMode is SubscriptionRequestMode.Nested) {
+                                requestMode.headers.forEach { (name, value) -> append(name, value) }
+                                return@headers
+                            }
                             append(
                                 HttpHeaders.Accept,
                                 "text/plain, text/markdown, application/octet-stream, */*"
@@ -2040,6 +2167,8 @@ class LocationsRepositoryImpl(
     }
 
     private companion object {
+        /** What a host says of one device, and not of its list. */
+        val DEVICE_REFUSALS = setOf(DeviceRefusal.LimitReached, DeviceRefusal.NotSupported, DeviceRefusal.Blocked)
         const val OLCRTC_URI_PREFIX = "olcrtc://"
         const val VLESS_URI_PREFIX = "vless://"
         val HY2_URI_PREFIXES = listOf("hysteria2://", "hy2://")

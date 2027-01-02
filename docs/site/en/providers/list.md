@@ -91,12 +91,26 @@ What is taken and what is left out is [below](#what-is-taken-from-a-whole-config
 
 ## What is taken from a whole config
 
-The servers are taken out of a whole config, under the names the config gives them: `name` in Clash, `tag` in Xray and sing-box, or `remarks` where the config holds one server or its tags say nothing (`proxy`, `proxy-1`). The DNS, the inbounds and the routing of the other app are its own, and are not used. A customer can also paste the text of such a config or open it as a file; it is then added once, does not refresh, and the rules of a Clash config are not taken.
+The servers are taken out of a whole config, under the names the config gives them: `name` in Clash, `tag` in Xray and sing-box, or `remarks` where the config holds one server or its tags say nothing (`proxy`, `proxy-1`). The DNS, the inbounds and the routing of the other app are its own, and are not used. A customer can also paste the text of such a config or open it as a file; it is then added once, does not refresh, and neither the rules of a Clash config nor the lists inside it are taken.
 
 - A config that holds several servers is a group of the other app's. Its servers are listed one by one, without those the list also names on their own.
 - VLESS, VMess, Trojan, Shadowsocks, Hysteria2, TUIC, AnyTLS, WireGuard and MASQUE servers are taken; AmneziaWG's values come from a Clash config (`amnezia-wg-option`) or an Xray one (`amnezia`). sing-box's WireGuard endpoints are read too. SOCKS and HTTP entries are left out; a SOCKS5 proxy can be sent as a `socks5://` link.
 - A server is left out when a link could not say what it needs: a chain through another server, mKCP, QUIC as a transport, a Shadowsocks plugin, ECH.
 - The rest comes with the server: `extra` of XHTTP, a header disguise, the mode of gRPC, a certificate pin (`pinnedPeerCertSha256`, Clash's `fingerprint`) and `skip-cert-verify`. An outbound that only cuts the first packet (`freedom` with `fragment`, named in `dialerProxy`) becomes the server's own [`fragment`](links.md#the-first-packet-in-pieces).
 - VLESS encryption is read from an Xray config and from a Clash one, as it is from a [link](../guide/protocols.md).
-- Of a Clash config the servers under `proxies` are read, anchors and merges (`<<`) included. Servers a `proxy-providers` entry points to are a list of their own: add its address.
+- Of a Clash config the servers under `proxies` are read, anchors and merges (`<<`) included, and behind them those of the [lists inside it](#lists-inside-a-clash-config).
 - The `proxy-groups`, `rules` and `rule-providers` of a Clash config fetched over `https://` send each site through the server of its group: [Rules of a Clash config](routing.md#rules-of-a-clash-config).
+
+## Lists inside a Clash config
+
+A Clash config fetched over `https://` may leave its servers to other lists, by `proxy-providers`. The app asks each `http` one at its own `https://` address and reads an `inline` one from the config. Their servers stand in the same list, behind the config's own, and come, stay and go with it.
+
+- A list inside may be a Clash config or links, plain or in base64. Only its servers are taken: not its groups, its rules, its title and plan, nor the lists it names itself.
+- The config's groups take these servers by `use`, `include-all` and `include-all-providers`, in the order Mihomo gives them. A list's `filter`, `exclude-filter` and `exclude-type` look at the names it came with, and a group's at the names `override` made of them.
+- An address that does not answer keeps the servers it brought last, and the rest is refreshed. The app's log names such a list as the config does, and never its address. A list its provider closes with `sub-closed` loses its servers.
+- A group all of whose servers are in a list that has not answered yet lets nothing through until it does. Its sites do not go past the VPN meanwhile, nor through another group.
+- Of two servers with one name the later gets its list's name behind it: `Germany (Work)`.
+- The whole is refreshed as often as the shortest `interval` asks, and at most once an hour.
+- The request names Clash and not the device: `User-Agent: clash.meta/…`, or what the list's `header` or the config's `global-ua` says. Of `header` the app also sends `Authorization`, `Accept` and the names that begin with `X-`. No device id goes out, so a panel that counts devices refuses the request: add its list by itself.
+- Left out and counted: `type: file`, an address at plain `http://`, `dialer-proxy`, `override-expr`, what is over 16 lists, and what is over 2,000 servers in all.
+- The `ghostlane` command for Linux and routers takes only the servers under `proxies`.

@@ -51,7 +51,10 @@ object ServerConfigs {
     private fun isConfig(config: JsonObject): Boolean =
         config["outbounds"] is JsonArray || config.objects("endpoints").any { it.text("type").lowercase() == "wireguard" }
 
-    private val ROUTING_KEYS = listOf("proxies", "mode", "rules", "proxy-groups", "geox-url")
+    private val ROUTING_KEYS = listOf("proxies", "proxy-providers", "mode", "rules", "proxy-groups", "geox-url")
+
+    /** What a Clash config has its servers in: its own, or the lists it names for them. */
+    private val CLASH_SERVERS = setOf("proxies", "proxy-providers")
 
     /** The parts [keys] of a Clash config that say where traffic goes, or null when [text] is no such config. */
     internal fun clashConfig(text: String, keys: List<String> = ROUTING_KEYS): JsonObject? {
@@ -59,9 +62,12 @@ object ServerConfigs {
         val config = if (body.startsWith("{")) {
             runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return null
         } else {
-            YamlTree.entries(body, "proxies", keys) ?: return null
+            YamlTree.entries(body, CLASH_SERVERS, keys) ?: return null
         }
-        return config.takeIf { it["proxies"] is JsonArray && it["outbounds"] == null }
+        val own = config["proxies"]
+        // One that leaves its servers to other lists may have no `proxies`, or nothing behind the word.
+        val isOne = own is JsonArray || (own == null || own is JsonNull) && config["proxy-providers"] is JsonObject
+        return config.takeIf { isOne && it["outbounds"] == null }
     }
 
     /**

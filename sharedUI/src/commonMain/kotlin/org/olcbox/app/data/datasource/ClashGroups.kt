@@ -32,15 +32,25 @@ import org.olcbox.app.net.ServerConfigs
  * deciding. What the app has no form for is counted ([ListGroups.leftOut]).
  */
 internal fun clashGroups(text: String, servers: Set<String>): ListGroups? =
-    readClashGroups(text, servers)?.takeUnless { it.rules.isEmpty() || it.leadsNowhere() || it.isPlainChoice(servers) }
+    clashConfigOf(text)?.let { clashGroups(it, servers) }
+
+/** [clashGroups] of a config that is read ([clashConfigOf]), with what came of the lists it names ([nested]). */
+internal fun clashGroups(config: JsonObject, servers: Set<String>, nested: List<NestedServers> = emptyList()): ListGroups? =
+    readClashGroups(config, servers, nested)
+        ?.takeUnless { it.rules.isEmpty() || it.leadsNowhere() || it.isPlainChoice(servers) }
 
 /** [clashGroups] before it drops what adds nothing, for a look at what a config comes out as. */
-internal fun readClashGroups(text: String, servers: Set<String>): ListGroups? {
-    val config = ServerConfigs.clashConfig(text.normalizedImportText(), KEYS) ?: return null
+internal fun readClashGroups(text: String, servers: Set<String>): ListGroups? =
+    clashConfigOf(text)?.let { readClashGroups(it, servers) }
+
+private fun readClashGroups(config: JsonObject, servers: Set<String>, nested: List<NestedServers> = emptyList()): ListGroups? {
     val mode = config.word("mode").lowercase()
     if (mode == "direct") return null
-    return GroupsReading(config, servers).read(global = mode == "global")
+    return GroupsReading(config, servers, nested).read(global = mode == "global")
 }
+
+/** Of the Clash config [text] is, the parts its groups and its nested lists are read from; null for anything else. */
+internal fun clashConfigOf(text: String): JsonObject? = ServerConfigs.clashConfig(text.normalizedImportText(), KEYS)
 
 /** What was read of a classical set's lines, and how many of them no rule can be made of. */
 internal class ClassicalRules(val rules: List<GroupRule>, val leftOut: Int)
@@ -49,7 +59,9 @@ internal class ClassicalRules(val rules: List<GroupRule>, val leftOut: Int)
 internal fun classicalRules(lines: List<String>): ClassicalRules =
     GroupsReading(JsonObject(emptyMap()), emptySet()).setRules(lines)
 
-private val KEYS = listOf("proxies", "proxy-groups", "proxy-providers", "rule-providers", "rules", "mode", "geox-url")
+private val KEYS = listOf(
+    "proxies", "proxy-groups", "proxy-providers", "rule-providers", "rules", "mode", "geox-url", "global-ua"
+)
 
 /** No group, no rule and not the rest can lead to a server of the list: by its rules it could not connect. */
 private fun ListGroups.leadsNowhere(): Boolean =
@@ -74,19 +86,29 @@ private typealias All = List<Atom>
 /** A group of the config, as it is written. */
 private class RawGroup(val name: String, val kind: GroupKind, val body: JsonObject)
 
-private class FiltersSpent : RuntimeException()
+/** A member as Clash would list it: by its [name] there, and with the [server] where a nested list brought it. */
+private class Member(val name: String, val server: NestedServer? = null) {
+    /** What the app knows it by: two lists' servers may have one name in Clash, and have two here. */
+    val key: String get() = server?.name ?: name
+}
 
 /** What a group's name stands for once it is read. */
 private sealed interface Read {
-    class Built(val group: ServerGroup, val depth: Int) : Read
+    /** One that [waits] starts on nothing: its servers are of a nested list that has not come. */
+    class Built(val group: ServerGroup, val depth: Int, val waits: Boolean) : Read
     /** Its rules go on to the next rule, as `PASS` does. */
     data object Passes : Read
     /** Nothing of it can be dialled, or it is not a group the app builds. */
     data object Dropped : Read
 }
 
-private class GroupsReading(private val config: JsonObject, private val servers: Set<String>) {
+private class GroupsReading(
+    private val config: JsonObject,
+    private val servers: Set<String>,
+    nested: List<NestedServers> = emptyList()
+) {
     private val leftOut = LinkedHashMap<String, Int>()
+    private val patterns = NamePatterns()
 
     /** The config's own proxies by name, with their types; the first of a name counts. */
     private val proxies: Map<String, String> = LinkedHashMap<String, String>().also { all ->
@@ -96,7 +118,12 @@ private class GroupsReading(private val config: JsonObject, private val servers:
             if (name.isNotEmpty() && name !in all) all[name] = body.word("type").lowercase()
         }
     }
-    private val hasProviders = (config["proxy-providers"] as? JsonObject)?.isNotEmpty() == true
+
+    /** What came of the nested lists, by the names groups `use`. */
+    private val nested: Map<String, NestedServers> = nested.associateBy { it.list }
+
+    /** Every nested list of the config, in the order `include-all` takes them. */
+    private val lists: List<String> = (config["proxy-providers"] as? JsonObject)?.keys.orEmpty().sorted()
 
     private val raw = LinkedHashMap<String, RawGroup>()
     /** Names a group has that is not built: what goes there is left out, and is no server. */
@@ -192,40 +219,42 @@ private class GroupsReading(private val config: JsonObject, private val servers:
         val written = writtenMembers(group) ?: return Read.Dropped
         val default = group.body.word("default-selected")
         // What an untouched `select` starts on; where that passes, its rules pass.
-        val start = if (default in written) default else written.firstOrNull()
+        val start = written.firstOrNull { it.name == default } ?: written.firstOrNull()
         var passes = false
         // A member that was to lead somewhere and is not taken.
         var lost = false
         val taken = LinkedHashMap<String, GroupTarget>()
         var depth = 1
         for (member in written) {
-            if (member in taken) continue
+            val name = member.name
+            if (member.key in taken) continue
             var target: GroupTarget? = null
             when {
-                member in raw -> if (member in reading) {
+                member.server != null -> target = GroupTarget.Server(member.key)
+                name in raw -> if (name in reading) {
                     leave("cycle")
                 } else {
-                    when (val inner = resolve(member)) {
+                    when (val inner = resolve(name)) {
                         is Read.Built -> if (inner.depth >= ListGroupsLimits.GROUP_DEPTH) {
                             leave("limit")
                         } else {
-                            target = GroupTarget.Group(member)
+                            target = GroupTarget.Group(name)
                             depth = maxOf(depth, inner.depth + 1)
                         }
                         Read.Passes -> passes = passes || member == start
                         Read.Dropped -> Unit
                     }
                 }
-                member in unbuilt -> Unit
-                member in servers -> target = GroupTarget.Server(member)
-                isPass(member) -> passes = passes || member == start
+                name in unbuilt -> Unit
+                name in servers -> target = GroupTarget.Server(name)
+                isPass(name) -> passes = passes || member == start
                 else -> {
-                    target = builtIn(member)
+                    target = builtIn(name)
                     if (target == null) leave("member")
                 }
             }
             if (target == null) {
-                if (!isPass(member)) lost = true
+                if (!isPass(name)) lost = true
                 continue
             }
             if (members >= ListGroupsLimits.ALL_MEMBERS || taken.size >= ListGroupsLimits.MEMBERS) {
@@ -234,31 +263,42 @@ private class GroupsReading(private val config: JsonObject, private val servers:
                 continue
             }
             members++
-            taken[member] = target
+            taken[member.key] = target
         }
         if (passes && group.kind == GroupKind.SELECT) return Read.Passes
+        val leads = taken.values.any(::leads)
+        // Its servers are of a nested list that has not come yet. Sent on to the next rule, its sites would
+        // go past the tunnel or to another country's server: until they are here it lets nothing through.
+        // DIRECT stays for who chose it, and as the start only where the list's author starts on it.
+        val waits = !leads && lacksAList(group, written)
+        val held = when {
+            !waits -> taken
+            group.kind == GroupKind.SELECT -> mapOf<String, GroupTarget>(NOWHERE.name to NOWHERE) + taken
+            else -> mapOf(NOWHERE.name to NOWHERE)
+        }
         // Nothing but DIRECT and REJECT left of a group that had more would send its sites past the
         // tunnel: dropped, as one with no member is.
-        if (taken.isEmpty() || lost && taken.values.none(::leads)) {
+        if (held.isEmpty() || lost && !leads && !waits) {
             leave("group")
             return Read.Dropped
         }
-        val meant = default.takeIf { group.kind == GroupKind.SELECT && it in written } ?: written.first()
-        val first = meant.takeIf { it in taken }
-            ?: taken.entries.firstOrNull { leads(it.value) }?.key
-            ?: taken.keys.first()
+        val meant = (if (group.kind == GroupKind.SELECT) start else written.firstOrNull())?.key
+        val first = meant?.takeIf { it in held && !(leads && waits(held.getValue(it))) }
+            ?: held.entries.firstOrNull { leads(it.value) }?.key
+            ?: held.keys.first()
         val icon = group.body.word("icon")
         return Read.Built(
             ServerGroup(
                 name = group.name,
                 kind = group.kind,
-                members = taken.values.toList(),
+                members = held.values.toList(),
                 first = first,
                 check = checkOf(group.body),
                 hidden = group.body.word("hidden").lowercase() == "true",
                 icon = icon.takeIf(::isHttps)
             ),
-            depth
+            depth,
+            waits = first !in taken || waits(held.getValue(first))
         )
     }
 
@@ -267,6 +307,16 @@ private class GroupsReading(private val config: JsonObject, private val servers:
         is GroupTarget.Server -> true
         is GroupTarget.Group -> (read[target.name] as? Read.Built)?.group?.members?.any(::leads) == true
         is GroupTarget.Direct, is GroupTarget.Block -> false
+    }
+
+    private fun waits(target: GroupTarget): Boolean =
+        target is GroupTarget.Group && (read[target.name] as? Read.Built)?.waits == true
+
+    /** Whether [group] is without the servers of a list that may bring them yet, and has no word of its own for that. */
+    private fun lacksAList(group: RawGroup, written: List<Member>): Boolean {
+        val fallback = group.body.word("empty-fallback")
+        if (fallback.isNotEmpty() && written.singleOrNull()?.name == fallback) return false
+        return listsOf(group.body).any { nested[it]?.waits == true }
     }
 
     /** A proxy of the config that sends straight out or nowhere, or one of Clash's own names for that. */
@@ -285,78 +335,79 @@ private class GroupsReading(private val config: JsonObject, private val servers:
         proxies[name] == "pass" || name !in proxies && (name == "PASS" || name == "PASS-RULE")
 
     /**
-     * The names Clash would put into the group, in its order: those listed, those
-     * `include-all` adds, less what the group excludes. Null for a filter that
-     * cannot be run here: the wrong servers are worse than no group.
+     * The members Clash would put into the group, in its order: those listed, those
+     * `include-all` adds, those of the nested lists it uses, less what the group
+     * excludes. Null for a filter that cannot be run here: the wrong servers are
+     * worse than no group.
      */
-    private fun writtenMembers(group: RawGroup): List<String>? = try {
+    private fun writtenMembers(group: RawGroup): List<Member>? = try {
         filtered(group)
     } catch (_: FiltersSpent) {
         leave("filter")
         null
     }
 
-    private fun filtered(group: RawGroup): List<String>? {
+    private fun filtered(group: RawGroup): List<Member>? {
         val body = group.body
-        val all = body.flag("include-all")
-        val listed = body.names("proxies").toMutableList()
-        val filter = patterns(body.word("filter")) ?: return null.also { leave("filter") }
-        val excluded = patterns(body.word("exclude-filter")) ?: return null.also { leave("filter") }
-        val provided = body.names("use").isNotEmpty() || all || body.flag("include-all-providers")
-        if (provided && (hasProviders || body.names("use").isNotEmpty())) leave("proxy-providers")
-        if (all || body.flag("include-all-proxies")) {
+        val filter = patterns.of(body.word("filter")) ?: return null.also { leave("filter") }
+        val excluded = patterns.of(body.word("exclude-filter")) ?: return null.also { leave("filter") }
+        val own = body.names("proxies").toMutableList()
+        if (body.flag("include-all") || body.flag("include-all-proxies")) {
             val sorted = proxies.keys.sorted()
-            if (filter.isEmpty()) {
-                listed += sorted
-            } else {
-                for (name in sorted) if (filter.any { it.finds(name) }) listed += name
-            }
+            own += if (filter.isEmpty()) sorted else sorted.filter { name -> filter.any { it.finds(name) } }
+        }
+        val used = listsOf(body)
+        if (used.any { nested[it]?.servers.isNullOrEmpty() }) leave("proxy-providers")
+        // What the group lists itself its filter leaves alone; each nested list is filtered by itself.
+        var listed = own.map { Member(it) }
+        for (list in used) {
+            val brought = nested[list]?.servers.orEmpty().map { Member(it.there, it) }
+            listed = listed + if (filter.isEmpty()) brought else byPattern(filter, brought).first
+        }
+        // Several patterns are an order too, and over more than one source it is made again for the whole.
+        if (filter.size > 1 && used.size + (if (own.isEmpty()) 0 else 1) > 1) {
+            listed = byPattern(filter, listed).let { (found, rest) -> found + rest }
         }
         val types = body.word("exclude-type").split('|').map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
-        val kept = listed.filter { name ->
-            excluded.none { it.finds(name) } && (types.isEmpty() || typeOf(name) !in types)
+        val kept = listed.filter { member ->
+            excluded.none { it.finds(member.name) } && (types.isEmpty() || typeOf(member) !in types)
         }
         if (kept.isNotEmpty()) return kept
         // Clash's `COMPATIBLE`, where none is named, would send the group's sites straight out: dropped instead.
-        return listOf(body.word("empty-fallback")).filter { it.isNotEmpty() && it != "COMPATIBLE" }
+        return listOf(body.word("empty-fallback")).filter { it.isNotEmpty() && it != "COMPATIBLE" }.map { Member(it) }
     }
 
-    // Anywhere in the name, as Clash looks; not `matches`, which Kotlin has for the whole of it.
-    private fun Regex.finds(name: String): Boolean =
-        name.length <= ListGroupsLimits.NAME && containsMatchIn(Counted(name))
+    /** The nested lists a group takes servers from, in Clash's order: as it names them, or all by their names. */
+    private fun listsOf(body: JsonObject): List<String> =
+        if (body.flag("include-all") || body.flag("include-all-providers")) lists else body.names("use")
 
-    /** What the filters of one list may still read: a stranger's patterns do not run for ever. */
-    private var reads = ListGroupsLimits.FILTER_READS
-
-    private inner class Counted(private val text: String) : CharSequence {
-        override val length: Int get() = text.length
-        override fun get(index: Int): Char {
-            if (--reads < 0) throw FiltersSpent()
-            return text[index]
+    /** Those of [members] a pattern of [filter] finds, in the order of the patterns, and the others. */
+    private fun byPattern(filter: List<NamePattern>, members: List<Member>): Pair<List<Member>, List<Member>> {
+        var left = members
+        val found = filter.flatMap { pattern ->
+            val (now, later) = left.partition { pattern.finds(it.name) }
+            left = later
+            now
         }
-
-        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.subSequence(startIndex, endIndex)
-        override fun toString(): String = text
+        return found to left
     }
 
-    /** A `filter`'s patterns, several separated by a backtick; null when one cannot be run. */
-    private fun patterns(written: String): List<Regex>? {
-        if (written.isEmpty()) return emptyList()
-        if (written.length > ListGroupsLimits.PATTERN || reads < 0) return null
-        val parts = written.split('`').filter { it.isNotEmpty() }
-        if (parts.any { !cheapToRun(it) }) return null
-        return parts.map { runCatching { Regex(it) }.getOrNull() ?: return null }
-    }
+    private fun NamePattern.finds(name: String): Boolean = patterns.finds(this, name)
 
     /** The type Clash's `exclude-type` would name. */
-    private fun typeOf(name: String): String = when (val type = raw[name]?.body?.word("type")?.lowercase() ?: proxies[name]) {
+    private fun typeOf(member: Member): String {
+        val name = member.name
+        val type = member.server?.type ?: raw[name]?.body?.word("type")?.lowercase() ?: proxies[name]
+        return if (type == null) builtInType(name) else adapterType(type)
+    }
+
+    private fun adapterType(type: String): String = when (type) {
         "ss" -> "shadowsocks"
         "ssr" -> "shadowsocksr"
         "socks" -> "socks5"
         "select" -> "selector"
         "url-test" -> "urltest"
         "load-balance" -> "loadbalance"
-        null -> builtInType(name)
         else -> type
     }
 
@@ -367,9 +418,13 @@ private class GroupsReading(private val config: JsonObject, private val servers:
     }
 
     private fun checkOf(body: JsonObject): GroupCheck {
-        val url = body.word("url")
-        val interval = body.word("interval").toIntOrNull()?.takeIf { it > 0 } ?: GroupCheck().interval
-        val timeout = body.word("timeout").toIntOrNull()?.takeIf { it > 0 } ?: GroupCheck().timeout
+        // What the group does not say of its check, the lists it uses say of theirs (`health-check`).
+        val checks = listsOf(body).mapNotNull { nested[it]?.check }
+        fun number(key: String, of: List<JsonObject>): Int? =
+            (listOf(body) + of).firstNotNullOfOrNull { said -> said.word(key).toIntOrNull()?.takeIf { it > 0 } }
+        val url = body.word("url").ifEmpty { checks.firstNotNullOfOrNull { it.word("url").ifEmpty { null } }.orEmpty() }
+        val interval = number("interval", checks.filter { it.flag("enable") }) ?: GroupCheck().interval
+        val timeout = number("timeout", checks) ?: GroupCheck().timeout
         val status = body.word("expected-status").replace(",", "/").replace(" ", "")
         return GroupCheck(
             url = url.takeIf { isHttps(it) || isHttp(it) } ?: GroupCheck.DEFAULT_URL,
@@ -620,6 +675,15 @@ private class GroupsReading(private val config: JsonObject, private val servers:
 // Values
 
 private val BUILT_INS = setOf("DIRECT", "REJECT", "REJECT-DROP", "PASS", "PASS-RULE", "COMPATIBLE")
+
+/** What a group that waits for its servers sends to. */
+private val NOWHERE = GroupTarget.Block()
+
+/** The names the rules and groups of [config] go by, which no server of a nested list may take. */
+internal fun namesOf(config: JsonObject): Set<String> = BUILT_INS + "GLOBAL" +
+    listOf("proxies", "proxy-groups").flatMap { key ->
+        (config[key] as? JsonArray).orEmpty().mapNotNull { item -> (item as? JsonObject)?.word("name")?.takeIf { it.isNotEmpty() } }
+    }
 
 private val KNOWN_TYPES = setOf(
     "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-REGEX", "DOMAIN-WILDCARD", "GEOSITE", "GEOIP", "SRC-GEOIP",
@@ -888,100 +952,6 @@ private class CorePattern(private val text: String) {
 
 /** What a pattern may unfold to: `\\w{100}` or so. Far more than a name asks for, far less than the core's bound. */
 private const val PATTERN_SIZE = 500
-
-/**
- * Whether a filter cannot be made to run for ever: no repeated group but the
- * idiom for "all but these", few unbounded repetitions and few optional parts.
- */
-private fun cheapToRun(written: String): Boolean {
-    val pattern = withoutAllBut(written)
-    var escape = false
-    var inClass = false
-    var closed = false
-    var unbounded = 0
-    var optional = 0
-    var before = ' '
-    for ((at, c) in pattern.withIndex()) {
-        if (escape) {
-            escape = false
-            closed = false
-            before = 'a'
-            continue
-        }
-        if (closed && !inClass && (c == '*' || c == '+' || c == '{')) return false
-        closed = !inClass && c == ')'
-        when (c) {
-            '\\' -> escape = true
-            '[' -> inClass = true
-            ']' -> inClass = false
-            '*', '+' -> if (!inClass) unbounded++
-            // `{2,}` and `{0,99}` are repetitions too: of as many ways as their ends are apart.
-            '{' -> if (!inClass && repeats(pattern, at)) unbounded++
-            // After `(` it opens a special group, after a repetition it makes it lazy: neither is optional.
-            '?' -> if (!inClass && before !in "(*+?}") optional++
-        }
-        before = c
-    }
-    return unbounded <= ListGroupsLimits.FILTER_REPEATS && optional <= ListGroupsLimits.FILTER_OPTIONALS
-}
-
-private val TIMES = Regex("\\{([0-9]{1,4}),([0-9]{0,4})\\}")
-
-/** Whether the `{` at [at] of [pattern] may take more than one number of times. */
-private fun repeats(pattern: String, at: Int): Boolean {
-    val times = TIMES.matchAt(pattern, at) ?: return false
-    val (from, to) = times.destructured
-    return to.isEmpty() || to.toInt() != from.toInt()
-}
-
-/**
- * [pattern] with every `((?!A|B).)*`, as public lists write "all but these",
- * written as `.*`: a look-ahead that cannot repeat and one character walk a
- * name in a straight line. Any other repeated group is left as it is, and refused.
- */
-private fun withoutAllBut(pattern: String): String {
-    val out = StringBuilder()
-    var at = 0
-    while (at < pattern.length) {
-        val end = allButEnd(pattern, at)
-        if (end != null) {
-            out.append(".*")
-            at = end
-        } else {
-            // An escaped bracket opens nothing.
-            if (pattern[at] == '\\' && at + 1 < pattern.length) out.append(pattern[at++])
-            out.append(pattern[at++])
-        }
-    }
-    return out.toString()
-}
-
-/** Where the idiom that starts at [from] ends, its repetition included, or null when none starts there. */
-private fun allButEnd(pattern: String, from: Int): Int? {
-    val head = ALL_BUT.firstOrNull { pattern.startsWith(it, from) } ?: return null
-    var at = from + head.length
-    var depth = 0
-    var inClass = false
-    while (at < pattern.length) {
-        when (val c = pattern[at]) {
-            '\\' -> at++
-            '[' -> inClass = true
-            ']' -> inClass = false
-            '(' -> if (!inClass) depth++
-            ')' -> if (!inClass) {
-                if (depth == 0) break
-                depth--
-            }
-            '*', '+', '{' -> if (!inClass) return null
-        }
-        at++
-    }
-    if (!pattern.startsWith(").)", at)) return null
-    val repeat = pattern.getOrNull(at + 3)
-    return if (repeat == '*' || repeat == '+') at + 4 else null
-}
-
-private val ALL_BUT = listOf("((?!", "(?:(?!")
 
 /** The parts of `((a),(b))`, brackets inside them kept; null when it is not so written. */
 private fun bracketed(value: String): List<String>? {

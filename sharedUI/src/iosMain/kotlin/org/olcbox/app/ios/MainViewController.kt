@@ -257,7 +257,12 @@ private class IosAppDependencies(
     setsBridge: IosSetsBridge
 ) {
     private val locationsDataSource = IosLocationsDataSourceImpl()
-    val locationsRepository = LocationsRepositoryImpl(locationsDataSource, listGroups = IosProviderSets.listGroups())
+    // The log is the manager's, which is made with the lists: by the time a list is read, it is here.
+    val locationsRepository = LocationsRepositoryImpl(
+        locationsDataSource,
+        listGroups = IosProviderSets.listGroups(),
+        log = { vpnManager.addLog(it) }
+    )
     private val providerSets = IosProviderSets.keeper()
     private val listSets = IosProviderSets.listSets { request ->
         suspendCancellableCoroutine { continuation ->
@@ -271,7 +276,7 @@ private class IosAppDependencies(
             )
         }
     }
-    val vpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge, lineProbeBridge, providerSets, listSets)
+    val vpnManager: IosVpnManager = IosVpnManager(locationsRepository, olcRtcBridge, packetTunnelBridge, lineProbeBridge, providerSets, listSets)
     // No AppUpdateService here on purpose — see the comment in IosApp.
     val homeViewModel = HomeScreenViewModel(
         vpnManager = vpnManager,
