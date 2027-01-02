@@ -41,7 +41,7 @@ The last row is for all that the card does not name. It goes through the server 
 
 Another server of the same country takes over. When none of them answers, the card says **no answer, waiting**, and the service waits. The app never changes the country without you, and never sends the service past the VPN.
 
-If a country is gone from your lists, its services do not open until you choose again.
+If a country is gone from your lists, its services do not open until you choose again. Everything else is not stopped: with its country gone it goes through the server you picked, and its row says so.
 
 ## What goes where
 
@@ -49,7 +49,7 @@ The page shows the sites your apps open now: the country each went through, how 
 
 ![What goes where: each site with its icon, its country and the service it belongs to](../../pictures/services-flows-en-dark.webp) ![What goes where: each site with its icon, its country and the service it belongs to](../../pictures/services-flows-en-light.webp)
 
-What decides, in this order: your local network goes directly, then the sites you typed, then **Your rules** from the settings, then the services, then the mode of the settings, and last everything else.
+What decides, in this order: your local network goes directly, then the sites you typed, then **Your rules** from the settings, then the services, then the rules your provider sent with the list and the mode of the settings, and last everything else.
 
 ## One server for everything
 
