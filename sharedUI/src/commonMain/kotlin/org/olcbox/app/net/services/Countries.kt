@@ -38,6 +38,45 @@ object Countries {
     }
 
     /**
+     * [name] as it stands after "through": Russian puts it in another case, `Россию` of `Россия`, and the
+     * other languages of the app leave it as it is.
+     */
+    fun nameThrough(code: String, language: String): String =
+        name(code, language).let { if (language.baseLanguage() == "ru") throughInRussian(it) else it }
+
+    /** Every name a country may be said by, and in Russian as it stands after "through"; the longest first. */
+    private val openings: List<Pair<String, String>> by lazy {
+        table.filterKeys { it.isNotEmpty() }
+            .flatMap { (code, names) -> names.filterNot { it.startsWith(UNSAID) }.map { it to code } + (nameThrough(code, "ru") to code) }
+            .sortedByDescending { it.first.length }
+    }
+
+    /** The country whose name [text] opens with, whatever follows it: of `Россию 🇩🇪` and of `Russia | fast`. */
+    fun atStart(text: String): String? = openings.firstOrNull { (name, _) ->
+        // Chinese is written without spaces, so what follows may be a letter there.
+        text.startsWith(name, ignoreCase = true) && (name.last() >= '\u3400' || text.getOrNull(name.length)?.isLetter() != true)
+    }?.second
+
+    private fun throughInRussian(name: String): String {
+        // Islands are many, and what follows them is whose they are.
+        if (name.startsWith(ISLANDS)) return name
+        return name.split(' ').joinToString(" ") { word ->
+            when {
+                word.endsWith("ая") -> word.dropLast(2) + "ую"
+                word.endsWith("я") -> word.dropLast(1) + "ю"
+                // `Никарагуа` and `Самоа` are not declined.
+                word.endsWith("а") && word != ISLANDS && word.dropLast(1).lastOrNull() !in setOf('у', 'о') -> word.dropLast(1) + "у"
+                else -> word
+            }
+        }
+    }
+
+    private const val ISLANDS = "о-ва"
+
+    /** Whether two capital letters are a country's; `UK` is taken for one, as people write it. */
+    fun isCode(code: String): Boolean = code == "UK" || code.isNotEmpty() && code in table
+
+    /**
      * What somebody may type who looks for [code]: its name in [language] and in English, and what else it is
      * called. Without the names that have another country's in them, as Northern Ireland has. Empty for no country.
      */

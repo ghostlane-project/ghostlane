@@ -50,6 +50,17 @@ enum TunnelSettingsTests {
             check(flags.isWritten(in: profile), "read back")
             check(!ProfileFlags(killSwitch: !killSwitch).isWritten(in: profile), "the other setting is another profile")
         }
+        // Whether iOS brings the tunnel back, which the extension cannot ask
+        // the system: written beside what else the profile holds.
+        let profile = NETunnelProviderProtocol()
+        check(!ProfileFlags.comesBack(profile), "a profile that says nothing of it")
+        profile.providerConfiguration = ["stoppedByControl": 7.0]
+        ProfileFlags.write(comesBack: true, to: profile)
+        check(ProfileFlags.comesBack(profile), "with the rule")
+        check(profile.providerConfiguration?["stoppedByControl"] as? Double == 7, "the rest of it stays")
+        ProfileFlags.write(comesBack: false, to: profile)
+        check(!ProfileFlags.comesBack(profile), "after a Disconnect, which lowers the rule")
+
         // A file with keys: out of the backups, and still so after it is
         // written again, which leaves a new file under the old name.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

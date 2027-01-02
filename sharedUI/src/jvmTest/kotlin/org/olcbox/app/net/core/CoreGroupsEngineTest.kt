@@ -2,6 +2,7 @@ package org.olcbox.app.net.core
 
 import org.junit.Assume
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.olcbox.app.data.datasource.readClashGroups
@@ -14,6 +15,7 @@ import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.OwnSite
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
@@ -44,6 +46,7 @@ import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.ready
 import org.olcbox.app.net.toRules
+import org.olcbox.app.net.services.ServicesPlan
 import org.olcbox.app.vpn.desktop.engine.host.HostGroupsCore
 import org.olcbox.app.vpn.desktop.engine.host.HostProcess
 import org.olcbox.app.vpn.desktop.engine.host.HostSession
@@ -474,6 +477,70 @@ class CoreGroupsEngineTest {
         }
     }
 
+    /** One country by two roads: a service keeps to the one it was given, and is moved between them while the session runs. */
+    @Test
+    fun aServiceGoesByTheRoadItWasGiven() = runBlocking {
+        val ports = listOf("FI Direct", "FI via RU", "FI 2 via RU", "NL Direct").associateWith(::socksServer)
+        val entries = ports.keys.mapIndexed { at, name ->
+            LocationEntry.from(
+                storageId = "$at", subscriptionUrl = "https://lists.example.org/abc",
+                location = LocationConfig(
+                    name = name, id = "x", kind = LocationKind.Trojan, key = "k".repeat(64), rawLink = "trojan://made-up@s$at.example.com:443#$at"
+                )
+            )
+        }
+        val video = Routed.Site("video.example.com")
+        val film = Routed.Site("film.example.com")
+        suspend fun launch(routes: ServiceRoutes) = requireNotNull(
+            servicesLaunch(LocationBundleV4(activeLocationId = "3", locations = entries, settings = SubscriptionSettings(services = routes)), "Services")
+        )
+        val dns = dnsServer()
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        val resolvers = DirectDns.Servers(listOf("127.0.0.1"))
+        val write: suspend (GroupsLaunch) -> GroupsSession = { launch ->
+            val rules = RoutingSettings(mode = RoutingMode.Global).toRules("/sets", resolvers).ready({ null }, { "/geo" })
+            // Asked over plain HTTP, which the stand-in servers speak.
+            val groups = launch.groups.copy(groups = launch.groups.groups.map { it.copy(check = it.check.copy(url = "http://check.example.com/")) })
+            val input = launch.input(rules.routing, resolvers, ProgramSupport.NONE, lists = rules.lists).copy(
+                groups = groups,
+                servers = launch.servers.mapValues { (name, _) -> spec("socks://127.0.0.1:${ports.getValue(name)}#server") },
+                resolvers = listOf("127.0.0.1"), resolverPort = dns, rulesResolver = "tcp://10.53.53.53"
+            )
+            CoreInbound.groups(input, CoreInbound.Plan(CoreInbound.Tunnel(port, login)))
+        }
+        val through = ServiceWay.Country("FI", road = Road.Via("RU"))
+        val first = ServiceRoutes(on = true).with(video, through).with(film, ServiceWay.Country("FI", road = Road.Straight))
+        val started = write(launch(first))
+        val said = Collections.synchronizedList(mutableListOf<String>())
+        val run = HostProcess.run(program.toPath(), HostSession.text(started.config), { said += it.toString() }, { said += it }, folder.toPath())
+        try {
+            assertTrue(run.awaitStart(20_000) is HostProcess.Start.Ready, "$said")
+            val control = SessionGroupsControl(started, HostGroupsCore(run), { _, _ -> }, 100, write)
+            assertTrue(get(port, "video.example.com") in setOf("FI via RU", "FI 2 via RU"))
+            assertEquals("FI Direct", get(port, "film.example.com"))
+            // The servers of a road are asked as those of a country are, and the group says which it stands on.
+            suspend fun asked(): GroupState {
+                control.test(through.key)
+                return control.groups().first().first { it.name == through.key }
+            }
+            val group = asked()
+            assertTrue(group.server in setOf("FI via RU", "FI 2 via RU") && group.members.first().delayMs != null, "$group")
+            assertTrue(control.take(launch(first.with(video, ServiceWay.Country("FI", road = Road.Straight)))), "another road: $said")
+            assertEquals("FI Direct", get(port, "video.example.com"))
+            assertTrue(control.take(launch(first.withRest(through))), "$said")
+            assertTrue(get(port, "other.example.com") in setOf("FI via RU", "FI 2 via RU"), "everything else by a road")
+
+            // Nobody answers by that road any more: another of the same country takes over, and none of another.
+            assertTrue(control.take(launch(first)), "$said")
+            dead += listOf("FI via RU", "FI 2 via RU")
+            // One server of the road after the other is found silent.
+            withTimeout(10_000) { while (asked().server != "FI Direct") delay(100) }
+            assertEquals("FI Direct", get(port, "video.example.com"))
+        } finally {
+            run.stop()
+        }
+    }
+
     /**
      * `Final: select [DIRECT, PROXY]`: the list sends what no rule takes straight out, and what must
      * go through a server still does.
@@ -745,8 +812,12 @@ class CoreGroupsEngineTest {
 
     private fun httpServer(body: String): Int = serve { page(it, it.getInputStream(), body) }
 
+    /** The servers of [socksServer] that close whatever comes to them. */
+    private val dead: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
     /** A SOCKS5 server that answers what is asked of it itself: names at port 53, a page naming it at any other. */
     private fun socksServer(name: String): Int = serve { socket ->
+        if (name in dead) return@serve
         val input = DataInputStream(socket.getInputStream())
         val out = socket.getOutputStream()
         input.readUnsignedByte()

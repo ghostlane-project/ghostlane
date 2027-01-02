@@ -1,1 +1,1 @@
-ios | not-proven | - | -
+ios | partial | scripts/test-ios-start-watch.sh, iosApp/Tests/StartWatchTests.swift | When a tunnel that iOS gives no network begins anew is held; nothing tries the switch itself on a phone

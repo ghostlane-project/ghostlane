@@ -762,6 +762,7 @@
     <string name="services_past_vpn">мимо VPN</string>
     <string name="services_stopped">не откроется</string>
     <string name="services_waiting">нет ответа, ждём</string>
+    <string name="services_no_network">нет сети, ждём</string>
     <string name="services_gone">серверов там больше нет</string>
     <string name="services_rest_gone">%1$s: серверов больше нет</string>
     <string name="services_only_blocked">только заблокированные сайты</string>
@@ -778,6 +779,15 @@
     <string name="services_which">Через какую страну</string>
     <string name="services_site_covers">Сайт и всё внутри него</string>
     <string name="services_address_covers">Этот адрес</string>
+    <string name="services_road">Путь</string>
+    <string name="services_road_any">Любой</string>
+    <string name="services_road_straight">Прямой</string>
+    <string name="services_road_via">Через %1$s</string>
+    <string name="services_road_any_is">Самый быстрый сервер страны, каким бы путём он ни шёл.</string>
+    <string name="services_road_straight_is">Устройство подключается сразу к серверу в выбранной стране.</string>
+    <string name="services_road_via_is">Сначала к серверу в другой стране (%1$s), а от него в выбранную.</string>
+    <string name="services_by_straight">прямой путь</string>
+    <string name="services_by_via">через %1$s</string>
     <string name="services_kind">Вид линии</string>
     <string name="services_kind_auto">Авто</string>
     <string name="services_fastest">Самая быстрая</string>

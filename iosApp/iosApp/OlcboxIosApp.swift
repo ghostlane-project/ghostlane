@@ -698,6 +698,10 @@ final class PacketTunnelController: ObservableObject {
         while manager.isOnDemandEnabled && tries < 2 {
             tries += 1
             manager.isOnDemandEnabled = false
+            if let proto = manager.protocolConfiguration as? NETunnelProviderProtocol {
+                ProfileFlags.write(comesBack: false, to: proto)
+                manager.protocolConfiguration = proto
+            }
             var saved = false
             do {
                 try await manager.saveToPreferences()
@@ -744,11 +748,13 @@ final class PacketTunnelController: ObservableObject {
             else { return }
             let named = manager.localizedDescription == Self.profileName
             let flags = ProfileFlags(killSwitch: killSwitch)
-            if named && flags.isWritten(in: proto) && manager.isOnDemandEnabled == killSwitch { return }
+            if named && flags.isWritten(in: proto) && manager.isOnDemandEnabled == killSwitch
+                && ProfileFlags.comesBack(proto) == killSwitch { return }
 
             manager.localizedDescription = Self.profileName
             proto.serverAddress = Self.profileName
             flags.write(to: proto)
+            ProfileFlags.write(comesBack: killSwitch, to: proto)
             manager.protocolConfiguration = proto
             manager.onDemandRules = killSwitch ? [NEOnDemandRuleConnect()] : nil
             manager.isOnDemandEnabled = killSwitch

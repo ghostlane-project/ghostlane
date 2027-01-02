@@ -26,6 +26,23 @@ struct ProfileFlags: Equatable {
         profile.enforceRoutes = enforceRoutes
     }
 
+    /// In the profile's `providerConfiguration`: whether iOS brings the tunnel
+    /// back by itself. That is the on-demand rule, which the extension cannot
+    /// read: a Disconnect lowers the rule and leaves the flags above, and the
+    /// VPN switched on in Settings then runs with them and without it. Written
+    /// with the rule, here and by the Control Centre switch (`VpnProfile`).
+    private static let comesBackKey = "comesBack"
+
+    static func write(comesBack: Bool, to profile: NETunnelProviderProtocol) {
+        var configuration = profile.providerConfiguration ?? [:]
+        configuration[comesBackKey] = comesBack
+        profile.providerConfiguration = configuration
+    }
+
+    static func comesBack(_ profile: NEVPNProtocol) -> Bool {
+        (profile as? NETunnelProviderProtocol)?.providerConfiguration?[comesBackKey] as? Bool == true
+    }
+
     /// Whether the profile already says this.
     func isWritten(in profile: NEVPNProtocol) -> Bool {
         profile.includeAllNetworks == includeAllNetworks

@@ -31,6 +31,20 @@ Press a service in the card.
 
 **Measure** asks the servers again how fast they answer.
 
+## Choose the route
+
+Some providers lead to one country by two routes. Where your lists have both, the same sheet has a row **Route** above the countries.
+
+![YouTube sent to Finland through a server in Russia: the row Route, and the countries under it](../../pictures/services-road-en-dark.webp) ![YouTube sent to Finland through a server in Russia: the row Route, and the countries under it](../../pictures/services-road-en-light.webp)
+
+- **Any**: the fastest server of the country, whichever route leads to it.
+- **Direct**: your device connects to the server in that country itself. It is still the VPN, and the shortest way there.
+- **Via Russia**, or another country: your device connects to a server there first, and that one to the country you chose. Choose it where the direct route is slow or does not get through. The site sees the country you chose, and not the one on the way.
+
+A pale country has no server on that route, and is taken with what it has. The card says the route of each service beside its kind of line.
+
+The service keeps to its route, and takes another to the same country only when nothing on that route answers.
+
 ## Everything else
 
 The last row is for all that the card does not name. It goes through the server you picked in a list. Press the row to send it through the fastest server, through one country, or directly.
@@ -59,7 +73,8 @@ A list made for Clash can bring groups of its own, [By the list's rules](routing
 
 ## Good to know
 
-- The country of a server is read from its name: a flag, the country's name or its two letters. A server whose name says none of these can be the picked one or the fastest, and stands under no country.
+- The country of a server is read from its name: a flag, the country's name or its two letters. Of a route, such as `🇷🇺 Moscow → 🇩🇪` or `My VPN DE via RU`, it is the country the route comes out in. A server whose name says none of these can be the picked one or the fastest, and stands under no country.
+- The route is read from the name too: what stands before the arrow, or after `via`, is the country on the way. A server whose name tells of no route counts as direct. Of a route that begins with no country, such as `LTE → 🇩🇪`, nobody can tell: only **Any** takes it.
 - Meeting rooms, Hysteria2 through a relay, SOCKS5 proxies and servers without encryption do not carry services. With a room picked, everything else goes through a server of the same country, or the fastest one.
 - An iPhone keeps up to 200 servers at hand, other devices 400, those of the countries you use first.
 - The names of the services' sites are inside the app, made from v2fly's open [list](https://github.com/v2fly/domain-list-community). Nothing is asked of the network to know them, and your choices stay on your device.

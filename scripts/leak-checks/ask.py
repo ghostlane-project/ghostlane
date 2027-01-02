@@ -108,6 +108,16 @@ def udp_flow(host, port, payload, timeout, prepare=None):
     return flow
 
 
+def until_sent(make, tries=3, pause=1.0):
+    """The flow make() gives, asked again while the system lets nothing out: a Mac whose tunnel has just gone has,
+    for a moment, no address to send multicast from."""
+    for left in reversed(range(tries)):
+        flow = make()
+        if flow["sent"] or not left:
+            return flow
+        time.sleep(pause)
+
+
 def tcp_flow(host, port, data, timeout, prepare=None):
     flow = new_flow("tcp", host, port)
     asked = False
@@ -345,7 +355,7 @@ def question(kind, mark, args):
             sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
             if args.physical and ":" not in args.physical:
                 sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(args.physical))
-        return [udp_flow("224.0.0.251", 5353, dns_packet(mark + ".local", ident=0), t, prepare)]
+        return [until_sent(lambda: udp_flow("224.0.0.251", 5353, dns_packet(mark + ".local", ident=0), t, prepare))]
     if kind in ("bound-udp", "bound-tcp"):
         v6 = ":" in need(args.physical, "--physical")
         if kind == "bound-udp":

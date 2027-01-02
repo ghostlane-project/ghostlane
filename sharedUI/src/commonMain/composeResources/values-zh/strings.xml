@@ -735,6 +735,7 @@
     <string name="services_past_vpn">不走 VPN</string>
     <string name="services_stopped">无法打开</string>
     <string name="services_waiting">无响应，等待中</string>
+    <string name="services_no_network">无网络，等待中</string>
     <string name="services_gone">那里已没有服务器</string>
     <string name="services_rest_gone">%1$s：已没有服务器</string>
     <string name="services_only_blocked">仅被封锁的网站</string>
@@ -751,6 +752,15 @@
     <string name="services_which">走哪个国家</string>
     <string name="services_site_covers">此网站及其所有子域</string>
     <string name="services_address_covers">此地址</string>
+    <string name="services_road">路径</string>
+    <string name="services_road_any">任意</string>
+    <string name="services_road_straight">直达</string>
+    <string name="services_road_via">经%1$s</string>
+    <string name="services_road_any_is">该国家最快的服务器，不论走哪条路径。</string>
+    <string name="services_road_straight_is">设备直接连接所选国家的服务器。</string>
+    <string name="services_road_via_is">先连接另一个国家（%1$s）的服务器，再由它到所选国家。</string>
+    <string name="services_by_straight">直达</string>
+    <string name="services_by_via">经%1$s</string>
     <string name="services_kind">线路类型</string>
     <string name="services_kind_auto">自动</string>
     <string name="services_fastest">最快的</string>

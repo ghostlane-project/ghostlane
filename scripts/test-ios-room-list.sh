@@ -72,3 +72,6 @@ fi
 
 # The messages of a session with groups.
 "$root/scripts/test-ios-groups-messages.sh"
+
+# A tunnel that iOS gives no network from its start.
+"$root/scripts/test-ios-start-watch.sh"

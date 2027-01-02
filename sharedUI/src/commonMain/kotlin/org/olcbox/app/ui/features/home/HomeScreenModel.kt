@@ -275,7 +275,7 @@ class HomeScreenViewModel(
         val services = _subscriptionSettings.value.services
         if (live == null || lines == null || !services.on) return
         if (live.none { group -> group.members.any { it.silent && it.name == group.member } }) return
-        val view = ServicesView(ServicesChoice(services, _routingSettings.value.mode), lines, live)
+        val view = ServicesView(ServicesChoice(services, _routingSettings.value.mode), lines, live, hasNetwork = rules.hasNetwork.value)
         if ((view.rows + view.rest).none { it.now.state == WayState.SILENT }) return
         val built = vpnManager.groupsControl.value?.built?.list ?: return
         val now = rulesLaunch()?.takeIf { it.services != null }?.built?.list ?: return

@@ -1,16 +1,20 @@
 package org.olcbox.app.ui.features.home.services
 
 import androidx.compose.runtime.Immutable
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServiceWay
 import org.olcbox.app.data.model.ServicesChoice
 import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.core.GroupState
+import org.olcbox.app.net.services.LineFilter
 import org.olcbox.app.net.services.ServiceLine
 import org.olcbox.app.net.services.ServiceLines
 import org.olcbox.app.net.services.Services
 import org.olcbox.app.net.services.ServicesPlan
 import org.olcbox.app.net.services.kinds
+import org.olcbox.app.net.services.lines
+import org.olcbox.app.net.services.roads
 
 /** What became of a way. */
 enum class WayState {
@@ -18,6 +22,9 @@ enum class WayState {
 
     /** No server of it answers: what goes by it waits. */
     SILENT,
+
+    /** The device has no network: no server can answer, and nobody is to blame for it. */
+    NO_NETWORK,
 
     /** The lists have no server there any more: what goes by it is stopped. */
     GONE
@@ -32,7 +39,9 @@ data class WayNow(
     val server: String? = null,
     val kind: TransportKind? = null,
     val delayMs: Int? = null,
-    val state: WayState = WayState.GOES
+    val state: WayState = WayState.GOES,
+    /** How the server in use is reached; null where the lists have one road only, and there is nothing to tell apart. */
+    val road: Road? = null
 )
 
 /** One service of the card, or with no [what] everything else. */
@@ -54,8 +63,10 @@ data class CountryCell(
     val delayMs: Int?,
     /** Every server of it was asked, and none answered. */
     val silent: Boolean,
-    /** It has a line of the kind asked for. Where it has none the rest is said of its other lines. */
-    val offered: Boolean
+    /** It has a line of what is asked for. Where it has none the rest is said of its other lines. */
+    val offered: Boolean,
+    /** The road of the line [kind] is of, as in [WayNow.road]. */
+    val road: Road? = null
 )
 
 /**
@@ -66,7 +77,8 @@ class ServicesView(
     private val choice: ServicesChoice,
     private val lines: ServiceLines,
     live: List<GroupState>?,
-    private val pings: Map<String, Int?> = emptyMap()
+    private val pings: Map<String, Int?> = emptyMap(),
+    private val hasNetwork: Boolean = true
 ) {
     private val groups: Map<String, GroupState>? = live?.associateBy { it.name }
     private val byName: Map<String, ServiceLine> = (lines.all + listOfNotNull(lines.picked)).associateBy { it.name }
@@ -85,6 +97,12 @@ class ServicesView(
             if (member.delayMs != null || server !in this) put(server, Answer(member.delayMs))
         }
     }
+
+    /** The kinds of line there are to any country, the most preferred first. */
+    val kinds: List<TransportKind> = lines.countries.values.flatten().kinds()
+
+    /** The roads there are to any country, where they are more than one. */
+    val roads: List<Road> = lines.countries.values.flatten().roads()
 
     /** What the card lists, without a service this build does not know. */
     val rows: List<ServiceRow> = choice.shown
@@ -108,17 +126,22 @@ class ServicesView(
         if (live == null) 0
         else (rows + rest).filter { it.now.state == WayState.GOES }.mapNotNull { it.now.server }.distinct().size
 
-    /** The kinds of line there are to any country, the most preferred first. */
-    val kinds: List<TransportKind> = lines.countries.values.flatten().kinds()
+    /** [filter] without what the lists have no more. */
+    fun known(filter: LineFilter) = LineFilter(filter.kind?.takeIf { it in kinds }, filter.road?.takeIf { it in roads })
+
+    /** What of [filter] the country [code] has: all of it, its road, its kind, or none of it. */
+    fun has(code: String, filter: LineFilter): LineFilter {
+        val here = lines.countries[code].orEmpty()
+        return listOf(filter, LineFilter(road = filter.road), LineFilter(kind = filter.kind)).firstOrNull { here.any(it::takes) } ?: LineFilter()
+    }
 
     fun now(way: ServiceWay): WayNow = when (way) {
         ServiceWay.Direct, ServiceWay.Block -> WayNow()
         is ServiceWay.Country -> if (!lines.carries(ServiceWay.Country(way.code))) WayNow(way.code, state = WayState.GONE) else
-            (inGroup(ServicesPlan.countryGroup(way.code, way.kind), ServicesPlan.countryGroup(way.code)) ?: measured(way))
-                .copy(country = way.code)
+            (inGroup(*ServicesPlan.groupsFor(way).toTypedArray()) ?: measured(way)).copy(country = way.code)
         ServiceWay.Fastest -> inGroup(ServicesPlan.FASTEST, ServicesPlan.PICKED) ?: WayNow()
         ServiceWay.Picked -> lines.picked?.let { line ->
-            inGroup(ServicesPlan.PICKED) ?: WayNow(line.country, line.name, line.kind, answers[line.name]?.delayMs)
+            inGroup(ServicesPlan.PICKED) ?: WayNow(line.country, line.name, line.kind, answers[line.name]?.delayMs, road = told(line))
         } ?: now(meant(way))
     }
 
@@ -132,39 +155,53 @@ class ServicesView(
             server = group.server,
             kind = line?.kind,
             delayMs = member?.delayMs ?: answers[group.server]?.delayMs,
-            state = if (member?.silent == true) WayState.SILENT else WayState.GOES
+            state = when {
+                !hasNetwork -> WayState.NO_NETWORK
+                member?.silent == true -> WayState.SILENT
+                else -> WayState.GOES
+            },
+            road = line?.let(::told)
         )
     }
 
+    private fun told(line: ServiceLine): Road? = line.road.takeIf { roads.isNotEmpty() }
+
     /** With no session: what the lists' own measurement says of a country, and nothing it does not say. */
     private fun measured(way: ServiceWay.Country): WayNow =
-        cell(way.code, way.kind).let { WayNow(way.code, kind = way.kind ?: it.kind, delayMs = it.delayMs) }
+        cell(way.code, has(way.code, way.lines)).let { WayNow(way.code, kind = it.kind, delayMs = it.delayMs, road = it.road) }
 
-    /** Every country there are servers in, for a choice among the lines of [kind], or of all with none. */
-    fun countries(kind: TransportKind?): List<CountryCell> =
-        lines.countries.keys.map { code -> cell(code, kind).let { if (it.offered) it else cell(code, null).copy(offered = false) } }
+    /** Every country there are servers in, for a choice among the lines [filter] takes. */
+    fun countries(filter: LineFilter = LineFilter()): List<CountryCell> =
+        lines.countries.keys.map { code -> has(code, filter).let { cell(code, it).copy(offered = it == filter) } }
 
-    private fun cell(code: String, kind: TransportKind?): CountryCell {
-        val here = lines.countries[code].orEmpty().filter { kind == null || it.kind == kind }
+    private fun cell(code: String, filter: LineFilter): CountryCell {
+        val here = lines.countries[code].orEmpty().filter(filter::takes)
         val asked = here.filter { it.name in answers }
         val best = asked.filter { answers.getValue(it.name).delayMs != null }.minByOrNull { answers.getValue(it.name).delayMs!! }
         return CountryCell(
             code = code,
-            kind = best?.kind ?: kind,
+            kind = best?.kind ?: filter.kind,
             delayMs = best?.let { answers.getValue(it.name).delayMs },
             silent = best == null && here.isNotEmpty() && asked.size == here.size,
-            offered = here.isNotEmpty()
+            offered = here.isNotEmpty(),
+            road = best?.let(::told) ?: filter.road?.takeIf { it in roads }
         )
     }
 
-    /** One server of each country that has a line of [kind], or any with none: whom to ask with no session how far the country is. */
-    fun toMeasure(kind: TransportKind? = null): List<String> = lines.countries.values.mapNotNull { here ->
-        val of = here.filter { kind == null || it.kind == kind }
+    /** One server of each country that has a line [filter] takes: whom to ask with no session how far the country is. */
+    fun toMeasure(filter: LineFilter = LineFilter()): List<String> = lines.countries.values.mapNotNull { here ->
+        val of = here.filter(filter::takes)
         of.minByOrNull { line -> of.kinds().indexOf(line.kind) }?.storageId
     }
 
     /** The groups of the running session to ask the same: that of the fastest holds each exit by its first line alone. */
-    fun groupsToMeasure(kind: TransportKind? = null): List<String> =
-        if (kind == null) listOf(ServicesPlan.FASTEST)
-        else lines.countries.keys.map { ServicesPlan.countryGroup(it, kind) }.filter { it in groups.orEmpty() }
+    fun groupsToMeasure(filter: LineFilter = LineFilter()): List<String> =
+        if (filter.isAny) listOf(ServicesPlan.FASTEST)
+        else lines.countries.mapNotNull { (code, here) ->
+            if (here.none(filter::takes)) return@mapNotNull null
+            // A country with one road has no group of it, nor has a road with one kind a group of that.
+            val road = filter.road?.takeIf { here.roads().isNotEmpty() }
+            val kind = filter.kind?.takeUnless { road != null && here.filter { it.road == road }.kinds().size == 1 }
+            ServicesPlan.countryGroup(code, kind, road)
+        }.filter { it in groups.orEmpty() }
 }

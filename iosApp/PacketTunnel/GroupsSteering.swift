@@ -107,7 +107,7 @@ enum GroupsSteering {
         switch ask {
         case .selection:
             return document { xray_core_outbound_selection_snapshot_json(core, $0, $1, $2, &error) }
-                .map { GroupsAsk.stamped($0, session: session) }
+                .map { GroupsAsk.stamped($0, session: session, hasNetwork: PhoneNetwork.isUsable != false) }
         case .connections:
             return document { xray_core_connection_snapshot_json(core, $0, $1, $2, &error) }
                 .flatMap { GroupsAsk.bounded($0) }

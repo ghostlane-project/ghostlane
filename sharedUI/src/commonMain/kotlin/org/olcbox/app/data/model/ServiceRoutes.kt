@@ -131,16 +131,42 @@ sealed interface Routed {
     }
 }
 
+/** How a country is reached: at once, or by a server of another one on the way. */
+sealed interface Road {
+    val key: String
+
+    /** The device connects to the country's own server. */
+    data object Straight : Road {
+        override val key: String get() = "straight"
+    }
+
+    /** To a server in the country [code] first, and from it on. */
+    data class Via(val code: String) : Road {
+        override val key: String get() = code
+    }
+
+    companion object {
+        fun of(key: String): Road? = when {
+            key == Straight.key -> Straight
+            isCountryCode(key) -> Via(key)
+            else -> null
+        }
+    }
+}
+
+private fun isCountryCode(text: String): Boolean = text.length == 2 && text.all { it in 'A'..'Z' }
+
 /** Where a service goes. */
 sealed interface ServiceWay {
     val key: String
 
     /**
-     * Through a country, by its two letters. With a [kind] of line, by that one for as long as one
-     * of them answers there, else by any other of the same country: never by another country.
+     * Through a country, by its two letters. With a [kind] of line or a [road], by those for as long as
+     * one of them answers there, else by any other of the same country: never by another country.
      */
-    data class Country(val code: String, val kind: TransportKind? = null) : ServiceWay {
-        override val key: String get() = if (kind == null) "country:$code" else "country:$code:${kind.name}"
+    data class Country(val code: String, val kind: TransportKind? = null, val road: Road? = null) : ServiceWay {
+        // A build that knows no roads reads what stands before them, and an empty kind as none.
+        override val key: String get() = listOfNotNull("country", code, kind?.name ?: road?.let { "" }, road?.key).joinToString(":")
     }
 
     /** Through whichever server answers fastest, of any country. */
@@ -166,9 +192,13 @@ sealed interface ServiceWay {
             val parts = key.split(':')
             return when (parts.first()) {
                 "country" -> {
-                    val code = parts.getOrNull(1)?.takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } } ?: return null
-                    // A kind this build does not know: the country stands, the kind is its own choice again.
-                    Country(code, parts.getOrNull(2)?.let { name -> TransportKind.entries.firstOrNull { it.name == name } })
+                    val code = parts.getOrNull(1)?.takeIf(::isCountryCode) ?: return null
+                    // A kind or a road this build does not know: the country stands, the rest is its own choice again.
+                    Country(
+                        code,
+                        parts.getOrNull(2)?.let { name -> TransportKind.entries.firstOrNull { it.name == name } },
+                        parts.getOrNull(3)?.let(Road::of)
+                    )
                 }
                 Fastest.key -> Fastest
                 Direct.key -> Direct

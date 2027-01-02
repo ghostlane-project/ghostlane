@@ -13,12 +13,15 @@ import androidx.compose.ui.unit.dp
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.rules_blocked
 import multiplatform_app.sharedui.generated.resources.rules_directly
+import multiplatform_app.sharedui.generated.resources.services_by_straight
+import multiplatform_app.sharedui.generated.resources.services_by_via
 import multiplatform_app.sharedui.generated.resources.services_auto
 import multiplatform_app.sharedui.generated.resources.services_auto_kind
 import multiplatform_app.sharedui.generated.resources.services_fastest
 import multiplatform_app.sharedui.generated.resources.services_fastest_now
 import multiplatform_app.sharedui.generated.resources.services_gone
 import multiplatform_app.sharedui.generated.resources.services_rest_gone
+import multiplatform_app.sharedui.generated.resources.services_no_network
 import multiplatform_app.sharedui.generated.resources.services_past_vpn
 import multiplatform_app.sharedui.generated.resources.services_picked
 import multiplatform_app.sharedui.generated.resources.services_picked_now
@@ -30,6 +33,7 @@ import multiplatform_app.sharedui.generated.resources.services_stopped
 import multiplatform_app.sharedui.generated.resources.services_waiting
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServiceWay
 import org.olcbox.app.net.services.Countries
@@ -67,6 +71,13 @@ internal fun routedMark(what: Routed?): Mark = when (what) {
 @Composable
 internal fun countryName(code: String): String = Countries.name(code, Locale.current.language)
 
+/** A road as a word behind a server's, which a line is not broken after the first word of: `via Russia`. */
+@Composable
+internal fun roadWords(road: Road): String = when (road) {
+    Road.Straight -> stringResource(Res.string.services_by_straight)
+    is Road.Via -> stringResource(Res.string.services_by_via, Countries.nameThrough(road.code, Locale.current.language))
+}.replaceFirst(' ', '\u00A0')
+
 /** Where [way] comes out, in a word or two. */
 @Composable
 internal fun placeOf(way: ServiceWay, now: WayNow): String = when (way) {
@@ -99,8 +110,9 @@ internal fun noteOf(way: ServiceWay, now: WayNow): String {
     }
     return when (now.state) {
         WayState.SILENT -> stringResource(Res.string.services_waiting)
+        WayState.NO_NETWORK -> stringResource(Res.string.services_no_network)
         WayState.GONE -> stringResource(Res.string.services_gone)
-        WayState.GOES -> listOfNotNull(said, now.delayMs?.let { millis(it) }).joinToString(" · ")
+        WayState.GOES -> listOfNotNull(said, now.road?.let { roadWords(it) }, now.delayMs?.let { millis(it) }).joinToString(" · ")
     }
 }
 

@@ -704,6 +704,15 @@ class Asked(unittest.TestCase):
             judge.see(questions, [packet], {}, [])
             self.assertEqual([packet], asked_pushed.seen)
 
+    def test_what_the_system_refused_for_a_moment_is_asked_again(self):
+        flows = [dict(ask.new_flow("udp", "224.0.0.251", 5353), sent=sent) for sent in (False, True, False)]
+        left = list(flows)
+        self.assertIs(flows[1], ask.until_sent(lambda: left.pop(0), pause=0))
+        self.assertEqual([flows[2]], left, "what went out is not asked again")
+        left = list(flows[:1]) * 5
+        self.assertFalse(ask.until_sent(lambda: left.pop(), pause=0)["sent"])
+        self.assertEqual(2, len(left), "three times, and then it is said as it is")
+
     def test_a_far_side_that_closed_the_held_connection_is_noticed(self):
         with socket.socket() as server:
             server.bind(("127.0.0.1", 0))

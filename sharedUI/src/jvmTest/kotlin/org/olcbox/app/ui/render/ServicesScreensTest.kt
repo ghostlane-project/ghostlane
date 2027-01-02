@@ -10,8 +10,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalPlatformWindowInsets
+import androidx.compose.ui.platform.PlatformInsets
+import androidx.compose.ui.platform.PlatformWindowInsets
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,6 +33,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.olcbox.app.data.model.Road
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServiceRoutes
 import org.olcbox.app.data.model.ServiceWay
@@ -148,8 +153,49 @@ class ServicesScreensTest {
 
     @Test fun theSheetsFitEveryPhoneAndEveryControlHasAName() {
         val host = ServicesFixture().host()
-        val wrong = shapes.flatMap { phone -> sheets.flatMap { (name, sheet) -> held(name, phone) { Up(sheet, host) } } }
+        val roads = ServicesFixture(servers = ServicesFixture.TWO_ROADS).host()
+        val wrong = shapes.flatMap { phone ->
+            sheets.flatMap { (name, sheet) -> held(name, phone) { Up(sheet, host) } } +
+                held("two roads", phone) { Up(sheets.getValue("youtube"), roads) }
+        }
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
+    }
+
+    /** A phone whose keyboard takes [height] pixels of the bottom. */
+    @OptIn(InternalComposeUiApi::class)
+    private class Keyboard(height: Int) : PlatformWindowInsets {
+        override val ime = object : PlatformInsets {
+            override val left = 0
+            override val top = 0
+            override val right = 0
+            override val bottom = height
+        }
+    }
+
+    /** What is looked for stands where the eyes are: the sheet stays as tall as it was, and ends above the keyboard. */
+    @OptIn(InternalComposeUiApi::class)
+    @Test fun aSheetThatIsSearchedStaysWhereItIsAndAboveTheKeyboard() {
+        // As many countries as a search is offered for.
+        val codes = "FI NL DE SE FR GB PL US ES CA IT CH AT BE DK NO CZ EE LV LT JP".split(' ')
+        val host = ServicesFixture(servers = codes.map { ServicesFixture.Server(it, null, 50) }, named = { it }).host()
+        val keyboard = (330 * RENDER_DENSITY).toInt()
+        val phone = Phone("iphone", 393, 852)
+        for ((sheet, field, typed, found) in listOf(
+            listOf(ServicesSheet.Add, "A service or a site", "insta", "Instagram"),
+            listOf(ServicesSheet.Ways(ServicesFixture.youtube), "Find a country", "swe", "Sweden")
+        )) measuredOn(phone, {
+            CompositionLocalProvider(LocalPlatformWindowInsets provides Keyboard(keyboard)) { Up(sheet as ServicesSheet, host) }
+        }) {
+            fun top() = onNodeWithContentDescription("Close", useUnmergedTree = true).fetchSemanticsNode().place().top
+            onNodeWithContentDescription(field as String).performClick()
+            waitForIdle()
+            val before = top()
+            onNodeWithContentDescription(field).performTextInput(typed as String)
+            waitForIdle()
+            assertEquals(before, top(), "the sheet with \"$field\" moved")
+            val end = onNodeWithText(found as String, useUnmergedTree = true).fetchSemanticsNode().place().bottom
+            assertTrue(end <= phone.heightDp * RENDER_DENSITY - keyboard, "\"$found\" ends at $end, behind the keyboard")
+        }
     }
 
     private fun DesktopComposeUiTest.press(text: String, last: Boolean = false) {
@@ -183,6 +229,34 @@ class ServicesScreensTest {
             until("the session has it") { session.control.taken.isNotEmpty() }
             press("Undo")
             until("back") { session.kept.wayOf(ServicesFixture.claude) == ServiceWay.Country("NL", TransportKind.Tuic) }
+        }
+        assertEquals(0, session.tunnel.starts)
+    }
+
+    /** The same country by another road, where the lists have two: the sheet stays, and the card says by which it goes. */
+    @Test fun aServiceGoesToItsCountryByTheRoadAPersonChooses() {
+        val session = session(ServicesFixture(servers = ServicesFixture.TWO_ROADS))
+        measuredOn(Phone("iphone", 393, 852), { App(session) }) {
+            press("YouTube")
+            until("the sheet") { stands(WAYS) && stands("ROUTE") }
+            press("VIA RUSSIA")
+            until("through Russia") {
+                session.kept.wayOf(ServicesFixture.youtube) == ServiceWay.Country("FI", TransportKind.Hysteria2, Road.Via("RU"))
+            }
+            assertTrue(stands(WAYS))
+            assertTrue(stands("First to a server in another country (Russia), and from it to the chosen one."))
+            // Sweden is reached at once and no other way: it is chosen with what it has.
+            press("Sweden")
+            until("Sweden") { session.kept.wayOf(ServicesFixture.youtube) == ServiceWay.Country("SE") }
+            press("Claude")
+            until("the sheet of another") { stands(WAYS) }
+            press("DIRECT")
+            until("at once") { session.kept.wayOf(ServicesFixture.claude) == ServiceWay.Country("NL", TransportKind.Tuic, Road.Straight) }
+            // Trojan leads there at once and not through Russia: the road that was pressed is taken by any kind.
+            press("TROJAN", last = true)
+            until("by Trojan") { session.kept.wayOf(ServicesFixture.claude) == ServiceWay.Country("NL", TransportKind.Trojan, Road.Straight) }
+            press("VIA RUSSIA")
+            until("through Russia by any") { session.kept.wayOf(ServicesFixture.claude) == ServiceWay.Country("NL", road = Road.Via("RU")) }
         }
         assertEquals(0, session.tunnel.starts)
     }
@@ -271,6 +345,19 @@ class ServicesScreensTest {
                 }
             }
             save("window", Phone("desktop", 1000, 760, language = language)) { App(up) }
+            val roads = session(
+                ServicesFixture(
+                    ServicesFixture.routes.with(ServicesFixture.youtube, ServiceWay.Country("FI", road = Road.Via("RU")))
+                        .with(ServicesFixture.claude, ServiceWay.Country("NL", road = Road.Straight)),
+                    servers = ServicesFixture.TWO_ROADS
+                )
+            )
+            save("roads-home", phone) { App(roads) }
+            save("roads", phone) {
+                App(roads)
+                Box(Modifier.fillMaxSize().background(Color(0xB8030409)))
+                Up(sheets.getValue("youtube"), roads.fixture.host())
+            }
         }
         for (phone in listOf(Phone("small", 320, 640, language = "ru"), Phone("large", 360, 780, 1.6f, "ru"), Phone("android", 360, 780, language = "fa"), Phone("android", 360, 780, language = "zh"))) {
             val up = session()
