@@ -443,6 +443,11 @@ class CoreGroupsEngineTest {
             assertEquals(video.key, seen.first { it.server == "DE Berlin" }.said, "its rule by the rules of now")
             assertEquals(setOf(video.key), seen.filter { it.site == "direct.video.example.com" }.map { it.said }.toSet(), "and by those of then")
 
+            val address = Routed.Site("192.0.2.1")
+            assertEquals("NL Amsterdam", get(port, "192.0.2.1"), "an address nobody gave a way")
+            assertTrue(control.take(launch(first.with(address, ServiceWay.Country("DE")))), "$said")
+            assertEquals("DE Berlin", get(port, "192.0.2.1"), "an address has a way like a name")
+
             assertTrue(control.take(launch(first.with(video, ServiceWay.Direct))), "$said")
             assertEquals("direct", get(port, "direct.video.example.com", page))
             assertTrue(control.take(launch(first.with(video, ServiceWay.Block))), "$said")

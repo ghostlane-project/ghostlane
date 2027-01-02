@@ -29,9 +29,10 @@ import org.olcbox.app.vpn.service.RustCore
  * for, and there are servers of two countries, each with a far end of its own in this process (RustLineE2eKit):
  * which of them answers for 192.0.2.1 (TEST-NET-1, reachable nowhere) says what country it went through.
  *
- * At first that is the country of everything with no way of its own, at the core's port and for another
- * app's request through the tun. Then the address is given the other country, as the screen gives a site
- * one, and goes there in the same session.
+ * At first that is the country of everything with no way of its own, for another app's request through the
+ * tun and for what the app itself asks at the core's port. Then the address is given the other country, as
+ * the screen gives a site one: in the same session the other app's next request goes there, and the app's
+ * own questions go on by everything else's, whatever they ask for.
  */
 @RunWith(AndroidJUnit4::class)
 class RustServicesE2ETest {
@@ -47,7 +48,8 @@ class RustServicesE2ETest {
     @After
     fun forget(): Unit = runBlocking { store.saveLocationBundle(LocationBundleV4()) }
 
-    private fun country(): String =
+    /** Where the app's own questions go (`CoreInbound.System`): by the way of everything else. */
+    private fun ownCountry(): String =
         SocksFetch.get(e2e.corePort(), e2e.user, e2e.pass, "192.0.2.1", 80, until = END).substringAfterLast("\r\n\r\n")
 
     @Test
@@ -78,7 +80,7 @@ class RustServicesE2ETest {
                     e2e.awaitConnected("the services") { "${finland.report()}; ${netherlands.report()}" }
                     val control = checkNotNull(OlcboxVpnState.groupsControl.value) { "a session by one server: ${e2e.logSinceStart().takeLast(20)}" }
                     assertTrue("the session goes by the services", control.byServices)
-                    assertEquals("finland$END", country())
+                    assertEquals("finland$END", ownCountry())
                     val started = e2e.corePort()
                     assertTrue(
                         "another app's request came through the tun and Finland; ${finland.report()}",
@@ -92,7 +94,13 @@ class RustServicesE2ETest {
                         control.take(checkNotNull(repository.groupsLaunch(repository.getBundle())))
                     }
                     assertTrue("the running session took the change: ${e2e.logSinceStart().takeLast(20)}", moved)
-                    assertEquals("netherlands$END", country())
+                    val before = finland.served.get()
+                    assertTrue(
+                        "another app's request comes through the Netherlands now; ${netherlands.report()}; ${e2e.logSinceStart().takeLast(20)}",
+                        RustE2eDevice.shellFetch(RustE2eDevice.UNREACHABLE, 80, "/moved", "netherlands$END", tries = 3)
+                    )
+                    assertEquals("and none of it through Finland", before, finland.served.get())
+                    assertEquals("the app's own question goes where everything else goes", "finland$END", ownCountry())
                     assertEquals("in the same session", started, e2e.corePort())
                     e2e.say("RESULT services by country: an address through Finland, then through the Netherlands; ${finland.report()}; ${netherlands.report()}")
                 } finally {
