@@ -159,8 +159,8 @@ class RulesScreensTest {
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
     }
 
-    /** The first screen through a press on a group, a member and back, as a person goes. */
-    @Test fun aPressOnAGroupOpensItsSheetWhichStaysAfterAChoice() {
+    /** The first screen through a press on a group and a member, and there again, as a person goes. */
+    @Test fun aChoiceInAGroupsSheetIsTakenAndTheSheetGoes() {
         val session = session()
         val fixture = session.fixture
         measuredOn(Phone("iphone", 393, 852), { App(session) }) {
@@ -174,6 +174,12 @@ class RulesScreensTest {
             val germany = onAllNodesWithText(fixture.germany, useUnmergedTree = true)
             // The card's row behind the sheet stands on Germany too; the sheet's is the last.
             germany[germany.fetchSemanticsNodes().size - 1].performClick()
+            waitForIdle()
+            onNodeWithText("It changes at once. No need to reconnect.", useUnmergedTree = true).assertDoesNotExist()
+            // A measurement is no choice: its figures are read in the sheet.
+            onNodeWithText(fixture.telegram, useUnmergedTree = true).performClick()
+            waitForIdle()
+            onNodeWithText("MEASURE", useUnmergedTree = true).performClick()
             waitForIdle()
             onNodeWithText("It changes at once. No need to reconnect.", useUnmergedTree = true).assertExistsHere()
         }

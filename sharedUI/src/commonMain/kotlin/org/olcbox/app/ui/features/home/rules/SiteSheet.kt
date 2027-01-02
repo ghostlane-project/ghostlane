@@ -37,6 +37,7 @@ import multiplatform_app.sharedui.generated.resources.site_which
 import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.net.RoutingRule
+import org.olcbox.app.ui.components.kit.LocalCloseSheet
 import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkSearchField
 import org.olcbox.app.ui.components.kit.PkSheetSurface
@@ -44,13 +45,10 @@ import org.olcbox.app.ui.theme.LocalPkPalette
 
 /** What the sheet of one site does. */
 data class SiteSheetActions(
-    /** A press on a way; with none, as in the list. */
+    /** A press on a way; with none, as in the list. The sheet then goes. */
     val onChoose: (GroupTarget?) -> Unit,
-    val onApply: () -> Unit,
     /** A session runs: a choice takes effect at a press of "Apply", else at the next start. */
-    val running: Boolean = false,
-    /** What was chosen is not in the running session yet. */
-    val pending: Boolean = false
+    val running: Boolean = false
 )
 
 @Composable
@@ -74,6 +72,11 @@ fun SiteSheetSurface(state: SiteSheetState, actions: SiteSheetActions, modifier:
 
 @Composable
 private fun ColumnScope.SiteWays(state: SiteSheetState, actions: SiteSheetActions) {
+    val close = LocalCloseSheet.current
+    fun choose(way: GroupTarget?) {
+        actions.onChoose(way)
+        close()
+    }
     var query by rememberSaveable(state.site) { mutableStateOf("") }
     val searchable = state.groups.size + state.servers.size >= SEARCH_FROM
     val typed = query.trim().takeIf { searchable }.orEmpty()
@@ -127,7 +130,7 @@ private fun ColumnScope.SiteWays(state: SiteSheetState, actions: SiteSheetAction
                     name = state.asList?.let { stringResource(Res.string.site_as_list_now, it) }
                         ?: stringResource(Res.string.site_as_list),
                     selected = state.choice == null,
-                    onClick = { actions.onChoose(null) }
+                    onClick = { choose(null) }
                 )
             }
         }
@@ -139,7 +142,7 @@ private fun ColumnScope.SiteWays(state: SiteSheetState, actions: SiteSheetAction
                 note = if (group.auto) listOfNotNull(auto, standsOn).joinToString(" · ") else standsOn,
                 delayMs = group.delayMs,
                 silent = group.silent,
-                onClick = { actions.onChoose(group.target) }
+                onClick = { choose(group.target) }
             )
         }
         items(servers, key = { "s:" + it.name }) { server ->
@@ -149,7 +152,7 @@ private fun ColumnScope.SiteWays(state: SiteSheetState, actions: SiteSheetAction
                 note = server.line,
                 delayMs = server.delayMs,
                 silent = server.silent,
-                onClick = { actions.onChoose(server.target) }
+                onClick = { choose(server.target) }
             )
         }
         if (typed.isEmpty()) {
@@ -157,20 +160,16 @@ private fun ColumnScope.SiteWays(state: SiteSheetState, actions: SiteSheetAction
                 Choice(
                     name = stringResource(Res.string.group_directly),
                     selected = state.choice is GroupTarget.Direct,
-                    onClick = { actions.onChoose(GroupTarget.Direct()) }
+                    onClick = { choose(GroupTarget.Direct()) }
                 )
             }
             item(key = "block") {
                 Choice(
                     name = stringResource(Res.string.group_block),
                     selected = state.choice is GroupTarget.Block,
-                    onClick = { actions.onChoose(GroupTarget.Block()) }
+                    onClick = { choose(GroupTarget.Block()) }
                 )
             }
         }
-    }
-    if (actions.pending) {
-        Spacer(Modifier.height(12.dp))
-        ApplyButton(actions.onApply)
     }
 }

@@ -72,9 +72,7 @@ private fun SheetOfSite(
         state = SiteSheetState(site, existing?.to, asList, groups, servers),
         actions = SiteSheetActions(
             onChoose = { viewModel.setOwnSite(address, site, it) },
-            onApply = viewModel::applyRules,
-            running = page.running,
-            pending = page.pending.shown != null
+            running = page.running
         ),
         onDismiss = onDismiss
     )

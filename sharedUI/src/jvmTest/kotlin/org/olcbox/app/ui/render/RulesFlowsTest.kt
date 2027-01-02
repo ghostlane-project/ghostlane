@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -112,6 +113,9 @@ class RulesFlowsTest {
             waitForIdle()
             assertEquals(listOf("youtube.com" to GroupTarget.Direct()), own(session).map { it.site to it.to })
             assertEquals(0, session.tunnel.starts)
+            // The choice is made: its sheet is gone, and the page has the one press that is left.
+            onNodeWithText("Covers youtube.com and everything under it.", substring = true, useUnmergedTree = true)
+                .assertDoesNotExist()
             onAllNodesWithText("APPLY", useUnmergedTree = true).let { buttons ->
                 buttons[buttons.fetchSemanticsNodes().size - 1].performClick()
             }
@@ -138,6 +142,28 @@ class RulesFlowsTest {
             listOf("youtube.com" to GroupTarget.Server(session.fixture.germany), "music.youtube.com" to GroupTarget.Direct()),
             own(session).map { it.site to it.to }
         )
+    }
+
+    /** Waved away with no way chosen, a sheet takes nothing of what was typed; with one, the field is free again. */
+    @Test fun aTypedSiteStaysInItsFieldUntilItHasAWay() {
+        val session = session(up = false)
+        measuredOn(phone, { App(session, AppScreen.OwnSites(session.fixture.address)) }) {
+            waitForIdle()
+            fun typed() = onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+            onNode(hasSetTextAction()).performTextInput("music.youtube.com")
+            onNodeWithContentDescription("Add").performClick()
+            waitForIdle()
+            onNodeWithContentDescription("Close").performClick()
+            waitForIdle()
+            assertEquals("music.youtube.com", typed())
+            assertEquals(emptyList(), own(session).map { it.site })
+            onNodeWithContentDescription("Add").performClick()
+            waitForIdle()
+            onNodeWithText("Directly, without the VPN", useUnmergedTree = true).performScrollTo().performClick()
+            waitForIdle()
+            assertEquals("", typed())
+            assertEquals(listOf("music.youtube.com"), own(session).map { it.site })
+        }
     }
 
     /** A row offers the name a person would call it by, and an entry for part of it is left as it is. */
@@ -387,7 +413,7 @@ class RulesFlowsTest {
         val (groups, servers) = view.targets(null)
         SiteSheetSurface(
             SiteSheetState("youtube.com", null, session.fixture.youtube, groups, servers),
-            SiteSheetActions(onChoose = {}, onApply = {}, running = true)
+            SiteSheetActions(onChoose = {}, running = true)
         )
     }
 

@@ -212,7 +212,7 @@ internal object Screens {
             )
         },
         "site-sheet" to {
-            SiteSheet(siteSheet, SiteSheetActions(onChoose = {}, onApply = {}, running = true, pending = true), onDismiss = {})
+            SiteSheet(siteSheet, SiteSheetActions(onChoose = {}, running = true), onDismiss = {})
         },
         "rules-card" to {
             // On a screen's ground and in its column, as the card stands on the first screen.

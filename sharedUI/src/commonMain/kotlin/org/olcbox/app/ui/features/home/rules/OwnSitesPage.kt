@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,11 +89,14 @@ fun OwnSitesPage(
 ) {
     var typed by rememberSaveable { mutableStateOf("") }
     var refusal by rememberSaveable { mutableStateOf<SiteRefusal?>(null) }
+    fun known() = RoutingRule.parse(typed)?.text.let { site -> sites.any { it.site == site } }
     fun add() {
         if (typed.isBlank()) return
         refusal = onAdd(typed)
-        if (refusal == null) typed = ""
+        if (refusal == null && known()) typed = ""
     }
+    // What was typed stays until it is one of the sites: a sheet waved away with no choice loses nothing.
+    LaunchedEffect(sites) { if (known()) typed = "" }
     RulesPage(stringResource(Res.string.own_title), pending, onBack, onApply) { modifier ->
         PkPageList(
             margin = 16.dp,

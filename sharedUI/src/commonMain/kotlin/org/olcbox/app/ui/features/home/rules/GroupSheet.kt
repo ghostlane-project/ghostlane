@@ -50,6 +50,7 @@ import multiplatform_app.sharedui.generated.resources.search_placeholder
 import multiplatform_app.sharedui.generated.resources.search_rooms
 import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.ui.components.kit.LocalCloseSheet
 import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkNameLine
 import org.olcbox.app.ui.components.kit.PkSearchField
@@ -66,7 +67,7 @@ internal const val SEARCH_FROM = 20
 data class GroupSheetActions(
     /** Null where nothing can be asked now: no session to ask through. */
     val onMeasure: (() -> Unit)?,
-    /** A press on a member, or on "As the list decides" with none. */
+    /** A press on a member, or on "As the list decides" with none; the sheet then goes. */
     val onChoose: (String?) -> Unit,
     val testing: Boolean = false,
     /** Whether a press takes effect with no new start, which the last line then says. */
@@ -136,6 +137,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
     state: GroupSheetState,
     actions: GroupSheetActions
 ) {
+    val close = LocalCloseSheet.current
+    fun choose(member: String?) {
+        actions.onChoose(member)
+        close()
+    }
     var query by rememberSaveable(state.name) { mutableStateOf("") }
     val searchable = state.members.size >= SEARCH_FROM
     val direct = stringResource(Res.string.group_directly)
@@ -176,7 +182,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
                 Choice(
                     name = stringResource(Res.string.group_as_list),
                     selected = state.listDecides,
-                    onClick = { actions.onChoose(null) }
+                    onClick = { choose(null) }
                 )
             }
         }
@@ -196,7 +202,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
                 },
                 delayMs = member.delayMs,
                 silent = member.silent,
-                onClick = { actions.onChoose(member.name) }
+                onClick = { choose(member.name) }
             )
         }
         if (typed.isNotEmpty() && members.isEmpty()) {
