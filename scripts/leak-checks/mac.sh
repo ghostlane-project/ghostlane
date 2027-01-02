@@ -262,9 +262,10 @@ sleep 2
 ask switch
 
 # The line by the groups of a list: two servers, and the engine told a choice and new rules through the helper.
+# They send every private address directly, so 172.19.0.2 is not among what the network pushed.
 drive groups
 sleep 2
-ask groups
+PUSHED="--pushed 203.0.113.77 --pushed 198.18.0.1" ask groups
 
 kill_engine
 sleep 1
