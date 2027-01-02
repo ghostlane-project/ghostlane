@@ -1,0 +1,125 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		E39C6589973D1E4C813DDD00 /* SheetSwipeTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 539BA7EE0028204E14B19462 /* SheetSwipeTest.swift */; };
+		539BA7EE0028204E14B19462 /* SheetSwipeTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetSwipeTest.swift; sourceTree = "<group>"; };
+		881F9AC5099AEA9505721C21 /* SheetSwipes.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SheetSwipes.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3A6E40F337DA23F1EAF16E5C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4FDD91B562AAC7E7D0DFD17F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E39C6589973D1E4C813DDD00 /* SheetSwipeTest.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6AF260AC59D3189594234101 = {
+			isa = PBXGroup;
+			children = (
+				539BA7EE0028204E14B19462 /* SheetSwipeTest.swift */,
+				FC095E70962356F4D4350825 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FC095E70962356F4D4350825 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				881F9AC5099AEA9505721C21 /* SheetSwipes.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		728D446D10AD4B14AC2EA717 /* SheetSwipes */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BEA745662426D1BE258BB8DF;
+			buildPhases = (
+				4FDD91B562AAC7E7D0DFD17F /* Sources */,
+				3A6E40F337DA23F1EAF16E5C /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SheetSwipes;
+			productName = SheetSwipes;
+			productReference = 881F9AC5099AEA9505721C21 /* SheetSwipes.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		6F450709776C223B78476CCC /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = FCFF1AE8C31C788858187BD8;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 6AF260AC59D3189594234101;
+			productRefGroup = FC095E70962356F4D4350825 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				728D446D10AD4B14AC2EA717 /* SheetSwipes */,
+			);
+		};
+		238118D96661F7C149C35AFB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		FE88EC5FA01D79DAC430C044 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.proofkit.app.sheetswipes;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		FCFF1AE8C31C788858187BD8 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				238118D96661F7C149C35AFB /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		BEA745662426D1BE258BB8DF = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FE88EC5FA01D79DAC430C044 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+	};
+	rootObject = 6F450709776C223B78476CCC /* Project object */;
+}
