@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
@@ -242,11 +243,11 @@ fun PkBottomSheet(
     val focus = LocalFocusManager.current
     val byTouch = LocalInputModeManager.current.inputMode == InputMode.Touch
     LaunchedEffect(Unit) { if (byTouch) focus.clearFocus() }
+    val pull = rememberSheetPull(close)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        // Not on a television, where a remote's step to the first row of a
-        // sheet pulled the whole sheet down (see the board's refresh circle).
-        sheetGesturesEnabled = dismissible && !LocalTelevision.current,
+        // The sheet follows a finger by the app's own rule ([SheetPull]).
+        sheetGesturesEnabled = false,
         properties = ModalBottomSheetProperties(
             shouldDismissOnBackPress = dismissible,
             shouldDismissOnClickOutside = dismissible
@@ -258,7 +259,7 @@ fun PkBottomSheet(
         modifier = modifier.padding(
             top = LocalWindowTitleBarInset.current + SheetStrip +
                 WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        ),
+        ).graphicsLayer { translationY = pull.by },
         sheetMaxWidth = PK_COLUMN_WIDTH,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -271,7 +272,9 @@ fun PkBottomSheet(
             PkSheetSurface(
                 title = title,
                 subtitle = subtitle,
-                modifier = Modifier.pkNoPullByWheel(),
+                // Not on a television, where a remote's step to the first row of a
+                // sheet pulled the whole sheet down (see the board's refresh circle).
+                modifier = if (dismissible && !LocalTelevision.current) Modifier.pkSheetPull(pull) else Modifier,
                 showHandle = dismissible,
                 action = action,
                 content = content

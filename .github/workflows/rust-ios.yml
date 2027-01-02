@@ -29,8 +29,9 @@ name: Rust core for iOS
 # probe (iosApp/iosApp/SwiftOlcRtcManager.swift) through the same core, the
 # simulator slice, against a stand-in room of the carrier `none`, and smart
 # connect's probe of a line (SwiftLineProbe.swift) against a stand-in proxy
-# (iosApp/Tests/AppRoomCheck), and then reads every Mach-O file of the app
-# for Go. scripts/test-ios-app-room-check.sh says what it compiles and checks.
+# (iosApp/Tests/AppRoomCheck), reads every Mach-O file of the app for Go, and
+# closes a sheet of it by short swipes (scripts/test-ios-sheets.sh).
+# scripts/test-ios-app-room-check.sh says what it compiles and checks.
 #
 # A Mac and no device: nothing signs, uploads, publishes or joins a carrier
 # room; there is no secret. A macOS minute costs ten of Linux's, so each Mac
@@ -63,6 +64,11 @@ on:
       - sharedUI/src/jvmTest/resources/reference-configs/ios-core-socks.json
       - sharedUI/src/iosMain/kotlin/org/olcbox/app/ios/IosBridge.kt
       - scripts/build-ghostlane-core-ios.sh
+      - scripts/test-ios-sheets.sh
+      - 'scripts/ios-ui/**'
+      - sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/kit/PkSheet.kt
+      - sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/kit/PkSheetPull.kt
+      - gradle/libs.versions.toml
   workflow_dispatch:
     inputs:
       pin:
@@ -378,3 +384,19 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
+
+      # With the touches the system makes, which no test on a desktop has: a
+      # sheet that rises again under a person's finger passes all of those.
+      - name: A sheet goes away by a short swipe
+        if: ${{ !cancelled() }}
+        run: bash scripts/test-ios-sheets.sh iosApp/build/Debug-iphonesimulator/iosApp.app "$RUNNER_TEMP/sheets"
+
+      - name: What the swipes did, on a failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sheets
+          path: |
+            ${{ runner.temp }}/sheets/*.txt
+            ${{ runner.temp }}/sheets/*.png
+            ${{ runner.temp }}/sheets/*.log

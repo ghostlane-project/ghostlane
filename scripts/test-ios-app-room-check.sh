@@ -106,7 +106,12 @@ sharedUI/src/iosMain/kotlin/org/olcbox/app/ios/IosBridge.kt
 scripts/ghostlane-core-pin.sh
 scripts/build-ghostlane-core-ios.sh
 scripts/xcode-pin.sh
-.github/actions/select-xcode/action.yml"
+.github/actions/select-xcode/action.yml
+scripts/test-ios-sheets.sh
+scripts/ios-ui/**
+sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/kit/PkSheet.kt
+sharedUI/src/commonMain/kotlin/org/olcbox/app/ui/components/kit/PkSheetPull.kt
+gradle/libs.versions.toml"
 
 die() {
   echo "FAIL $*" >&2
