@@ -153,6 +153,11 @@ internal interface EngineHost {
     /** The names of the apps behind a connection of the core's; empty where Android does not say. */
     fun appsOf(question: FlowQuestion): List<String>
     /** What the screens steer the running session with; all null when it has no groups any more. */
-    fun publishGroups(launch: GroupsLaunch?, session: GroupsSession?, core: GroupsCore?)
+    fun publishGroups(
+        launch: GroupsLaunch?, session: GroupsSession?, core: GroupsCore?, write: (suspend (GroupsLaunch) -> GroupsSession)? = null
+    )
+
+    /** [routingFor] by the settings as they are kept now, which the session then has: for new rules while it runs. */
+    suspend fun routingNow(upstream: Network?): Routing
     fun requestTransportRecovery(reason: String, fullRestart: Boolean)
 }

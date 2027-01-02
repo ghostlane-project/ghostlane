@@ -3,6 +3,7 @@ package org.olcbox.app.data.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.olcbox.app.net.ListAddress
+import org.olcbox.app.net.LocationKind
 
 /**
  * What a list that is a Clash config says of its groups: the groups, its rules
@@ -264,13 +265,21 @@ object ListGroupsLimits {
 /**
  * Whether a session of [bundle] goes by its list's rules: the list of the active entry was put to
  * go by them, and [groups], which are that list's, are kept. Everything that asks which way a
- * session goes asks here.
+ * session goes asks here and [goesByServices].
  */
 fun goesByRules(bundle: LocationBundleV4, groups: ListGroups?): Boolean {
-    if (groups == null) return false
+    if (groups == null || goesByServices(bundle)) return false
     val url = bundle.activeListUrl() ?: return false
     return ListAddress.of(url).address in bundle.settings.listsByRules
 }
+
+/**
+ * Whether a session of [bundle] goes by the person's services ([ServiceRoutes]), which stand over every
+ * list's rules. A room carries everything by itself: while one is picked there is nothing to divide.
+ */
+fun goesByServices(bundle: LocationBundleV4): Boolean =
+    bundle.settings.services.on &&
+        bundle.locations.any { it.storageId == bundle.activeLocationId && it.kind != LocationKind.Olcrtc }
 
 /** The address of the list the active entry is of, or null for none and for one added by hand. */
 fun LocationBundleV4.activeListUrl(): String? =

@@ -175,7 +175,8 @@ internal object CoreInbound {
         )
         val config = Json.parseToJsonElement(written.config).jsonObject
         val inbounds = buildJsonArray { addInbounds(plan, written.namesPrograms) }
-        return written.copy(config = JsonObject(config + ("inbounds" to inbounds)).toString())
+        val whole = JsonObject(config + ("inbounds" to inbounds))
+        return written.copy(config = whole.toString(), frame = GroupsSession.frameOf(whole))
     }
 
     /**

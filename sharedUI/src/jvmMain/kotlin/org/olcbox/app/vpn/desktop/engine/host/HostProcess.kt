@@ -125,6 +125,27 @@ internal class HostProcess private constructor(
         }
     }
 
+    /**
+     * [command] with [text] as its `file`, which is there beside the session until the engine has
+     * answered: what is too long for a line.
+     */
+    suspend fun commandWithFile(name: String, text: String, timeoutMs: Long = COMMAND_WAIT_MS): HostEvent.Reply? {
+        if (!takesCommands || stopping || !process.isAlive) return null
+        return withContext(Dispatchers.IO) {
+            val file = try {
+                write(directory.resolve("$name-${lastId.incrementAndGet()}.json"), text)
+            } catch (_: IOException) {
+                // The directory goes with the run.
+                return@withContext null
+            }
+            try {
+                command(name, { put("file", file.toString()) }, timeoutMs)
+            } finally {
+                runCatching { Files.deleteIfExists(file) }
+            }
+        }
+    }
+
     private suspend fun write(line: String): Boolean = writing.withLock {
         runner?.let { return it.say(process.pid(), line) }
         withContext(Dispatchers.IO) {
@@ -322,8 +343,9 @@ internal class HostProcess private constructor(
         }
 
         /** [text] as `session.json` in [directory], created 0600 where the system has the bits. */
-        fun writeSession(directory: Path, text: String): Path {
-            val file = directory.resolve(SESSION_FILE)
+        fun writeSession(directory: Path, text: String): Path = write(directory.resolve(SESSION_FILE), text)
+
+        private fun write(file: Path, text: String): Path {
             if (posix()) {
                 Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
             } else {

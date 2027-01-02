@@ -746,6 +746,7 @@
     <string name="command_connecting">Ещё подключается</string>
     <string name="command_open_first">Сначала откройте Ghostlane и подключитесь один раз</string>
     <string name="command_unlock_first">Сначала разблокируйте iPhone</string>
+    <string name="services_title">Сервисы по странам</string>
     <string name="rules_title">По правилам списка</string>
     <string name="rules_subtitle">Каждому сайту свой сервер</string>
     <string name="rules_on">Включено</string>

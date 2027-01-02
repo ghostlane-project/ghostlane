@@ -134,6 +134,9 @@ object TransportSelector {
         TransportKind.Relay
     )
 
+    /** Where [kind] stands in the order of preference: the less, the sooner it is tried. */
+    fun rank(kind: TransportKind): Int = DEFAULT_ORDER.indexOf(kind).let { if (it < 0) DEFAULT_ORDER.size else it }
+
     /**
      * Candidates to try, best first.
      *
@@ -147,10 +150,7 @@ object TransportSelector {
         lastKnownGood: String? = null
     ): List<LocationEntry> {
         val usable = group.filter { it.location.kind != LocationKind.Olcrtc && it.location.kind != LocationKind.Socks }
-        val byPreference = usable.sortedBy { entry ->
-            val index = DEFAULT_ORDER.indexOf(entry.location.transportKind())
-            if (index < 0) DEFAULT_ORDER.size else index
-        }
+        val byPreference = usable.sortedBy { rank(it.location.transportKind()) }
         val promoted = byPreference.firstOrNull { it.storageId == lastKnownGood }
             ?: return byPreference
         return listOf(promoted) + byPreference.filterNot { it.storageId == promoted.storageId }

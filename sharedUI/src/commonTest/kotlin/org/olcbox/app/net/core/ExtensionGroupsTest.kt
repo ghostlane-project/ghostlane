@@ -1,6 +1,9 @@
 package org.olcbox.app.net.core
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -64,5 +67,44 @@ class ExtensionGroupsTest {
 
     @Test fun anExtensionThatSaysNothingHasNoGroups() = runTest {
         assertNull(ExtensionGroupsCore(Said(null)).selection())
+    }
+
+    /** The extension of the phone: it takes what it was handed, and is another session from then on. */
+    private class Phone(var runs: String, var takes: Boolean = true) : ExtensionGroupsMessages {
+        val handed = mutableListOf<String>()
+        val messages = mutableListOf<String>()
+
+        /** Asked while the new rules are on their way, answered once they are there. */
+        var meanwhile: (suspend () -> Unit)? = null
+        override suspend fun hand(config: String, rules: String): Boolean = true.also { handed += config; handed += rules }
+        override suspend fun ask(message: String): String? {
+            messages += message
+            val asked = Json.parseToJsonElement(message).jsonObject
+            if (asked.getValue("session").jsonPrimitive.content != runs) return """{"session":"$runs"}"""
+            if (asked.getValue("ask").jsonPrimitive.content != "rules") return """{"session":"$runs","schemaVersion":1}"""
+            if (!takes) return null
+            runs = asked.getValue("as").jsonPrimitive.content
+            meanwhile?.invoke()
+            return "ok"
+        }
+    }
+
+    @Test fun newRulesMakeTheSessionAnotherOne() = runTest {
+        val config = """{"outbounds":[],"routing":{"balancers":[],"rules":[1]}}"""
+        val phone = Phone("one")
+        val others = mutableListOf<String>()
+        val core = ExtensionGroupsCore(phone, "one") { others += it }
+        // Another question on its way just then is asked again by the new name, and nobody is told of another session.
+        phone.meanwhile = { assertEquals(true, core.selection()?.contains("schemaVersion")) }
+        assertEquals(true, core.rules(config))
+        assertEquals(listOf(config, """{"routing":{"balancers":[],"rules":[1]}}"""), phone.handed)
+        assertEquals(GroupsRecord.configOf(config), phone.runs)
+        assertEquals(true, core.selection()?.contains("schemaVersion"))
+        assertEquals(emptyList(), others)
+        // One that did not take them stays what it was.
+        phone.takes = false
+        assertEquals(false, core.rules("""{"routing":{"rules":[]}}"""))
+        assertEquals(GroupsRecord.configOf(config), phone.runs)
+        assertEquals(true, core.selection()?.contains("schemaVersion"))
     }
 }

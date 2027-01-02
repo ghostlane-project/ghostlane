@@ -54,6 +54,7 @@ import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.net.core.SessionGroupsControl
 import org.olcbox.app.net.core.groupsLaunch
+import org.olcbox.app.net.core.keep
 import org.olcbox.app.net.core.tell
 import org.olcbox.app.net.OlcrtcDtls
 import org.olcbox.app.net.Routing
@@ -616,16 +617,29 @@ class DesktopVpnManager private constructor(
 
     /** [groupsLaunch] with what of the list's sets is on the device. */
     private suspend fun groupsWithSets(bundle: LocationBundleV4): GroupsLaunch? =
-        locationsRepository.groupsLaunch(bundle)?.let { it.with(listSets.ready(it.url, it.groups)) }
+        locationsRepository.groupsLaunch(bundle)?.let { if (it.services != null) it else it.with(listSets.ready(it.url, it.groups)) }
 
     private suspend fun refuseNamedServers(groups: GroupsLaunch?) {
         if (groups != null && groups.namesServers()) error(getString(Res.string.rules_need_newer_linux))
     }
 
-    private fun groupsControl(launch: GroupsLaunch, session: GroupsSession, core: GroupsCore): GroupsControl =
-        SessionGroupsControl(session, core, keep = { group, member ->
-            locationsRepository.changeSubscriptionSettings { it.withGroupChoice(launch.url, group, member) }
-        })
+    private fun groupsControl(
+        launch: GroupsLaunch,
+        session: GroupsSession,
+        core: GroupsCore,
+        write: suspend (GroupsLaunch) -> GroupsSession
+    ): GroupsControl = SessionGroupsControl(session, core, keep = { group, member -> launch.keep(locationsRepository, group, member) }, write = write)
+
+    /** The routing of the settings as they are kept now, with what the session was started with outside the line. */
+    private suspend fun routingNow(started: Routing): Routing {
+        val bundle = locationsRepository.getBundle()
+        val active = bundle.locations.firstOrNull { it.storageId == bundle.activeLocationId }
+        val settings = bundle.tunnelRouting(active, ready = providerSets::ready)
+        val rules = started as? Routing.RuleBased
+        if (!settings.needsRules && rules?.outsideApps.isNullOrEmpty()) return Routing.Global
+        return settings.toRules(DesktopPaths.appDataDir().resolve("rulesets").toString(), rules?.directDns ?: DirectDns.Servers(emptyList()))
+            .copy(outsideApps = rules?.outsideApps.orEmpty())
+    }
 
     override val canProbeTransports: Boolean get() = !holdsTraffic
 
@@ -976,7 +990,7 @@ class DesktopVpnManager private constructor(
             val routingSettings = saved.tunnelRouting(active, ready = providerSets::ready)
             // By its list's rules the session is the list's servers, groups and rules, not [location].
             val groups = groupsWithSets(saved)
-            groups?.let { addLog("Going by the rules of the list: ${it.label}") }
+            groups?.let { addLog(if (it.services != null) "Going by the person's services" else "Going by the rules of the list: ${it.label}") }
             // Refused before anything is started: a server's name asked for in the tunnel would
             // wait for the tunnel it is to raise.
             if (desktopMode == DesktopMode.LinuxTun && !LinuxTunController.machineCanMarkOwnPackets()) {
@@ -1862,7 +1876,7 @@ class DesktopVpnManager private constructor(
         lineStartDone()
         _groupsControl.value = groups?.let { launch ->
             val session = started.groups ?: return@let null
-            started.core?.let { core -> groupsControl(launch, session, core) }
+            started.core?.let { core -> groupsControl(launch, session, core) { started.rewrite(it, routingNow(routing)) } }
         }
         lineServer = started.server
         lineDownload = started.download

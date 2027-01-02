@@ -728,6 +728,7 @@
     <string name="command_connecting">Still connecting</string>
     <string name="command_open_first">Open Ghostlane and connect once first</string>
     <string name="command_unlock_first">Unlock the iPhone first</string>
+    <string name="services_title">Services by country</string>
     <string name="rules_title">By the list's rules</string>
     <string name="rules_subtitle">Each site has its own server</string>
     <string name="rules_on">On</string>

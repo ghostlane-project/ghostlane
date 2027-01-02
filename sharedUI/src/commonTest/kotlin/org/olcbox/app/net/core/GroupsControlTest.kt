@@ -3,9 +3,14 @@ package org.olcbox.app.net.core
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.net.services.ServiceLines
+import org.olcbox.app.util.nowMillis
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** What the core says of a running session, told in the list's names ([SessionGroupsControl]). */
 class GroupsControlTest {
@@ -25,7 +30,8 @@ class GroupsControlTest {
         rules = listOf(null, null, 4, null)
     )
 
-    private class Core(var selection: String? = null, var connections: String? = null) : GroupsCore {
+    private class Core(var selection: String? = null, var connections: String? = null, var takes: Boolean = true) : GroupsCore {
+        override suspend fun rules(config: String) = takes.also { said += "rules $config" }
         val said = mutableListOf<String>()
         override suspend fun selection() = selection
         override suspend fun connections() = connections
@@ -123,5 +129,58 @@ class GroupsControlTest {
         val (open, ended) = control.connections().first()
         assertEquals(FlowState(1, "example.com", 443, "tcp", 4, "Main", "Oslo", "org.example", 5, 9, false), open)
         assertEquals(FlowState(4, "192.0.2.1", 5000, "udp", null, null, "No VPN", null, 1, 2, true, FlowKind.DIRECT), ended)
+    }
+
+    private val list = ListGroups(groups = emptyList())
+    private fun launch(choices: Map<String, String> = emptyMap(), services: GroupsLaunch.ServicesLines? = null) =
+        GroupsLaunch("https://lists.example.org/abc", "L", list, emptyMap(), choices, services = services)
+
+    @Test fun newRulesAloneAreTakenByTheRunningSession() = runTest {
+        val started = session.copy(config = "one", frame = "f", start = mapOf("Main" to "Berlin"), built = BuiltFrom("l", "1"))
+        val asked = mutableListOf<Map<String, String>>()
+        val about = mutableListOf<String>()
+        var written = started.copy(config = "two", rules = listOf(null, 5), built = BuiltFrom("l", "2"))
+        val control = SessionGroupsControl(
+            started, core, keep = { _, _ -> }, write = { asked += it.choices; written }, before = { about += it.config }
+        )
+        // By the choices it was started with: those made since are the core's already.
+        assertTrue(control.take(launch(choices = mapOf("Main" to "No VPN"))))
+        assertEquals(listOf(mapOf("Main" to "Berlin")), asked)
+        assertEquals(listOf("rules two"), core.said)
+        assertEquals(listOf("two"), about)
+        assertEquals("2", control.built.sites)
+        // The same again asks the core for nothing.
+        assertTrue(control.take(launch()))
+        assertEquals(1, core.said.size)
+        // Other servers or groups take a new start, and so does a core that refuses.
+        written = written.copy(config = "three", frame = "other")
+        assertFalse(control.take(launch()))
+        written = written.copy(config = "four", frame = "f", built = BuiltFrom("l", "3"))
+        core.takes = false
+        assertFalse(control.take(launch()))
+        assertEquals("2", control.built.sites)
+        // And a session written by a build that kept no such thing.
+        assertFalse(SessionGroupsControl(session, core, keep = { _, _ -> }, write = { session }).take(launch()))
+        assertFalse(SessionGroupsControl(started, core, keep = { _, _ -> }).take(launch()))
+    }
+
+    @Test fun aConnectionNamesItsRuleByTheRulesItCameWith() = runTest {
+        val started = session.copy(config = "one", frame = "f")
+        val control = SessionGroupsControl(started, core, keep = { _, _ -> }, write = { started.copy(config = "two", rules = listOf(null, null, 9, null)) })
+        fun said(at: Long) = """{"schemaVersion":1,"ended":[],"connections":[{"id":1,"outboundTag":"s1","rule":2,"startedUnixMs":$at,"groups":[]}]}"""
+        control.take(launch())
+        core.connections = said(1_000)
+        assertEquals(4, control.connections().first().single().rule)
+        core.connections = said(nowMillis() + 60_000)
+        assertEquals(9, control.connections().first().single().rule)
+    }
+
+    @Test fun whereTheRestOfTheServicesGoesIsChosenInTheRunningSession() = runTest {
+        val started = session.copy(config = "one", frame = "f", start = mapOf("Main" to "Berlin"))
+        val control = SessionGroupsControl(started, core, keep = { _, _ -> }, write = { started })
+        val lines = GroupsLaunch.ServicesLines(ServiceLines(emptyList(), null), 10)
+        assertTrue(control.take(launch(mapOf("Main" to "Fast"), lines)))
+        assertTrue(control.take(launch(mapOf("Main" to "Fast"), lines)))
+        assertEquals(listOf("select g0 g1"), core.said)
     }
 }

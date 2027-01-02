@@ -17,6 +17,7 @@ import org.ghostlane.olcrtc.memoryStats as coreMemoryStats
 import org.ghostlane.olcrtc.setByteBudget as coreSetByteBudget
 import org.ghostlane.olcrtc.setLogWriter
 import org.ghostlane.olcrtc.trim as coreTrim
+import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.vpn.FlowOwner
 import org.olcbox.app.vpn.FlowQuestion
 import org.olcbox.app.vpn.CoreTunnel
@@ -98,6 +99,8 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend, R
         fun xray_core_clear_outbound_selector_override(core: Pointer, group: String, error: PointerByReference): Int
         fun xray_core_close_balancer_connections(core: Pointer, tag: String, closed: LongByReference, error: PointerByReference): Int
         fun xray_core_close_connection(core: Pointer, id: Long, error: PointerByReference): Int
+        fun xray_core_replace_routing_policy_json(core: Pointer, json: String, error: PointerByReference): Int
+        fun xray_core_close_rerouted_connections(core: Pointer, closed: LongByReference, error: PointerByReference): Int
         fun xray_core_check_balancer(core: Pointer, tag: String, error: PointerByReference): Int
         fun xray_core_cancel_inflight_outbound_probes(core: Pointer, error: PointerByReference): Int
         fun xray_sets_convert(request: ByteArray, len: NativeLong, error: PointerByReference): Int
@@ -549,6 +552,15 @@ object RustCoreEngine : RustCoreBackend, RustProbeBackend, RustGeodataBackend, R
             if (status == 0) ffi.xray_core_close_balancer_connections(core, group, LongByReference(), error)
             Unit
         }
+    }
+
+    override suspend fun rules(config: String): Boolean {
+        val rules = GroupsSession.rulesOf(config)
+        return onSession { core, error ->
+            val taken = ffi.xray_core_replace_routing_policy_json(core, rules, error) == 0
+            if (taken) ffi.xray_core_close_rerouted_connections(core, LongByReference(), error)
+            taken
+        } ?: false
     }
 
     override suspend fun check(group: String) {

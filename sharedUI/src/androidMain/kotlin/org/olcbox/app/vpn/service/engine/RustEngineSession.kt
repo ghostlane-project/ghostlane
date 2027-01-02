@@ -25,7 +25,9 @@ import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OlcrtcDirectRules
 import org.olcbox.app.net.OlcrtcDtls
+import org.olcbox.app.net.ReadyRouting
 import org.olcbox.app.net.Routing
+import org.olcbox.app.net.ready
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportProbe
 import org.olcbox.app.net.XrayConfig
@@ -37,6 +39,7 @@ import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreInbound
 import org.olcbox.app.net.core.tell
 import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.net.core.ProgramSupport
 import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreSupport
@@ -272,9 +275,10 @@ internal class RustEngineSession(
     }
 
     /**
-     * A session that goes by its list's rules ([CoreGroups]): the list's servers, groups and rules in
-     * one core. No server is looked up or pinned here: the core does that as it dials, asking this
-     * network's resolvers, and its sockets are protected like any other.
+     * A session that goes by its list's rules ([CoreGroups]), or by the person's services with the mode of
+     * the settings behind them: its servers, groups and rules in one core. No server is looked up or
+     * pinned here: the core does that as it dials, asking this network's resolvers, and its sockets are
+     * protected like any other.
      */
     private suspend fun startRustGroups(backend: RustCoreBackend, launch: GroupsLaunch, upstream: Network, port: Int, tun: Boolean) {
         unbindProcessFromNetwork()
@@ -285,25 +289,35 @@ internal class RustEngineSession(
             val listen = requireNotNull(RustProxyMode.listenAddress(socksListenHost)) { RustProxyMode.NOT_LOOPBACK_REFUSAL }
             CoreInbound.Proxy(port, login = login, listen = listen)
         }
-        val input = launch.input(
-            routing = routingFor(upstream),
-            resolvers = DirectDns.Servers(upstreamDnsAddresses(upstream)),
-            // Only from Android 10 can an app ask which app a connection is of.
-            programs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ProgramSupport.BY_NAME else ProgramSupport.NONE,
-        )
+        val resolvers = DirectDns.Servers(upstreamDnsAddresses(upstream))
+        val verbose = verboseDebugLogs
+        suspend fun written(launch: GroupsLaunch, routing: Routing): Pair<GroupsSession, ReadyRouting?> {
+            val mode = if (launch.services == null) null
+            else routing.ready({ key -> setsDir(backend, key) }, { refilterDir(backend) })
+            val input = launch.input(
+                routing = mode?.routing ?: routing,
+                resolvers = resolvers,
+                // Only from Android 10 can an app ask which app a connection is of.
+                programs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ProgramSupport.BY_NAME else ProgramSupport.NONE,
+                lists = mode?.lists,
+            )
+            return CoreInbound.groups(input, CoreInbound.Plan(own), verbose) to mode
+        }
         check(backend is RustGroupsBackend) { "the Rust core of this build cannot carry a list's rules" }
-        val session = CoreInbound.groups(input, CoreInbound.Plan(own), verboseDebugLogs)
+        val (session, mode) = written(launch, routingFor(upstream))
+        if (mode?.setsLeftOut == true) addLog(HandedRouting.LEFT_OUT)
         session.notes.forEach(::addLog)
         if (session.leftOut.isNotEmpty()) {
             addLog("Rules: left out here: " + session.leftOut.entries.joinToString { "${it.key} ${it.value}" })
         }
         // The config names this network's resolver, so a change of network starts it again.
         val programs: ((FlowQuestion) -> List<String>)? = if (session.namesPrograms) ({ appsOf(it) }) else null
-        runRustLine(backend, session.config, launch.sets.geodataDir, port, login, tun, namesNetworkResolver = true) { json, dir, protect, log, tunnel ->
+        val geodataDir = if (mode == null) launch.sets.geodataDir else mode.geodataDir
+        runRustLine(backend, session.config, geodataDir, port, login, tun, namesNetworkResolver = true) { json, dir, protect, log, tunnel ->
             backend.startGroupsCore(json, dir, protect, log, tunnel, programs)
         }
         session.tell(backend)
-        publishGroups(launch, session, backend)
+        publishGroups(launch, session, backend) { next -> written(next, routingNow(upstream)).first }
     }
 
     private suspend fun runRustLine(

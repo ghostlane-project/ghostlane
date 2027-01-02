@@ -61,6 +61,8 @@ class GroupsRecord(
             }
         }
         putJsonArray("rules") { session.rules.forEach { add(it) } }
+        putJsonObject("start") { session.start.forEach { (group, member) -> put(group, member) } }
+        put("frame", session.frame)
     }
 
     companion object {
@@ -127,6 +129,8 @@ object GroupsRecords {
             rules = (root.getValue("rules") as JsonArray).map { it.word()?.toInt() },
             built = BuiltFrom(root["builtList"]?.word().orEmpty(), root["builtSites"]?.word().orEmpty()),
             missing = (root["missing"] as? JsonArray).orEmpty().mapNotNull { it.word() }.toSet(),
+            start = (root["start"] as? JsonObject).orEmpty().mapValues { it.value.word().orEmpty() },
+            frame = root["frame"]?.word().orEmpty(),
         )
         return GroupsRecord(root.getValue("list").word()!!, root.getValue("config").word()!!, session)
     }

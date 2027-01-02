@@ -34,6 +34,7 @@ import org.jetbrains.compose.resources.getString
 import org.olcbox.app.crypt.CryptCodec
 import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.model.ListGroupsLimits
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.RoutingMode
@@ -48,6 +49,7 @@ import org.olcbox.app.net.core.ExtensionGroupsCore
 import org.olcbox.app.net.core.ExtensionGroupsMessages
 import org.olcbox.app.net.core.GroupsControl
 import org.olcbox.app.net.core.GroupsLaunch
+import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.GroupsRecord
 import org.olcbox.app.net.core.GroupsRecords
 import org.olcbox.app.net.core.GroupsSession
@@ -77,6 +79,7 @@ import org.olcbox.app.net.IosRouting
 import org.olcbox.app.net.IosSpareLines
 import org.olcbox.app.net.SmartConnect
 import org.olcbox.app.net.withSetsHanded
+import org.olcbox.app.net.ready
 import org.olcbox.app.net.IosStart
 import org.olcbox.app.net.OlcrtcDirectRules
 import org.olcbox.app.net.OlcrtcDtls
@@ -119,6 +122,10 @@ class IosVpnManager(
                     }
                 )
             }
+        }
+
+        override suspend fun hand(config: String, rules: String): Boolean = withContext(Dispatchers.Default) {
+            packetTunnelBridge.handRules(config, rules)
         }
     }
 
@@ -485,8 +492,8 @@ class IosVpnManager(
         }
         val routing = IosRouting(bundle, entry, providerSets::ready)
         // A list that goes by its rules: its servers and groups in one core, and the sets they name.
-        val groups = locationsRepository.groupsLaunch(bundle)
-            ?.let { it.with(listSets?.ready(it.url, it.groups) ?: ListSetsReady()) }
+        val groups = locationsRepository.groupsLaunch(bundle, ListGroupsLimits.IPHONE_MEMBERS)
+            ?.let { if (it.services != null) it else it.with(listSets?.ready(it.url, it.groups) ?: ListSetsReady()) }
         if (groups == null) bundle.providerRoutingLogLine(entry, routing.settings)?.let { addLog(it) }
         startPacketTunnel(location, entry, bundle, routing, groups, requestedGeneration, isRestart, onlyIfDown)
     }
@@ -569,7 +576,11 @@ class IosVpnManager(
         // to the engine on a loopback SOCKS port, ghostlane-core either way:
         // its olcRTC client from olcrtc.json, its xray core from core.json.
         val engine = if (request.olcrtc != null) "olcrtc+hev" else "rust"
-        val what = if (groups != null) "by the rules of ${groups.label}" else "transport=${location.kind}"
+        val what = when {
+            groups == null -> "transport=${location.kind}"
+            groups.services != null -> "by the person's services"
+            else -> "by the rules of ${groups.label}"
+        }
         addLog("Starting packet tunnel, $what, engine=$engine")
         // Before the start: iOS may bring the tunnel up from these files with the app gone.
         val record = groups?.let { launch ->
@@ -643,13 +654,9 @@ class IosVpnManager(
         routing: IosRouting,
         made: (GroupsSession) -> Unit,
     ): IosPacketTunnelStartRequest? {
-        val settings = routing.settings
-        val login = _socksProxySettings.value.let { SocksLogin.of(it.username, it.password) }
+        if (launch.services != null && routing.settings.needsRules) addLog("Routing: ${routing.settings.logSummary()}")
         val session = try {
-            IosGroups.session(
-                launch, routing.rules, requireNotNull(login) { "No login for the core's SOCKS port" },
-                settings.verboseDebugLogs,
-            )
+            groupsSession(launch, routing)
         } catch (e: IllegalArgumentException) {
             throw IllegalArgumentException("Cannot start ${launch.label}: ${e.message}", e)
         }
@@ -659,6 +666,21 @@ class IosVpnManager(
         }
         made(session)
         return IosPacketTunnelStartRequest(coreConfig = session.config, olcrtc = null, choices = session.choicesDocument())
+    }
+
+    /** [launch] as the tunnel's core is to run it. By the person's services the mode of the settings stands behind them, with its lists. */
+    private suspend fun groupsSession(launch: GroupsLaunch, routing: IosRouting): GroupsSession {
+        val login = _socksProxySettings.value.let { SocksLogin.of(it.username, it.password) }
+        val mode = if (launch.services == null) null else routing.rules.ready(providerSets::handToCore) {
+            require(IosProviderSets.handRefilter()) { CoreConfig.BLOCKED_ONLY_REFUSAL }
+            // The extension has its core read the one folder, whatever the config names.
+            ""
+        }
+        if (mode?.setsLeftOut == true) addLog(HandedRouting.LEFT_OUT)
+        return IosGroups.session(
+            launch, mode?.routing ?: routing.rules, requireNotNull(login) { "No login for the core's SOCKS port" },
+            routing.settings.verboseDebugLogs, mode?.lists,
+        )
     }
 
     /** Over the tunnel's core as long as it runs the config [record] was written for. */
@@ -672,6 +694,14 @@ class IosVpnManager(
                 entry.subscriptionUrl?.takeIf { GroupsRecord.listOf(it) == record.list }
             } ?: return@SessionGroupsControl
             locationsRepository.changeSubscriptionSettings { it.withGroupChoice(url, group, member) }
+        }, write = { launch ->
+            val bundle = locationsRepository.getBundle()
+            val entry = requireNotNull(bundle.locations.firstOrNull { it.storageId == bundle.activeLocationId }) { "No active location" }
+            groupsSession(launch, IosRouting(bundle, entry, providerSets::ready))
+        }, before = { next ->
+            // Under its new name before the extension is told it: the tunnel may outlive this process.
+            val made = GroupsRecord(record.list, GroupsRecord.configOf(next.config), next)
+            locationsRepository.keepSessionRecord(GroupsRecords.with(locationsRepository.sessionRecord(), made))
         })
     }
 

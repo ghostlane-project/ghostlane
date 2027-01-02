@@ -719,6 +719,7 @@
     <string name="command_connecting">仍在连接</string>
     <string name="command_open_first">请先打开 Ghostlane 并连接一次</string>
     <string name="command_unlock_first">请先解锁 iPhone</string>
+    <string name="services_title">服务按国家分流</string>
     <string name="rules_title">按列表规则</string>
     <string name="rules_subtitle">每个网站使用各自的服务器</string>
     <string name="rules_on">已启用</string>

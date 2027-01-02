@@ -1,5 +1,6 @@
 package org.olcbox.app.net.core
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonElement
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.GroupCheck
 import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupRule
@@ -22,12 +24,15 @@ import org.olcbox.app.data.model.OwnSite
 import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.data.model.start
 import org.olcbox.app.net.CustomRules
+import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.Routing
 import org.olcbox.app.net.RoutingRule
 import org.olcbox.app.net.ServerAddress
 import org.olcbox.app.net.alwaysDirect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
+import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.cidrs
 import org.olcbox.app.net.domains
 
@@ -66,6 +71,13 @@ data class GroupsInput(
     val rulesResolver: String = XrayConfig.REMOTE_DNS_SERVER,
     /** The person's own sites of this list: before every rule of the list, after the local network. */
     val sites: List<OwnSite> = emptyList(),
+    /**
+     * The mode of the settings and what the list in use adds to it, written after [groups]' rules as in a
+     * session by one server ([RulePlan.steps]), with a mode's region [lists]. What it sends through the
+     * tunnel goes where the rest goes. Null for a list's own rules, which say everything themselves.
+     */
+    val mode: Routing.RuleBased? = null,
+    val lists: XrayGeodata.Lists? = null,
     val built: BuiltFrom = BuiltFrom.UNKNOWN,
     val missing: Set<String> = emptySet(),
 )
@@ -94,8 +106,29 @@ data class GroupsSession(
     val built: BuiltFrom = BuiltFrom.UNKNOWN,
     val missing: Set<String> = emptySet(),
     /** What the log is to be told of how this session was written. */
-    val notes: List<String> = emptyList()
-)
+    val notes: List<String> = emptyList(),
+    /** The person's choices this session was written with, by the groups' names. */
+    val start: Map<String, String> = emptyMap(),
+    /**
+     * Everything of [config] but its rules, as a hash: a session with the same one can go on by the rules
+     * of the other. Empty for one that was not written for a host.
+     */
+    val frame: String = ""
+) {
+    companion object {
+        /** [frame] of the document [config]. */
+        fun frameOf(config: JsonObject): String {
+            val routing = config["routing"] as? JsonObject ?: return ""
+            val rest = JsonObject(config + ("routing" to JsonObject(routing - "rules")))
+            return PlatformCrypto.sha256(rest.toString().encodeToByteArray()).toHexString()
+        }
+
+        /** The `routing` of [config] by itself, which is all the core takes while it runs. */
+        fun rulesOf(config: String): String = buildJsonObject {
+            put("routing", (Json.parseToJsonElement(config) as JsonObject).getValue("routing"))
+        }.toString()
+    }
+}
 
 /** One balancer of a session: the group it stands for. */
 data class SessionGroup(
@@ -146,6 +179,9 @@ object CoreGroups {
 
     /** The core takes 16,384 members in all. */
     internal const val MAX_ALL_MEMBERS = 16_000
+
+    /** Whether a session with groups can hold the server [spec] is a link to. */
+    fun dials(spec: OutboundSpec): Boolean = prepared(spec, CoreDns.directResolvers(DirectDns.Servers(emptyList()))) != null
 }
 
 /**
@@ -171,7 +207,13 @@ private class Dialled(val outbound: (tag: String) -> JsonObject) {
 }
 
 /** [spec] as a groups session dials it, or null where the core would refuse the line. */
-private fun dialled(spec: OutboundSpec, resolvers: List<String>): Dialled? {
+private fun dialled(spec: OutboundSpec, resolvers: List<String>): Dialled? =
+    prepared(spec, resolvers)?.let { (written, names) ->
+        Dialled { tag -> CoreConfig.outbound(written, tag).renamed(names) as JsonObject }
+    }
+
+/** [spec] with a placeholder for each hostname in it, and the names behind them; null where the core would refuse the line. */
+private fun prepared(spec: OutboundSpec, resolvers: List<String>): Pair<OutboundSpec, Map<String, String>>? {
     if (spec.unsupported != null) return null
     var pinned = CoreLines.relayResolvers(spec, resolvers)
     val names = LinkedHashMap<String, String>()
@@ -183,9 +225,7 @@ private fun dialled(spec: OutboundSpec, resolvers: List<String>): Dialled? {
         pinned = CoreLines.pinDownload(pinned, DOWNLOAD_PLACEHOLDER)
         names[DOWNLOAD_PLACEHOLDER] = it
     }
-    if (CoreRefusal.of(pinned) != null) return null
-    val written = pinned
-    return Dialled { tag -> CoreConfig.outbound(written, tag).renamed(names) as JsonObject }
+    return if (CoreRefusal.of(pinned) == null) pinned to names else null
 }
 
 /** Every string that is a placeholder, or a placeholder with a port, given its name back. */
@@ -579,6 +619,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
         for (name in reached.twinned) tags[groupTags.getValue(name) + "-line"] = name
     }
 
+    private val mode = input.mode?.let { RulePlan(it, input.lists) }
+
     /** The list's rules that the core has room for. */
     private val rules = reached.rules.take(CoreGroups.MAX_LIST_RULES).also { plan.leave("limit", reached.rules.size - it.size) }
 
@@ -612,7 +654,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
     fun session(config: String) =
         GroupsSession(
             config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules, writtenChoices,
-            input.built, input.missing, reached.notes
+            input.built, input.missing, reached.notes, input.choices
         )
 
     fun JsonObjectBuilder.putNames() {
@@ -681,7 +723,10 @@ internal class GroupsWriting(private val input: GroupsInput) {
                     }
                     put("network", "tcp,udp"); put("port", 53)
                 }
-                rule(line) { putJsonArray("inboundTag") { add(CoreGroups.DNS_RULES) } }
+                // Where the mode asks the addresses of names nobody named, they are names that go
+                // directly: the network's own resolvers are asked, as by a session with one server.
+                val asker = if (mode?.onlyNamed == true) Way(CoreGroups.DNS_OUT, balancer = false) else line
+                rule(asker) { putJsonArray("inboundTag") { add(CoreGroups.DNS_RULES) } }
                 val direct = Way(CoreGroups.DIRECT, balancer = false)
                 if (input.outsideApps.isNotEmpty()) {
                     rule(direct) { putJsonArray("process") { input.outsideApps.forEach { add(it) } } }
@@ -696,6 +741,16 @@ internal class GroupsWriting(private val input: GroupsInput) {
                 list(CoreRule(GroupTarget.Direct(), domain = custom.tunnel.domains.map { "domain:$it" }), line)
                 list(CoreRule(GroupTarget.Direct(), ip = custom.tunnel.cidrs, resolve = false), line)
                 for (listed in rules) list(listed, way(listed.to))
+                for (step in mode?.steps().orEmpty()) {
+                    val names = step.values.takeIf { step.field == PlanRule.DOMAIN }.orEmpty()
+                    val addresses = step.values.takeIf { step.field == PlanRule.IP }.orEmpty()
+                    val to = when (step.to) {
+                        PlanWay.Line -> rest
+                        PlanWay.Direct -> direct
+                        PlanWay.Block -> Way(CoreRouting.BLOCK, balancer = false)
+                    }
+                    list(CoreRule(GroupTarget.Direct(), names, addresses, resolve = mode?.onlyNamed == true), to)
+                }
                 rule(rest) { put("network", "tcp,udp") }
             }
         }

@@ -12,6 +12,9 @@ enum GroupsAsk: Equatable {
     case select(group: String, member: String?)
     case check(group: String)
     case close(connection: UInt64)
+    /// The rules the app has put beside the files of this session
+    /// (`GroupsNext`), which is called `session` from then on.
+    case rules(session: String)
 
     /// The value of a message's "type".
     static let type = "groups"
@@ -36,6 +39,9 @@ enum GroupsAsk: Equatable {
         case "close":
             guard let number = message["connection"] as? NSNumber, number.doubleValue >= 0 else { return nil }
             return .close(connection: number.uint64Value)
+        case "rules":
+            guard let next = message["as"] as? String, !next.isEmpty else { return nil }
+            return .rules(session: next)
         default: return nil
         }
     }
@@ -81,6 +87,36 @@ enum GroupsAsk: Equatable {
         root["ended"] = newest(ended, by: "endedUnixMs", most - kept.count)
         guard let written = try? JSONSerialization.data(withJSONObject: root) else { return nil }
         return String(data: written, encoding: .utf8)
+    }
+}
+
+/// What the app puts in the container for a running session to go on by: the
+/// rules alone for the core, and the whole core.json they are of for every
+/// start after this one.
+enum GroupsNext {
+    static let rulesFile = "rules-next.json"
+    static let configFile = "core-next.json"
+    private static let inUse = "core.json"
+
+    static func rules(in container: URL) -> String? {
+        try? String(contentsOf: container.appendingPathComponent(rulesFile), encoding: .utf8)
+    }
+
+    /// The config becomes the session's own in one step, so a start that reads
+    /// it meanwhile finds one or the other.
+    static func takeIntoUse(in container: URL) throws {
+        let next = container.appendingPathComponent(configFile)
+        let current = container.appendingPathComponent(inUse)
+        guard rename(next.path, current.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        SecretFile.keepOutOfBackups(current)
+        try? FileManager.default.removeItem(at: container.appendingPathComponent(rulesFile))
+    }
+
+    /// Nothing of a change that was refused stays to be taken later.
+    static func discard(in container: URL) {
+        for name in [rulesFile, configFile] {
+            try? FileManager.default.removeItem(at: container.appendingPathComponent(name))
+        }
     }
 }
 

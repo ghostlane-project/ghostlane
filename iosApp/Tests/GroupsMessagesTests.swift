@@ -21,6 +21,8 @@ struct GroupsMessagesTests {
         expect("a choice taken back", read(#"{"type":"groups","ask":"select","group":"g0"}"#) == .select(group: "g0", member: nil))
         expect("a check", read(#"{"type":"groups","ask":"check","group":"g0"}"#) == .check(group: "g0"))
         expect("a close", read(#"{"type":"groups","ask":"close","connection":12345678901}"#) == .close(connection: 12_345_678_901))
+        expect("new rules", read(#"{"type":"groups","ask":"rules","as":"ab12"}"#) == .rules(session: "ab12"))
+        expect("new rules of no session", read(#"{"type":"groups","ask":"rules"}"#) == nil)
         expect("another message's type", read(#"{"type":"reload"}"#) == nil)
         expect("an order this build does not know", read(#"{"type":"groups","ask":"later"}"#) == nil)
         expect("a check of nothing", read(#"{"type":"groups","ask":"check"}"#) == nil)
@@ -67,6 +69,26 @@ struct GroupsMessagesTests {
         expect("a choice taken back is gone", GroupsChoices.read(in: container) == ["g0": "s2"])
         try! Data("nonsense".utf8).write(to: container.appendingPathComponent("choices.json"))
         expect("a file that cannot be read is none", GroupsChoices.read(in: container).isEmpty)
+
+        func put(_ text: String, _ name: String) {
+            try! Data(text.utf8).write(to: container.appendingPathComponent(name))
+        }
+        func text(_ name: String) -> String? {
+            try? String(contentsOf: container.appendingPathComponent(name), encoding: .utf8)
+        }
+        expect("no rules handed over", GroupsNext.rules(in: container) == nil)
+        put("old", "core.json")
+        put("new", "core-next.json")
+        put("rules", "rules-next.json")
+        expect("the rules handed over are read", GroupsNext.rules(in: container) == "rules")
+        try! GroupsNext.takeIntoUse(in: container)
+        expect("their config is the one of the next start", text("core.json") == "new")
+        expect("and nothing is left to take again", text("core-next.json") == nil && text("rules-next.json") == nil)
+        put("other", "core-next.json")
+        put("rules", "rules-next.json")
+        GroupsNext.discard(in: container)
+        expect("a change that was refused leaves no trace",
+               text("core.json") == "new" && text("core-next.json") == nil && text("rules-next.json") == nil)
 
         if failed > 0 { exit(1) }
         print("the groups messages are read and bounded")

@@ -68,6 +68,7 @@ import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.net.core.SessionGroupsControl
 import org.olcbox.app.net.core.groupsLaunch
+import org.olcbox.app.net.core.keep
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.TransportGroup
 import org.olcbox.app.net.TransportProbe
@@ -268,15 +269,16 @@ class OlcboxVpnService : VpnService() {
         override suspend fun storedBundle(): LocationBundleV4 = this@OlcboxVpnService.storedBundle()
         override suspend fun groupsLaunch(): GroupsLaunch? = this@OlcboxVpnService.groupsLaunch()
         override fun appsOf(question: FlowQuestion): List<String> = this@OlcboxVpnService.appsOf(question)
-        override fun publishGroups(launch: GroupsLaunch?, session: GroupsSession?, core: GroupsCore?) {
+        override fun publishGroups(
+            launch: GroupsLaunch?, session: GroupsSession?, core: GroupsCore?, write: (suspend (GroupsLaunch) -> GroupsSession)?
+        ) {
             OlcboxVpnState.groupsControl.value = if (launch == null || session == null || core == null) {
                 null
             } else {
-                SessionGroupsControl(session, core, keep = { group, member ->
-                    repository.changeSubscriptionSettings { it.withGroupChoice(launch.url, group, member) }
-                })
+                SessionGroupsControl(session, core, keep = { group, member -> launch.keep(repository, group, member) }, write = write)
             }
         }
+        override suspend fun routingNow(upstream: Network?): Routing = this@OlcboxVpnService.routingNow(upstream)
         override fun requestTransportRecovery(reason: String, fullRestart: Boolean) =
             this@OlcboxVpnService.requestTransportRecovery(reason = reason, fullRestart = fullRestart)
     }
@@ -998,7 +1000,7 @@ class OlcboxVpnService : VpnService() {
     }
 
     private suspend fun groupsLaunch(): GroupsLaunch? = repository.groupsLaunch(storedBundle())
-        ?.let { it.with(AndroidProviderSets.listSets(applicationContext).ready(it.url, it.groups)) }
+        ?.let { if (it.services != null) it else it.with(AndroidProviderSets.listSets(applicationContext).ready(it.url, it.groups)) }
 
     /**
      * Tries the lines [SessionFailover.candidates] names, in order, behind the
@@ -2475,6 +2477,16 @@ class OlcboxVpnService : VpnService() {
             .orEmpty()
         addLog("Resolvers from ${network?.let { getNetName(it) } ?: "no network"}: ${servers.size}")
         return UpstreamDns.list(servers)
+    }
+
+    /** [routingFor] by the settings as they are kept now, which are the session's from here on. */
+    private suspend fun routingNow(upstream: Network?): Routing {
+        val stored = storedBundle()
+        val active = stored.locations.firstOrNull { it.storageId == stored.activeLocationId }
+        val settings = stored.tunnelRouting(active, ready = providerSets::ready)
+        providerRoutingLog = stored.providerRoutingLogLine(active, settings)
+        routingSettings = settings
+        return routingFor(upstream)
     }
 
     /**

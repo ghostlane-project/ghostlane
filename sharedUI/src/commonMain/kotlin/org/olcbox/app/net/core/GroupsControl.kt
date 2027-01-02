@@ -1,8 +1,13 @@
 package org.olcbox.app.net.core
 
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -10,6 +15,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.olcbox.app.data.model.GroupKind
+import org.olcbox.app.util.nowMillis
 
 /** One member of a group as it stands, by the name the list gives it. */
 data class MemberState(
@@ -77,6 +83,13 @@ interface GroupsControl {
     suspend fun test(group: String)
 
     suspend fun close(connection: Long)
+
+    /**
+     * Goes on by the rules of [launch], where they are all that differs from what runs: the connections
+     * they send another way are closed, and nothing else ends. False where a server or a group differs
+     * too, or the core does not take them: then nothing is changed, and it takes a new start.
+     */
+    suspend fun take(launch: GroupsLaunch): Boolean = false
 }
 
 /**
@@ -92,6 +105,13 @@ interface GroupsCore {
     suspend fun select(group: String, member: String?)
     suspend fun check(group: String)
     suspend fun close(connection: Long)
+
+    /**
+     * The `routing` of [config] in place of the running one, whose balancers it must have, and the
+     * connections it sends another way closed. False where the core does not take it, and then the one it
+     * had stands.
+     */
+    suspend fun rules(config: String): Boolean = false
 }
 
 /**
@@ -100,6 +120,9 @@ interface GroupsCore {
  */
 interface ExtensionGroupsMessages {
     suspend fun ask(message: String): String?
+
+    /** Puts [config] and the [rules] of it beside the files of the running session, for the extension to take; false where it could not. */
+    suspend fun hand(config: String, rules: String): Boolean = false
 }
 
 /** [GroupsSession.choices], told to the core that has just started from the session's config. */
@@ -111,15 +134,26 @@ suspend fun GroupsSession.tell(core: GroupsCore) {
 fun GroupsSession.choicesDocument(): String? = choices.takeIf { it.isNotEmpty() }
     ?.let { kept -> JsonObject(kept.mapValues { JsonPrimitive(it.value) }).toString() }
 
-/** [GroupsControl] over one run of a core that was written as [session]. */
+/** [GroupsControl] over one run of a core that was written as [started]. */
 class SessionGroupsControl(
-    private val session: GroupsSession,
+    started: GroupsSession,
     private val core: GroupsCore,
     /** Keeps the person's choice for the next start of this list. */
     private val keep: suspend (group: String, member: String?) -> Unit,
-    private val everyMillis: Long = 1_000
+    private val everyMillis: Long = 1_000,
+    /** Writes what [GroupsLaunch] asks for with everything else as [started] was written; null where a session takes no new rules. */
+    private val write: (suspend (GroupsLaunch) -> GroupsSession)? = null,
+    /** Told the session that is about to go on in place of the one before. */
+    private val before: suspend (GroupsSession) -> Unit = {}
 ) : GroupsControl {
-    private val byTag = session.groups.flatMap { group ->
+    /** What runs, by its rules of now. Its groups are [started]'s whatever the rules are. */
+    @Volatile private var session: GroupsSession = started
+
+    /** The rules of before, each with when they ended: a connection names its rule by the place it had then. */
+    @Volatile private var ended: List<Pair<Long, List<Int?>>> = emptyList()
+    private val chosen = MutableStateFlow(started.start)
+    private val taking = Mutex()
+    private val byTag = started.groups.flatMap { group ->
         listOfNotNull(group.tag to group, group.twin?.let { it.tag to group })
     }.toMap()
     override val built: BuiltFrom get() = session.built
@@ -155,7 +189,34 @@ class SessionGroupsControl(
             if (member == null && of.author == null) core.select(twin.tag, null)
             else (if (member == null) twin.author else twin.members[member])?.let { core.select(twin.tag, it) }
         }
+        chosen.update { if (member == null) it - group else it + (group to member) }
         keep(group, member)
+        return true
+    }
+
+    override suspend fun take(launch: GroupsLaunch): Boolean = taking.withLock {
+        val write = write ?: return false
+        val from = session
+        // By the choices of the start, which are in the config: those made since the core has been told.
+        val next = try {
+            write(launch.choosing(from.start))
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        if (from.frame.isEmpty() || next.frame != from.frame) return false
+        if (next.config != from.config) {
+            before(next)
+            val taken = try {
+                core.rules(next.config)
+            } catch (_: OtherSession) {
+                false
+            }
+            if (!taken) return false
+            ended = (ended + (nowMillis() to from.rules)).takeLast(KEPT_RULES)
+        }
+        session = next
+        // Where what no service takes goes is a choice in a group of the session's own.
+        if (launch.services != null) launch.choices.forEach { (group, member) -> if (chosen.value[group] != member) choose(group, member) }
         return true
     }
 
@@ -203,7 +264,7 @@ class SessionGroupsControl(
             site = connection.text("site") ?: connection.text("address").orEmpty(),
             port = connection.number("port")?.toInt() ?: 0,
             network = connection.text("network").orEmpty(),
-            rule = connection.number("rule")?.toInt()?.let { session.rules.getOrNull(it) },
+            rule = connection.number("rule")?.toInt()?.let { rulesAt(connection.number("startedUnixMs")).getOrNull(it) },
             group = groups.firstOrNull()?.let { byTag[it]?.name },
             server = outbound?.let { session.tags[it] ?: it },
             program = connection.text("program"),
@@ -218,6 +279,9 @@ class SessionGroupsControl(
         )
     }
 
+    private fun rulesAt(startedMillis: Long?): List<Int?> =
+        ended.firstOrNull { (until, _) -> startedMillis != null && startedMillis < until }?.second ?: session.rules
+
     private fun document(text: String): JsonObject? = runCatching { Json.parseToJsonElement(text) as? JsonObject }
         .getOrNull()?.takeIf { it.number("schemaVersion") == 1L }
 
@@ -228,4 +292,9 @@ class SessionGroupsControl(
         (this[name] as JsonElement?).let { if (it is JsonPrimitive && it !is JsonNull) it.content else null }
 
     private fun JsonObject.number(name: String): Long? = text(name)?.toLongOrNull()
+
+    private companion object {
+        /** Connections of a session may be older than several changes of its rules. */
+        const val KEPT_RULES = 32
+    }
 }
