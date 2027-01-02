@@ -24,13 +24,11 @@ class ProviderRoutingAtStartTest {
 
     @Test
     fun theDesktopStartAndItsChangeOfLineReadTheListsPlan() {
-        assertTrue(
-            "saved.tunnelRouting(active, ready = providerSets::ready)" in desktop,
-            "the desktop's full start no longer reads tunnelRouting with the sets kept here"
-        )
-        assertTrue(
-            "locationsRepository.getBundle().tunnelRouting(active, ready = providerSets::ready)" in desktop,
-            "a line changed behind the tun no longer reads tunnelRouting"
+        // The full start, a line changed behind the tun, and the rules a running session takes.
+        assertEquals(
+            listOf(2, 1),
+            listOf("saved.", "bundle.").map { count(desktop, it + "tunnelRouting(active, ready = providerSets::ready)") },
+            "the desktop no longer reads tunnelRouting with the sets kept here everywhere a session is built"
         )
     }
 
