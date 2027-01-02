@@ -150,6 +150,7 @@ in this document.
 | `cli-repo.yml` | by hand | the apt and dnf repositories |
 | `cli-repo-resign.yml` | weekly, by hand | signs the apt index again before its date ends; no package changes |
 | `play-listing.yml` | by hand | the Play listing |
+| `app-store-listing.yml` | by hand | the App Store's next version: texts, pictures, build; never submitted |
 | `dependabot-auto-merge.yml` | after PR Checks | merges a dependency update |
 | `dependency-graph.yml` | `main`, `rust/all`, when the build files change | tells GitHub which Kotlin and Java packages the app uses, so that a known hole in one raises an alert |
 | `docs-site.yml` | pull requests, `main`, when the documents or the site change | the documentation site builds, no broken link ([site/README.md](../../site/README.md)) |
