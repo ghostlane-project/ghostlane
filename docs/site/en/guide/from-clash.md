@@ -66,6 +66,7 @@ The servers stand below the card as in any list. Choose one of them and everythi
 
 ## What works in another way
 
+- **Groups of your own** need no file. [Services by country](services.md) sends each service through a country of its own, with the servers of any list.
 - **One server for everything** needs no group. Press the server; [Smart connect](protocols.md#smart-connect) then checks it, and moves you to another when it dies.
 - **Rules by program** work on Windows, Mac and Linux, and on Android 10 and newer by the name of the app's package. An iPhone tells no app what program a connection comes from. Whole programs are left outside the VPN in the app itself: [Apps outside the VPN](kill-switch.md#apps-outside-the-vpn).
 - **A dashboard and an outside controller** are not there. Traffic, the time connected and the log are in the app.

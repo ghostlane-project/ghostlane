@@ -43,6 +43,8 @@ rules:
   - MATCH,VPN
 ```
 
+The servers may also be in lists of their own, named by their addresses in `proxy-providers`: [lists inside a Clash config](list.md#lists-inside-a-clash-config).
+
 Everything that is read of a config is on the page about [routing](routing.md#rules-of-a-clash-config). After a change the customer refreshes the list in the app.
 
 ### Icons

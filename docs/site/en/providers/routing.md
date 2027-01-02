@@ -38,7 +38,7 @@ A list that is a Clash config, fetched over `https://`, brings its groups and it
 - A server over an `olcrtc://` link, or Hysteria2 through a relay, cannot stand in a group: each check of it would take a place in a call. One that a list inside brings stands among the servers alone.
 - Until a rule set has been downloaded, sites that no rule names go through a server and not directly, and the app connects anew once the set is here.
 - A customer may choose one server for everything. Your rules then go by their target alone: `DIRECT` is direct, `REJECT` is nowhere, the rest is the tunnel. Rules by program, port or network, `RULE-SET` and rules made of others do not act in that case, and with `MATCH,DIRECT`, or without `MATCH`, only what your rules send to a server goes through the tunnel.
-- With `mode: global` everything goes through the group `GLOBAL`, or the first one. With `mode: direct` nothing is taken.
+- With `mode: global` or `mode: direct` neither groups nor rules are taken: the list is its servers, one for everything.
 - A `routing` header goes before the config's rules where there are both and one server is chosen.
 
 **Routing** in Settings says how many rules were left out, and switches the list's rules off.
