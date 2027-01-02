@@ -288,14 +288,15 @@ class RulesFlowsTest {
         fun flow(id: Long) = FlowState(id, "site$id.example", 443, "tcp", null, null, session.fixture.germany, null, 0, id, false)
         control.flows.value = (1L..300L).map(::flow)
         measuredOn(phone, { App(session, AppScreen.Sites(session.fixture.address)) }) {
-            waitForIdle()
             fun made() = laidTexts().count { it.text.startsWith("site") }
+            // The connections are gathered on a thread of their own, which waitForIdle knows nothing of.
+            waitUntil("the sites are there", 10_000) { made() > 0 }
             assertTrue(made() in 1..40, "made ${made()} rows of 300")
             onNode(hasScrollToIndexAction()).performScrollToIndex(100)
             waitForIdle()
             val before = laidTexts().map { it.text }.filter { it.startsWith("site") }
             control.flows.value = (1L..302L).map(::flow)
-            waitForIdle()
+            waitUntil("two sites wait", 10_000) { onAllNodesWithText("2 new", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             assertEquals(before, laidTexts().map { it.text }.filter { it.startsWith("site") })
             onNodeWithText("2 new", useUnmergedTree = true).performClick()
             waitForIdle()
