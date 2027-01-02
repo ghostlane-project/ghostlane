@@ -34,6 +34,7 @@ A list that is a Clash config, fetched over `https://`, brings its groups and it
 | `geox-url` | `geosite` and `geoip`: your own geo files, at `https://` addresses |
 
 - Left out, and the rest works: `relay` groups, `SUB-RULE`, `NOT`, `IP-ASN`, `SRC-` and `IN-` rules, `DSCP`, `UID`, and `proxy-providers` of `type: file` or with `dialer-proxy` or `override-expr`. On an iPhone rules by program are left out too, and a group holds up to 200 servers of the list.
+- A `filter` that repeats a repeat, such as `(a+)+`, is not run: there may be more ways to try it than there is time. The group or the list inside that has it is left out.
 - A server over an `olcrtc://` link, or Hysteria2 through a relay, cannot stand in a group: each check of it would take a place in a call. One that a list inside brings stands among the servers alone.
 - Until a rule set has been downloaded, sites that no rule names go through a server and not directly, and the app connects anew once the set is here.
 - A customer may choose one server for everything. Your rules then go by their target alone: `DIRECT` is direct, `REJECT` is nowhere, the rest is the tunnel. Rules by program, port or network, `RULE-SET` and rules made of others do not act in that case, and with `MATCH,DIRECT`, or without `MATCH`, only what your rules send to a server goes through the tunnel.

@@ -1376,7 +1376,7 @@ class LocationsRepositoryImpl(
         // asked, and a text that came from no address has none either.
         val config = if (listUrl == null || !answer.secure) null else clashConfigOf(answer.content)
         // A stranger's text: whatever it does to the reader, the list's own servers still come in.
-        val nested = config?.let { runCatching { NestedLists.of(it, answer.subscriptionUrl.orEmpty()) }.getOrNull() }
+        val nested = if (listUrl == null || config == null) null else runCatching { NestedLists.of(config, listUrl) }.getOrNull()
         val source = if (nested == null) answer else {
             answer.copy(updateIntervalHours = nested.intervalHours(answer.updateIntervalHours))
         }
@@ -1402,22 +1402,17 @@ class LocationsRepositoryImpl(
             restore,
             source.fragment
         )?.let { if (listUrl == null) it else it.ofNoListInside() }
-        var nestedFailure: NestedAnswer.Silent? = null
-        val parsed = if (nested == null || listUrl == null) {
-            own?.let { listed(it, emptyList()) }
-        } else {
+        // A stranger's filters over the names of up to sixteen lists: not where the screen is drawn.
+        val whole = if (nested == null || listUrl == null) null else {
             val answers = askNestedLists(nested.requests, listUrl, subscriptionProxy)
             val stored = getBundle().locations
             val before = stored.filter { it.subscriptionUrl == storedAs }.ifEmpty { stored.filter { it.subscriptionUrl == listUrl } }
-            // The groups' filters over the names of up to sixteen lists: not where the screen is drawn.
-            val (whole, found) = withContext(Dispatchers.Default) {
-                val whole = nested.whole(own, answers, before)
-                whole to whole.parsed?.let { listed(it, whole.nested) }
-            }
-            whole.notes.forEach(log)
-            nestedFailure = whole.failure
-            found
-        } ?: return ReadSource(source, null, nestedFailure)
+            withContext(Dispatchers.Default) { nested.whole(own, answers, before) }.also { it.notes.forEach(log) }
+        }
+        val found = (if (whole == null) own else whole.parsed) ?: return ReadSource(source, null, whole?.failure)
+        val parsed = if (config == null) listed(found, emptyList()) else {
+            withContext(Dispatchers.Default) { listed(found, whole?.nested.orEmpty()) }
+        }
 
         // Stamped here rather than only on refresh.
         //

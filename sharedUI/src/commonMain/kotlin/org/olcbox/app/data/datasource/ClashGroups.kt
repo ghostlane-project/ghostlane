@@ -382,7 +382,7 @@ private class GroupsReading(
         if (body.flag("include-all") || body.flag("include-all-providers")) lists else body.names("use")
 
     /** Those of [members] a pattern of [filter] finds, in the order of the patterns, and the others. */
-    private fun byPattern(filter: List<Regex>, members: List<Member>): Pair<List<Member>, List<Member>> {
+    private fun byPattern(filter: List<NamePattern>, members: List<Member>): Pair<List<Member>, List<Member>> {
         var left = members
         val found = filter.flatMap { pattern ->
             val (now, later) = left.partition { pattern.finds(it.name) }
@@ -392,7 +392,7 @@ private class GroupsReading(
         return found to left
     }
 
-    private fun Regex.finds(name: String): Boolean = patterns.finds(this, name)
+    private fun NamePattern.finds(name: String): Boolean = patterns.finds(this, name)
 
     /** The type Clash's `exclude-type` would name. */
     private fun typeOf(member: Member): String {

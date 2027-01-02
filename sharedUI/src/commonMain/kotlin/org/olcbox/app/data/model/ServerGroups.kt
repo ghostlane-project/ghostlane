@@ -225,7 +225,7 @@ object ListGroupsLimits {
     /** A domain name is at most this; so is any plain value of a rule. */
     const val VALUE = 253
 
-    /** A pattern the core compiles, and a filter of names. The longest in the public templates is under 100. */
+    /** A pattern the core compiles. The longest in the public templates is under 100. */
     const val PATTERN = 1_000
 
     /** Conditions one line of `OR` and `AND` may come out as. */
@@ -251,17 +251,34 @@ object ListGroupsLimits {
     const val MIN_CHECK_TIMEOUT = 100
     const val MAX_CHECK_MILLIS = 60_000
 
-    /** Unbounded repetitions in a filter of names: each one more multiplies what a crafted one costs to run. */
-    const val FILTER_REPEATS = 3
+    /** A filter of names. The longest in the public configs is a little over 1,000. */
+    const val FILTER = 4_000
+
+    /** All the different filters of one list together, each kept while the list is read. Public configs have up to 2,800. */
+    const val FILTERS = 100_000
 
     /**
-     * Characters the filters of one list may read in all. One with many words in it reads a name about ten
-     * times over, and forty groups may look at the 2,000 names a list with lists inside it can have.
+     * Steps one look of a filter may take at a name of [LONG_NAME] characters. The dearest public one takes
+     * 1.2 million, and three `.*` in a row 5.8 million.
      */
-    const val FILTER_READS = 30_000_000
+    const val LOOK_STEPS = 2_000_000.0
+    const val LONG_NAME = 40
 
-    /** Optional parts in such a filter: each doubles the ways it can be tried. */
-    const val FILTER_OPTIONALS = 12
+    /** Steps the look itself counts as: on Android each goes into native code and back. */
+    const val LOOK_ITSELF = 250.0
+
+    /**
+     * Calls a look at a name of [NAME] characters may have open at once, on the 512 KB a thread of the
+     * iPhone has for them; "all but these" (`((?!HK|JP).)*`) takes half of that.
+     */
+    const val LOOK_DEPTH = 2_000.0
+
+    /**
+     * Steps the filters of one list may take in all: a second or two of a computer for a crafted one. The
+     * public config with the dearest filters takes 430 million of them for 2,000 servers, and the one in
+     * the middle 75 million; what they really take is a small part of it.
+     */
+    const val FILTER_STEPS = 600_000_000.0
 }
 
 /**

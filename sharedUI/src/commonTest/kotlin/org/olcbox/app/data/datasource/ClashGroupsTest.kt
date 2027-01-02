@@ -455,17 +455,18 @@ class ClashGroupsTest {
             )
         )
         val started = TimeSource.Monotonic.markNow()
-        // Every `{n,m}` counts as a repetition, so the finding's pattern is not run at all.
-        val many = read(".{0,99}".repeat(100) + "z")
-        assertNull(many.group("G0"))
-        // Three are allowed, and still too much here: the list's budget ends them, and the later filters.
-        val spent = read(".{0,99}.{0,99}.{0,99}z", "a")
-        assertNull(spent.group("G0"))
-        assertNull(spent.group("G1"))
+        // Too dear by itself: refused before it is run, and the others are run all the same.
+        for (dear in listOf(".{0,99}".repeat(100) + "z", ".{0,99}.{0,99}.{0,99}z", "(a+)+b", "(a|a)".repeat(40) + "z", "a?".repeat(40) + "z")) {
+            val read = read(dear, "a")
+            assertNull(read.group("G0"), dear)
+            assertNotNull(read.group("G1"), dear)
+            assertEquals(1, read.leftOut["filter"], dear)
+        }
+        // Each look may be taken, and all of them are too many: the list's bound ends them, and the later filters.
+        val spent = read("a", ".*a.*a", ".*.*a", "a")
+        assertEquals(listOf(true, true, false, false), (0..3).map { spent.group("G$it") != null })
         assertEquals(2, spent.leftOut["filter"])
         assertTrue(started.elapsedNow().inWholeMilliseconds < 5_000, "${started.elapsedNow()}")
-        assertNotNull(read("a{2,}.{0,5}.*").group("G0"))
-        assertNull(read("a{2,}.{0,5}.*b+").group("G0"))
     }
 
     @Test fun whatIsRestWithoutMatch() {
@@ -511,17 +512,17 @@ class ClashGroupsTest {
         assertNotNull(clashGroups(config(groups, listOf("DOMAIN,a.example.com,P", "MATCH,Q")), names.toSet()))
     }
 
-    @Test fun allButTheseIsTakenAndNoOtherRepeatedGroup() {
+    @Test fun aRepeatedGroupIsTakenWhereItGoesOneWay() {
         fun members(filter: String): List<String>? = read(
             config("proxy-groups:\n  - {name: P, type: select, include-all: true, filter: '$filter'}\n  - {name: Q, type: select, proxies: [US 1]}")
         ).group("P")?.members?.map { it.name }
         val rest = listOf("US 1", "US 2")
         assertEquals(rest, members("^((?!VPN|Nowhere|DNS|Berlin|Amsterdam).)*$"))
         assertEquals(rest, members("(?i)^(?:(?!vpn|nowhere|dns|(berlin|amsterdam)).)+$"))
-        assertNull(members("((?!a+).)*"))
-        assertNull(members("((?!a)..)*"))
+        assertEquals(rest, members("^(U|S| |1|2)+$"))
+        // Where a repeat may go two ways at each character there are more than can be tried.
         assertNull(members("((?!a).|b)*"))
-        assertNull(members("(a|b)*"))
+        assertNull(members("(\\w|S)*$"))
         assertNull(members("a?".repeat(20)))
     }
 

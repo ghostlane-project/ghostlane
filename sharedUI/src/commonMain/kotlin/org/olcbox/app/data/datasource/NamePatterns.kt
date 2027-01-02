@@ -2,48 +2,64 @@ package org.olcbox.app.data.datasource
 
 import org.olcbox.app.data.model.ListGroupsLimits
 
-/** The patterns of a config read more than [ListGroupsLimits.FILTER_READS] allows. */
+/** The patterns of a config would take more steps than [ListGroupsLimits.FILTER_STEPS], or an engine gave one up. */
 internal class FiltersSpent : RuntimeException()
+
+/** A pattern that may be run. */
+internal class NamePattern(val regex: Regex, private val cost: PatternCost) {
+    private val steps = HashMap<Int, Double>()
+
+    /** The most steps a look at a name of [length] characters takes. */
+    fun steps(length: Int): Double = steps.getOrPut(length) { cost.steps(length) }
+}
 
 /**
  * The patterns a Clash config looks for in the names of servers: a `filter`, an `exclude-filter`,
- * the changes of an `override`. All those of one config run within one bound: a stranger's patterns
- * do not run for ever. What goes over it is [FiltersSpent].
+ * the changes of an `override`. A stranger wrote them, so what they may cost is known before they are
+ * run ([PatternCost]). One that is too dear by itself is refused; all those of one config run within one
+ * bound, and what goes over it is [FiltersSpent].
  */
 internal class NamePatterns {
-    /** What the patterns may still read. */
-    private var reads = ListGroupsLimits.FILTER_READS
+    private var left = ListGroupsLimits.FILTER_STEPS
+    private var room = ListGroupsLimits.FILTERS
 
-    private inner class Counted(private val text: String) : CharSequence {
-        override val length: Int get() = text.length
-        override fun get(index: Int): Char {
-            if (--reads < 0) throw FiltersSpent()
-            return text[index]
-        }
-
-        override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.subSequence(startIndex, endIndex)
-        override fun toString(): String = text
-    }
+    /** Groups of one region write one filter many times over. */
+    private val known = HashMap<String, NamePattern?>()
 
     /** The patterns of a filter, several separated by a backtick; null when one cannot be run. */
-    fun of(written: String): List<Regex>? {
-        if (written.length > ListGroupsLimits.PATTERN) return null
+    fun of(written: String): List<NamePattern>? {
+        if (written.length > ListGroupsLimits.FILTER) return null
         return written.split('`').filter { it.isNotEmpty() }.map { one(it) ?: return null }
     }
 
     /** The one pattern [written], or null when it cannot be run. */
-    fun one(written: String): Regex? {
-        if (written.length > ListGroupsLimits.PATTERN || reads < 0 || !cheapToRun(written)) return null
-        return runCatching { Regex(written) }.getOrNull()
+    fun one(written: String): NamePattern? {
+        if (written !in known) known[written] = read(written)
+        return known[written]
+    }
+
+    private fun read(written: String): NamePattern? {
+        if (written.length > minOf(ListGroupsLimits.FILTER, room)) return null
+        room -= written.length
+        val cost = PatternCost.of(written) ?: return null
+        val fine = cost.steps(ListGroupsLimits.LONG_NAME) <= ListGroupsLimits.LOOK_STEPS &&
+            cost.depth(ListGroupsLimits.NAME) <= ListGroupsLimits.LOOK_DEPTH
+        return if (fine) runCatching { Regex(written) }.getOrNull()?.let { NamePattern(it, cost) } else null
+    }
+
+    private fun <T> look(pattern: NamePattern, name: String, run: () -> T): T {
+        left -= ListGroupsLimits.LOOK_ITSELF + pattern.steps(name.length)
+        return if (left < 0) throw FiltersSpent() else runCatching(run).getOrElse { throw FiltersSpent() }
     }
 
     /** Whether [pattern] is anywhere in [name], as Clash looks. */
-    fun finds(pattern: Regex, name: String): Boolean =
-        name.length <= ListGroupsLimits.NAME && pattern.containsMatchIn(Counted(name))
+    fun finds(pattern: NamePattern, name: String): Boolean =
+        name.length <= ListGroupsLimits.NAME && look(pattern, name) { pattern.regex.containsMatchIn(name) }
 
     /** [name] with [target] in the place of every match of [pattern]. */
-    fun replaced(pattern: Regex, name: String, target: String): String =
-        if (name.length > ListGroupsLimits.NAME) name else pattern.replace(Counted(name)) { filled(target, it) }
+    fun replaced(pattern: NamePattern, name: String, target: String): String =
+        // Each look goes on where the one before it ended: together they are one.
+        if (name.length > ListGroupsLimits.NAME) name else look(pattern, name) { pattern.regex.replace(name) { filled(target, it) } }
 
     /**
      * [target] with what [match] found in the place of `$1`, `${1}`, `${name}` and `$0` or `$&`, as
@@ -63,97 +79,3 @@ internal class NamePatterns {
 }
 
 private val GROUP_IN_TARGET = Regex("\\$(?:\\$|&|([0-9]{1,4})|\\{([A-Za-z0-9_]{1,40})\\})")
-
-/**
- * Whether a filter cannot be made to run for ever: no repeated group but the
- * idiom for "all but these", few unbounded repetitions and few optional parts.
- */
-private fun cheapToRun(written: String): Boolean {
-    val pattern = withoutAllBut(written)
-    var escape = false
-    var inClass = false
-    var closed = false
-    var unbounded = 0
-    var optional = 0
-    var before = ' '
-    for ((at, c) in pattern.withIndex()) {
-        if (escape) {
-            escape = false
-            closed = false
-            before = 'a'
-            continue
-        }
-        if (closed && !inClass && (c == '*' || c == '+' || c == '{')) return false
-        closed = !inClass && c == ')'
-        when (c) {
-            '\\' -> escape = true
-            '[' -> inClass = true
-            ']' -> inClass = false
-            '*', '+' -> if (!inClass) unbounded++
-            // `{2,}` and `{0,99}` are repetitions too: of as many ways as their ends are apart.
-            '{' -> if (!inClass && repeats(pattern, at)) unbounded++
-            // After `(` it opens a special group, after a repetition it makes it lazy: neither is optional.
-            '?' -> if (!inClass && before !in "(*+?}") optional++
-        }
-        before = c
-    }
-    return unbounded <= ListGroupsLimits.FILTER_REPEATS && optional <= ListGroupsLimits.FILTER_OPTIONALS
-}
-
-private val TIMES = Regex("\\{([0-9]{1,4}),([0-9]{0,4})\\}")
-
-/** Whether the `{` at [at] of [pattern] may take more than one number of times. */
-private fun repeats(pattern: String, at: Int): Boolean {
-    val times = TIMES.matchAt(pattern, at) ?: return false
-    val (from, to) = times.destructured
-    return to.isEmpty() || to.toInt() != from.toInt()
-}
-
-/**
- * [pattern] with every `((?!A|B).)*`, as public lists write "all but these",
- * written as `.*`: a look-ahead that cannot repeat and one character walk a
- * name in a straight line. Any other repeated group is left as it is, and refused.
- */
-private fun withoutAllBut(pattern: String): String {
-    val out = StringBuilder()
-    var at = 0
-    while (at < pattern.length) {
-        val end = allButEnd(pattern, at)
-        if (end != null) {
-            out.append(".*")
-            at = end
-        } else {
-            // An escaped bracket opens nothing.
-            if (pattern[at] == '\\' && at + 1 < pattern.length) out.append(pattern[at++])
-            out.append(pattern[at++])
-        }
-    }
-    return out.toString()
-}
-
-/** Where the idiom that starts at [from] ends, its repetition included, or null when none starts there. */
-private fun allButEnd(pattern: String, from: Int): Int? {
-    val head = ALL_BUT.firstOrNull { pattern.startsWith(it, from) } ?: return null
-    var at = from + head.length
-    var depth = 0
-    var inClass = false
-    while (at < pattern.length) {
-        when (val c = pattern[at]) {
-            '\\' -> at++
-            '[' -> inClass = true
-            ']' -> inClass = false
-            '(' -> if (!inClass) depth++
-            ')' -> if (!inClass) {
-                if (depth == 0) break
-                depth--
-            }
-            '*', '+', '{' -> if (!inClass) return null
-        }
-        at++
-    }
-    if (!pattern.startsWith(").)", at)) return null
-    val repeat = pattern.getOrNull(at + 3)
-    return if (repeat == '*' || repeat == '+') at + 4 else null
-}
-
-private val ALL_BUT = listOf("((?!", "(?:(?!")

@@ -346,10 +346,10 @@ private class NestedList(
 /** What a nested list says of its servers: which of them it takes (`filter` and the like) and how it changes them (`override`). */
 private class Choice(
     private val patterns: NamePatterns,
-    private val filter: List<Regex>,
-    private val excluded: List<Regex>,
+    private val filter: List<NamePattern>,
+    private val excluded: List<NamePattern>,
     private val excludedTypes: Set<String>,
-    private val renames: List<Pair<Regex, String>>,
+    private val renames: List<Pair<NamePattern, String>>,
     private val prefix: String,
     private val suffix: String,
     /** Whether the servers' certificates go unchecked, where the list says it for all of them. */
