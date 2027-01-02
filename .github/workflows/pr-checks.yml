@@ -463,6 +463,10 @@ jobs:
       - name: Licences of the core's crates
         run: python3 -I scripts/test_notices.py
 
+      # What fills the App Store's next version, against a stand-in for the store.
+      - name: App Store listing
+        run: python3 -I scripts/test_app_store_listing.py
+
       # What the speed table says of numbers, and that every line has settings.
       - name: Speed table
         run: python3 -I scripts/test_speed.py

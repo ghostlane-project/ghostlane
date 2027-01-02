@@ -75,10 +75,25 @@ It does not connect? [Here is what to check](https://ghostlane-project.github.io
   <a href="https://ghostlane-project.github.io/guide/features/">
     <picture>
       <source media="(min-width: 768px)" srcset="docs/readme/gallery-wide.webp">
-      <img src="docs/readme/gallery-phone.webp" width="100%" alt="Eight screens of the app. A tunnel inside a video call. A tunnel that looks like a website. Dark at night, light by day. One server is down: it takes the next. See the seats before you join. Choose what goes through. The VPN drops: nothing gets out. Bring your own server list.">
+      <img src="docs/readme/gallery-phone.webp" width="100%" alt="Eight screens of the app. A tunnel inside a video call. A tunnel that looks like a website. A country for every service. Dark at night, light by day. One server is down: it takes the next. See the seats before you join. The VPN drops: nothing gets out. Bring your own server list.">
     </picture>
   </a>
 </p>
+
+## A country for every service
+
+<p align="center">
+  <a href="https://ghostlane-project.github.io/guide/services/">
+    <picture>
+      <source media="(min-width: 768px)" srcset="docs/readme/services-wide.webp">
+      <img src="docs/readme/services-phone.webp" width="100%" alt="A country for every service. On one phone the card with the services: YouTube through Finland, Claude through the Netherlands, Telegram through Germany. On the other the page that shows which way each site went.">
+    </picture>
+  </a>
+</p>
+
+YouTube through Finland, Claude through the Netherlands, your bank directly: one connection, with the servers of any list you have. Press a service and choose its country, and the kind of line if you like. It changes at once, with no reconnect, and a page shows [what goes where](https://ghostlane-project.github.io/guide/services/#what-goes-where). When a server stops answering, another of the same country takes over, and the country never changes without you.
+
+A list made for Clash can bring groups of its own, and they work [as they are](https://ghostlane-project.github.io/guide/from-clash/).
 
 ## Measured in the open
 

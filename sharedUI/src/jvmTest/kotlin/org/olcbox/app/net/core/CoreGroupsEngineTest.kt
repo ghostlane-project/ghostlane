@@ -10,11 +10,20 @@ import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupRule
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
+import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.LocationEntry
 import org.olcbox.app.data.model.OwnSite
+import org.olcbox.app.data.model.Routed
+import org.olcbox.app.data.model.RoutingMode
+import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.RuleSet
 import org.olcbox.app.data.model.ServerGroup
+import org.olcbox.app.data.model.ServiceRoutes
+import org.olcbox.app.data.model.ServiceWay
 import org.olcbox.app.data.model.SetBehavior
 import org.olcbox.app.data.model.SetFormat
+import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.data.repository.SubscriptionFetchProxy
 import kotlinx.io.Buffer
 import kotlinx.io.buffered
@@ -27,10 +36,14 @@ import org.olcbox.app.data.sets.GeoFixtures
 import org.olcbox.app.data.sets.GeoRecordSink
 import org.olcbox.app.data.sets.ListSetsKeeper
 import org.olcbox.app.net.CustomRules
+import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.LinkParser
 import org.olcbox.app.net.ListedSets
+import org.olcbox.app.net.LocationKind
 import org.olcbox.app.net.OutboundSpec
 import org.olcbox.app.net.SocksLogin
+import org.olcbox.app.net.ready
+import org.olcbox.app.net.toRules
 import org.olcbox.app.vpn.desktop.engine.host.HostGroupsCore
 import org.olcbox.app.vpn.desktop.engine.host.HostProcess
 import org.olcbox.app.vpn.desktop.engine.host.HostSession
@@ -44,6 +57,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.Collections
@@ -364,6 +378,97 @@ class CoreGroupsEngineTest {
             assertEquals(-1, runCatching { byRule.getInputStream().read() }.getOrDefault(-1), "the closed connection ends")
             withTimeout(10_000) { control.connections().first { all -> all.any { it.id == ruled.id && it.ended } } }
             Unit
+        } finally {
+            run.stop()
+        }
+    }
+
+    /** A person's services change while the session runs: what goes the same way stays open, and nothing starts again. */
+    @Test
+    fun aRunningSessionGoesOnByOtherServices() = runBlocking {
+        val ports = listOf("FI Helsinki", "NL Amsterdam", "DE Berlin").associateWith(::socksServer)
+        val page = httpServer("direct")
+        val entries = ports.keys.map { name ->
+            val id = name.take(2)
+            LocationEntry.from(
+                storageId = id, subscriptionUrl = "https://lists.example.org/abc",
+                location = LocationConfig(
+                    name = name, id = "x", kind = LocationKind.Trojan, key = "k".repeat(64), rawLink = "trojan://made-up@$id.example.com:443#$id"
+                )
+            )
+        }
+        val video = Routed.Site("video.example.com")
+        val first = ServiceRoutes(on = true).with(video, ServiceWay.Country("FI")).with(Routed.Service("youtube"), ServiceWay.Country("FI"))
+        suspend fun launch(routes: ServiceRoutes) = requireNotNull(
+            servicesLaunch(LocationBundleV4(activeLocationId = "NL", locations = entries, settings = SubscriptionSettings(services = routes)), "Services")
+        )
+        val dns = dnsServer()
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        var mode = RoutingMode.Global
+        val resolvers = DirectDns.Servers(listOf("127.0.0.1"))
+        // As the app writes it, with the servers of this test in the places of those of the list.
+        val write: suspend (GroupsLaunch) -> GroupsSession = { launch ->
+            val rules = RoutingSettings(mode = mode).toRules("/sets", resolvers).ready({ null }, { "/geo" })
+            val input = launch.input(rules.routing, resolvers, ProgramSupport.NONE, lists = rules.lists).copy(
+                servers = launch.servers.mapValues { (name, _) -> spec("socks://127.0.0.1:${ports.getValue(name)}#server") },
+                resolvers = listOf("127.0.0.1"), resolverPort = dns, rulesResolver = "tcp://10.53.53.53"
+            )
+            CoreInbound.groups(input, CoreInbound.Plan(CoreInbound.Tunnel(port, login)))
+        }
+        val started = write(launch(first))
+        val said = Collections.synchronizedList(mutableListOf<String>())
+        val run = HostProcess.run(program.toPath(), HostSession.text(started.config), { said += it.toString() }, { said += it }, folder.toPath())
+        fun Socket.isOpen(): Boolean {
+            soTimeout = 500
+            return runCatching { getInputStream().read() }.exceptionOrNull() is SocketTimeoutException
+        }
+        try {
+            assertTrue(run.awaitStart(20_000) is HostProcess.Start.Ready, "$said")
+            val control = SessionGroupsControl(started, HostGroupsCore(run), { _, _ -> }, 100, write)
+            assertEquals("FI Helsinki", get(port, "www.youtube.com"), "a service with all its sites")
+            assertEquals("FI Helsinki", get(port, "direct.video.example.com"), "a typed site with what is under it")
+            assertEquals("NL Amsterdam", get(port, "other.example.com"), "the rest by the picked server")
+            val film = held(port, "direct.video.example.com")
+            val clip = held(port, "www.youtube.com")
+            val other = held(port, "other.example.com")
+            // The core looks at what a connection says first, and then sends it on.
+            withTimeout(10_000) { control.connections().first { all -> all.count { !it.ended } >= 3 } }
+
+            assertTrue(control.take(launch(first.with(video, ServiceWay.Country("DE")))), "another country: $said")
+            assertTrue(!film.isOpen(), "what went to the country before is closed")
+            assertTrue(clip.isOpen() && other.isOpen(), "and nothing else is")
+            assertEquals("DE Berlin", get(port, "direct.video.example.com"))
+            assertEquals("FI Helsinki", get(port, "www.youtube.com"))
+            val seen = withTimeout(10_000) { control.connections().first { all -> all.any { it.server == "DE Berlin" } } }
+            assertEquals(video.key, seen.first { it.server == "DE Berlin" }.said, "its rule by the rules of now")
+            assertEquals(setOf(video.key), seen.filter { it.site == "direct.video.example.com" }.map { it.said }.toSet(), "and by those of then")
+
+            val address = Routed.Site("192.0.2.1")
+            assertEquals("NL Amsterdam", get(port, "192.0.2.1"), "an address nobody gave a way")
+            assertTrue(control.take(launch(first.with(address, ServiceWay.Country("DE")))), "$said")
+            assertEquals("DE Berlin", get(port, "192.0.2.1"), "an address has a way like a name")
+
+            assertTrue(control.take(launch(first.with(video, ServiceWay.Direct))), "$said")
+            assertEquals("direct", get(port, "direct.video.example.com", page))
+            assertTrue(control.take(launch(first.with(video, ServiceWay.Block))), "$said")
+            assertTrue(runCatching { get(port, "direct.video.example.com") }.isFailure, "not let through")
+            assertTrue(control.take(launch(first.with(video, null))), "$said")
+            assertEquals("NL Amsterdam", get(port, "direct.video.example.com"), "taken from the list, it goes where the rest goes")
+            // That moved the rules of what stays open up by one. The film was closed by rules with its own in them.
+            val now = control.connections().first()
+            assertEquals(Routed.Service("youtube").key, now.first { it.site == "www.youtube.com" && !it.ended }.said, "${now.map { it.site to it.said }}")
+            assertTrue(now.any { it.site == "direct.video.example.com" && it.said == video.key }, "${now.map { it.site to it.said }}")
+
+            mode = RoutingMode.BypassRussia
+            assertTrue(control.take(launch(first)), "the mode of the settings: $said")
+            assertEquals("direct", get(port, "direct-shop.example.ru", page), "a site of the region")
+            assertEquals("FI Helsinki", get(port, "www.youtube.com"), "the services stand before the mode")
+            assertTrue(clip.isOpen() && other.isOpen())
+
+            assertTrue(control.take(launch(first.withRest(ServiceWay.Country("DE")))), "$said")
+            assertTrue(!other.isOpen(), "everything else went by another server")
+            assertEquals("DE Berlin", get(port, "other.example.com"))
+            assertTrue(clip.isOpen())
         } finally {
             run.stop()
         }

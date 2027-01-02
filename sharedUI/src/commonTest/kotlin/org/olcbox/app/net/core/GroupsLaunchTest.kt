@@ -1,5 +1,6 @@
 package org.olcbox.app.net.core
 
+import kotlinx.coroutines.test.runTest
 import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
@@ -61,13 +62,13 @@ class GroupsLaunchTest {
         assertNull(groupsLaunch(bundle.copy(activeLocationId = "other"), groups))
     }
 
-    @Test fun aLineStartedAgainGoesByTheChoicesKeptSince() {
+    @Test fun aLineStartedAgainGoesByTheChoicesKeptSince() = runTest {
         val launch = assertNotNull(groupsLaunch(bundle, groups))
         assertEquals(mapOf("Main" to "DE"), launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", "DE")).choices)
         assertEquals(emptyMap(), launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", null)).choices)
     }
 
-    @Test fun aLineStartedAgainGoesByTheSitesOfNow() {
+    @Test fun aLineStartedAgainGoesByTheSitesOfNow() = runTest {
         val launch = assertNotNull(groupsLaunch(bundle, groups))
         val later = launch.withChoicesOf(bundle.settings.withOwnSite(list, "bank.example", GroupTarget.Server("NL")))
         assertEquals(listOf("bank.example"), later.sites.map { it.site })
@@ -75,7 +76,7 @@ class GroupsLaunchTest {
         assertEquals(launch.built.list, later.built.list)
     }
 
-    @Test fun whatASessionIsBuiltFromNamesTheListAndTheSitesButNoChoice() {
+    @Test fun whatASessionIsBuiltFromNamesTheListAndTheSitesButNoChoice() = runTest {
         val launch = assertNotNull(groupsLaunch(bundle, groups))
         assertEquals(launch.built, launch.withChoicesOf(bundle.settings.withGroupChoice(list, "Main", "DE")).built)
         val moved = assertNotNull(groupsLaunch(bundle.copy(locations = bundle.locations.filter { it.storageId != "de" }.let { it }, activeLocationId = "nl"), groups))

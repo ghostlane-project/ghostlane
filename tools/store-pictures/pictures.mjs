@@ -41,6 +41,8 @@ function one(page, { ground, look, screen, from = 0, top = 292, side = 24, lift,
 /** On a shorter picture a screen starts at its heading: what is said is under it. */
 const low = (page) => page.tall < 860;
 const atHeading = (page, screen, look) => page.place(screen, look, 'heading')[1] - 22;
+/** Just over the card whose first row is `first`. */
+const atCard = (page, screen, look) => page.place(screen, look, 'first')[1] - 78;
 
 const FRAMES = {
   '01-video-call': (page) => {
@@ -62,7 +64,14 @@ const FRAMES = {
     under: { en: 'WebTunnel. Also Reality, Hysteria2, XHTTP', ru: 'WebTunnel, а ещё Reality, Hysteria2, XHTTP' },
     size: { en: 59, ru: 60 },
   }),
-  '03-dark-light': (page) => {
+  '03-countries': (page) => one(page, {
+    ground: 'amber', look: 'dark', screen: 'groups', lift: [{ part: 'first', by: 1.12 }],
+    from: low(page) ? atCard(page, 'groups', 'dark') : 0,
+    caption: { en: 'A country\nfor every\nservice', ru: 'Каждому\nсервису\nсвоя страна' },
+    under: { en: 'Video through one, chats through another', ru: 'Видео через одну, чаты через другую' },
+    size: { en: 61, ru: 57 },
+  }),
+  '04-dark-light': (page) => {
     const width = 372;
     const left = (page.units - width) / 2;
     const top = 196;
@@ -82,31 +91,32 @@ const FRAMES = {
       + `<div style="position:absolute;left:${left - frame}rem;top:${top - frame}rem;width:${width + 2 * frame}rem;height:${tall + 2 * frame}rem;clip-path:${cut(left - frame, top - frame, tall + 2 * frame, width + 2 * frame)}">`
       + page.phone({ screen: 'servers', look: 'light', width, left: frame, top: frame }) + '</div>');
   },
-  '04-another-way': (page) => {
-    const from = page.place('other', 'dark', 'heading')[1] - 22;
+  '05-another-way': (page) => {
+    // On a low one from the list's own title on, so that what the app says stays in the picture.
+    const from = low(page) ? page.place('other', 'dark', 'card')[1] - 170 : atHeading(page, 'other', 'dark');
     const width = page.units - 48;
     const under = page.place('other', 'dark', 'card')[3];
     return one(page, {
-      ground: 'amber', look: 'dark', screen: 'other', from,
+      ground: 'indigo', look: 'dark', screen: 'other', from,
       caption: { en: 'One is down?\nIt takes\nthe next', ru: 'Сервер упал?\nВозьмёт\nдругой' },
       under: { en: 'Smart connect finds a server that answers', ru: 'Умное подключение само найдёт рабочий' },
       size: { en: 59, ru: 57 },
       more: page.piece({ screen: 'moved', look: 'dark', part: 'message', width: 416, left: 12, top: 292 + (under - from) * (width / page.size('other', 'dark')[0]) + 16, corner: 8 }),
     });
   },
-  '05-seats': (page) => one(page, {
+  '06-seats': (page) => one(page, {
     ground: 'night', look: 'light', screen: 'rooms', lift: [{ part: 'card', by: 1.13 }], from: atHeading(page, 'rooms', 'light'),
     caption: { en: 'See the\nseats before\nyou join', ru: 'Видно,\nгде есть\nместа' }, bright: { en: 'seats', ru: 'места' },
     under: { en: 'Every room says how full it is', ru: 'Каждая комната пишет, сколько свободно' },
     size: { en: 61, ru: 60 },
   }),
-  '06-rules': (page) => one(page, {
+  '07-rules': (page) => one(page, {
     ground: 'indigo', look: 'dark', screen: 'routing',
     caption: { en: 'Choose\nwhat goes\nthrough', ru: 'Решайте,\nчто идёт\nчерез VPN' },
     under: { en: 'Your own rules for sites and addresses', ru: 'Свои правила для сайтов и адресов' },
     size: { en: 61, ru: 60 },
   }),
-  '07-kill-switch': (page) => on('lime', bars(page, { ground: 'lime', top: 30, height: 340, opacity: 0.3 })
+  '08-kill-switch': (page) => on('lime', bars(page, { ground: 'lime', top: 30, height: 340, opacity: 0.3 })
     + words(page, {
       ground: 'lime',
       caption: { en: 'VPN drops?\nNothing\ngets out', ru: 'VPN пропал?\nНичего\nне утечёт' },
@@ -115,13 +125,13 @@ const FRAMES = {
     })
     + page.phone({ screen: 'servers', look: 'dark', width: 392, left: 24, top: 292 })
     + page.piece({ screen: 'more', look: 'dark', part: 'kill', width: 412, left: 14, top: 292 + 176, corner: 18 })),
-  '08-no-account': (page) => one(page, {
+  '09-no-account': (page) => one(page, {
     ground: 'night', look: 'light', screen: 'disclosure', from: page.place('disclosure', 'light', 'sheet')[1],
     caption: { en: 'No account.\nNo analytics.\nNo ads.', ru: 'Без аккаунта.\nБез аналитики.\nБез рекламы.' }, bright: { en: 'No ads.', ru: 'Без рекламы.' },
     under: { en: 'It says how it works before it connects', ru: 'И сразу говорит, как всё устроено' },
     size: { en: 59, ru: 53 },
   }),
-  '09-your-list': (page) => one(page, {
+  '10-your-list': (page) => one(page, {
     ground: 'amber', look: 'dark', screen: 'add', from: page.place('add', 'dark', 'sheet')[1] - (low(page) ? 118 : 210),
     lift: [{ part: 'scan', by: 1.12, dx: -6, dy: -6 }, { part: 'paste', by: 1.12, dx: 6 }, { part: 'file', by: 1.12, dx: -6, dy: 6 }],
     caption: { en: 'Bring your\nown server\nlist', ru: 'Ваш список\nсерверов\nв одно нажатие' },
@@ -200,6 +210,24 @@ const ART = {
     + page.phone({ screen: 'rooms', look: 'dark', width: 176, left: 246, top: 336, turn: 'rotate(4deg)' }))),
 };
 
+/** The README's part about services: each with its country on one phone, and what goes where on the other. */
+const SERVICES = {
+  caption: { en: 'A country\nfor every\nservice', ru: 'Каждому\nсервису\nсвоя страна' },
+  under: {
+    en: 'YouTube through Finland, Claude\nthrough the Netherlands, all at once',
+    ru: 'YouTube через Финляндию, Claude\nчерез Нидерланды, и всё сразу',
+  },
+};
+ART.services = (page) => rounded(26, on('night', bars(page, { ground: 'night', top: -20, height: 420, opacity: 0.14 })
+  + page.phone({ screen: 'flows', look: 'light', width: 284, left: 704, top: 64, turn: 'rotate(4deg)' })
+  + page.phone({ screen: 'services', look: 'dark', width: 300, left: 402, top: 34, turn: 'rotate(-3deg)', from: atCard(page, 'services', 'dark'), lift: [{ part: 'first', by: 1.12, dx: -4 }] })
+  + heading(page, { left: 46, top: { en: 92, ru: 96 }, size: { en: 70, ru: 60 }, text: SERVICES.caption, color: '#F2F4FA' })
+  + note(page, { left: 49, top: { en: 322, ru: 298 }, size: 20, text: SERVICES.under, color: '#B4BCD2' })));
+ART['services-phone'] = (page) => rounded(20, on('night', bars(page, { ground: 'night', top: -10, height: 330, opacity: 0.14 })
+  + page.phone({ screen: 'services', look: 'dark', width: 384, left: 28, top: 286, from: atCard(page, 'services', 'dark'), lift: [{ part: 'first', by: 1.1 }] })
+  + heading(page, { left: 25, top: 30, size: { en: 62, ru: 56 }, text: SERVICES.caption, color: '#F2F4FA' })
+  + note(page, { left: 27, top: { en: 226, ru: 210 }, size: 18, text: SERVICES.under, color: '#B4BCD2' })));
+
 /** The app in a computer's window: under a bar with its three buttons, whoever's computer it is. */
 function desk(page, { look, width, left, top }) {
   const bar = 24;
@@ -271,6 +299,9 @@ const set = (prefix, width, height, system, names) => names.map((name) => ({
   name: `${prefix}-${name}`, width, height, units: 440, system, draw: FRAMES[name],
 }));
 
+// Google Play takes eight, and on Android it is the system that holds traffic back.
+const PLAY = Object.keys(FRAMES).filter((n) => n !== '07-rules' && n !== '08-kill-switch');
+
 export const PICTURES = [
   { name: 'appstore-header-3840x1646', width: 3840, height: 1646, units: 1000, system: 'ios', draw: ART.header },
   { name: 'appstore-search-3840x2560', width: 3840, height: 2560, units: 780, system: 'ios', draw: ART.search },
@@ -280,6 +311,8 @@ export const PICTURES = [
   { name: 'social-1280x640', width: 1280, height: 640, units: 640, system: 'ios', draw: ART.social },
   { name: 'readme-hero', width: 2400, height: 1050, units: 1000, system: 'ios', clear: true, draw: ART.hero },
   { name: 'readme-hero-phone', width: 1320, height: 1650, units: 440, system: 'ios', clear: true, draw: ART['hero-phone'] },
+  { name: 'readme-services', width: 2400, height: 1180, units: 1000, system: 'ios', clear: true, draw: ART.services },
+  { name: 'readme-services-phone', width: 1320, height: 1740, units: 440, system: 'ios', clear: true, draw: ART['services-phone'] },
   { name: 'button-guide', width: 912, height: 272, units: 228, system: 'ios', clear: true, draw: BUTTONS.guide },
   { name: 'button-support', width: 912, height: 272, units: 228, system: 'ios', clear: true, draw: BUTTONS.support },
   { name: 'readme-support', width: 2560, height: 820, units: 1000, system: 'ios', clear: true, draw: CARDS.wide },
@@ -287,7 +320,6 @@ export const PICTURES = [
   ...set('appstore-1320x2868', 1320, 2868, 'ios', Object.keys(FRAMES)),
   ...set('appstore-1284x2778', 1284, 2778, 'ios', Object.keys(FRAMES)),
   ...set('appstore-1206x2622', 1206, 2622, 'ios', Object.keys(FRAMES)),
-  // Google Play takes eight, and on Android it is the system that holds traffic back.
-  ...set('play-1440x2560', 1440, 2560, 'android', Object.keys(FRAMES).filter((n) => n !== '07-kill-switch')),
-  ...set('play-tablet-1800x3200', 1800, 3200, 'tablet', Object.keys(FRAMES).filter((n) => n !== '07-kill-switch')),
+  ...set('play-1440x2560', 1440, 2560, 'android', PLAY),
+  ...set('play-tablet-1800x3200', 1800, 3200, 'tablet', PLAY),
 ];

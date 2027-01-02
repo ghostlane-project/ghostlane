@@ -1,0 +1,104 @@
+package org.olcbox.app.net.services
+
+import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.model.ServiceWay
+import org.olcbox.app.net.LinkParser
+import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.TransportGroup
+import org.olcbox.app.net.TransportKind
+import org.olcbox.app.net.TransportSelector
+import org.olcbox.app.net.core.CoreGroups
+import org.olcbox.app.net.transportKind
+
+/** A server a session by services can hold. */
+class ServiceLine(
+    /** What the session and the screens call it: one name to one server, over all lists. */
+    val name: String,
+    val storageId: String,
+    val kind: TransportKind,
+    /** The two letters of the country it comes out in; null where its name does not say one. */
+    val country: String?,
+    /** The exit it leads to: lines of one exit differ only in the way to it. */
+    val exit: TransportGroup.Key,
+    val spec: OutboundSpec
+)
+
+/**
+ * The servers of every list that a session by services can hold, by the country each comes out in.
+ *
+ * Left out is a room, which no outbound of the core can be, and what the app never moves anybody to by
+ * itself: a proxy or a line in the clear, and one through a relay. One of those that the person picked
+ * is here as [picked], and in no country.
+ */
+class ServiceLines(
+    entries: List<LocationEntry>,
+    /** The entry picked on the first screen. */
+    active: LocationEntry?
+) {
+    /** In the lists' order, without a [picked] one the app moves nobody to. */
+    val all: List<ServiceLine>
+
+    /** Two letters to the country's servers. */
+    val countries: Map<String, List<ServiceLine>>
+
+    /** The server picked on the first screen; null where it is a room, or none is picked. */
+    val picked: ServiceLine?
+
+    /** The country of what is picked, a room's too. */
+    val pickedCountry: String?
+
+    init {
+        val taken = HashSet<String>()
+        val (moved, unmoved) = entries
+            .filter { it.location.transportKind() !in LEFT_OUT || it.storageId == active?.storageId }
+            .mapNotNull { lineOf(it, taken) }
+            .partition { it.kind !in LEFT_OUT }
+        all = moved
+        countries = all.filter { it.country != null }.groupBy { it.country!! }
+        picked = (all + unmoved).firstOrNull { it.storageId == active?.storageId }
+        pickedCountry = picked?.country ?: active?.let { countryOf(TransportGroup.keyOf(it).baseName) }
+    }
+
+    val isEmpty: Boolean get() = all.isEmpty() && picked == null
+
+    /** The kinds of line there are to the country [code], the most preferred first. */
+    fun kinds(code: String): List<TransportKind> = countries[code].orEmpty().kinds()
+
+    /** Whether a server here can carry [way], the kind it names too. */
+    fun carries(way: ServiceWay): Boolean = when (way) {
+        is ServiceWay.Country -> countries[way.code].orEmpty().let { of -> if (way.kind == null) of.isNotEmpty() else of.any { it.kind == way.kind } }
+        ServiceWay.Fastest, ServiceWay.Picked -> !isEmpty
+        ServiceWay.Direct, ServiceWay.Block -> true
+    }
+
+    companion object {
+        private val LEFT_OUT = setOf(TransportKind.Socks, TransportKind.Plain, TransportKind.Relay)
+
+        /** Whether the lines of these [entries] would be any. */
+        fun any(entries: List<LocationEntry>, activeId: String?): Boolean = entries.any {
+            (it.location.transportKind() !in LEFT_OUT || it.storageId == activeId) && lineOf(it, HashSet()) != null
+        }
+
+        /** The country a server's name says: by its code or flag, else in words. */
+        fun countryOf(name: String): String? =
+            (TransportGroup.countryOf(name) ?: Countries.inName(name))?.let { if (it == "UK") "GB" else it }
+
+        private fun lineOf(entry: LocationEntry, taken: MutableSet<String>): ServiceLine? {
+            if (entry.kind == LocationKind.Olcrtc) return null
+            // An entry that only shows a text leads nowhere.
+            if (TransportGroup.dialledHost(entry) == null) return null
+            val spec = entry.rawLink?.let(LinkParser::parse) ?: return null
+            if (!CoreGroups.dials(spec)) return null
+            val exit = TransportGroup.keyOf(entry)
+            val plain = entry.name.ifBlank { entry.location.displayName() }.trim()
+            var name = plain
+            var more = 2
+            while (!taken.add(name)) name = "$plain (${more++})"
+            return ServiceLine(name, entry.storageId, entry.location.transportKind(), countryOf(exit.baseName), exit, spec)
+        }
+    }
+}
+
+/** The kinds of these lines, the most preferred first. */
+internal fun List<ServiceLine>.kinds(): List<TransportKind> = map { it.kind }.distinct().sortedBy(TransportSelector::rank)

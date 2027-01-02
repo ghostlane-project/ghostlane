@@ -6,7 +6,6 @@ import it.krzeminski.snakeyaml.engine.kmp.events.AliasEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.CollectionEndEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.DocumentEndEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.MappingStartEvent
-import it.krzeminski.snakeyaml.engine.kmp.events.NodeEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.ScalarEvent
 import it.krzeminski.snakeyaml.engine.kmp.events.SequenceStartEvent
 import kotlinx.serialization.json.JsonArray
@@ -32,14 +31,14 @@ internal object YamlTree {
     private val NULLS = setOf("", "~", "null", "Null", "NULL")
 
     /** The entry [key] of the mapping [text] is, or null: no YAML, no such entry, or too much of it. */
-    fun entry(text: String, key: String): JsonElement? = entries(text, key, listOf(key))?.get(key)
+    fun entry(text: String, key: String): JsonElement? = entries(text, setOf(key), listOf(key))?.get(key)
 
-    /** Those of the entries [keys] the mapping [text] has, or null when it has no entry [must]. */
-    fun entries(text: String, must: String, keys: List<String>): JsonObject? {
-        // Every list of links comes by here: what cannot hold the entry is not parsed.
+    /** Those of the entries [keys] the mapping [text] has, or null when it has none of [needed]. */
+    fun entries(text: String, needed: Set<String>, keys: List<String>): JsonObject? {
+        // Every list of links comes by here: what cannot hold such an entry is not parsed.
         val named = text.lineSequence().any { line ->
             val name = line.trimStart('"', '\'')
-            name.startsWith(must) && name.drop(must.length).trimStart('"', '\'', ' ', '\t').startsWith(':')
+            needed.any { name.startsWith(it) && name.drop(it.length).trimStart('"', '\'', ' ', '\t').startsWith(':') }
         }
         if (!named || text.length > MAX_CHARS) return null
         return runCatching {
@@ -48,7 +47,7 @@ internal object YamlTree {
             val found = keys.mapNotNull { key ->
                 root.entries.lastOrNull { (name, _) -> (name as? Scalar)?.text == key }?.let { key to reader.json(it.second, 0) }
             }.toMap()
-            if (must in found) JsonObject(found) else null
+            if (needed.any { it in found }) JsonObject(found) else null
         }.getOrNull()
     }
 
@@ -101,7 +100,7 @@ internal object YamlTree {
                 is DocumentEndEvent -> return root
                 else -> continue
             }
-            if (event !is AliasEvent) (event as NodeEvent).anchor?.let { anchors[it.value] = node }
+            if (event !is AliasEvent) event.anchor?.let { anchors[it.value] = node }
             if (open.isEmpty()) root = node else open.last().add(node)
             if (event !is AliasEvent && node is Collection) open.addLast(node)
         }

@@ -2,10 +2,10 @@ package org.olcbox.app.ui.features.home.components
 
 import org.olcbox.app.net.TransportGroup
 import org.olcbox.app.net.TransportKind
+import org.olcbox.app.net.services.Countries
 import org.olcbox.app.net.transportKind
 import org.olcbox.app.ui.components.kit.transportTag
 import org.olcbox.app.ui.features.locations.LocationItem
-import org.olcbox.app.util.CountryNames
 
 /**
  * Finding a room on the board by what a person types: a country, a name, a line.
@@ -46,9 +46,9 @@ internal fun matchesQuery(query: String, words: List<String>): Boolean {
 }
 
 /**
- * The words a row answers to: its country (the code, and the name in the app's
- * language and in English), the words of its name, its protocol, the carrier or
- * line it shows, and its server list's title.
+ * The words a row answers to: its country (the code, and the names of it in the
+ * app's language and in English), the words of its name, its protocol, the
+ * carrier or line it shows, and its server list's title.
  */
 internal fun LocationItem.searchableWords(languageTag: String, words: ListWords = ListWords()): List<String> {
     val name = locationDisplayParts(this).second
@@ -58,7 +58,7 @@ internal fun LocationItem.searchableWords(languageTag: String, words: ListWords 
         addAll(searchWords(name))
         if (code != null) {
             add(code.lowercase())
-            CountryNames.namesOf(code, languageTag).forEach { addAll(searchWords(it)) }
+            Countries.namesOf(code, languageTag).forEach { addAll(searchWords(it)) }
         }
         if (config != null) {
             addAll(searchWords(config.transportKind().label()))

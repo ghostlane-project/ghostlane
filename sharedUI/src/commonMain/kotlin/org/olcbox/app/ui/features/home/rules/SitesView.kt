@@ -23,7 +23,9 @@ data class SiteRow(
     /** The list's rule that took the newest connection, by its place in [ListGroups.rules]. */
     val rule: Int?,
     /** By when the site was first seen: a row keeps its place by this, whatever changes in it. */
-    val seq: Long
+    val seq: Long,
+    /** In a session by the person's services, whose rule took the newest connection ([FlowState.said]). */
+    val said: String? = null
 )
 
 /**
@@ -61,7 +63,8 @@ class SiteLog(private val most: Int = 1_000) {
                 received = site.received.values.sum(),
                 program = newest.program,
                 rule = newest.rule,
-                seq = site.seq
+                seq = site.seq,
+                said = newest.said
             )
         }
     }

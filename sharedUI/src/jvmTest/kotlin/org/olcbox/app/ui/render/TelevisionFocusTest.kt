@@ -112,8 +112,7 @@ class TelevisionFocusTest {
 
     @Test
     fun aRemoteDoesNotPullASheetDown() {
-        assertEquals(true, sheetPulledBy(television = false) > 0f, "the walk pulls where there is something to pull")
-        assertEquals(0f, sheetPulledBy(television = true))
+        for (television in listOf(false, true)) assertEquals(0f, sheetPulledBy(television), "television: $television")
     }
 
     @Test

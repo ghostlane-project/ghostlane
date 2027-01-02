@@ -692,7 +692,8 @@ class Asked(unittest.TestCase):
                     self.assertTrue(flow["sport"] and flow["src"], flow)
             self.assertIn("old-connection-tun-r1", marked)
             self.assertEqual("skipped", rows["bound-udp", "ctl"]["status"])
-            self.assertEqual(2, len(rows["old-connection", "tun"]["flows"]))
+            # Nobody listens for UDP there, which the system tells at the next datagram: that one has to go out all the same.
+            self.assertEqual([True, True], [flow["sent"] for flow in rows["old-connection", "tun"]["flows"]])
             self.assertNotIn("blind", rows["old-connection", "tun"])
             # what ask.py wrote is what judge.py reads, down to a packet known by its socket alone
             questions = judge.load_questions(out)

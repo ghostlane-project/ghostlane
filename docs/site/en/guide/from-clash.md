@@ -13,9 +13,31 @@ Take whichever you have. Nothing has to be converted.
 | A button **Import to Clash** on your provider's page | On Android press it and choose Ghostlane. On an iPhone or a computer copy its link and paste it |
 | A `config.yaml` | **Open a file**, or copy its text and press **Paste a link** |
 
-The address is the best of them: the list then refreshes by itself and brings its rules. A file is added once.
+The address is the best of them: the list then refreshes by itself and brings its rules. A file is added once, and only the servers written in it are taken.
 
 The same address goes on working in Clash. You can keep both apps, one of them connected at a time.
+
+## A config of your own
+
+One file with your rules and the addresses of two or three subscriptions works too:
+
+```yaml
+proxy-providers:
+  Home: {type: http, url: "https://home.example.com/sub/<key>", interval: 43200}
+  Work: {type: http, url: "https://work.example.net/sub/<key>", interval: 43200}
+proxy-groups:
+  - {name: Auto, type: url-test, include-all-providers: true}
+  - {name: Office, type: select, use: [Work]}
+rules:
+  - DOMAIN-SUFFIX,corp.example.net,Office
+  - MATCH,Auto
+```
+
+- Put the file where it has an `https://` address that nobody else knows, and add that address. The addresses of your subscriptions are in it, and each of them is a key.
+- The servers of all the subscriptions stand in one list and are refreshed together. One that does not answer keeps the servers it brought last.
+- Opened as a file, or pasted as text, such a config brings only the servers written in it. Its groups, its rules and the lists it names stay out.
+
+What else is read of them: [lists inside a Clash config](../providers/list.md#lists-inside-a-clash-config).
 
 ## What is taken
 
@@ -26,7 +48,7 @@ The same address goes on working in Clash. You can keep both apps, one of them c
 | `rules` | Which group opens which site, in the order of the file |
 | `rule-providers` | Ready sets of rules by link, downloaded and kept fresh |
 | `geox-url` | The provider's own site and address lists |
-| `proxy-providers` | Not followed. Add its `url` as a list of its own |
+| `proxy-providers` | The servers of each address come into the same list, and groups take them by `use` and `include-all` |
 | `dns`, `tun`, `hosts` and the ports | Not used. The app sets these by itself |
 
 Groups and rules come with a list from an `https://` address. The details are on [the providers' page](../providers/routing.md#rules-of-a-clash-config).
@@ -44,6 +66,7 @@ The servers stand below the card as in any list. Choose one of them and everythi
 
 ## What works in another way
 
+- **Groups of your own** need no file. [Services by country](services.md) sends each service through a country of its own, with the servers of any list.
 - **One server for everything** needs no group. Press the server; [Smart connect](protocols.md#smart-connect) then checks it, and moves you to another when it dies.
 - **Rules by program** work on Windows, Mac and Linux, and on Android 10 and newer by the name of the app's package. An iPhone tells no app what program a connection comes from. Whole programs are left outside the VPN in the app itself: [Apps outside the VPN](kill-switch.md#apps-outside-the-vpn).
 - **A dashboard and an outside controller** are not there. Traffic, the time connected and the log are in the app.
@@ -51,7 +74,7 @@ The servers stand below the card as in any list. Choose one of them and everythi
 ## What Ghostlane does not have yet
 
 - Snell, SSR, the first Hysteria, and SOCKS and HTTP proxies. Such servers of a file are left out of the list.
-- Servers from a `proxy-providers` entry inside a group. Add its `url` as a list of its own.
+- `proxy-providers` of `type: file`, and those whose servers go through another one (`dialer-proxy`). They are left out.
 - `SUB-RULE`, and rules by the sender's address, by an AS number or by DSCP. They are left out, the rest of the list works.
 - A meeting room or Hysteria2 through a relay as a member of a group.
 

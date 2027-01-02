@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,7 @@ import org.olcbox.app.ui.features.home.rules.RulesCardState
 import org.olcbox.app.ui.features.home.rules.OwnSiteRow
 import org.olcbox.app.ui.features.home.rules.OwnSitesPage
 import org.olcbox.app.ui.features.home.rules.Pending
+import org.olcbox.app.ui.features.home.rules.SiteLog
 import org.olcbox.app.ui.features.home.rules.SiteRow
 import org.olcbox.app.ui.features.home.rules.SiteSheet
 import org.olcbox.app.ui.features.home.rules.SiteSheetActions
@@ -57,6 +59,12 @@ import org.olcbox.app.ui.features.home.rules.SiteSheetState
 import org.olcbox.app.ui.features.home.rules.SitesPage
 import org.olcbox.app.ui.features.home.rules.Why
 import org.olcbox.app.ui.features.home.rules.WayEnd
+import org.olcbox.app.ui.features.home.services.ServicesCard
+import org.olcbox.app.ui.features.home.services.ServicesCardActions
+import org.olcbox.app.ui.features.home.services.ServicesCardState
+import org.olcbox.app.ui.features.home.services.ServicesSheet
+import org.olcbox.app.ui.features.home.services.ServicesSheets
+import org.olcbox.app.ui.features.home.services.ServicesSitesPage
 import org.olcbox.app.ui.features.onboarding.OnboardingScreen
 import org.olcbox.app.update.AppUpdateAsset
 import org.olcbox.app.update.AppUpdateInfo
@@ -198,6 +206,9 @@ internal object Screens {
         servers = listOf(MemberRow("A server with a long name, Frankfurt 2", GroupTarget.Server("a"), "VLESS Reality", silent = true))
     )
 
+    /** A person's services over an ordinary list, in which one country does not answer. */
+    private val services by lazy { ServicesFixture() }
+
     val all: Map<String, @Composable () -> Unit> = linkedMapOf(
         "what-goes-where" to {
             SitesPage(siteRows, true, { Why.Named("a-very-long-name.example.com") }, pending = Pending.SITES, {}, {}, {}, {}, ownSites = 3)
@@ -212,7 +223,7 @@ internal object Screens {
             )
         },
         "site-sheet" to {
-            SiteSheet(siteSheet, SiteSheetActions(onChoose = {}, onApply = {}, running = true, pending = true), onDismiss = {})
+            SiteSheet(siteSheet, SiteSheetActions(onChoose = {}, running = true), onDismiss = {})
         },
         "rules-card" to {
             // On a screen's ground and in its column, as the card stands on the first screen.
@@ -220,9 +231,26 @@ internal object Screens {
                 Modifier.fillMaxSize().then(pkScreenBackground()).verticalScroll(rememberScrollState())
                     .pkPageMargins(16.dp).padding(vertical = 16.dp)
             ) {
-                RulesCard(RulesCardState(true, groupRows, connections = 24), {}, {}, onWhere = {})
+                RulesCard(RulesCardState(true, groupRows, connections = mutableStateOf(24)), {}, {}, onWhere = {})
                 RulesCard(RulesCardState(false, emptyList()), {}, {}, onWhere = null)
             }
+        },
+        "services-card" to {
+            Column(
+                Modifier.fillMaxSize().then(pkScreenBackground()).verticalScroll(rememberScrollState())
+                    .pkPageMargins(16.dp).padding(vertical = 16.dp)
+            ) {
+                val actions = ServicesCardActions({}, {}, {}, onWhere = {})
+                val view = services.view()
+                ServicesCard(ServicesCardState(true, view.rows, view.rest, connections = mutableStateOf(24), onlyBlocked = true), actions)
+                ServicesCard(ServicesCardState(false, emptyList(), view.rest), actions)
+            }
+        },
+        "services-add" to { ServicesSheets(ServicesSheet.Add, services.host()) },
+        "services-ways" to { ServicesSheets(ServicesSheet.Ways(ServicesFixture.youtube, fromAdd = true, site = "googlevideo.com"), services.host()) },
+        "services-rest" to { ServicesSheets(ServicesSheet.Ways(null), services.host()) },
+        "services-flows" to {
+            ServicesSitesPage(SiteLog().take(services.flowing()), services.lines, services.choice, running = true, onBack = {}, onSite = {})
         },
         "group-sheet" to { GroupSheet(groupSheet, GroupSheetActions(onMeasure = {}, onChoose = {}), onDismiss = {}) },
         "onboarding" to { OnboardingScreen(onFinished = {}, onAddServerList = {}) },

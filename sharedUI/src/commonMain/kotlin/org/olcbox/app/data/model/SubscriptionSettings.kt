@@ -195,7 +195,10 @@ data class SubscriptionSettings(
 
     /** The person's own sites of their lists, the newest last: they stand before every rule of the list. */
     @SerialName("own_sites")
-    val ownSites: List<OwnSite> = emptyList()
+    val ownSites: List<OwnSite> = emptyList(),
+
+    /** Where the person's services go, and whether sessions go by that: over all lists, and of none. */
+    val services: ServiceRoutes = ServiceRoutes()
 ) {
     fun normalized(): SubscriptionSettings = copy(
         updateIntervalHours = updateIntervalHours.coerceIn(MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS),
@@ -203,6 +206,7 @@ data class SubscriptionSettings(
         foldedSubscriptionUrls = foldedSubscriptionUrls.addresses(),
         providerRoutingOffUrls = providerRoutingOffUrls.addresses(),
         listsByRules = listsByRules.addresses(),
+        services = services.normalized(),
         transportFilter = transportFilter?.trim()?.takeIf(String::isNotEmpty),
         ownSites = ownSites
             .map { it.copy(subscriptionUrl = ListAddress.of(it.subscriptionUrl.trim()).address) }
@@ -317,6 +321,9 @@ data class SubscriptionSettings(
     }
 
     /** With [member] chosen in [group] of the list at [subscriptionUrl]; with none, the group as its author wrote it. */
+    /** With the person's services out of use, and kept as they are for when they are wanted again. */
+    fun withoutServices(): SubscriptionSettings = copy(services = services.copy(on = false))
+
     fun withGroupChoice(subscriptionUrl: String, group: String, member: String?): SubscriptionSettings {
         val url = ListAddress.of(subscriptionUrl.trim()).address
         val rest = groupChoices.filterNot { it.subscriptionUrl == url && it.group == group }

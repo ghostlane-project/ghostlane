@@ -2,6 +2,7 @@ package org.olcbox.app.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import org.olcbox.app.net.ListAddress
 
 /**
@@ -160,7 +161,10 @@ data class GroupRule(
     val resolve: Boolean = true,
     /** Made of an `AND`: never joined with another. */
     @SerialName("all_of")
-    val allOf: Boolean = false
+    val allOf: Boolean = false,
+    /** What of the person's this is a rule of ([Routed.key]); null for a rule of a list. */
+    @Transient
+    val of: String? = null
 )
 
 @Serializable
@@ -225,7 +229,7 @@ object ListGroupsLimits {
     /** A domain name is at most this; so is any plain value of a rule. */
     const val VALUE = 253
 
-    /** A pattern the core compiles, and a filter of names. The longest in the public templates is under 100. */
+    /** A pattern the core compiles. The longest in the public templates is under 100. */
     const val PATTERN = 1_000
 
     /** Conditions one line of `OR` and `AND` may come out as. */
@@ -251,26 +255,52 @@ object ListGroupsLimits {
     const val MIN_CHECK_TIMEOUT = 100
     const val MAX_CHECK_MILLIS = 60_000
 
-    /** Unbounded repetitions in a filter of names: each one more multiplies what a crafted one costs to run. */
-    const val FILTER_REPEATS = 3
+    /** A filter of names. The longest in the public configs is a little over 1,000. */
+    const val FILTER = 4_000
 
-    /** Characters the filters of one list may read in all: millions of times what a real one needs. */
-    const val FILTER_READS = 5_000_000
+    /** All the different filters of one list together, each kept while the list is read. Public configs have up to 2,800. */
+    const val FILTERS = 100_000
 
-    /** Optional parts in such a filter: each doubles the ways it can be tried. */
-    const val FILTER_OPTIONALS = 12
+    /**
+     * Steps one look of a filter may take at a name of [LONG_NAME] characters. The dearest public one takes
+     * 1.3 million, three `.*` between words 2.1 million, and four of them 29 million.
+     */
+    const val LOOK_STEPS = 4_000_000.0
+    const val LONG_NAME = 40
+
+    /** Steps the look itself counts as: on Android each goes into native code and back. */
+    const val LOOK_ITSELF = 250.0
+
+    /**
+     * Calls a look at a name of [NAME] characters may have open at once, on the 512 KB a thread of the
+     * iPhone has for them; "all but these" (`((?!HK|JP).)*`) takes half of that.
+     */
+    const val LOOK_DEPTH = 2_000.0
+
+    /**
+     * Steps the filters of one list may take in all: a second or two of a computer for a crafted one. The
+     * public config with the dearest filters takes 430 million of them for 2,000 servers, and the one in
+     * the middle 75 million; what they really take is a small part of it.
+     */
+    const val FILTER_STEPS = 600_000_000.0
 }
 
 /**
  * Whether a session of [bundle] goes by its list's rules: the list of the active entry was put to
  * go by them, and [groups], which are that list's, are kept. Everything that asks which way a
- * session goes asks here.
+ * session goes asks here and [goesByServices].
  */
 fun goesByRules(bundle: LocationBundleV4, groups: ListGroups?): Boolean {
-    if (groups == null) return false
+    if (groups == null || goesByServices(bundle)) return false
     val url = bundle.activeListUrl() ?: return false
     return ListAddress.of(url).address in bundle.settings.listsByRules
 }
+
+/**
+ * Whether a session of [bundle] goes by the person's services ([ServiceRoutes]), which stand over every
+ * list's rules. A pick of a server, of a room or of a list's rules puts them out of use.
+ */
+fun goesByServices(bundle: LocationBundleV4): Boolean = bundle.settings.services.on
 
 /** The address of the list the active entry is of, or null for none and for one added by hand. */
 fun LocationBundleV4.activeListUrl(): String? =

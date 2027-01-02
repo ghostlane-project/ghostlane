@@ -1,5 +1,6 @@
 package org.olcbox.app.net.core
 
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonElement
@@ -13,21 +14,26 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.GroupCheck
 import org.olcbox.app.data.model.GroupKind
 import org.olcbox.app.data.model.GroupRule
 import org.olcbox.app.data.model.GroupTarget
 import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.OwnSite
+import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServerGroup
 import org.olcbox.app.data.model.start
 import org.olcbox.app.net.CustomRules
+import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.Routing
 import org.olcbox.app.net.RoutingRule
 import org.olcbox.app.net.ServerAddress
 import org.olcbox.app.net.alwaysDirect
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
+import org.olcbox.app.net.XrayGeodata
 import org.olcbox.app.net.cidrs
 import org.olcbox.app.net.domains
 
@@ -66,6 +72,15 @@ data class GroupsInput(
     val rulesResolver: String = XrayConfig.REMOTE_DNS_SERVER,
     /** The person's own sites of this list: before every rule of the list, after the local network. */
     val sites: List<OwnSite> = emptyList(),
+    /**
+     * The mode of the settings and what the list in use adds to it, written after [groups]' rules as in a
+     * session by one server ([RulePlan.steps]), with a mode's region [lists]. What it sends through the
+     * tunnel goes where the rest goes. Null for a list's own rules, which say everything themselves.
+     */
+    val mode: Routing.RuleBased? = null,
+    val lists: XrayGeodata.Lists? = null,
+    /** [groups] are of the person's services: the session says of each rule what it is of ([GroupsSession.said]). */
+    val byServices: Boolean = false,
     val built: BuiltFrom = BuiltFrom.UNKNOWN,
     val missing: Set<String> = emptySet(),
 )
@@ -86,6 +101,11 @@ data class GroupsSession(
     /** For each rule of `routing.rules`, the list's rule it came from; null for the session's own. */
     val rules: List<Int?> = emptyList(),
     /**
+     * In a session by the person's services, what each of those rules is of: [org.olcbox.app.data.model.Routed.key],
+     * [RULES_OF_THE_PERSON] or [RULES_OF_THE_MODE]; null for the others. Empty by a list's rules.
+     */
+    val said: List<String?> = emptyList(),
+    /**
      * The person's choices the config cannot hold, group tag to member tag: a group that chooses by
      * itself has no first member that stays, so the platform tells the core once it runs.
      */
@@ -94,8 +114,37 @@ data class GroupsSession(
     val built: BuiltFrom = BuiltFrom.UNKNOWN,
     val missing: Set<String> = emptySet(),
     /** What the log is to be told of how this session was written. */
-    val notes: List<String> = emptyList()
-)
+    val notes: List<String> = emptyList(),
+    /** The person's choices this session was written with, by the groups' names. */
+    val start: Map<String, String> = emptyMap(),
+    /**
+     * Everything of [config] but its rules, as a hash: a session with the same one can go on by the rules
+     * of the other. Empty for one that was not written for a host.
+     */
+    val frame: String = "",
+    /** It goes by the person's services, and not by a list's rules. */
+    val byServices: Boolean = false
+) {
+    companion object {
+        /** In [said]: "Your rules" of the settings. */
+        const val RULES_OF_THE_PERSON = "own"
+
+        /** In [said]: the mode of the settings, and what the list in use adds to it. */
+        const val RULES_OF_THE_MODE = "mode"
+
+        /** [frame] of the document [config]. */
+        fun frameOf(config: JsonObject): String {
+            val routing = config["routing"] as? JsonObject ?: return ""
+            val rest = JsonObject(config + ("routing" to JsonObject(routing - "rules")))
+            return PlatformCrypto.sha256(rest.toString().encodeToByteArray()).toHexString()
+        }
+
+        /** The `routing` of [config] by itself, which is all the core takes while it runs. */
+        fun rulesOf(config: String): String = buildJsonObject {
+            put("routing", (Json.parseToJsonElement(config) as JsonObject).getValue("routing"))
+        }.toString()
+    }
+}
 
 /** One balancer of a session: the group it stands for. */
 data class SessionGroup(
@@ -146,6 +195,9 @@ object CoreGroups {
 
     /** The core takes 16,384 members in all. */
     internal const val MAX_ALL_MEMBERS = 16_000
+
+    /** Whether a session with groups can hold the server [spec] is a link to. */
+    fun dials(spec: OutboundSpec): Boolean = prepared(spec, CoreDns.directResolvers(DirectDns.Servers(emptyList()))) != null
 }
 
 /**
@@ -171,7 +223,13 @@ private class Dialled(val outbound: (tag: String) -> JsonObject) {
 }
 
 /** [spec] as a groups session dials it, or null where the core would refuse the line. */
-private fun dialled(spec: OutboundSpec, resolvers: List<String>): Dialled? {
+private fun dialled(spec: OutboundSpec, resolvers: List<String>): Dialled? =
+    prepared(spec, resolvers)?.let { (written, names) ->
+        Dialled { tag -> CoreConfig.outbound(written, tag).renamed(names) as JsonObject }
+    }
+
+/** [spec] with a placeholder for each hostname in it, and the names behind them; null where the core would refuse the line. */
+private fun prepared(spec: OutboundSpec, resolvers: List<String>): Pair<OutboundSpec, Map<String, String>>? {
     if (spec.unsupported != null) return null
     var pinned = CoreLines.relayResolvers(spec, resolvers)
     val names = LinkedHashMap<String, String>()
@@ -183,9 +241,7 @@ private fun dialled(spec: OutboundSpec, resolvers: List<String>): Dialled? {
         pinned = CoreLines.pinDownload(pinned, DOWNLOAD_PLACEHOLDER)
         names[DOWNLOAD_PLACEHOLDER] = it
     }
-    if (CoreRefusal.of(pinned) != null) return null
-    val written = pinned
-    return Dialled { tag -> CoreConfig.outbound(written, tag).renamed(names) as JsonObject }
+    return if (CoreRefusal.of(pinned) == null) pinned to names else null
 }
 
 /** Every string that is a placeholder, or a placeholder with a port, given its name back. */
@@ -236,11 +292,13 @@ private class CoreRule(
     /** The place of the list's rule this came from; null for one of the session's own. */
     val from: Int? = null,
     /** A site of the person's whose server left the list: it goes where what must go through a server goes. */
-    val byLine: Boolean = false
+    val byLine: Boolean = false,
+    /** What [GroupsSession.said] says of it. */
+    val said: String? = null
 ) {
-    fun byLine() = CoreRule(to, domain, ip, port, sourcePort, network, process, resolve, from, byLine = true)
+    fun byLine() = CoreRule(to, domain, ip, port, sourcePort, network, process, resolve, from, byLine = true, said)
 
-    fun from(at: Int) = CoreRule(to, domain, ip, port, sourcePort, network, process, resolve, at)
+    fun from(at: Int, said: String?) = CoreRule(to, domain, ip, port, sourcePort, network, process, resolve, at, said = said)
 }
 
 /** What of a list a session can use, decided before anything is written. */
@@ -261,7 +319,7 @@ private class Plan(private val input: GroupsInput) {
 
     /** The list's rules as the core's, with what this platform and these sets cannot do left out. */
     val rules: List<CoreRule> = input.groups.rules.flatMapIndexed { at, rule ->
-        (translated(rule) + ofSets(rule)).map { it.from(at) }
+        (translated(rule) + ofSets(rule)).map { it.from(at, rule.of) }
     }
 
     /**
@@ -277,10 +335,11 @@ private class Plan(private val input: GroupsInput) {
             }
         }
         .map { (to, site) ->
+            val said = Routed.Site(site.text).key
             when (site) {
-                is RoutingRule.Domain -> CoreRule(to, domain = listOf("domain:${site.name}"))
+                is RoutingRule.Domain -> CoreRule(to, domain = listOf("domain:${site.name}"), said = said)
                 // Only an address the connection has: a name is not looked up to meet it.
-                is RoutingRule.Cidr -> CoreRule(to, ip = listOf(site.prefix), resolve = false)
+                is RoutingRule.Cidr -> CoreRule(to, ip = listOf(site.prefix), resolve = false, said = said)
             }
         }
 
@@ -579,6 +638,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
         for (name in reached.twinned) tags[groupTags.getValue(name) + "-line"] = name
     }
 
+    private val mode = input.mode?.let { RulePlan(it, input.lists) }
+
     /** The list's rules that the core has room for. */
     private val rules = reached.rules.take(CoreGroups.MAX_LIST_RULES).also { plan.leave("limit", reached.rules.size - it.size) }
 
@@ -608,11 +669,13 @@ internal class GroupsWriting(private val input: GroupsInput) {
     private val writtenGroups = mutableListOf<SessionGroup>()
     private val writtenChoices = LinkedHashMap<String, String>()
     private val writtenRules = mutableListOf<Int?>()
+    private val writtenSaid = mutableListOf<String?>()
 
     fun session(config: String) =
         GroupsSession(
-            config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules, writtenChoices,
-            input.built, input.missing, reached.notes
+            config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules,
+            writtenSaid.takeIf { input.byServices }.orEmpty(), writtenChoices, input.built, input.missing, reached.notes, input.choices,
+            byServices = input.byServices
         )
 
     fun JsonObjectBuilder.putNames() {
@@ -681,7 +744,10 @@ internal class GroupsWriting(private val input: GroupsInput) {
                     }
                     put("network", "tcp,udp"); put("port", 53)
                 }
-                rule(line) { putJsonArray("inboundTag") { add(CoreGroups.DNS_RULES) } }
+                // Where the mode asks the addresses of names nobody named, they are names that go
+                // directly: the network's own resolvers are asked, as by a session with one server.
+                val asker = if (mode?.onlyNamed == true) Way(CoreGroups.DNS_OUT, balancer = false) else line
+                rule(asker) { putJsonArray("inboundTag") { add(CoreGroups.DNS_RULES) } }
                 val direct = Way(CoreGroups.DIRECT, balancer = false)
                 if (input.outsideApps.isNotEmpty()) {
                     rule(direct) { putJsonArray("process") { input.outsideApps.forEach { add(it) } } }
@@ -691,18 +757,31 @@ internal class GroupsWriting(private val input: GroupsInput) {
                 // Said of this list and of one site: before "Your rules" of the settings too.
                 for (site in reached.own) list(site, if (site.byLine) line else way(site.to))
                 val custom = input.custom
-                list(CoreRule(GroupTarget.Direct(), domain = custom.direct.domains.map { "domain:$it" }), direct)
-                list(CoreRule(GroupTarget.Direct(), ip = custom.direct.cidrs, resolve = false), direct)
-                list(CoreRule(GroupTarget.Direct(), domain = custom.tunnel.domains.map { "domain:$it" }), line)
-                list(CoreRule(GroupTarget.Direct(), ip = custom.tunnel.cidrs, resolve = false), line)
+                val own = GroupsSession.RULES_OF_THE_PERSON
+                list(CoreRule(GroupTarget.Direct(), domain = custom.direct.domains.map { "domain:$it" }, said = own), direct)
+                list(CoreRule(GroupTarget.Direct(), ip = custom.direct.cidrs, resolve = false, said = own), direct)
+                list(CoreRule(GroupTarget.Direct(), domain = custom.tunnel.domains.map { "domain:$it" }, said = own), line)
+                list(CoreRule(GroupTarget.Direct(), ip = custom.tunnel.cidrs, resolve = false, said = own), line)
                 for (listed in rules) list(listed, way(listed.to))
+                for (step in mode?.steps().orEmpty()) {
+                    val names = step.values.takeIf { step.field == PlanRule.DOMAIN }.orEmpty()
+                    val addresses = step.values.takeIf { step.field == PlanRule.IP }.orEmpty()
+                    val to = when (step.to) {
+                        PlanWay.Line -> rest
+                        PlanWay.Direct -> direct
+                        PlanWay.Block -> Way(CoreRouting.BLOCK, balancer = false)
+                    }
+                    val said = GroupsSession.RULES_OF_THE_MODE
+                    list(CoreRule(GroupTarget.Direct(), names, addresses, resolve = mode?.onlyNamed == true, said = said), to)
+                }
                 rule(rest) { put("network", "tcp,udp") }
             }
         }
     }
 
-    private fun JsonArrayBuilder.rule(to: Way, from: Int? = null, conditions: JsonObjectBuilder.() -> Unit) {
+    private fun JsonArrayBuilder.rule(to: Way, from: Int? = null, said: String? = null, conditions: JsonObjectBuilder.() -> Unit) {
         writtenRules += from
+        writtenSaid += said
         addJsonObject {
             put("type", "field")
             conditions()
@@ -714,7 +793,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
     private fun JsonArrayBuilder.list(listed: CoreRule, to: Way) {
         with(listed) {
             if (domain.isEmpty() && ip.isEmpty() && port.isEmpty() && sourcePort.isEmpty() && network == null && process.isEmpty()) return
-            rule(to, from) {
+            rule(to, from, said) {
                 if (domain.isNotEmpty()) putJsonArray("domain") { domain.forEach { add(it) } }
                 if (ip.isNotEmpty()) putJsonArray("ip") { ip.forEach { add(it) } }
                 if (port.isNotEmpty()) put("port", port.joinToString(","))
@@ -768,8 +847,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
         val tagged = usable.members.mapNotNull { member -> clean(member)?.let { member.name to it } }
             .toMap().filterValues { it in members }
         val select = group.kind == GroupKind.SELECT
-        // On the pure version of what the group starts on, else on its first.
-        fun opening(choice: String?) = tagged[startOf(usable, choice)?.name] ?: members.firstOrNull()
+        // On the pure version of what the group starts on; with none of that, of what its author put first.
+        fun opening(choice: String?) = tagged[startOf(usable, choice)?.name] ?: tagged[group.first] ?: members.firstOrNull()
         if (!select) tagged[input.choices[group.name]]?.let { writtenChoices[tag] = it }
         val at = writtenGroups.indexOfFirst { it.name == group.name }
         writtenGroups[at] = writtenGroups[at].copy(twin = SessionGroup.Twin(tag, tagged, opening(null).takeIf { select }))

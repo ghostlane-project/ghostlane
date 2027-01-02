@@ -32,7 +32,7 @@ object CoreRouting {
      */
     fun effective(routing: Routing): Routing =
         if (routing is Routing.RuleBased && routing.policy == Routing.Policy.Tunnel &&
-            routing.custom.direct.isEmpty() && routing.outsideApps.isEmpty() && routing.listed == null
+            routing.custom.direct.isEmpty() && routing.outsideApps.isEmpty() && routing.listed?.addsNothing != false
         ) {
             Routing.Global
         } else {
@@ -74,7 +74,83 @@ internal class RulePlan(rules: Routing.RuleBased, val lists: XrayGeodata.Lists?)
      */
     val onlyOutsideApps: Boolean =
         policy == Routing.Policy.Tunnel && outsideApps.isNotEmpty() && directNames.isEmpty() && directIps.isEmpty() &&
-            listed == null
+            listed?.addsNothing != false
+
+    private fun isOwn(rule: String) = listed == null || rule.removePrefix("domain:") in listed.ownRules
+
+    /** The user's own rules, which win over the region's lists and everything the list in use says. */
+    fun own(): List<PlanRule> = buildList {
+        add(PlanRule.DOMAIN, directNames.filter(::isOwn), PlanWay.Direct)
+        add(PlanRule.IP, directIps.filter(::isOwn), PlanWay.Direct)
+        if (!onlyOutsideApps) {
+            add(PlanRule.DOMAIN, tunnelNames.filter(::isOwn), PlanWay.Line)
+            add(PlanRule.IP, tunnelIps.filter(::isOwn), PlanWay.Line)
+        }
+    }
+
+    /** What the mode and the list in use say, in the list's order, and where the mode sends the rest. */
+    fun steps(): List<PlanRule> = buildList {
+        for (step in listed?.order ?: RouteStep.DEFAULT_ORDER) {
+            when (step) {
+                RouteStep.Block -> if (listed != null) {
+                    val rules = RoutingRule.parseAll(listed.block)
+                    add(PlanRule.DOMAIN, rules.domains.map { "domain:$it" }, PlanWay.Block)
+                    add(PlanRule.IP, rules.cidrs, PlanWay.Block)
+                    sets(listed, step, PlanWay.Block)
+                }
+                RouteStep.Tunnel -> {
+                    if (listed != null && !onlyOutsideApps) {
+                        add(PlanRule.DOMAIN, tunnelNames.filterNot(::isOwn), PlanWay.Line)
+                        add(PlanRule.IP, tunnelIps.filterNot(::isOwn), PlanWay.Line)
+                        sets(listed, step, PlanWay.Line)
+                    }
+                    if (policy == Routing.Policy.BlockedOnly) {
+                        add(PlanRule.DOMAIN, listOf(CoreBlockedOnly.NAMES), PlanWay.Line)
+                        add(PlanRule.IP, listOf(CoreBlockedOnly.ADDRESSES), PlanWay.Line)
+                    }
+                }
+                RouteStep.Direct -> {
+                    if (listed != null) {
+                        add(PlanRule.DOMAIN, directNames.filterNot(::isOwn), PlanWay.Direct)
+                        add(PlanRule.IP, directIps.filterNot(::isOwn), PlanWay.Direct)
+                        sets(listed, step, PlanWay.Direct)
+                    }
+                    lists?.let {
+                        add(PlanRule.DOMAIN, it.domains, PlanWay.Direct)
+                        add(PlanRule.IP, it.cidrs, PlanWay.Direct)
+                    }
+                }
+            }
+        }
+        if (onlyNamed) {
+            add(PlanRule.DOMAIN, CoreBlockedOnly.ASKED_NAMES, PlanWay.Line)
+            add(PlanRule.IP, CoreBlockedOnly.ASKED_ADDRESSES, PlanWay.Line)
+            add(PlanRule.IP, CoreBlockedOnly.EVERY_ADDRESS, PlanWay.Direct)
+        }
+    }
+
+    /** The rules of one step's sets, as far as they are on this device. */
+    private fun MutableList<PlanRule>.sets(listed: ListedSets, step: RouteStep, to: PlanWay) {
+        val ready = listed.ready ?: return
+        if (step in ready.names) add(PlanRule.DOMAIN, listOf("ext:${ListedSets.FILE}:${ListedSets.nameCode(step)}"), to)
+        if (step in ready.addresses) add(PlanRule.IP, listOf("ext:${ListedSets.FILE}:${ListedSets.addressCode(step)}"), to)
+    }
+
+    /** None for an empty list: the core refuses a rule with no condition, and the config with it. */
+    private fun MutableList<PlanRule>.add(field: String, values: List<String>, to: PlanWay) {
+        if (values.isNotEmpty()) add(PlanRule(field, values, to))
+    }
+}
+
+/** Where a rule of a [RulePlan] sends; each session has an outbound or a group of its own for it. */
+internal enum class PlanWay { Line, Direct, Block }
+
+/** A rule on one [field]: Xray ANDs a rule's fields, so names and addresses are rules of their own. */
+internal class PlanRule(val field: String, val values: List<String>, val to: PlanWay) {
+    companion object {
+        const val DOMAIN = "domain"
+        const val IP = "ip"
+    }
 }
 
 /**
@@ -138,64 +214,17 @@ internal fun JsonObjectBuilder.putRouting(plan: RulePlan?, lineLogin: SocksLogin
                     }
                 }
                 if (!plan.onlyOutsideApps) route("ip", XrayConfig.PRIVATE_RANGES, "direct")
-                // The user's rules win over the region's lists, as on the Go path. Xray ANDs a
-                // rule's fields, so names and addresses are rules of their own (sing-box ORs
-                // them in one).
-                val listed = plan.listed
-                fun own(rule: String) = listed == null || rule.removePrefix("domain:") in listed.ownRules
-                route("domain", plan.directNames.filter(::own), "direct")
-                route("ip", plan.directIps.filter(::own), "direct")
-                if (!plan.onlyOutsideApps) {
-                    route("domain", plan.tunnelNames.filter(::own), CoreConfig.LINE)
-                    route("ip", plan.tunnelIps.filter(::own), CoreConfig.LINE)
-                }
-                for (step in listed?.order ?: RouteStep.DEFAULT_ORDER) {
-                    when (step) {
-                        RouteStep.Block -> if (listed != null) {
-                            val rules = RoutingRule.parseAll(listed.block)
-                            route("domain", rules.domains.map { "domain:$it" }, CoreRouting.BLOCK)
-                            route("ip", rules.cidrs, CoreRouting.BLOCK)
-                            sets(listed, step, CoreRouting.BLOCK)
-                        }
-                        RouteStep.Tunnel -> {
-                            if (listed != null) {
-                                route("domain", plan.tunnelNames.filterNot(::own), CoreConfig.LINE)
-                                route("ip", plan.tunnelIps.filterNot(::own), CoreConfig.LINE)
-                                sets(listed, step, CoreConfig.LINE)
-                            }
-                            if (plan.policy == Routing.Policy.BlockedOnly) {
-                                route("domain", listOf(CoreBlockedOnly.NAMES), CoreConfig.LINE)
-                                route("ip", listOf(CoreBlockedOnly.ADDRESSES), CoreConfig.LINE)
-                            }
-                        }
-                        RouteStep.Direct -> {
-                            if (listed != null) {
-                                route("domain", plan.directNames.filterNot(::own), "direct")
-                                route("ip", plan.directIps.filterNot(::own), "direct")
-                                sets(listed, step, "direct")
-                            }
-                            plan.lists?.let {
-                                route("domain", it.domains, "direct")
-                                route("ip", it.cidrs, "direct")
-                            }
-                        }
+                for (rule in plan.own() + plan.steps()) {
+                    val to = when (rule.to) {
+                        PlanWay.Line -> CoreConfig.LINE
+                        PlanWay.Direct -> "direct"
+                        PlanWay.Block -> CoreRouting.BLOCK
                     }
-                }
-                if (plan.onlyNamed) {
-                    route("domain", CoreBlockedOnly.ASKED_NAMES, CoreConfig.LINE)
-                    route("ip", CoreBlockedOnly.ASKED_ADDRESSES, CoreConfig.LINE)
-                    route("ip", CoreBlockedOnly.EVERY_ADDRESS, "direct")
+                    route(rule.field, rule.values, to)
                 }
             }
         }
     }
-}
-
-/** The rules of one step's sets, as far as they are on this device. */
-private fun JsonArrayBuilder.sets(listed: ListedSets, step: RouteStep, outbound: String) {
-    val ready = listed.ready ?: return
-    if (step in ready.names) route("domain", listOf("ext:${ListedSets.FILE}:${ListedSets.nameCode(step)}"), outbound)
-    if (step in ready.addresses) route("ip", listOf("ext:${ListedSets.FILE}:${ListedSets.addressCode(step)}"), outbound)
 }
 
 /** Where what a list blocks goes, and the network's own way out: the outbounds only a config with rules has. */

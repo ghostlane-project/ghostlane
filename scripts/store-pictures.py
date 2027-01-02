@@ -13,6 +13,7 @@ gallery together:
     docs/play/feature-graphic.png
     fastlane/metadata/android/en-US/  the same for F-Droid
     docs/readme/hero-*.webp           the top of the README: wide, and for a phone
+    docs/readme/services-*.webp       its part about services and their countries
     docs/readme/gallery-*.webp        eight of the App Store's pictures as one: two
                                       rows of four, and four of two for a phone
     docs/readme/support-*.webp        the card in its part about money
@@ -33,8 +34,8 @@ DOCS = os.path.join(REPO, 'docs')
 FDROID = os.path.join(REPO, 'fastlane', 'metadata', 'android', 'en-US', 'images')
 BG = (7, 8, 13)  # the app's background, Color.kt
 
-# The README says in words that there is no account and no advertising.
-NOT_IN_GALLERY = '08-no-account'
+# The README says in words that there is no account and no advertising, and eight pictures make two even rows.
+NOT_IN_GALLERY = ('07-rules', '09-no-account')
 
 
 def icon():
@@ -110,11 +111,12 @@ def take(pictures):
     shutil.copyfile(feature, os.path.join(FDROID, 'featureGraphic.png'))
     for language in ('en', 'ru'):
         end = '.webp' if language == 'en' else f'-{language}.webp'
-        shown = [each for each in drawn(pictures, 'appstore-1320x2868-', language) if each[0] != NOT_IN_GALLERY]
+        shown = [each for each in drawn(pictures, 'appstore-1320x2868-', language) if each[0] not in NOT_IN_GALLERY]
         gallery(shown, 4, 440, os.path.join(DOCS, 'readme', f'gallery-wide{end}'))
         gallery(shown, 2, 440, os.path.join(DOCS, 'readme', f'gallery-phone{end}'))
         for name, target, width in (
             ('readme-hero', 'readme/hero-wide', 2000), ('readme-hero-phone', 'readme/hero-phone', 1080),
+            ('readme-services', 'readme/services-wide', 2000), ('readme-services-phone', 'readme/services-phone', 1080),
             ('readme-support', 'readme/support-wide', None), ('readme-support-phone', 'readme/support-phone', None),
             ('button-guide', 'badges/guide', None), ('button-support', 'badges/support-project', None),
         ):

@@ -65,10 +65,16 @@ wifi=yes
 [ "${api:-0}" -le 30 ] || wifi=
 # on_net <interface pattern> <what to ask for>: asks until what the phone sends
 # goes there. After a boot the phone reads its SIM for a minute, and an order
-# given before that is forgotten.
+# given before that is forgotten. An emulator's radio that has found nothing by
+# then now and then never does: it goes off and on once, as a person would do.
 on_net() {
-  for i in $(seq 0 59); do
+  for i in $(seq 0 89); do
     dev ip route get 198.51.100.13 | grep -qE " dev ($1)" && return 0
+    [ "$i" -ne 45 ] || {
+      dev cmd connectivity airplane-mode enable
+      sleep 3
+      dev cmd connectivity airplane-mode disable
+    } > /dev/null || true
     [ $((i % 5)) -ne 0 ] || dev svc "$2" enable > /dev/null
     sleep 2
   done

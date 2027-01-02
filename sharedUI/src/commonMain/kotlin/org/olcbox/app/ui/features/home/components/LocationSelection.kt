@@ -96,6 +96,9 @@ import org.olcbox.app.data.model.shownName
 import org.olcbox.app.net.ListAddress
 import org.olcbox.app.ui.features.home.rules.RulesCard
 import org.olcbox.app.ui.features.home.rules.RulesCardState
+import org.olcbox.app.ui.features.home.services.ServicesCard
+import org.olcbox.app.ui.features.home.services.ServicesCardActions
+import org.olcbox.app.ui.features.home.services.ServicesCardState
 import multiplatform_app.sharedui.generated.resources.rules_or_one_server
 import org.olcbox.app.ui.features.home.LocalSellerButtons
 import org.olcbox.app.ui.features.home.RenewalBlock
@@ -557,7 +560,10 @@ fun RoomBoard(
     /** "What goes where"; null where there is no such page. */
     onRulesWhere: ((subscriptionUrl: String) -> Unit)? = null,
     onRulesOwn: ((subscriptionUrl: String) -> Unit)? = null,
-    onRulesApply: () -> Unit = {}
+    onRulesApply: () -> Unit = {},
+    /** The card of the person's services over all lists. */
+    services: ServicesCardState? = null,
+    onServices: ServicesCardActions = ServicesCardActions({}, {}, {}, null)
 ) {
     if (model.isEmpty) {
         RelaySetupCard(
@@ -583,6 +589,17 @@ fun RoomBoard(
                 // Named, or it is the default: black, on a ground a shade off black.
                 color = LocalPkPalette.current.textDim
             )
+        }
+        // Not under a search, which looks for a server.
+        if (services != null && !model.searching) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                ServicesCard(services, onServices)
+                if (services.on) Text(
+                    text = stringResource(Res.string.rules_or_one_server),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalPkPalette.current.textDim
+                )
+            }
         }
         // What a seat is, said once, beside the first list that shows any.
         val seatsNoteAt = model.subscriptionGroups.firstOrNull { group ->

@@ -76,6 +76,7 @@ import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.olcbox.app.net.ImportLink
+import org.olcbox.app.net.core.ByGroups
 import java.net.URI
 import java.awt.Desktop
 import java.awt.FileDialog
@@ -178,13 +179,18 @@ private class DesktopAppDependencies(ownsMachine: Boolean) {
     private val locationsDataSource = JvmLocationsDataSourceImpl()
     val configImporter = JvmConfigImporter()
 
-    val locationsRepository = LocationsRepositoryImpl(locationsDataSource, listGroups = DesktopProviderSets.listGroups())
+    // The log is the manager's, which is made with the lists: by the time a list is read, it is here.
+    val locationsRepository = LocationsRepositoryImpl(
+        locationsDataSource,
+        listGroups = DesktopProviderSets.listGroups(),
+        log = { vpnManager.addLog(it) }
+    )
     val updateService = AppUpdateService()
     val updateSettingsStore = JvmUpdateSettingsStore()
     val updateInstaller = JvmUpdateInstaller()
     val socksProxySettingsStore = JvmDesktopSocksProxySettingsStore()
 
-    val vpnManager = DesktopVpnManager(locationsRepository, ownsMachine = ownsMachine)
+    val vpnManager: DesktopVpnManager = DesktopVpnManager(locationsRepository, ownsMachine = ownsMachine)
 
     val homeViewModel = HomeScreenViewModel(
         vpnManager = vpnManager,
@@ -657,10 +663,15 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
         onDispose { }
     }
 
-    // By a list's rules no one server is in use, and the selected one only says which list.
+    // By a list's rules or the services no one server is in use, and the selected one only says which list.
     val trayByRules = DesktopText.ByRules.text()
+    val trayByServices = DesktopText.ByServices.text()
     val trayServer = TrayRow.serverName(
-        if (trayHomeState.byRules) trayByRules else trayHomeState.selectedLocation?.fullName
+        when (trayHomeState.byGroups) {
+            ByGroups.LIST -> trayByRules
+            ByGroups.SERVICES -> trayByServices
+            null -> trayHomeState.selectedLocation?.fullName
+        }
     )
     val trayWord = trayStatus.text().replaceFirstChar { it.titlecase() }
     val trayLine = when {
@@ -813,7 +824,7 @@ private fun runDesktopApplication(start: DesktopStartArguments, handoff: LinkHan
             // One card for the settings and for the home screen's line about it.
             val listRoutingCard = selectedServerProviderRoutingCard(
                 // By a list's rules its routing profile does not apply.
-                selected = homeState.selectedLocation.takeUnless { homeState.byRules },
+                selected = homeState.selectedLocation.takeUnless { homeState.byListsRules },
                 routing = routingSettings,
                 settings = subscriptionSettings,
                 offered = RoutingMode.entries,

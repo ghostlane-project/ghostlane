@@ -208,9 +208,26 @@ internal class LineRequest(
     val beforeLaunch: suspend (server: String, second: String?) -> Unit = { _, _ -> },
     /** The system's tunnel the line's core serves beside [port], which then demands [login]; null where another program does. */
     val tunnel: EngineTunnel? = null,
-    /** Set when the session goes by its list's rules: the line is then the list's servers, and [spec] is not read. */
+    /**
+     * Set when the session goes by its list's rules or by the person's services: the line is then their
+     * servers, and [spec] is not read.
+     */
     val groups: GroupsLaunch? = null
-)
+) {
+    /** The same line by other [groups] and [routing]. */
+    fun by(groups: GroupsLaunch, routing: Routing) = like(routing, groups = groups)
+
+    /** The same line with its sockets bound to [name]. */
+    fun boundTo(name: String) = like(bindInterface = name)
+
+    /** The one place that makes a request of another: what is missing here the line goes without, and nobody says so. */
+    private fun like(
+        routing: Routing = this.routing, bindInterface: String? = this.bindInterface, groups: GroupsLaunch? = this.groups
+    ) = LineRequest(
+        spec, kind, port, routing, verboseLogs, login, serverResolver, autoDetectInterface, bindInterface, anotherPort,
+        runner, beforeLaunch, tunnel, groups
+    )
+}
 
 /**
  * Who runs a line's program where the app cannot: the Mac's tunnel helper,
@@ -262,8 +279,10 @@ internal class LineStarted(
     val download: String? = null,
     /** What was written for a session with groups; null for a line of one server. */
     val groups: GroupsSession? = null,
-    /** The running core's calls for such a session; null where this app cannot ask it (the Mac's helper runs it). */
+    /** The running core's calls for such a session; null where this app cannot ask it (an older helper of the Mac runs it). */
     val core: GroupsCore? = null,
+    /** Writes what such a session would be by other groups and routing, with everything else as it runs; it starts nothing. */
+    val rewrite: suspend (GroupsLaunch, Routing) -> GroupsSession = { _, _ -> error("a line of one server has no groups") },
 )
 
 internal interface LineEngine {

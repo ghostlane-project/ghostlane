@@ -19,6 +19,9 @@
 #     proxy mode of a desktop is: Linux has no system proxy, the listener is
 #     the manager's `subscriptionFetchProxy`) and through the tun, by address;
 #     the far side sees both from its own addresses, never from the client's;
+#   - a meeting room is picked with the services by country on: the session goes
+#     on behind the same tunnel by the servers there are, and a page of a local
+#     network goes directly;
 #   - another location is chosen inside the session, its server named by a
 #     hostname: the tunnel's interface stays, its name reaches the network's
 #     resolver beside the tunnel, and a page comes through the new line;
@@ -31,9 +34,10 @@
 # Two namespaces joined by a veth pair, as linux-tun.sh makes them: client
 # (out0 10.231.0.2/24, default route by the world) where the test runs as the
 # user, and world (w0 10.231.0.1/24) with the far side on its loopback: DNS
-# (10.232.0.53, 1.1.1.1), an HTTP origin on 10.232.0.30:80, the manager's exit
-# check on 1.1.1.1:443 (a certificate of this run's own, trusted by the test's
-# JVM alone), Xray on 10.232.0.40:443 and its REALITY target on 10.232.0.41:443.
+# (10.232.0.53, 1.1.1.1), an HTTP origin on 10.232.0.30:80 and, by an address of
+# no local network, on 203.0.113.30:80, the manager's exit check on 1.1.1.1:443
+# (a certificate of this run's own, trusted by the test's JVM alone), Xray on
+# 10.232.0.40:443 and its REALITY target on 10.232.0.41:443.
 #
 # Run by rust-desktop.yml on the Linux leg:
 #   bash scripts/desktop-checks/manager.sh
@@ -161,7 +165,7 @@ in_world ip link set lo up
 in_world ip addr add 10.231.0.1/24 dev w0
 in_world ip -6 addr add fd00:231::1/64 dev w0 nodad
 in_world ip link set w0 up
-for address in 10.232.0.30 10.232.0.40 10.232.0.41 10.232.0.53 1.1.1.1; do
+for address in 10.232.0.30 10.232.0.40 10.232.0.41 10.232.0.53 1.1.1.1 203.0.113.30; do
   in_world ip addr add "$address/32" dev lo
 done
 in_world ip -6 addr add fd00:232::30/128 dev lo nodad
@@ -322,7 +326,7 @@ if MODE == "dns":
 elif MODE == "target":
     target(sys.argv[3], sys.argv[4])
 elif MODE == "origin":
-    tcp(socket.AF_INET, ("10.232.0.30", 80), origin)
+    tcp(socket.AF_INET, ("0.0.0.0", 80), origin)
 elif MODE == "trace":
     tcp(socket.AF_INET, ("1.1.1.1", 443), trace(sys.argv[5], sys.argv[6]))
 else:
@@ -370,7 +374,7 @@ config = {
             "shortIds": ["ab12cd34"]}},
     }],
     "outbounds": [{"tag": "direct", "protocol": "freedom", "settings": {
-        "ipsBlocked": [], "finalRules": [{"action": "allow", "ip": ["10.232.0.0/24", "1.1.1.1/32"]}]}}],
+        "ipsBlocked": [], "finalRules": [{"action": "allow", "ip": ["10.232.0.0/24", "1.1.1.1/32", "203.0.113.30/32"]}]}}],
 }
 with open(path, "w") as out:
     json.dump(config, out, indent=2)

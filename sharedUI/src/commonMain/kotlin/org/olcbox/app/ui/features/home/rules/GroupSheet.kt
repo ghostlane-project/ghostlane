@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,12 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +34,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,13 +54,18 @@ import multiplatform_app.sharedui.generated.resources.search_placeholder
 import multiplatform_app.sharedui.generated.resources.search_rooms
 import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.data.model.GroupTarget
+import org.olcbox.app.ui.components.kit.LocalCloseSheet
 import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkNameLine
 import org.olcbox.app.ui.components.kit.PkSearchField
 import org.olcbox.app.ui.components.kit.PkSheetSurface
+import org.olcbox.app.ui.components.kit.PkTooltip
 import org.olcbox.app.ui.components.kit.pkHighlight
 import org.olcbox.app.ui.components.kit.pkMono
 import org.olcbox.app.ui.components.kit.pkTied
+import org.olcbox.app.ui.components.marks.MarkTile
+import org.olcbox.app.ui.components.marks.Marks
+import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 
 /** From this many members up the sheet has a search field. */
@@ -66,7 +75,7 @@ internal const val SEARCH_FROM = 20
 data class GroupSheetActions(
     /** Null where nothing can be asked now: no session to ask through. */
     val onMeasure: (() -> Unit)?,
-    /** A press on a member, or on "As the list decides" with none. */
+    /** A press on a member, or on "As the list decides" with none; the sheet then goes. */
     val onChoose: (String?) -> Unit,
     val testing: Boolean = false,
     /** Whether a press takes effect with no new start, which the last line then says. */
@@ -75,11 +84,13 @@ data class GroupSheetActions(
 
 @Composable
 fun GroupSheet(state: GroupSheetState, actions: GroupSheetActions, onDismiss: () -> Unit) {
+    val named = remember(state.name) { Marks.ofGroup(state.name) }
     PkBottomSheet(
-        title = state.name,
+        title = named.name,
         subtitle = stringResource(Res.string.group_which_server),
         onDismiss = onDismiss,
-        action = measureButton(actions)
+        action = measureButton(actions),
+        lead = { MarkTile(named.mark, 44.dp) }
     ) {
         GroupMembers(state, actions)
     }
@@ -88,11 +99,13 @@ fun GroupSheet(state: GroupSheetState, actions: GroupSheetActions, onDismiss: ()
 /** [GroupSheet] without the window it opens in, which a picture can be taken of. */
 @Composable
 fun GroupSheetSurface(state: GroupSheetState, actions: GroupSheetActions, modifier: Modifier = Modifier) {
+    val named = remember(state.name) { Marks.ofGroup(state.name) }
     PkSheetSurface(
-        title = state.name,
+        title = named.name,
         subtitle = stringResource(Res.string.group_which_server),
         modifier = modifier,
-        action = measureButton(actions)
+        action = measureButton(actions),
+        lead = { MarkTile(named.mark, 44.dp) }
     ) {
         GroupMembers(state, actions)
     }
@@ -100,33 +113,33 @@ fun GroupSheetSurface(state: GroupSheetState, actions: GroupSheetActions, modifi
 
 private fun measureButton(actions: GroupSheetActions): (@Composable () -> Unit)? {
     val measure = actions.onMeasure ?: return null
-    return {
-        val palette = LocalPkPalette.current
-        val shape = RoundedCornerShape(12.dp)
-        Row(
+    return { MeasureButton(measure, actions.testing) }
+}
+
+/** Asks how far the servers of a sheet are, and turns while they are asked. */
+@Composable
+internal fun MeasureButton(onClick: () -> Unit, testing: Boolean) {
+    val palette = LocalPkPalette.current
+    val words = stringResource(Res.string.group_measure)
+    PkTooltip(words) {
+        Box(
             modifier = Modifier
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable(
-                    enabled = !actions.testing,
+                    enabled = !testing,
                     interactionSource = null,
-                    indication = pkHighlight(shape),
+                    indication = pkHighlight(CircleShape),
                     role = Role.Button,
-                    onClick = measure
+                    onClickLabel = words,
+                    onClick = onClick
                 )
-                .heightIn(min = 44.dp)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .semantics { contentDescription = words },
+            contentAlignment = Alignment.Center
         ) {
-            if (actions.testing) {
-                CircularProgressIndicator(Modifier.size(12.dp), color = palette.link, strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(
-                text = stringResource(Res.string.group_measure).uppercase(),
-                style = pkMono(12, 0.6),
-                color = palette.link
-            )
+            if (testing) CircularProgressIndicator(Modifier.size(18.dp), color = palette.link, strokeWidth = 2.dp)
+            else Icon(PkIcons.Speed, contentDescription = null, tint = palette.link, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -136,6 +149,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
     state: GroupSheetState,
     actions: GroupSheetActions
 ) {
+    val close = LocalCloseSheet.current
+    fun choose(member: String?) {
+        actions.onChoose(member)
+        close()
+    }
     var query by rememberSaveable(state.name) { mutableStateOf("") }
     val searchable = state.members.size >= SEARCH_FROM
     val direct = stringResource(Res.string.group_directly)
@@ -143,7 +161,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
     fun shownName(member: MemberRow) = when (member.target) {
         is GroupTarget.Direct -> direct
         is GroupTarget.Block -> block
-        else -> member.name
+        else -> shownServer(member.name)
     }
     val typed = query.trim().takeIf { searchable }.orEmpty()
     val members = if (typed.isEmpty()) state.members
@@ -176,7 +194,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
                 Choice(
                     name = stringResource(Res.string.group_as_list),
                     selected = state.listDecides,
-                    onClick = { actions.onChoose(null) }
+                    onClick = { choose(null) }
                 )
             }
         }
@@ -196,7 +214,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
                 },
                 delayMs = member.delayMs,
                 silent = member.silent,
-                onClick = { actions.onChoose(member.name) }
+                onClick = { choose(member.name) }
             )
         }
         if (typed.isNotEmpty() && members.isEmpty()) {

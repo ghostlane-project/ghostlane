@@ -5,7 +5,7 @@
     python3 -I site/scripts/pictures.py [folder of the renders]
 
 The renders are docs-<screen>-<look>-<language>.png (DocsPicturesRenderTest).
-Writes docs/site/pictures/, site/static/img/phone-*, window-* and og-*.png.
+Writes docs/site/pictures/, site/static/img/phone-*, window-*, services-* and og-*.png.
 Needs Pillow built with raqm, and fontTools with brotli.
 """
 import io
@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LOOKS = ("dark", "light")
 LANGS = ("en", "ru", "fa")
-PAGE_SCREENS = ("main", "add", "settings", "routing", "question", "rules", "flows")
+PAGE_SCREENS = ("main", "add", "settings", "routing", "question", "rules", "flows", "services", "services-add", "services-country", "services-flows")
 FONTS = ROOT / "sharedUI/src/commonMain/composeResources/font"
 IMG = ROOT / "site/static/img"
 OG_LINES = {
@@ -93,6 +93,8 @@ def main():
                 webp(load(screen, look, lang), ROOT / f"docs/site/pictures/{screen}-{lang}-{look}.webp", 480)
             webp(load("main", look, lang), IMG / f"phone-{look}-{lang}.webp", 600)
             webp(load("window", look, lang), IMG / f"window-{look}-{lang}.webp", 1000)
+            for screen in ("services", "services-country"):
+                webp(load(screen, look, lang), IMG / f"{screen}-{look}-{lang}.webp", 600)
         card(lang, load("main", "dark", lang))
     print(f"{len(names)} renders read")
 

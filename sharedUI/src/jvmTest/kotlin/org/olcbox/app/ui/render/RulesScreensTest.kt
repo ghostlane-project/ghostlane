@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -159,8 +160,8 @@ class RulesScreensTest {
         assertTrue(wrong.isEmpty(), wrong.joinToString("\n"))
     }
 
-    /** The first screen through a press on a group, a member and back, as a person goes. */
-    @Test fun aPressOnAGroupOpensItsSheetWhichStaysAfterAChoice() {
+    /** The first screen through a press on a group and a member, and there again, as a person goes. */
+    @Test fun aChoiceInAGroupsSheetIsTakenAndTheSheetGoes() {
         val session = session()
         val fixture = session.fixture
         measuredOn(Phone("iphone", 393, 852), { App(session) }) {
@@ -174,6 +175,12 @@ class RulesScreensTest {
             val germany = onAllNodesWithText(fixture.germany, useUnmergedTree = true)
             // The card's row behind the sheet stands on Germany too; the sheet's is the last.
             germany[germany.fetchSemanticsNodes().size - 1].performClick()
+            waitForIdle()
+            onNodeWithText("It changes at once. No need to reconnect.", useUnmergedTree = true).assertDoesNotExist()
+            // A measurement is no choice: its figures are read in the sheet.
+            onNodeWithText(fixture.telegram, useUnmergedTree = true).performClick()
+            waitForIdle()
+            onNodeWithContentDescription("Measure").performClick()
             waitForIdle()
             onNodeWithText("It changes at once. No need to reconnect.", useUnmergedTree = true).assertExistsHere()
         }
@@ -240,7 +247,7 @@ class RulesScreensTest {
                         Modifier.fillMaxSize().then(pkScreenBackground()).verticalScroll(rememberScrollState())
                             .pkPageMargins(16.dp).padding(vertical = 16.dp)
                     ) {
-                        RulesCard(RulesCardState(true, view.rows(), connections = 24, running = true), {}, {}, onWhere = {})
+                        RulesCard(RulesCardState(true, view.rows(), connections = mutableStateOf(24), running = true), {}, {}, onWhere = {})
                     }
                 }
                 for ((name, group) in listOf("youtube" to up.fixture.youtube, "games" to up.fixture.games)) {

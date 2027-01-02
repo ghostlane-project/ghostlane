@@ -1332,6 +1332,21 @@ final class SwiftPacketTunnelBridge: NSObject, @unchecked Sendable, IosPacketTun
         }
     }
 
+    /// The names `GroupsNext` reads in the extension, which moves them into
+    /// place once its core has the rules.
+    func handRules(config: String, rules: String) -> Bool {
+        guard let container = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: Self.appGroupId
+        ) else { return false }
+        do {
+            try Self.handOver(config, to: container.appendingPathComponent("core-next.json"))
+            try Self.handOver(rules, to: container.appendingPathComponent("rules-next.json"))
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// What the system says, not what we asked for. See `systemConnected`.
     func isRunning() -> Bool { PacketTunnelController.systemConnected }
 

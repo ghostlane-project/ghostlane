@@ -59,11 +59,11 @@ class RulesModelTest {
         val model = model(tunnel)
         // A new list with groups goes by its rules from the start.
         assertTrue(fixture.address in model.subscriptionSettings.value.listsByRules)
-        until("by the rules") { model.state.value.byRules }
+        until("by the rules") { model.state.value.byListsRules }
 
         runBlocking { fixture.repository.chooseServer(fixture.repository.getAllLocations().first().storageId) }
         until("the model learns of the pick") { model.subscriptionSettings.value.listsByRules.isEmpty() }
-        until("by a server") { !model.state.value.byRules }
+        until("by a server") { model.state.value.byGroups == null }
 
         model.chooseRules(fixture.address)
         until("started again") { tunnel.starts == 1 }
@@ -152,7 +152,7 @@ class RulesModelTest {
     @Test fun aListThatChangedBehindASessionIsSaidAndTheSessionLeftAlone() {
         val tunnel = running()
         val model = model(tunnel)
-        until("by the rules") { model.state.value.byRules }
+        until("by the rules") { model.state.value.byListsRules }
         fixture.rename(fixture.states, "Canada")
         // As the background refresh does: nobody pressed anything.
         runBlocking { fixture.repository.refreshSubscription(fixture.address) }
@@ -166,7 +166,7 @@ class RulesModelTest {
     @Test fun aChoiceTheSessionDoesNotHaveStartsItAgainAndIsKept() {
         val tunnel = running()
         val model = model(tunnel)
-        until("by the rules") { model.state.value.byRules }
+        until("by the rules") { model.state.value.byListsRules }
         var told = false
         model.chooseMember(fixture.address, fixture.youtube, fixture.finland) { told = true }
         until("taken") { fixture.control.chosen.isNotEmpty() }
@@ -205,7 +205,7 @@ class RulesModelTest {
         val tunnel = running()
         tunnel.onStart = {}
         val model = model(tunnel)
-        until("by the rules") { model.state.value.byRules }
+        until("by the rules") { model.state.value.byListsRules }
         fixture.dropGroups()
         val report = runBlocking { fixture.repository.refreshSubscription(fixture.address) }
         model.restartVpnAfterRefresh(report, selectionMoved = false)
@@ -241,7 +241,7 @@ class RulesModelTest {
     @Test fun aRefreshThatChangesTheListStartsASessionByItsRulesAgain() {
         val tunnel = running()
         val model = model(tunnel)
-        until("by the rules") { model.state.value.byRules }
+        until("by the rules") { model.state.value.byListsRules }
         // As the home screen asks: the selected entry did not move.
         fun refreshed() {
             val report = runBlocking { fixture.repository.refreshSubscription(fixture.address) }
@@ -260,7 +260,7 @@ class RulesModelTest {
     @Test fun aSiteOfTheirOwnWaitsForOnePressWhileASessionRuns() {
         val tunnel = running()
         val model = model(tunnel)
-        until("by the rules") { model.state.value.byRules }
+        until("by the rules") { model.state.value.byListsRules }
         Thread.sleep(100)
         assertEquals(RulesPending(), model.rulesPending.value)
 
@@ -280,6 +280,19 @@ class RulesModelTest {
         model.applyRules()
         until("started again") { tunnel.starts == 1 }
         until("applied") { model.rulesPending.value == RulesPending() }
+    }
+
+    @Test fun aSiteOfTheirOwnGoesToASessionThatTakesItAndWaitsForNoPress() {
+        val tunnel = running()
+        fixture.control.takesRules = true
+        val model = model(tunnel)
+        until("by the rules") { model.state.value.byListsRules }
+        model.setOwnSite(fixture.address, "youtube.com", GroupTarget.Server(fixture.states))
+        until("taken") { fixture.control.taken.isNotEmpty() }
+        assertEquals("youtube.com", fixture.control.taken.single().sites.single().site)
+        Thread.sleep(100)
+        assertEquals(RulesPending(), model.rulesPending.value)
+        assertEquals(0, tunnel.starts)
     }
 
     @Test fun withNoSessionASiteOfTheirOwnHasNothingToApply() {

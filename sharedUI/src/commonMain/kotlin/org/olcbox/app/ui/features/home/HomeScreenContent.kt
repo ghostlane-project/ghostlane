@@ -112,6 +112,8 @@ import org.olcbox.app.ui.features.home.components.BoardModel
 import org.olcbox.app.ui.features.home.components.RelayNotice
 import org.olcbox.app.ui.features.home.components.RoomBoard
 import org.olcbox.app.ui.features.home.rules.RulesCardState
+import org.olcbox.app.ui.features.home.services.ServicesCardActions
+import org.olcbox.app.ui.features.home.services.ServicesCardState
 import org.olcbox.app.ui.features.locations.PingsState
 import org.olcbox.app.ui.icons.PkIcons
 
@@ -194,7 +196,9 @@ data class HomeBoard(
     /** Whether this device can read a QR code. */
     val canScanQr: Boolean = false,
     /** The lists that can go by their own rules, by address. */
-    val rules: Map<String, RulesCardState> = emptyMap()
+    val rules: Map<String, RulesCardState> = emptyMap(),
+    /** The person's services; null where there is nothing to divide among countries. */
+    val services: ServicesCardState? = null
 )
 
 /** One place for every callback, so the signature below stays readable. */
@@ -243,7 +247,8 @@ data class HomeCallbacks(
     /** "Your sites", by the list's URL. */
     val onRulesOwn: ((String) -> Unit)? = null,
     /** Starts the running session again by what was changed. */
-    val onRulesApply: () -> Unit = {}
+    val onRulesApply: () -> Unit = {},
+    val services: ServicesCardActions = ServicesCardActions({}, {}, {}, null)
 )
 
 /**
@@ -745,6 +750,8 @@ private fun HomeRoomBoard(board: HomeBoard, callbacks: HomeCallbacks) {
         onRulesGroup = callbacks.onRulesGroup,
         onRulesWhere = callbacks.onRulesWhere,
         onRulesOwn = callbacks.onRulesOwn,
-        onRulesApply = callbacks.onRulesApply
+        onRulesApply = callbacks.onRulesApply,
+        services = board.services,
+        onServices = callbacks.services
     )
 }

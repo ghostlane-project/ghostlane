@@ -12,17 +12,16 @@ import org.olcbox.app.desktop.DesktopPaths
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.HandedRouting
 import org.olcbox.app.net.OutboundSpec
+import org.olcbox.app.net.ReadyRouting
 import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.XrayConfig
-import org.olcbox.app.net.XrayGeodata
-import org.olcbox.app.net.withSetsHanded
+import org.olcbox.app.net.ready
 import org.olcbox.app.net.core.CoreConfig
 import org.olcbox.app.net.core.CoreDns
 import org.olcbox.app.net.core.CoreInbound
 import org.olcbox.app.net.core.CoreLines
 import org.olcbox.app.net.core.CoreRefusal
-import org.olcbox.app.net.core.CoreRouting
 import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.net.core.ProgramSupport
@@ -155,7 +154,12 @@ internal object HostSession {
         defaultInterface: () -> String?,
     ): Line {
         val bind = request.bindInterface ?: if (request.autoDetectInterface) defaultInterface() else null
-        request.groups?.let { return groups(request, it, lanSettings, bind) }
+        // The sets of the list in use are read from the engine's geodata directory, as Re:filter's
+        // list is for "only blocked sites".
+        val ready: suspend () -> ReadyRouting = {
+            request.routing.ready(setsDir) { (geodataDir ?: refuse(CoreConfig.BLOCKED_ONLY_REFUSAL))() }
+        }
+        request.groups?.let { return groups(request, it, lanSettings, bind, ready) }
         val asked = request.spec
         CoreLines.of(asked) ?: refuse(CoreRefusal.noLine(asked))
         val named = !XrayConfig.isIpLiteral(asked.host)
@@ -164,38 +168,36 @@ internal object HostSession {
             ?.let { CoreLines.pinDownload(pinned, serverAddress(it, request.serverResolver, bind)) } ?: pinned
         val spec = CoreLines.relayResolvers(whole, relayResolvers(request.serverResolver, bind))
         CoreRefusal.of(spec)?.let { refuse(it) }
-        // The sets of the list in use are read from the engine's geodata directory, as Re:filter's
-        // list is for "only blocked sites".
-        val handed = request.routing.withSetsHanded(setsDir)
-        val rules = CoreRouting.effective(handed.routing) as? Routing.RuleBased
-        val blockedOnly = rules?.policy == Routing.Policy.BlockedOnly
-        val geodataPath = if (blockedOnly) (geodataDir ?: refuse(CoreConfig.BLOCKED_ONLY_REFUSAL))() else handed.geodataDir
-        val geodata = (rules?.policy as? Routing.Policy.Bypass)?.let { XrayGeodata.lists(it.region) }
+        val routing = ready()
         val lan = lanInbound(lanSettings)
         val plan = CoreInbound.Plan(own(request.port, request.login, request.tunnel), lan)
         CoreInbound.refusal(plan)?.let { refuse(it) }
         val core = try {
-            CoreInbound.build(spec, plan, handed.routing, geodata, request.verboseLogs, refilterDat = blockedOnly)
+            CoreInbound.build(spec, plan, routing.routing, routing.lists, request.verboseLogs, refilterDat = routing.blockedOnly)
         } catch (e: IllegalArgumentException) {
             refuse(e.message ?: "the core refuses this config")
         }
-        return Line(spec, core, bind, named, lan, geodataPath, handed.setsLeftOut)
+        return Line(spec, core, bind, named, lan, routing.geodataDir, routing.setsLeftOut)
     }
 
     /**
-     * A session that goes by its list's rules. No server is looked up or pinned: the core does that
-     * as it dials, asking the resolvers named here, on the interface the session is bound to.
+     * A session that goes by its list's rules, or by the person's services, which the mode of the
+     * settings stands behind. No server is looked up or pinned: the core does that as it dials, asking
+     * the resolvers named here, on the interface the session is bound to.
      */
-    private fun groups(
+    private suspend fun groups(
         request: LineRequest,
         launch: GroupsLaunch,
         lanSettings: DesktopSocksProxySettings,
         bind: String?,
+        ready: suspend () -> ReadyRouting,
     ): Line {
+        val mode = if (launch.services == null) null else ready()
         val input = launch.input(
-            routing = request.routing,
+            routing = mode?.routing ?: request.routing,
             resolvers = request.serverResolver as? DirectDns.Servers ?: DirectDns.Servers(emptyList()),
             programs = ProgramSupport.BY_PATH,
+            lists = mode?.lists,
         )
         val lan = lanInbound(lanSettings)
         val plan = CoreInbound.Plan(own(request.port, request.login, request.tunnel), lan)
@@ -205,7 +207,10 @@ internal object HostSession {
         } catch (e: IllegalArgumentException) {
             refuse(e.message ?: "the core refuses this config")
         }
-        return Line(request.spec, session.config, bind, pinned = false, lan, launch.sets.geodataDir, groups = session)
+        return Line(
+            request.spec, session.config, bind, pinned = false, lan,
+            if (mode == null) launch.sets.geodataDir else mode.geodataDir, mode?.setsLeftOut == true, session,
+        )
     }
 
     private fun lanInbound(settings: DesktopSocksProxySettings): CoreInbound.Lan? =
@@ -342,8 +347,9 @@ private class HostLine(
         val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir, tunnel = request.tunnel)
         val tunnel = request.tunnel?.newRun()
         val onEvent = { event: HostEvent ->
-            tunnel?.invoke(event)
-            HostEvents.logLine(event)?.let { log("$NAME: $it") } ?: Unit
+            // Said before it is acted on: whoever waits for it goes on at once.
+            HostEvents.logLine(event)?.let { log("$NAME: $it") }
+            tunnel?.invoke(event) ?: Unit
         }
         val onStderr = { text: String -> log("$NAME: $text") }
         val run = if (runner == null) {
@@ -377,6 +383,11 @@ private class HostLine(
             download = download,
             groups = line.groups,
             core = if (line.groups != null && run.takesCommands) HostGroupsCore(run) else null,
+            rewrite = { launch, routing ->
+                HostSession.line(
+                    request.by(launch, routing), address, effective, HostGeodata::refilterDir, HostGeodata::setsDir, defaultInterface
+                ).groups ?: error("a session with groups was written without them")
+            },
         )
     }
 

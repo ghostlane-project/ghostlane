@@ -44,6 +44,9 @@ data class ListedSets(
     /** The key of the file the core must be handed, or null when no rule names it. */
     val fileKey: String? get() = ready?.takeIf { it.names.isNotEmpty() || it.addresses.isNotEmpty() }?.key
 
+    /** No rule comes of it: it says only which of the plain rules are the user's, and in what order the list's stand. */
+    val addsNothing: Boolean get() = block.isEmpty() && fileKey == null && !onlyListed
+
     companion object {
         /** The file's name in the core's geodata folder. */
         const val FILE = "listed.dat"
@@ -78,6 +81,8 @@ suspend fun Routing.withSetsHanded(hand: suspend (key: String) -> String?): Hand
     val listed = rules?.listed
     val key = listed?.fileKey ?: return HandedRouting(this, null)
     hand(key)?.let { return HandedRouting(this, it) }
-    val left = listed.copy(ready = null, onlyListed = false).takeIf { it.block.isNotEmpty() }
+    val left = listed.copy(ready = null, onlyListed = false).takeIf {
+        !it.addsNothing || (rules.custom.direct + rules.custom.tunnel).any { rule -> rule.text !in it.ownRules }
+    }
     return HandedRouting(rules.copy(listed = left), null, setsLeftOut = true)
 }

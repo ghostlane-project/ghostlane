@@ -10,6 +10,7 @@ import org.olcbox.app.data.datasource.LocationsDataSource
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.ServiceRoutes
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.vpn.DesktopVpnManager
 import org.olcbox.app.vpn.VpnStatus
@@ -149,10 +150,32 @@ class DesktopManagerRealTest {
                 "the line carried both: ${check.xrayAccess.readText().takeLast(1500)}"
             )
 
-            // Another location inside the session: the interface stays, and the core answers every name with an address it
-            // made up. This one's server is named, so its name has to be asked for beside the tunnel.
+            // A meeting room is picked, and the services are on: none of it goes by the room, whose line no one here
+            // answers, but by the servers there are; and that behind the tunnel that stands, as another location does.
+            repository.saveLocation(
+                "e2e-room",
+                LocationConfig(name = "e2e room", kind = LocationKind.Olcrtc, id = "no-such-room", key = "0".repeat(64)),
+            )
+            repository.setActiveLocationId("e2e-room")
+            repository.changeSubscriptionSettings { it.copy(services = ServiceRoutes(on = true)) }
             val tunnel = interfaceIndex()
             assertNotNull(tunnel, "the tunnel's interface stands")
+            manager.startVpn()
+            assertTrue(
+                waitUntil(CONNECT_MS) { manager.status.value is VpnStatus.Connected && manager.groupsControl.value?.byServices == true },
+                "by the services with a room picked: ${manager.status.value}, ${manager.groupsControl.value}\n${logs(manager)}"
+            )
+            val viaServices = fetchPage(PUBLIC_ORIGIN, "/mgr/services")
+            assertTrue(page(viaServices), "a page through the tun and the services' server: $viaServices\n${logs(manager)}")
+            val servicesSeen = requests(check, "/mgr/services")
+            assertTrue(servicesSeen.isNotEmpty() && OUT4 !in servicesSeen, "the origin saw it from the far side alone: $servicesSeen")
+            val near = fetchPage(ORIGIN, "/mgr/near")
+            assertTrue(page(near), "a page of a local network, whose addresses go directly by the services: $near\n${logs(manager)}")
+            assertEquals(listOf(OUT4), requests(check, "/mgr/near").distinct(), "and it leaves by the way out")
+            repository.changeSubscriptionSettings { it.copy(services = ServiceRoutes()) }
+
+            // Another location inside the session: the interface stays, and the core answers every name with an address it
+            // made up. This one's server is named, so its name has to be asked for beside the tunnel.
             repository.saveLocation(
                 "e2e-named",
                 LocationConfig(name = "e2e named line", kind = LocationKind.Vless, rawLink = check.namedLink),
@@ -161,10 +184,10 @@ class DesktopManagerRealTest {
             assertEquals(emptyList(), asksFor(check.name, check), "nobody asked for the name before")
             manager.startVpn()
             assertTrue(
-                waitUntil(30_000) { "Changing to the selected location behind the" in logs(manager) },
+                waitUntil(30_000) { Regex("Changing to the selected location behind the").findAll(logs(manager)).count() == 2 },
                 "the new location is taken behind the tunnel that stands\n${logs(manager)}"
             )
-            val again = waitUntil(CONNECT_MS) { manager.status.value is VpnStatus.Connected }
+            val again = waitUntil(CONNECT_MS) { manager.status.value is VpnStatus.Connected && manager.groupsControl.value == null }
             assertTrue(again, "the manager connected the named server: ${manager.status.value}\n${logs(manager)}")
             val viaNamed = fetchPage(ORIGIN, "/mgr/named")
             assertTrue(page(viaNamed), "a page through the tun and the named server's line: $viaNamed\n${logs(manager)}")
@@ -343,6 +366,8 @@ class DesktopManagerRealTest {
         /** The client namespace's address (manager.sh makes it) and the far side's origin. */
         const val OUT4 = "10.231.0.2"
         const val ORIGIN = "10.232.0.30"
+        /** The same one by an address that is of no local network. */
+        const val PUBLIC_ORIGIN = "203.0.113.30"
         const val BODY = "the world says hello\n"
 
         /** A connect verifies the exit through the line; a stop takes the tunnel down and waits for the processes. */

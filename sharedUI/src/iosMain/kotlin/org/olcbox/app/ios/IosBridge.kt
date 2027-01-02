@@ -323,6 +323,12 @@ interface IosPacketTunnelBridge {
     fun askExtension(message: String, callback: IosBridgeCallback)
 
     /**
+     * Puts [config], a core.json that differs from the running one in its rules alone, and the [rules] of
+     * it beside that one; the extension takes both when it is told to. False when they could not be written.
+     */
+    fun handRules(config: String, rules: String): Boolean
+
+    /**
      * Epoch milliseconds at which the system says the running tunnel was
      * established, or 0 when nothing is up.
      *

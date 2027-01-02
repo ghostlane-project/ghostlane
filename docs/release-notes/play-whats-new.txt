@@ -1,0 +1,5 @@
+• Services by country: send each service through a country of its own, video through one, your bank directly, all in one connection and with the servers of any list.
+• A change acts at once, with no reconnect.
+• "What goes where" shows the way of every site, and why.
+• Lists inside a list bring their servers into its groups.
+• Sheets close by a short swipe down.

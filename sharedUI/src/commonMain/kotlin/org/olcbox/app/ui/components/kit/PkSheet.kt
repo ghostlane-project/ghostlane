@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,10 +14,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -27,17 +31,32 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import multiplatform_app.sharedui.generated.resources.Res
+import multiplatform_app.sharedui.generated.resources.action_close
+import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.ui.icons.PkIcons
 import org.olcbox.app.ui.theme.LocalPkPalette
 
@@ -48,6 +67,15 @@ import org.olcbox.app.ui.theme.LocalPkPalette
  * offer and the disclosure all read as the same object arriving from the same
  * place — rather than four dialogs that happen to share a colour scheme.
  */
+
+/**
+ * Lets the sheet this is called in go, as a swipe does. A sheet of ways to choose calls it after
+ * a choice: with the choice made it has nothing more to say. Nothing where no sheet is up.
+ */
+val LocalCloseSheet = staticCompositionLocalOf<() -> Unit> { {} }
+
+/** What stays free over the tallest sheet: a press there is a way out too. */
+private val SheetStrip = 24.dp
 
 /**
  * The house style of a sheet: a grab handle, a title, a mono subtitle, content.
@@ -65,6 +93,8 @@ fun PkSheetSurface(
     showHandle: Boolean = true,
     /** A control at the title's end, for a sheet that does something to what it names. */
     action: (@Composable () -> Unit)? = null,
+    /** What stands before the title: a picture of what the sheet is of, the way back to the one before. */
+    lead: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalPkPalette.current
@@ -122,11 +152,18 @@ fun PkSheetSurface(
                     }
                 }
             }
-            if (action == null) {
-                heading()
-            } else {
-                // Beside the title where both are whole, under it where they are not.
-                PkNameLine(name = heading, end = action, modifier = Modifier.fillMaxWidth(), nameLines = 3)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                lead?.invoke()
+                Box(Modifier.weight(1f)) {
+                    if (action == null) {
+                        heading()
+                    } else {
+                        // Beside the title where both are whole, under it where they are not.
+                        PkNameLine(name = heading, end = action, modifier = Modifier.fillMaxWidth(), nameLines = 3)
+                    }
+                }
+                // A remote has Back, and would stop on this before the first row.
+                if (showHandle && !LocalTelevision.current) CloseButton(LocalCloseSheet.current)
             }
             Spacer(Modifier.height(16.dp))
             // What is left of the screen's height, and no more. A sheet is as tall
@@ -138,6 +175,35 @@ fun PkSheetSurface(
             // only way out.
             Column(modifier = Modifier.weight(1f, fill = false), content = content)
             Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+/** The way out that is seen, beside the ones that are known: the swipe, a press above the sheet, Back. */
+@Composable
+private fun CloseButton(onClick: () -> Unit) {
+    val words = stringResource(Res.string.action_close)
+    PkTooltip(words) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(
+                    interactionSource = null,
+                    indication = pkHighlight(CircleShape),
+                    role = Role.Button,
+                    onClickLabel = words,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = PkIcons.Close,
+                contentDescription = words,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }
@@ -157,6 +223,7 @@ fun PkBottomSheet(
     dismissible: Boolean = true,
     /** See [PkSheetSurface]. */
     action: (@Composable () -> Unit)? = null,
+    lead: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     // A sheet that may not be waved away must not move at all. Material hides
@@ -168,11 +235,20 @@ fun PkBottomSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { dismissible || it != SheetValue.Hidden }
     )
+    val dismiss by rememberUpdatedState(onDismiss)
+    val scope = rememberCoroutineScope()
+    val close: () -> Unit = remember(sheetState) {
+        { scope.launch { sheetState.hide() }.invokeOnCompletion { dismiss() } }
+    }
+    // Under a finger a field behind would keep its cursor, and the keyboard over the sheet.
+    val focus = LocalFocusManager.current
+    val byTouch = LocalInputModeManager.current.inputMode == InputMode.Touch
+    LaunchedEffect(Unit) { if (byTouch) focus.clearFocus() }
+    val pull = rememberSheetPull(close)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        // Not on a television, where a remote's step to the first row of a
-        // sheet pulled the whole sheet down (see the board's refresh circle).
-        sheetGesturesEnabled = dismissible && !LocalTelevision.current,
+        // The sheet follows a finger by the app's own rule ([SheetPull]).
+        sheetGesturesEnabled = false,
         properties = ModalBottomSheetProperties(
             shouldDismissOnBackPress = dismissible,
             shouldDismissOnClickOutside = dismissible
@@ -180,8 +256,11 @@ fun PkBottomSheet(
         sheetState = sheetState,
         // Ahead of the sheet's own anchors in the chain, so a tall sheet (the
         // log) stops under a macOS window's title bar instead of running up
-        // behind the traffic lights. Zero on a phone.
-        modifier = modifier.padding(top = LocalWindowTitleBarInset.current),
+        // behind the traffic lights, and on a phone under the clock.
+        modifier = modifier.padding(
+            top = LocalWindowTitleBarInset.current + SheetStrip +
+                WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        ).graphicsLayer { translationY = pull.by },
         sheetMaxWidth = PK_COLUMN_WIDTH,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -190,14 +269,19 @@ fun PkBottomSheet(
         dragHandle = null
     ) {
         PkWindowBars()
-        PkSheetSurface(
-            title = title,
-            subtitle = subtitle,
-            modifier = Modifier.pkNoPullByWheel(),
-            showHandle = dismissible,
-            action = action,
-            content = content
-        )
+        CompositionLocalProvider(LocalCloseSheet provides close) {
+            PkSheetSurface(
+                title = title,
+                subtitle = subtitle,
+                // Not on a television, where a remote's step to the first row of a
+                // sheet pulled the whole sheet down (see the board's refresh circle).
+                modifier = if (dismissible && !LocalTelevision.current) Modifier.pkSheetPull(pull) else Modifier,
+                showHandle = dismissible,
+                action = action,
+                lead = lead,
+                content = content
+            )
+        }
     }
 }
 

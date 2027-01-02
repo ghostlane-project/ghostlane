@@ -465,7 +465,12 @@ def hold(args):
             flow = new_flow(proto, host, port)
             try:
                 flow["src"], flow["sport"] = s.getsockname()[:2]
-                s.send(mark.encode() + b"\n")
+                try:
+                    s.send(mark.encode() + b"\n")
+                except ConnectionRefusedError:
+                    if proto == "tcp":
+                        raise
+                    s.send(mark.encode() + b"\n")  # it was a datagram before that was refused, and this one has not gone
                 flow["sent"] = True
             except Exception as error:
                 flow["error"] = str(error)

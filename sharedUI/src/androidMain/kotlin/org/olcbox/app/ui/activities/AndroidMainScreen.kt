@@ -526,7 +526,7 @@ private fun AndroidMainScreenContent(
     // One card for the settings and for the home screen's line about it.
     val listRoutingCard = selectedServerProviderRoutingCard(
         // By a list's rules its routing profile does not apply.
-        selected = homeState.selectedLocation.takeUnless { homeState.byRules },
+        selected = homeState.selectedLocation.takeUnless { homeState.byListsRules },
         routing = routingSettings,
         settings = subscriptionSettings,
         offered = RoutingMode.entries,

@@ -16,11 +16,15 @@ internal data class ServerName(val name: String, val caption: String?)
 
 /** A list made for another client may name its servers so; [label] is already percent-decoded. */
 internal fun serverName(label: String): ServerName {
-    val at = label.indexOf(CAPTION_MARK, ignoreCase = true)
-    if (at < 0) return ServerName(label, null)
+    val at = captionAt(label)
+    if (at == label.length) return ServerName(label, null)
     val said = label.substring(at + CAPTION_MARK.length)
     return ServerName(label.substring(0, at).trim(), captionOf(untilNextKey(said)))
 }
+
+/** Where the caption of [label] begins, and the end of it where there is none. */
+internal fun captionAt(label: String): Int =
+    label.indexOf(CAPTION_MARK, ignoreCase = true).let { if (it < 0) label.length else it }
 
 /**
  * [caption] as a link carries it behind the server's name: the base64 of its

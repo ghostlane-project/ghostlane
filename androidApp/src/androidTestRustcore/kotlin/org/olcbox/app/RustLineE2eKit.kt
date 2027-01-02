@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -16,6 +17,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.math.BigInteger
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -123,6 +125,16 @@ internal class RustE2eService(private val instrumentation: Instrumentation) {
     }
 
     fun connected(): Boolean = OlcboxVpnState.status.value is VpnStatus.Connected
+
+    /**
+     * This phone's own address on the network it is on. For a far end the app is to choose by itself: it
+     * never chooses one on loopback, where lists put a line that only shows a text.
+     */
+    fun ownAddress(): InetAddress {
+        val networks = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val addresses = networks.getLinkProperties(networks.activeNetwork)?.linkAddresses.orEmpty().map { it.address }
+        return addresses.firstOrNull { it is Inet4Address } ?: throw AssertionError("the phone has no IPv4 address: $addresses")
+    }
 
     /** The status's sentence while it is an error, else null. */
     fun error(): String? = (OlcboxVpnState.status.value as? VpnStatus.Error)?.message
@@ -265,7 +277,8 @@ internal fun interface FarProtocol {
 }
 
 /**
- * A line's far end on loopback, speaking one kind ([protocol]). A destination in [answered] (an
+ * A line's far end, on loopback unless put [at] another address, speaking one kind ([protocol]).
+ * A destination in [answered] (an
  * address nothing reaches, or a name the test must not reach) it answers itself, with an HTTP page
  * holding [body]; any other it relays, so the app's own check of the tunnel gets its answer.
  * [seen] is every destination the core asked for, as `host:port`; [served] counts the pages
@@ -275,10 +288,10 @@ internal class FarEnd(
     private val protocol: FarProtocol,
     private val body: String,
     private val answered: Set<String> = setOf("192.0.2.1:80"),
-    tls: Boolean = false
+    tls: Boolean = false,
+    at: InetAddress = InetAddress.getByName("127.0.0.1")
 ) : AutoCloseable {
-    private val socket: ServerSocket =
-        if (tls) E2eTls.serverSocket() else ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    private val socket: ServerSocket = if (tls) E2eTls.serverSocket(at) else ServerSocket(0, 50, at)
     val port: Int get() = socket.localPort
     val served = AtomicInteger()
     val seen: MutableList<String> = CopyOnWriteArrayList()
@@ -817,7 +830,7 @@ internal class Shake128(seed: ByteArray) {
 internal object E2eTls {
     const val NAME = "e2e.test"
 
-    fun serverSocket(): ServerSocket {
+    fun serverSocket(at: InetAddress): ServerSocket {
         val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         val password = "e2e".toCharArray()
         val store = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
@@ -826,7 +839,7 @@ internal object E2eTls {
         }
         val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, password) }
         val tls = SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
-        return tls.serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        return tls.serverSocketFactory.createServerSocket(0, 50, at)
     }
 
     /** An X.509 v3 certificate for [pair]'s public key, signed by its private key: SHA-256 with RSA, a SAN for [NAME] and 127.0.0.1. */

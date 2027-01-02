@@ -262,7 +262,9 @@ internal object BoardFixture {
         val seats: Map<String, OlcrtcSlots>,
         val traffic: () -> ThroughputWindow,
         /** The delay of the room in use, in milliseconds. */
-        val delayMs: Int = 128
+        val delayMs: Int = 128,
+        /** Servers in several countries: the card of the services stands over the lists, and is off. */
+        val services: Boolean = false
     )
 
     @Composable
@@ -425,7 +427,8 @@ internal object BoardFixture {
                 showSettings = scene.admin,
                 showCustomLocation = scene.admin,
                 showGetSubscription = false,
-                canScanQr = scene.canScanQr
+                canScanQr = scene.canScanQr,
+                services = ServicesFixture.OFF.takeIf { shop?.services == true }
             ),
             callbacks = HomeCallbacks(
                 onBrandTap = {},

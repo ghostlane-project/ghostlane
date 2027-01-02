@@ -3,6 +3,7 @@ package org.olcbox.app.ui.features.home
 import multiplatform_app.sharedui.generated.resources.Res
 import multiplatform_app.sharedui.generated.resources.mismatch_explanation
 import org.jetbrains.compose.resources.getString
+import multiplatform_app.sharedui.generated.resources.import_nested_only
 import multiplatform_app.sharedui.generated.resources.import_nothing_valid
 import multiplatform_app.sharedui.generated.resources.import_read_failed
 import io.ktor.http.HttpStatusCode
@@ -898,6 +899,13 @@ class HomeScreenModelImportLinkTest {
             getString(Res.string.import_nothing_valid),
             whatIsSaidOf("neither a link nor a list", MockEngine { error("nothing to ask") })
         )
+    }
+
+    /** A pasted config has no address, and the lists inside it are asked for only with one that has. */
+    @Test fun aConfigWhoseServersAreInOtherListsSaysWhatToDo() = runTest {
+        val config = "proxy-providers:\n  home: {type: http, url: \"https://one.example.test/sub\"}\n" +
+            "proxy-groups:\n  - {name: Main, type: select, use: [home]}\nrules:\n  - MATCH,Main"
+        assertEquals(getString(Res.string.import_nested_only), whatIsSaidOf(config, MockEngine { error("nothing to ask") }))
     }
 
     @Test fun aListThatTakesLongerThanABlinkIsSaidToBeLoading() = runTest {

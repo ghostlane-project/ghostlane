@@ -758,7 +758,17 @@ data class LocationEntry(
      * and no part of the line a tunnel is built from.
      */
     @SerialName("list_name")
-    val listName: String? = null
+    val listName: String? = null,
+    /**
+     * Which of the lists inside that config (its `proxy-providers`) the server came in, as a
+     * short hash of that list's name and address: the servers of one that does not answer are
+     * found by it and stay. Null for a server of the config's own and for any other list.
+     */
+    @SerialName("nested_list")
+    val nestedList: String? = null,
+    /** What the nested list calls the server, where [listName] had to be another: a name is one server's here. */
+    @SerialName("nested_name")
+    val nestedName: String? = null
 ) {
     val location: LocationConfig
         get() {
@@ -819,7 +829,9 @@ data class LocationEntry(
             kind = config.kind,
             rawLink = config.rawLink,
             caption = config.caption.ifEmpty { null },
-            listName = listName
+            listName = listName,
+            nestedList = nestedList,
+            nestedName = nestedName
         )
     }
 

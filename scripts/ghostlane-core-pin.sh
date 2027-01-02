@@ -5,7 +5,17 @@
 # build-ghostlane-core-ios.sh. Moving the core is a change of this one line
 # (the UniFFI Swift is generated from the library at each build).
 #
-# Now: ghostlane-project/xray-rust 20fd7169 (#49 and #50 merged into the fork's ghostlane): 201d5584 +
+# Now: ghostlane-project/xray-rust ffdce4d4 (the head merged into the fork's ghostlane by #51): 20fd7169 +
+# new routing rules while a session runs, for the connections that are open too (ABI 1.24:
+# xray_core_close_rerouted_connections beside xray_core_replace_routing_policy_json; the engine's
+# command `rules`), and the round trip beside the whole time of what a balancer's member answered
+# (`roundTripMs`). The app calls the new function: with an earlier core the iPhone's app does not
+# link, and on a computer every change of a service opens the connection anew. The rooms' engine is
+# the same, olcrtc 24c96ad3 (v0.23.0). iOS closure: changed (xray-config, xray-core-rs, xray-ffi;
+# the rooms' crates in their tests alone), the library is 179264 bytes larger (273949312; Core
+# build 53278794360): over the 131072 of one move, raised for this one by name
+# (IOS_SIZE_MAX_GROWTH=196608).
+# Before it: ghostlane-project/xray-rust 20fd7169 (#49 and #50 merged into the fork's ghostlane): 201d5584 +
 # groups of servers (a balancer with `members`: chosen, fastest, first that answers, by site, in turn),
 # rules by program on Linux, macOS and Android, the rule sets of a Clash list made into one geodata
 # file (ghostlane-sets), and what the app steers and shows a session with (ABI 1.23:
@@ -295,5 +305,5 @@
 # end logged at info + ghostlane-core's `boring` feature (1.0.476: VK Calls'
 # SFU refused str0m's own DTLS hello with handshake_failure) + the VK, MTS and DTLS diagnostics at info (1.0.477: VK's hello unanswered; 1.0.478: no data channel opened, audio only; 1.0.479: none still) + sctp-proto vendored, reading the INIT ACK's Unrecognized Parameter VK's SFU sends (the channels open) + a VK signalling socket silent for 30 s is ended and the call rejoined; the debugging diagnostics back at debug (store build).
 GHOSTLANE_CORE_REPO="${GHOSTLANE_CORE_REPO:-ghostlane-project/xray-rust}"
-GHOSTLANE_CORE_COMMIT=20fd71691e94d7a98a0aa9fe978fd5dc1407eda8
+GHOSTLANE_CORE_COMMIT=ffdce4d4727051c3399d0304047bd7659bfe93a0
 GHOSTLANE_CORE_TOOLCHAIN="${GHOSTLANE_CORE_TOOLCHAIN:-1.96.0}"

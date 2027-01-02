@@ -3,9 +3,11 @@ package org.olcbox.app.ui.render
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -25,12 +27,14 @@ import org.olcbox.app.net.core.FlowKind
 import org.olcbox.app.net.core.FlowState
 import org.olcbox.app.net.core.GroupState
 import org.olcbox.app.net.core.GroupsControl
+import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.MemberState
 import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.vpn.TrafficCounters
 import org.olcbox.app.vpn.VpnManager
 import org.olcbox.app.vpn.VpnStatus
 import org.olcbox.app.util.nowMillis
+import kotlin.io.encoding.Base64
 
 /**
  * A Clash list with groups, read and kept by the app's own repository: the groups of the picture
@@ -45,7 +49,9 @@ internal class RulesFixture(
     /** The list also names a set, which nothing has downloaded yet. */
     private val withSet: Boolean = false,
     /** Other words for the names and sites below, by the ones written here. */
-    private val reworded: Map<String, String> = emptyMap()
+    private val reworded: Map<String, String> = emptyMap(),
+    /** What the list calls itself. */
+    private val listName: String? = null
 ) {
     private fun said(word: String) = reworded[word] ?: word
 
@@ -106,6 +112,12 @@ internal class RulesFixture(
         answer = yaml(mapOf(from to to))
     }
 
+    /** The list as its host serves it next: the server at [from] behind another address. */
+    fun move(from: String, to: String) {
+        check(from in answer)
+        answer = answer.replace(from, to)
+    }
+
     val source = Memory(
         LocationBundleV4(
             settings = SubscriptionSettings(autoUpdate = false),
@@ -122,7 +134,7 @@ internal class RulesFixture(
 
     val repository = LocationsRepositoryImpl(
         dataSource = source,
-        httpClient = HttpClient(MockEngine { respond(answer) }),
+        httpClient = HttpClient(MockEngine { respond(answer, headers = listName?.let { headersOf("profile-title", "base64:" + Base64.encode(it.encodeToByteArray())) } ?: headersOf()) }),
         deviceIdentityProvider = Identity(),
         listGroups = ListGroupsKeeper(disk, Dispatchers.Unconfined)
     )
@@ -186,6 +198,7 @@ internal class FakeControl(initial: List<GroupState>) : GroupsControl {
     override fun connections(): Flow<List<FlowState>> = flows.onStart { askedForConnections++ }
     override var built = BuiltFrom.UNKNOWN
     override var missing: Set<String> = emptySet()
+    override var byServices = false
 
     /** What [choose] answers: false is a session written before the list had what was chosen. */
     var takes = true
@@ -199,6 +212,17 @@ internal class FakeControl(initial: List<GroupState>) : GroupsControl {
     override suspend fun test(group: String) {
         tested += group
         measured.await()
+    }
+
+    /** The rules the session was given while it ran, and whether its core takes them. */
+    val taken = mutableListOf<GroupsLaunch>()
+    var takesRules = false
+
+    override suspend fun take(launch: GroupsLaunch): Boolean {
+        if (!takesRules) return false
+        taken += launch
+        built = launch.built
+        return true
     }
     override suspend fun close(connection: Long) = Unit
 
@@ -224,6 +248,7 @@ internal class RulesTunnel(
     override val isConnected: StateFlow<Boolean> = MutableStateFlow(up)
     override val connectedSince = MutableStateFlow(if (up) nowMillis() - (6 * 3600 + 51 * 60 + 24) * 1_000L else null)
     override val groupsControl = MutableStateFlow(control)
+    override val adopted = MutableSharedFlow<Unit>(replay = 1)
     override val countsTraffic: Boolean get() = true
     override suspend fun readTraffic() = traffic()
     override fun needsPermission(): Boolean = false

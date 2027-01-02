@@ -40,6 +40,11 @@ enum GroupsSteering {
         let queue: DispatchQueue
         if case .check = ask { queue = checks } else { queue = others }
         queue.async {
+            if case .rules(let session) = ask {
+                let taken = container.map { folder in autoreleasepool { take(session, in: folder) } } ?? false
+                answer.give(taken ? Data(GroupsAsk.done.utf8) : nil)
+                return
+            }
             let said: String? = autoreleasepool { CoreEngine.withCore { run(ask, on: $0) } ?? nil }
             if case .select(let group, let member) = ask, said != nil, let container {
                 do {
@@ -50,6 +55,36 @@ enum GroupsSteering {
             }
             answer.give(said.map { Data($0.utf8) })
         }
+    }
+
+    /// Gives the core the rules the app has put in `container`, closes what they
+    /// send another way, and makes their config the one of every later start.
+    /// False, and everything as it was, where the core refuses them.
+    private static func take(_ session: String, in container: URL) -> Bool {
+        guard let rules = GroupsNext.rules(in: container) else { return false }
+        let taken = CoreEngine.withCore { (core: OpaquePointer) -> Bool in
+            var error: OpaquePointer?
+            defer { if let error { xray_error_free(error) } }
+            guard rules.withCString({ xray_core_replace_routing_policy_json(core, $0, &error) }) == XRAY_STATUS_OK else {
+                return false
+            }
+            var closed: UInt64 = 0
+            _ = xray_core_close_rerouted_connections(core, &closed, &error)
+            return true
+        } ?? false
+        guard taken else {
+            GroupsNext.discard(in: container)
+            return false
+        }
+        do {
+            try GroupsNext.takeIntoUse(in: container)
+        } catch {
+            NetworkDiagnostics.record("new rules were not kept: \(error.localizedDescription)")
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        started = session
+        return true
     }
 
     /// Tells a core that has just started the choices kept for it. One it does
@@ -90,6 +125,9 @@ enum GroupsSteering {
             return done(group.withCString { xray_core_check_balancer(core, $0, &error) })
         case .close(let connection):
             return done(xray_core_close_connection(core, connection, &error))
+        // Files are read and moved for it: `take`.
+        case .rules:
+            return nil
         }
     }
 
