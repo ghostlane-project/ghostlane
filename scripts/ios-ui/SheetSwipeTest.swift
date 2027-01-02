@@ -16,6 +16,7 @@ final class SheetSwipeTest: XCTestCase {
     func testAShortSwipeClosesASheet() {
         continueAfterFailure = true
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if ProcessInfo.processInfo.environment["AS_BEFORE"] != nil { app.launchEnvironment = ["GL_DRAGS_AS_BEFORE": "1"] }
         app.launch()
         for part in ["title", "row"] {
             for swipe in closing {
@@ -26,6 +27,7 @@ final class SheetSwipeTest: XCTestCase {
                 XCTAssertTrue(closed, "a swipe of \(swipe.way) points at \(swipe.speed) from the \(part) left the sheet open")
             }
         }
+        keep("end")
         // A touch that is no swipe moves the sheet and lets it back.
         guard let sheet = openSheet() else { return }
         pull(sheet.title, by: 30, speed: 60)

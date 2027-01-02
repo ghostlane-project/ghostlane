@@ -1,0 +1,102 @@
+name: Lab, sheets
+
+on:
+  push:
+    branches: ['lab/sheet-swipe']
+
+permissions:
+  contents: read
+
+jobs:
+  sheets:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Select the pinned Xcode
+        uses: ./.github/actions/select-xcode
+      # The extension's ghostlane-core at the pin, both slices and the UniFFI
+      # bindings, under PR Checks' key for it; built here only when that is
+      # not there (about 20 minutes).
+      - name: Restore ghostlane-core
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: sharedUI/build/generated/rust-core/ios
+          key: ghostlane-core-ios-${{ hashFiles('scripts/ghostlane-core-pin.sh', 'scripts/build-ghostlane-core-ios.sh') }}-xc${{ hashFiles('scripts/xcode-pin.sh') }}
+
+      - name: ghostlane-core (kept when it came from the cache)
+        run: |
+          set -euo pipefail
+          bash scripts/build-ghostlane-core-ios.sh "$PWD/sharedUI/build/generated/rust-core/ios" > out-core.log 2>&1 ||
+            { tail -n 80 out-core.log; exit 1; }
+          grep -E '^(ghostlane-core|BUILD|SYMBOLS) ' out-core.log || true
+          ls -l sharedUI/build/generated/rust-core/ios/GhostlaneCore.xcframework/ios-arm64-simulator/libghostlane_core.a
+
+      # As PR Checks' Apple Kotlin compilation sets Gradle up.
+      - uses: ./.github/actions/setup-jdk
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      # The app is to build with no Go: the Gradle tasks that fetch and build
+      # the Go frameworks are switched off for every Gradle run of this job,
+      # the one in the app's own first build phase included.
+      - name: No Go tasks in this job's Gradle
+        run: |
+          set -euo pipefail
+          dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$dir"
+          cat > "$dir/rust-ios-no-go.gradle" << 'GRADLE'
+          allprojects {
+              tasks.matching { it.name in ['fetchCoresIosXcframework', 'buildOlcrtcIosXcframework'] }.configureEach {
+                  enabled = false
+              }
+          }
+          GRADLE
+          cat "$dir/rust-ios-no-go.gradle"
+
+      - name: The app's Kotlin for the simulator
+        run: ./gradlew :sharedUI:linkDebugFrameworkIosSimulatorArm64 --no-configuration-cache --stacktrace
+
+      # The app target, unsigned, as a developer's simulator build: Debug,
+      # with the app's code in its own binary rather than a debug dylib. Its
+      # first phase runs Gradle (the Go tasks above off); the extension it
+      # embeds is built first, with its own phase.
+      - name: Build the app for the simulator, with no Go
+        run: |
+          set +e -uo pipefail
+          xcodebuild -project iosApp/iosApp.xcodeproj -target iosApp -sdk iphonesimulator -configuration Debug \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES ENABLE_DEBUG_DYLIB=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > out-app-build.log 2>&1
+          rc=$?
+          grep -E '(error|fatal error): |\*\* BUILD (SUCCEEDED|FAILED) \*\*' out-app-build.log | head -n 40
+          [ "$rc" -eq 0 ] || { tail -n 60 out-app-build.log; exit "$rc"; }
+          for d in olcrtc cores; do
+            if [ -e "sharedUI/build/generated/$d" ]; then
+              echo "::error::sharedUI/build/generated/$d is there: a Go task ran"
+              exit 1
+            fi
+          done
+
+      - name: The swipes, as before
+        run: |
+          TEST_RUNNER_AS_BEFORE=1 bash scripts/test-ios-sheets.sh iosApp/build/Debug-iphonesimulator/iosApp.app "$RUNNER_TEMP/before" || echo "fell, as it should"
+      - name: The swipes, repaired
+        if: ${{ !cancelled() }}
+        run: bash scripts/test-ios-sheets.sh iosApp/build/Debug-iphonesimulator/iosApp.app "$RUNNER_TEMP/after"
+      - name: What was seen
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sheets
+          path: |
+            ${{ runner.temp }}/before/*.txt
+            ${{ runner.temp }}/before/*.png
+            ${{ runner.temp }}/before/*.log
+            ${{ runner.temp }}/after/*.txt
+            ${{ runner.temp }}/after/*.png
+            ${{ runner.temp }}/after/*.log

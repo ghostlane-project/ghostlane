@@ -2,6 +2,7 @@ package org.olcbox.app.ios
 
 import androidx.compose.foundation.ComposeFoundationFlags
 import androidx.compose.foundation.ExperimentalFoundationApi
+import platform.Foundation.NSProcessInfo
 
 /**
  * What a finger drags is let go at the finger's own speed.
@@ -19,6 +20,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
  */
 @OptIn(ExperimentalFoundationApi::class)
 internal fun countTheDraggedWay() {
+    if (NSProcessInfo.processInfo.environment["GL_DRAGS_AS_BEFORE"] != null) return // lab only
     ComposeFoundationFlags.isDraggableVelocityTrackerFixEnabled = false
     ComposeFoundationFlags.isDragNodeOffsetDoubleCountingFixEnabled = false
 }
