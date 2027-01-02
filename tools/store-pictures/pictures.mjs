@@ -92,7 +92,8 @@ const FRAMES = {
       + page.phone({ screen: 'servers', look: 'light', width, left: frame, top: frame }) + '</div>');
   },
   '05-another-way': (page) => {
-    const from = page.place('other', 'dark', 'heading')[1] - 22;
+    // On a low one from the list's own title on, so that what the app says stays in the picture.
+    const from = low(page) ? page.place('other', 'dark', 'card')[1] - 170 : atHeading(page, 'other', 'dark');
     const width = page.units - 48;
     const under = page.place('other', 'dark', 'card')[3];
     return one(page, {

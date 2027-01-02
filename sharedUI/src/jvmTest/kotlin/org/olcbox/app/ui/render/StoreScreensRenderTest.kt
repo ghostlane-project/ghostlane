@@ -157,7 +157,8 @@ class StoreScreensRenderTest {
         },
         seats = emptyMap(),
         traffic = ::session,
-        delayMs = 43
+        delayMs = 43,
+        services = true
     )
 
     /** The groups of a list, by what they are for: a store's picture names nobody else's app. */
@@ -182,6 +183,7 @@ class StoreScreensRenderTest {
     private fun serviced(language: String): AppFixture.Models {
         val said = codes.map { it.first }.zip(words.getValue(language).countries).toMap()
         val fixture = ServicesFixture(
+            routes = ServicesFixture.pictured,
             mode = if (language == "ru") RoutingMode.BypassRussia else RoutingMode.Global,
             servers = ServicesFixture.ALL_WELL, listName = words.getValue(language).list,
             named = { code -> flagOf(code) + " " + said.getValue(code) }
@@ -419,10 +421,11 @@ class StoreScreensRenderTest {
         }
     }
 
-    /** The card or the row with this name, as a press would find it. */
+    /** The card or the row with this name, as a press would find it: the one called that, or else one with that in its words. */
     private fun DesktopComposeUiTest.card(name: String): Rect =
-        onAllNodes(hasClickAction() and hasText(name, substring = true)).fetchSemanticsNodes().firstOrNull()?.place()
-            ?: laidTexts().firstOrNull { it.text == name }?.node?.place() ?: Rect.Zero
+        sequenceOf(false, true).firstNotNullOfOrNull { part ->
+            onAllNodes(hasClickAction() and hasText(name, substring = part)).fetchSemanticsNodes().firstOrNull()?.place()
+        } ?: laidTexts().firstOrNull { it.text == name }?.node?.place() ?: Rect.Zero
 
     /** The card of the room in that country, whatever kind of space its name is written with. */
     private fun DesktopComposeUiTest.room(code: String): Rect {

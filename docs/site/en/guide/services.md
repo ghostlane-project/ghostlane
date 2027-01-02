@@ -63,4 +63,5 @@ A list made for Clash can bring groups of its own, [By the list's rules](routing
 - Meeting rooms, Hysteria2 through a relay, SOCKS5 proxies and servers without encryption do not carry services. With a room picked, everything else goes through a server of the same country, or the fastest one.
 - An iPhone keeps up to 200 servers at hand, other devices 400, those of the countries you use first.
 - The names of the services' sites are inside the app, made from v2fly's open [list](https://github.com/v2fly/domain-list-community). Nothing is asked of the network to know them, and your choices stay on your device.
+- A service is known by the names of its sites. A voice call or a game that connects by a bare address, as some in WhatsApp, Discord and Roblox do, goes where everything else goes. Telegram's own addresses are known to the app.
 - It works on Android, iPhone, iPad, Mac, Windows and Linux, with the whole device in the VPN and in proxy mode.

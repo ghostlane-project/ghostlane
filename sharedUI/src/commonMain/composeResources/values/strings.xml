@@ -730,7 +730,7 @@
     <string name="command_unlock_first">Unlock the iPhone first</string>
     <string name="services_title">Services by country</string>
     <string name="services_each">Each by a country of its own</string>
-    <string name="services_about">Video through one, your bank through another</string>
+    <string name="services_about">Video by one, a bank by another</string>
     <string name="services_short">By services</string>
     <string name="services_rest">Everything else</string>
     <string name="services_sites_ru">Sites of Russia</string>

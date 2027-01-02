@@ -20,12 +20,8 @@ internal fun Service.isCalled(typed: String): Boolean =
 /** How many letters may be wrong in a name that is still taken for a known one. */
 private const val SLIPS = 2
 
-/** The names typed most by hand: of each service those with nothing before them. */
-private val KNOWN: List<String> by lazy {
-    Services.all.flatMap { service ->
-        service.sites.filter { it.startsWith(Service.UNDER) }.map { it.removePrefix(Service.UNDER) }.filter { it.count { c -> c == '.' } == 1 }
-    }.distinct()
-}
+/** Of each service the one address people know it by: its lists also hold names that only look like it. */
+private val KNOWN: List<String> by lazy { Services.all.mapNotNull { it.site } }
 
 /** The known site [typed] is a slip of the finger away from; null where it is one itself, or near none. */
 internal fun nearSite(typed: String): String? {

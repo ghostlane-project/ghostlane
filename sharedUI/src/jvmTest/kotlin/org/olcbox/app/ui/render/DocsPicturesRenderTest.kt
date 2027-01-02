@@ -126,7 +126,8 @@ class DocsPicturesRenderTest {
         rows = { now -> rows(language, now) },
         seats = emptyMap(),
         traffic = BoardFixture::session,
-        delayMs = 143
+        delayMs = 143,
+        services = true
     )
 
     @Composable
@@ -225,10 +226,10 @@ class DocsPicturesRenderTest {
     /** The words of the list with rules, by those [RulesFixture] has of its own. */
     private fun ruleWords(language: String): Map<String, String> {
         val sites = mapOf(
-            "direct.example.com" to "bank.example.com",
-            "youtube.com" to "video.example.com",
-            "googlevideo.com" to "media.example.net",
-            "telegram.org" to "chat.example.org"
+            "direct.example.com" to "bank.example",
+            "youtube.com" to "video.example",
+            "googlevideo.com" to "media.example",
+            "telegram.org" to "chat.example"
         )
         val names = when (language) {
             "ru" -> mapOf(
@@ -254,12 +255,12 @@ class DocsPicturesRenderTest {
             FlowState(id, site, 443, "tcp", rule, group, server, null, 1_000, received, false, kind)
         // The rules by their place in the list: the bank's, video's (both names), the messenger's, the ads' word.
         fixture.control.flows.value = listOf(
-            flow(1, "banner.example.net", fixture.ads, "REJECT", 0, 3, FlowKind.BLOCKED),
-            flow(2, "bank.example.com", null, "DIRECT", 84_000, 0, FlowKind.DIRECT),
-            flow(3, "shop.example.net", fixture.rest, fixture.finland, 310_000, null, FlowKind.SERVER),
-            flow(4, "chat.example.org", fixture.telegram, fixture.netherlands, 640_000, 2, FlowKind.SERVER),
-            flow(5, "media.example.net", fixture.youtube, fixture.germany, 48_500_000, 1, FlowKind.SERVER),
-            flow(6, "video.example.com", fixture.youtube, fixture.germany, 3_100_000, 1, FlowKind.SERVER)
+            flow(1, "banner.example", fixture.ads, "REJECT", 0, 3, FlowKind.BLOCKED),
+            flow(2, "bank.example", null, "DIRECT", 84_000, 0, FlowKind.DIRECT),
+            flow(3, "shop.example", fixture.rest, fixture.finland, 310_000, null, FlowKind.SERVER),
+            flow(4, "chat.example", fixture.telegram, fixture.netherlands, 640_000, 2, FlowKind.SERVER),
+            flow(5, "media.example", fixture.youtube, fixture.germany, 48_500_000, 1, FlowKind.SERVER),
+            flow(6, "video.example", fixture.youtube, fixture.germany, 3_100_000, 1, FlowKind.SERVER)
         )
         val tunnel = RulesTunnel(up = true, control = fixture.control)
         val clock = HandClock()
@@ -295,7 +296,7 @@ class DocsPicturesRenderTest {
         val said = served.getValue(language)
         val mode = home.getValue(language)
         val fixture = ServicesFixture(
-            mode = mode, servers = ServicesFixture.ALL_WELL, listName = words.getValue(language).list,
+            routes = ServicesFixture.pictured, mode = mode, servers = ServicesFixture.ALL_WELL, listName = words.getValue(language).list,
             named = { code -> flagOf(code) + " " + said.getValue(code) }
         )
         val tunnel = RulesTunnel(up = true, control = fixture.control())

@@ -28,8 +28,11 @@ import org.olcbox.app.net.core.MemberState
 import org.olcbox.app.net.core.linesForServices
 import org.olcbox.app.net.core.groupsLaunch
 import org.olcbox.app.net.services.ServiceLines
+import org.olcbox.app.ui.features.home.services.ServiceRow
+import org.olcbox.app.ui.features.home.services.ServicesCardState
 import org.olcbox.app.ui.features.home.services.ServicesSheetsHost
 import org.olcbox.app.ui.features.home.services.ServicesView
+import org.olcbox.app.ui.features.home.services.WayNow
 
 /**
  * An ordinary list of links with no group in it, and a person who sends each service by a country of
@@ -128,7 +131,7 @@ internal class ServicesFixture(
 
     /** The sheets with nothing behind a press. */
     fun host(running: Boolean = true) = ServicesSheetsHost(
-        view(running), { if (it == null) choice.routes.restWay else choice.wayOf(it) }, recent = listOf("news.example.com", "forum.example.org"),
+        view(running), { if (it == null) choice.routes.restWay else choice.wayOf(it) }, recent = listOf("news.example", "forum.example"),
         onSheet = {}, onWay = { _, _ -> }, onKind = { _, _ -> }, onMeasure = {}
     )
 
@@ -150,6 +153,9 @@ internal class ServicesFixture(
     }
 
     companion object {
+        /** The card as it stands before anybody has turned it on. */
+        val OFF = ServicesCardState(on = false, rows = emptyList(), rest = ServiceRow(null, ServiceWay.Fastest, WayNow()))
+
         val youtube = Routed.Service("youtube")
         val claude = Routed.Service("claude")
         val telegram = Routed.Service("telegram")
@@ -172,7 +178,8 @@ internal class ServicesFixture(
             Server("GB", "Hysteria2", 78), Server("PL", null, 55), Server("US", null, null), Server("US", "Hysteria2", null)
         )
 
-        /** With every country answering: for a picture that is to show how it is when all is well. */
+        /** For a picture of how it is when all is well: every country answers, and every line says itself in one line. */
+        val pictured = routes.with(netflix, ServiceWay.Country("US", TransportKind.Hysteria2))
         val ALL_WELL = SERVERS.map { if (it.code == "US") Server(it.code, it.kind, if (it.kind == null) 138 else 117) else it }
 
         private fun link(host: String, name: String): String {
