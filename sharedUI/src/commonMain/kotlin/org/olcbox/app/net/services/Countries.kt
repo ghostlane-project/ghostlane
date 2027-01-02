@@ -38,6 +38,25 @@ object Countries {
     }
 
     /**
+     * What somebody may type who looks for [code]: its name in [language] and in English, and what else it is
+     * called. Without the names that have another country's in them, as Northern Ireland has. Empty for no country.
+     */
+    fun namesOf(code: String, language: String): List<String> {
+        val other = otherNames[code.uppercase()] ?: return emptyList()
+        return listOf(name(code, "en"), name(code, language)) + other
+    }
+
+    private val otherNames: Map<String, List<String>> by lazy {
+        val countries = table.filterKeys { it.isNotEmpty() }
+        val whose = countries.flatMap { (code, names) -> names.map { it.removePrefix("$UNSAID").lowercase() to code } }.toMap()
+        countries.mapValues { (code, names) ->
+            names.drop(LANGUAGES.size).filter { name ->
+                !name.startsWith(UNSAID) && name.split(' ', '-').all { word -> (whose[word.lowercase()] ?: code) == code }
+            }
+        }
+    }
+
+    /**
      * The one country [text] says in words, as its two letters: `DE` of `Германия #2`, `Deutschland` and
      * `Germany via Russia`. Null where it says none, and where it says two: whoever asks must not guess
      * between them. Codes and flags are not words.

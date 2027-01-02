@@ -31,6 +31,18 @@ class CountriesTest {
         for (nothing in listOf("", "QQ", "Germany")) assertEquals(nothing, Countries.name(nothing, "en"))
     }
 
+    @Test fun aSearchKnowsWhatElseACountryIsCalledAndNoOtherCountryByIt() {
+        fun names(code: String, language: String = "en") = Countries.namesOf(code, language)
+        assertEquals(listOf("Germany", "Германия"), names("de", "ru-RU").take(2))
+        assertTrue(names("GB").containsAll(listOf("United Kingdom", "UK", "Britain", "England")), "${names("GB")}")
+        assertTrue(names("AE").containsAll(listOf("UAE", "United Arab Emirates")), "${names("AE")}")
+        assertTrue(names("US", "ru").containsAll(listOf("США", "USA", "America")), "${names("US", "ru")}")
+        assertTrue(names("NL").contains("Holland"), "${names("NL")}")
+        // Who looks for Ireland or Georgia is not shown Britain and the United States.
+        assertEquals(emptyList(), (names("GB") + names("US")).filter { name -> listOf("Ireland", "Georgia", "Jersey", "Mexico").any { it in name } })
+        assertEquals(emptyList(), names("QQ") + names(""))
+    }
+
     /** The other way: what is shown is understood, but for the few names that are more often another word. */
     @Test fun everyNameLeadsBackToItsCountry() {
         val unsaid = codes.flatMap { code -> languages.map { code to it } }
