@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -246,7 +247,7 @@ class RulesScreensTest {
                         Modifier.fillMaxSize().then(pkScreenBackground()).verticalScroll(rememberScrollState())
                             .pkPageMargins(16.dp).padding(vertical = 16.dp)
                     ) {
-                        RulesCard(RulesCardState(true, view.rows(), connections = 24, running = true), {}, {}, onWhere = {})
+                        RulesCard(RulesCardState(true, view.rows(), connections = mutableStateOf(24), running = true), {}, {}, onWhere = {})
                     }
                 }
                 for ((name, group) in listOf("youtube" to up.fixture.youtube, "games" to up.fixture.games)) {

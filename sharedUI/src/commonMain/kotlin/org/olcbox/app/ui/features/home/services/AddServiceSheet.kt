@@ -112,7 +112,7 @@ internal fun ColumnScope.AddService(state: AddServiceState, onPick: (Routed) -> 
         if (text.isEmpty()) return
         val rule = RoutingRule.parse(text)
         when {
-            rule == null -> Services.all.firstOrNull { it.isCalled(text) }?.let { onPick(Routed.Service(it.id)) } ?: run { refusal = bad }
+            rule == null -> calledService(text)?.let { onPick(Routed.Service(it.id)) } ?: run { refusal = bad }
             isLocal(rule.text) -> refusal = local
             // The name of a service is the service; any other site is itself, as it was typed.
             else -> onPick(Services.ofSite(rule.text)?.let { Routed.Service(it.id) } ?: Routed.Site(rule.text))

@@ -149,7 +149,15 @@ class ProviderRoutingPlanTest {
         assertEquals(false, ProviderRoutingPlan(sets = sets, onlyListed = true).listed(direct)?.onlyListed)
         // One of several is not among them: what it names must not go straight out.
         assertEquals(false, ProviderRoutingPlan(sets = sets, onlyListed = true).listed(ready.copy(wholeTunnel = false))?.onlyListed)
-        assertNull(ProviderRoutingPlan(direct = listOf("a.example")).listed(null))
+        assertNull(ProviderRoutingPlan(mode = RoutingMode.BypassRussia).listed(null))
+    }
+
+    /** The user's own rules win over a list's of one kind alone too: it is said whose each is. */
+    @Test fun aPlansRulesOfOneKindAreTheListsToo() {
+        val own = RoutingSettings(tunnelRules = listOf("mail.a.example"))
+        val started = own.withProviderPlan(ProviderRoutingPlan(direct = listOf("a.example")), on = true)
+        assertEquals(setOf("mail.a.example"), started.listed?.ownRules)
+        assertEquals(true, started.listed?.addsNothing)
     }
 
     @Test fun whatAStartTakesFromAPlansSetsIsNeverStored() {

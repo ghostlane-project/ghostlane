@@ -32,7 +32,7 @@ object CoreRouting {
      */
     fun effective(routing: Routing): Routing =
         if (routing is Routing.RuleBased && routing.policy == Routing.Policy.Tunnel &&
-            routing.custom.direct.isEmpty() && routing.outsideApps.isEmpty() && routing.listed == null
+            routing.custom.direct.isEmpty() && routing.outsideApps.isEmpty() && routing.listed?.addsNothing != false
         ) {
             Routing.Global
         } else {
@@ -74,7 +74,7 @@ internal class RulePlan(rules: Routing.RuleBased, val lists: XrayGeodata.Lists?)
      */
     val onlyOutsideApps: Boolean =
         policy == Routing.Policy.Tunnel && outsideApps.isNotEmpty() && directNames.isEmpty() && directIps.isEmpty() &&
-            listed == null
+            listed?.addsNothing != false
 
     private fun isOwn(rule: String) = listed == null || rule.removePrefix("domain:") in listed.ownRules
 
@@ -99,7 +99,7 @@ internal class RulePlan(rules: Routing.RuleBased, val lists: XrayGeodata.Lists?)
                     sets(listed, step, PlanWay.Block)
                 }
                 RouteStep.Tunnel -> {
-                    if (listed != null) {
+                    if (listed != null && !onlyOutsideApps) {
                         add(PlanRule.DOMAIN, tunnelNames.filterNot(::isOwn), PlanWay.Line)
                         add(PlanRule.IP, tunnelIps.filterNot(::isOwn), PlanWay.Line)
                         sets(listed, step, PlanWay.Line)

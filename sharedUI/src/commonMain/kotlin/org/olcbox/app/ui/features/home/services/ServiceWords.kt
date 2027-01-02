@@ -18,6 +18,7 @@ import multiplatform_app.sharedui.generated.resources.services_auto_kind
 import multiplatform_app.sharedui.generated.resources.services_fastest
 import multiplatform_app.sharedui.generated.resources.services_fastest_now
 import multiplatform_app.sharedui.generated.resources.services_gone
+import multiplatform_app.sharedui.generated.resources.services_rest_gone
 import multiplatform_app.sharedui.generated.resources.services_past_vpn
 import multiplatform_app.sharedui.generated.resources.services_picked
 import multiplatform_app.sharedui.generated.resources.services_picked_now
@@ -79,6 +80,11 @@ internal fun placeOf(way: ServiceWay, now: WayNow): String = when (way) {
 /** "41 ms", which a line is not broken inside of. */
 @Composable
 internal fun millis(delayMs: Int): String = boardWords().pingMs.fill(delayMs).replace(' ', '\u00A0')
+
+/** [noteOf] everything else, whose country may have left the lists. */
+@Composable
+internal fun noteOfRest(row: ServiceRow): String =
+    row.gone?.let { stringResource(Res.string.services_rest_gone, countryName(it)) } ?: noteOf(row.way, row.now)
 
 /** How it gets there, or why it does not. */
 @Composable

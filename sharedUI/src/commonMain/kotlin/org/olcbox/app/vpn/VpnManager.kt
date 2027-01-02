@@ -1,10 +1,12 @@
 package org.olcbox.app.vpn
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import org.olcbox.app.net.core.GroupsControl
 import org.olcbox.app.data.model.ListGroupsLimits
 import org.olcbox.app.data.model.LocationConfig
@@ -123,6 +125,12 @@ interface VpnManager {
 
     /** The running session's groups, to show and steer; null while there is none to ask. */
     val groupsControl: StateFlow<GroupsControl?> get() = NO_GROUPS_CONTROL
+
+    /**
+     * Tells of a tunnel taken over that runs by its last start, whatever has been changed in the app since:
+     * the iPhone's own switches start one without the app. [groupsControl] has been looked for by then.
+     */
+    val adopted: Flow<Unit> get() = emptyFlow()
 
     /** Whether [probeTransport] can answer here; smart connect runs only where it can. */
     val canProbeTransports: Boolean get() = false

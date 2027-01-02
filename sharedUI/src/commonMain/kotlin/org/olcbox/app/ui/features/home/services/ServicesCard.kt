@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,6 +42,7 @@ import multiplatform_app.sharedui.generated.resources.services_about
 import multiplatform_app.sharedui.generated.resources.services_add
 import multiplatform_app.sharedui.generated.resources.services_each
 import multiplatform_app.sharedui.generated.resources.services_only_blocked
+import multiplatform_app.sharedui.generated.resources.services_only_listed
 import multiplatform_app.sharedui.generated.resources.services_title
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -61,10 +63,12 @@ data class ServicesCardState(
     val on: Boolean,
     val rows: List<ServiceRow>,
     val rest: ServiceRow,
-    /** Open connections of the running session; null where there is none to count. */
-    val connections: Int? = null,
-    /** The settings send only blocked sites through the tunnel: the last row is of those alone. */
+    /** Open connections of the running session, read only in the line that says them; null where there is none to count. */
+    val connections: State<Int?>? = null,
+    /** The mode in force sends only blocked sites through the tunnel: the last row is of those alone. */
     val onlyBlocked: Boolean = false,
+    /** So with what the picked server's list names, where its provider tunnels nothing else. */
+    val onlyListed: Boolean = false,
     /** "What goes where" can be opened: not while a session runs that cannot be asked. */
     val where: Boolean = true
 )
@@ -151,10 +155,14 @@ fun ServicesCard(state: ServicesCardState, actions: ServicesCardActions, modifie
             CardLink(text = stringResource(Res.string.rules_more, state.rows.size - SERVICES_SHOWN), onClick = { all = true })
         }
         Hairline(line)
-        val rest = noteOf(state.rest.way, state.rest.now)
+        val through = when {
+            state.onlyListed -> stringResource(Res.string.services_only_listed)
+            state.onlyBlocked -> stringResource(Res.string.services_only_blocked)
+            else -> null
+        }
         ServiceLine(
             row = state.rest,
-            note = if (state.onlyBlocked) stringResource(Res.string.services_only_blocked) + " · " + rest else rest,
+            note = listOfNotNull(through, noteOfRest(state.rest)).joinToString(" · "),
             onClick = { actions.onService(null) }
         )
         Hairline(line)
@@ -164,7 +172,7 @@ fun ServicesCard(state: ServicesCardState, actions: ServicesCardActions, modifie
             CardLink(
                 enabled = state.where,
                 text = stringResource(Res.string.rules_what_goes_where),
-                note = state.connections?.let { pluralStringResource(Res.plurals.rules_connections, it, it) },
+                note = state.connections?.value?.let { pluralStringResource(Res.plurals.rules_connections, it, it) },
                 chevron = true,
                 onClick = actions.onWhere
             )
@@ -204,7 +212,7 @@ private fun ServiceLine(row: ServiceRow, note: String, onClick: () -> Unit) {
                     Text(
                         text = pkTied(note),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (row.now.state == WayState.GOES) palette.textDim else palette.danger
+                        color = if (row.now.state == WayState.GOES && row.gone == null) palette.textDim else palette.danger
                     )
                 }
             },

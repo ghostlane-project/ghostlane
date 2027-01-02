@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +55,7 @@ import multiplatform_app.sharedui.generated.resources.rules_title
 import multiplatform_app.sharedui.generated.resources.rules_what_goes_where
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
+import org.olcbox.app.net.serverName
 import org.olcbox.app.ui.components.kit.PkNameLine
 import org.olcbox.app.ui.components.kit.boardWords
 import org.olcbox.app.ui.components.kit.fill
@@ -72,8 +74,8 @@ data class RulesCardState(
     /** The list goes by its rules: the card is open on its groups. */
     val chosen: Boolean,
     val rows: List<GroupRow>,
-    /** Open connections of the running session; null where there is none to count. */
-    val connections: Int? = null,
+    /** Open connections of the running session, read only in the line that says them; null where there is none to count. */
+    val connections: State<Int?>? = null,
     /** A session is up: the card then says the rules are at work, and not only picked. */
     val running: Boolean = false,
     /** How many sites of their own the person keeps in this list. */
@@ -198,7 +200,7 @@ fun RulesCard(
             CardLink(
                 enabled = state.where,
                 text = stringResource(Res.string.rules_what_goes_where),
-                note = state.connections?.let { pluralStringResource(Res.plurals.rules_connections, it, it) },
+                note = state.connections?.value?.let { pluralStringResource(Res.plurals.rules_connections, it, it) },
                 chevron = true,
                 onClick = onWhere
             )
@@ -366,10 +368,13 @@ internal fun CardLink(
     }
 }
 
+/** A server's name for the groups may hold the caption its list wrote behind it, which no row of theirs has a place for. */
+internal fun shownServer(name: String): String = serverName(name).name
+
 /** Where a way comes out, in words. */
 @Composable
 internal fun wayName(end: WayEnd): String = when (end) {
-    is WayEnd.Server -> end.name
+    is WayEnd.Server -> shownServer(end.name)
     WayEnd.Direct -> stringResource(Res.string.rules_directly)
     WayEnd.Block -> stringResource(Res.string.rules_blocked)
     WayEnd.Several -> stringResource(Res.string.rules_several)

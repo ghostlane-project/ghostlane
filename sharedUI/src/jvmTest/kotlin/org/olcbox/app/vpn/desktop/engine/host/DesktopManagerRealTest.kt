@@ -10,6 +10,7 @@ import org.olcbox.app.data.datasource.LocationsDataSource
 import org.olcbox.app.data.datasource.LocationsRepositoryImpl
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
+import org.olcbox.app.data.model.ServiceRoutes
 import org.olcbox.app.net.LocationKind
 import org.olcbox.app.vpn.DesktopVpnManager
 import org.olcbox.app.vpn.VpnStatus
@@ -148,6 +149,25 @@ class DesktopManagerRealTest {
                 waitUntil(3_000) { ORIGIN in lineCarried(check) },
                 "the line carried both: ${check.xrayAccess.readText().takeLast(1500)}"
             )
+
+            // A meeting room is picked, and the services are on: none of it goes by the room, whose line no one here
+            // answers, but by the servers there are; and that behind the tunnel that stands, as another location does.
+            repository.saveLocation(
+                "e2e-room",
+                LocationConfig(name = "e2e room", kind = LocationKind.Olcrtc, id = "no-such-room", key = "0".repeat(64)),
+            )
+            repository.setActiveLocationId("e2e-room")
+            repository.changeSubscriptionSettings { it.copy(services = ServiceRoutes(on = true)) }
+            manager.startVpn()
+            assertTrue(
+                waitUntil(CONNECT_MS) { manager.status.value is VpnStatus.Connected && manager.groupsControl.value?.byServices == true },
+                "by the services with a room picked: ${manager.status.value}\n${logs(manager)}"
+            )
+            val viaServices = fetchPage(ORIGIN, "/mgr/services")
+            assertTrue(page(viaServices), "a page through the tun and the services' server: $viaServices\n${logs(manager)}")
+            val servicesSeen = requests(check, "/mgr/services")
+            assertTrue(servicesSeen.isNotEmpty() && OUT4 !in servicesSeen, "the origin saw it from the far side alone: $servicesSeen")
+            repository.changeSubscriptionSettings { it.copy(services = ServiceRoutes()) }
 
             // Another location inside the session: the interface stays, and the core answers every name with an address it
             // made up. This one's server is named, so its name has to be asked for beside the tunnel.

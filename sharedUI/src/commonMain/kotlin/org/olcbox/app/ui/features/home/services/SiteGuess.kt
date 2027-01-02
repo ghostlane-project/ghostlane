@@ -17,6 +17,12 @@ internal fun routedOf(host: String): Routed? {
 internal fun Service.isCalled(typed: String): Boolean =
     (names.values + saidNames).any { it.contains(typed, ignoreCase = true) }
 
+/** The service a person means by typing [typed] and nothing more: the one that is called so, else the first that has it in its name. */
+internal fun calledService(typed: String): Service? {
+    fun named(service: Service) = (service.names.values + service.saidNames).any { it.equals(typed, ignoreCase = true) }
+    return Services.all.firstOrNull(::named) ?: Services.inName(typed) ?: Services.all.firstOrNull { it.isCalled(typed) }
+}
+
 /** How many letters may be wrong in a name that is still taken for a known one. */
 private const val SLIPS = 2
 

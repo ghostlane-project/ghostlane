@@ -54,6 +54,7 @@ import org.olcbox.app.net.core.GroupsLaunch
 import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.net.core.SessionGroupsControl
 import org.olcbox.app.net.core.groupsLaunch
+import org.olcbox.app.net.core.lineOf
 import org.olcbox.app.net.core.keep
 import org.olcbox.app.net.core.tell
 import org.olcbox.app.net.OlcrtcDtls
@@ -960,9 +961,9 @@ class DesktopVpnManager private constructor(
         if (DesktopMode.current() != DesktopMode.MacTun) macOsTunController.endRestart()
 
         val active = locationsRepository.getActiveLocation()
-        val location = active?.location?.normalized()
+        val picked = active?.location?.normalized()
 
-        if (active == null || location == null || !location.isComplete()) {
+        if (active == null || picked == null || !picked.isComplete()) {
             giveUpWindowsHold()
             macOsTunController.endRestart()
             setStatus(VpnStatus.Error("No active location"))
@@ -974,6 +975,11 @@ class DesktopVpnManager private constructor(
             val ready = CompletableDeferred<Unit>()
             val startupFailure = CompletableDeferred<String>()
             val desktopMode = DesktopMode.current()
+            val saved = locationsRepository.getBundle()
+            // By its list's rules, or by the person's services, the session is the lists' servers, groups
+            // and rules, and not the location that is picked.
+            val groups = groupsWithSets(saved)
+            val location = saved.lineOf(picked, groups)
             // The system proxy and the PAC cannot carry a SOCKS login, and the port of a line of the
             // external module always asks for one: refused before anything starts.
             HostExternal.proxyRefusal(OlcSession.external(location), desktopMode == DesktopMode.SystemProxy)?.let { error(it) }
@@ -986,10 +992,7 @@ class DesktopVpnManager private constructor(
             // The user's own routing with the plan of the server's list laid
             // under it. What is built is this; what the screens show and save
             // stays the user's own.
-            val saved = locationsRepository.getBundle()
             val routingSettings = saved.tunnelRouting(active, ready = providerSets::ready)
-            // By its list's rules the session is the list's servers, groups and rules, not [location].
-            val groups = groupsWithSets(saved)
             groups?.let { addLog(if (it.services != null) "Going by the person's services" else "Going by the rules of the list: ${it.label}") }
             // Refused before anything is started: a server's name asked for in the tunnel would
             // wait for the tunnel it is to raise.
@@ -1161,7 +1164,7 @@ class DesktopVpnManager private constructor(
             }
 
             // A room's engine asks for its service's name, a line for its server's.
-            val asksForName = isOlcrtc || serverNames(location).isNotEmpty()
+            val asksForName = isOlcrtc || (groups?.namesServers() ?: serverNames(location).isNotEmpty())
             if (desktopMode == DesktopMode.LinuxTun && asksForName) linuxTunController.letThisRunAsk()
 
             startFirstLine()
@@ -1834,8 +1837,10 @@ class DesktopVpnManager private constructor(
         val raw = location.rawLink ?: error("core location has no link")
         val spec = org.olcbox.app.net.LinkParser.parse(raw) ?: error("unparseable core link")
         stopDesktopCores()
-        // A line started again carries the launch of the session's start, and the person may have chosen since.
+        // A line started again carries the launch and the routing of the session's start, and a session by
+        // groups has taken what the person changed of either since without a new start.
         val chosen = groups?.withChoicesOf(locationsRepository.getBundle().settings)
+        val routed = if (groups == null) routing else routingNow(routing)
         val serverResolver = when {
             // In the Linux tunnel the machine's resolvers are read now, for a
             // later line as for the first. The tun does not change what the
@@ -1858,7 +1863,7 @@ class DesktopVpnManager private constructor(
                 spec = spec,
                 kind = "${location.kind}",
                 port = port,
-                routing = routing,
+                routing = routed,
                 verboseLogs = verboseLogs,
                 login = login,
                 serverResolver = serverResolver,
@@ -2968,14 +2973,16 @@ class DesktopVpnManager private constructor(
         // watchers that all take it for superseded, and nobody after it.
         val line = try {
             val active = locationsRepository.getActiveLocation()
-            val location = active?.location?.normalized()
+            val picked = active?.location?.normalized()
             // No location to change to. The full restart ends in the error it
             // always has.
-            if (active == null || location == null || !location.isComplete()) return false
+            if (active == null || picked == null || !picked.isComplete()) return false
             // As a full start reads it: the list's plan is part of what the
             // session was built with, so a changed plan is a change of routing.
-            val routingSettings = locationsRepository.getBundle().tunnelRouting(active, ready = providerSets::ready)
-            val groups = groupsWithSets(locationsRepository.getBundle())
+            val saved = locationsRepository.getBundle()
+            val routingSettings = saved.tunnelRouting(active, ready = providerSets::ready)
+            val groups = groupsWithSets(saved)
+            val location = saved.lineOf(picked, groups)
             // Such a session is not started behind a tunnel: the full start says why.
             if (groups != null && current.desktopMode == DesktopMode.LinuxTun &&
                 linuxTunController.namesStayInTunnel && groups.namesServers()

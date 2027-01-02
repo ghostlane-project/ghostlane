@@ -92,9 +92,9 @@ internal class GroupName private constructor(
             Drawing.Shield to "ads, ad, adblock, ad block, advertising, trackers, block, reject, реклама, рекламу, рекламы, " +
                 "трекеры, блок, блокировка, блокировать, تبلیغات, 广告, 广告拦截, 全球拦截, 拦截, 屏蔽, 净化, 隐私",
             Drawing.House to "direct, bypass, no VPN, without VPN, no proxy, local sites, Russian sites, Russia sites, RU sites, " +
-                "Iranian sites, Iran sites, OnIranSites, Chinese sites, China sites, домашние сайты, российские сайты, " +
+                "Iranian sites, Iran sites, OnIranSites, Chinese sites, China sites, домашние сайты, местные сайты, российские сайты, " +
                 "русские сайты, сайты России, RU сайты, РФ сайты, сайты РФ, рунет, российские сервисы, СНГ сервисы, напрямую, " +
-                "директ, без VPN, без ВПН, без proxy, без прокси, مستقیم, سایت‌های ایرانی, سایت‌های ایران, بدون VPN, 国内, " +
+                "директ, без VPN, без ВПН, без proxy, без прокси, مستقیم, سایت‌های داخلی, سایت‌های ایرانی, سایت‌های ایران, بدون VPN, 国内, 本地网站, " +
                 "国内网站, 直连, 全球直连, 大陆",
             Drawing.Globe to "everything else, rest, the rest, other, others, other sites, all, all sites, default, global, final, " +
                 "match, остальное, всё остальное, остальные, остальные сайты, прочее, прочие, прочие сайты, прочие сервисы, " +

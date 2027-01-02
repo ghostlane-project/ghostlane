@@ -157,7 +157,7 @@ private fun OwnLine(row: OwnSiteRow, onSite: (String) -> Unit, onRemove: (String
     val way = when (val to = row.to) {
         is GroupTarget.Direct -> stringResource(Res.string.group_directly)
         is GroupTarget.Block -> stringResource(Res.string.group_block)
-        else -> to.name
+        else -> shownServer(to.name)
     }
     Row(
         modifier = Modifier
@@ -206,7 +206,7 @@ private fun OwnLine(row: OwnSiteRow, onSite: (String) -> Unit, onRemove: (String
                 )
                 if (row.gone) {
                     Text(
-                        text = stringResource(Res.string.own_gone, row.to.name),
+                        text = stringResource(Res.string.own_gone, shownServer(row.to.name)),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.danger
                     )

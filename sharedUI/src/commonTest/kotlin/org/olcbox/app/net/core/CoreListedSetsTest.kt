@@ -80,6 +80,15 @@ class CoreListedSetsTest {
             direct = listOf("bank.a.example"), tunnel = listOf("a.example"), order = listOf(RouteStep.Block, RouteStep.Direct, RouteStep.Tunnel)
         )
         assertEquals(listOf("direct: domain:bank.a.example", "out: domain:a.example"), steps(kept))
+        // One of them alone stands behind the person's own, whichever way those go.
+        val own = ListedSets(ownRules = setOf("bank.a.example"))
+        assertEquals(
+            listOf("out: domain:bank.a.example", "direct: domain:a.example"),
+            json(text(own, direct = listOf("a.example"), tunnel = listOf("bank.a.example"))).steps()
+        )
+        // Through the line goes what goes there anyway: with nothing else said the session is as with no rule.
+        val tunnel = Routing.Rules("/unused", dns, Routing.Policy.Tunnel, CustomRules.of(emptyList(), listOf("a.example")), listed = ListedSets())
+        assertEquals(Routing.Global, CoreRouting.effective(tunnel))
     }
 
     @Test fun theUsersOwnRulesAreAheadOfWhatAListBlocks() {

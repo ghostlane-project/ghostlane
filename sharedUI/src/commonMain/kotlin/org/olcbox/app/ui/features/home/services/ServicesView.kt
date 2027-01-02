@@ -37,7 +37,13 @@ data class WayNow(
 
 /** One service of the card, or with no [what] everything else. */
 @Immutable
-data class ServiceRow(val what: Routed?, val way: ServiceWay, val now: WayNow)
+data class ServiceRow(
+    val what: Routed?,
+    val way: ServiceWay,
+    val now: WayNow,
+    /** The country everything else was sent to and that the lists have no more: [way] carries it in its place. */
+    val gone: String? = null
+)
 
 /** One country of the sheet. */
 @Immutable
@@ -85,7 +91,17 @@ class ServicesView(
         .filter { (what, _) -> what !is Routed.Service || Services.of(what.id) != null }
         .map { (what, way) -> ServiceRow(what, way, now(way)) }
 
-    val rest: ServiceRow = choice.routes.restWay.let { ServiceRow(null, it, now(it)) }
+    /** Everything else is never stopped: with its country gone it goes by the picked server, and the row says so. */
+    val rest: ServiceRow = choice.routes.restWay.let { way ->
+        val gone = (way as? ServiceWay.Country)?.code?.takeIf { now(way).state == WayState.GONE }
+        val by = meant(if (gone == null) way else ServiceWay.Picked)
+        ServiceRow(null, by, now(by), gone)
+    }
+
+    /** With a room picked, which carries no service, a server of its country stands in for it, or the fastest. */
+    private fun meant(way: ServiceWay): ServiceWay =
+        if (way != ServiceWay.Picked || lines.picked != null) way
+        else lines.pickedCountry?.takeIf { it in lines.countries }?.let { ServiceWay.Country(it) } ?: ServiceWay.Fastest
 
     /** How many servers the ways stand on; only a running session has such. */
     val serversAtWork: Int =
@@ -101,9 +117,9 @@ class ServicesView(
             (inGroup(ServicesPlan.countryGroup(way.code, way.kind), ServicesPlan.countryGroup(way.code)) ?: measured(way))
                 .copy(country = way.code)
         ServiceWay.Fastest -> inGroup(ServicesPlan.FASTEST, ServicesPlan.PICKED) ?: WayNow()
-        ServiceWay.Picked -> inGroup(ServicesPlan.PICKED) ?: lines.picked?.let { line ->
-            WayNow(line.country, line.name, line.kind, answers[line.name]?.delayMs)
-        } ?: WayNow(lines.pickedCountry)
+        ServiceWay.Picked -> lines.picked?.let { line ->
+            inGroup(ServicesPlan.PICKED) ?: WayNow(line.country, line.name, line.kind, answers[line.name]?.delayMs)
+        } ?: now(meant(way))
     }
 
     /** The first of these groups that the session has. */
@@ -141,6 +157,14 @@ class ServicesView(
         )
     }
 
-    /** One server of each country, the one to ask with no session how far the country is. */
-    fun toMeasure(): List<String> = lines.countries.values.map { here -> here.minBy { line -> here.kinds().indexOf(line.kind) }.storageId }
+    /** One server of each country that has a line of [kind], or any with none: whom to ask with no session how far the country is. */
+    fun toMeasure(kind: TransportKind? = null): List<String> = lines.countries.values.mapNotNull { here ->
+        val of = here.filter { kind == null || it.kind == kind }
+        of.minByOrNull { line -> of.kinds().indexOf(line.kind) }?.storageId
+    }
+
+    /** The groups of the running session to ask the same: that of the fastest holds each exit by its first line alone. */
+    fun groupsToMeasure(kind: TransportKind? = null): List<String> =
+        if (kind == null) listOf(ServicesPlan.FASTEST)
+        else lines.countries.keys.map { ServicesPlan.countryGroup(it, kind) }.filter { it in groups.orEmpty() }
 }

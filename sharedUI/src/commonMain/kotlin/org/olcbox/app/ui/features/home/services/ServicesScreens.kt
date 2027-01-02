@@ -29,12 +29,12 @@ import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServiceWay
 import org.olcbox.app.data.model.ServicesChoice
+import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.core.GroupState
 import org.olcbox.app.net.core.GroupsSession
 import org.olcbox.app.net.services.Countries
 import org.olcbox.app.net.services.ServiceLines
 import org.olcbox.app.net.services.Services
-import org.olcbox.app.net.services.ServicesPlan
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.home.rules.FollowSession
 import org.olcbox.app.ui.features.home.rules.SiteLine
@@ -65,7 +65,7 @@ internal fun servicesSheetsHost(
     sites: List<SiteRow>,
     onSheet: (ServicesSheet?) -> Unit,
     say: (what: Routed?, way: ServiceWay?, before: ServicesChoice) -> Unit,
-    onMeasure: (() -> Unit)?,
+    onMeasure: ((TransportKind?) -> Unit)?,
     measuring: Boolean
 ): ServicesSheetsHost {
     fun send(what: Routed?, way: ServiceWay?) = viewModel.changeServices { now ->
@@ -139,8 +139,8 @@ fun ServicesSitesScreen(viewModel: HomeScreenViewModel, onBack: () -> Unit) {
             up,
             servicesSheetsHost(
                 viewModel, choice, view, shown, onSheet = { sheet = it }, say = { _, _, _ -> },
-                onMeasure = { viewModel.rules.test(ServicesPlan.FASTEST) }.takeIf { groups != null },
-                measuring = ServicesPlan.FASTEST in testing
+                onMeasure = if (groups == null) null else ({ kind -> viewModel.rules.test(view.groupsToMeasure(kind)) }),
+                measuring = testing.isNotEmpty()
             )
         )
     }

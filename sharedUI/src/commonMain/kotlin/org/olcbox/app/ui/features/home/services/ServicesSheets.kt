@@ -10,7 +10,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServiceWay
 import org.olcbox.app.net.RoutingRule
+import org.olcbox.app.net.TransportKind
 import org.olcbox.app.ui.components.kit.PkBottomSheet
 import org.olcbox.app.ui.components.kit.PkSheetSurface
 import org.olcbox.app.ui.components.kit.pkHighlight
@@ -79,46 +83,62 @@ class ServicesSheetsHost(
     val onWay: (Routed?, ServiceWay?) -> Unit,
     /** As [onWay], with nothing to take back: the sheet is still open. */
     val onKind: (Routed?, ServiceWay) -> Unit,
-    /** Asks the servers how far they are; null where nobody can be asked now. */
-    val onMeasure: (() -> Unit)? = null,
+    /** Asks the servers how far they are, by their lines of a kind or by any; null where nobody can be asked now. */
+    val onMeasure: ((TransportKind?) -> Unit)? = null,
     val measuring: Boolean = false
 )
 
 @Composable
 fun ServicesSheets(sheet: ServicesSheet, host: ServicesSheetsHost) {
+    val kind = chosenKind(sheet, host)
     if (sheet is ServicesSheet.Ways) {
-        // Each time the ways are looked at: a figure of an hour ago is no reason to choose by.
-        LaunchedEffect(Unit) { host.onMeasure?.invoke() }
+        // Each time the ways are looked at, by each kind: a figure of an hour ago is no reason to choose by.
+        LaunchedEffect(kind.value) { host.onMeasure?.invoke(host.view.kind(kind.value)) }
     }
     PkBottomSheet(
         title = titleOf(sheet),
         subtitle = subtitleOf(sheet),
         onDismiss = { host.onSheet(null) },
-        action = measureOf(sheet, host),
+        action = measureOf(sheet, host, kind.value),
         lead = leadOf(sheet, host)
-    ) { ServicesSheetContent(sheet, host) }
+    ) { ServicesSheetContent(sheet, host, kind) }
 }
+
+/** The name of the kind of line that is chosen in the chips, by which the head of the sheet measures; null for any. */
+@Composable
+private fun chosenKind(sheet: ServicesSheet, host: ServicesSheetsHost): MutableState<String?> {
+    val what = (sheet as? ServicesSheet.Ways)?.what
+    return rememberSaveable(what?.key) { mutableStateOf((host.wayOf(what) as? ServiceWay.Country)?.kind?.name) }
+}
+
+private fun ServicesView.kind(name: String?): TransportKind? = kinds.firstOrNull { it.name == name }
 
 /** [ServicesSheets] without the window it opens in, which a picture can be taken of. */
 @Composable
 fun ServicesSheetSurface(sheet: ServicesSheet, host: ServicesSheetsHost, modifier: Modifier = Modifier) {
+    val kind = chosenKind(sheet, host)
     PkSheetSurface(
         title = titleOf(sheet),
         subtitle = subtitleOf(sheet),
         modifier = modifier,
-        action = measureOf(sheet, host),
+        action = measureOf(sheet, host, kind.value),
         lead = leadOf(sheet, host)
-    ) { ServicesSheetContent(sheet, host) }
+    ) { ServicesSheetContent(sheet, host, kind) }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.ServicesSheetContent(sheet: ServicesSheet, host: ServicesSheetsHost) {
+private fun androidx.compose.foundation.layout.ColumnScope.ServicesSheetContent(
+    sheet: ServicesSheet,
+    host: ServicesSheetsHost,
+    kind: MutableState<String?>
+) {
     when (sheet) {
         ServicesSheet.Add -> AddService(AddServiceState(host.view.rows, host.recent)) { what ->
             host.onSheet(ServicesSheet.Ways(what, fromAdd = true))
         }
         is ServicesSheet.Ways -> Ways(
             WaySheetState(sheet.what, host.wayOf(sheet.what), host.view, sheet.site),
+            kind,
             WaySheetActions(
                 onWay = { host.onWay(sheet.what, it) },
                 onKind = { host.onKind(sheet.what, it) },
@@ -146,9 +166,9 @@ private fun subtitleOf(sheet: ServicesSheet): String = when (sheet) {
     }
 }
 
-private fun measureOf(sheet: ServicesSheet, host: ServicesSheetsHost): (@Composable () -> Unit)? {
+private fun measureOf(sheet: ServicesSheet, host: ServicesSheetsHost, kind: String?): (@Composable () -> Unit)? {
     val measure = host.onMeasure.takeIf { sheet is ServicesSheet.Ways } ?: return null
-    return { MeasureButton(measure, host.measuring) }
+    return { MeasureButton({ measure(host.view.kind(kind)) }, host.measuring) }
 }
 
 private fun leadOf(sheet: ServicesSheet, host: ServicesSheetsHost): (@Composable () -> Unit)? {

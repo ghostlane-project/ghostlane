@@ -13,6 +13,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -684,8 +687,8 @@ class IosVpnManager(
         )
     }
 
-    /** Over the tunnel's core as long as it runs the config [record] was written for. */
-    private fun groupsControl(record: GroupsRecord): GroupsControl {
+    /** Over the tunnel's core as long as it runs the config [record] was written for; [justStarted] by this process. */
+    private fun groupsControl(record: GroupsRecord, justStarted: Boolean = true): GroupsControl {
         val core = ExtensionGroupsCore(extensionMessages, record.config) { running ->
             _groupsControl.value = null
             restoreGroupsControl(running)
@@ -703,7 +706,7 @@ class IosVpnManager(
             // Under its new name before the extension is told it: the tunnel may outlive this process.
             val made = GroupsRecord(record.list, GroupsRecord.configOf(next.config), next)
             locationsRepository.keepSessionRecord(GroupsRecords.with(locationsRepository.sessionRecord(), made))
-        })
+        }, justStarted = justStarted)
     }
 
     /**
@@ -713,15 +716,25 @@ class IosVpnManager(
     private fun restoreGroupsControl(running: String? = null) {
         if (_groupsControl.value != null) return
         val asked = generation
-        scope.launch {
-            val text = locationsRepository.sessionRecord() ?: return@launch
-            val config = running ?: ExtensionGroupsCore(extensionMessages).selection()
-                ?.let { ExtensionGroupsCore.sessionOf(it) ?: "" } ?: return@launch
-            val record = GroupsRecords.find(text, config.ifEmpty { null }) ?: return@launch
-            if (asked != generation || _groupsControl.value != null) return@launch
-            if (_status.value is VpnStatus.Connected) _groupsControl.value = groupsControl(record)
-        }
+        scope.launch { findGroupsControl(asked, running) }
     }
+
+    /** [restoreGroupsControl]; false where it is not known what the tunnel runs. */
+    private suspend fun findGroupsControl(asked: Long, running: String? = null): Boolean {
+        // None is kept of a session by one server.
+        val text = locationsRepository.sessionRecord() ?: return true
+        val config = running ?: ExtensionGroupsCore(extensionMessages).selection()
+            ?.let { ExtensionGroupsCore.sessionOf(it) ?: "" } ?: return false
+        val record = GroupsRecords.find(text, config.ifEmpty { null }) ?: return false
+        if (asked != generation || _groupsControl.value != null) return false
+        if (_status.value !is VpnStatus.Connected) return false
+        _groupsControl.value = groupsControl(record, justStarted = false)
+        return true
+    }
+
+    /** Told once, to whoever listens first: a tunnel may be found before there is a screen. */
+    private val found = Channel<Unit>(Channel.CONFLATED)
+    override val adopted: Flow<Unit> = found.receiveAsFlow()
 
     /**
      * What the extension needs for this location, or null once the reason it
@@ -1083,7 +1096,8 @@ class IosVpnManager(
             setStatus(VpnStatus.Connected)
             addLog("Adopted a packet tunnel that was already running")
             startWatchdog()
-            restoreGroupsControl()
+            val asked = generation
+            scope.launch { if (findGroupsControl(asked)) found.trySend(Unit) }
         }
     }
 

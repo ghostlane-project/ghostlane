@@ -141,6 +141,7 @@
     <string name="import_needs_released_build">This build of Ghostlane cannot open encrypted links. The builds from GitHub, Google Play and the App Store can.</string>
     <string name="import_not_a_link">Not a Ghostlane import link</string>
     <string name="import_nothing_valid">There is no server link in this text. Copy the link from your provider again.</string>
+    <string name="import_nested_only">The servers of this config are in other lists. Add the config by its https address, and they come with it.</string>
     <string name="import_partner_unresolved">Link not recognised. Open your provider's bot and copy the server list link again.</string>
     <string name="import_read_failed">Could not read the file</string>
     <string name="imported_from_clipboard">Imported from clipboard</string>
@@ -744,7 +745,9 @@
     <string name="services_stopped">does not open</string>
     <string name="services_waiting">no answer, waiting</string>
     <string name="services_gone">no servers there any more</string>
+    <string name="services_rest_gone">%1$s: no servers any more</string>
     <string name="services_only_blocked">only blocked sites</string>
+    <string name="services_only_listed">only what the list names</string>
     <string name="services_add">Add a service or a site</string>
     <string name="services_add_title">Add</string>
     <string name="services_add_what">A service or a site</string>
@@ -831,7 +834,7 @@
     <string name="site_as_list_now">As in the list: %1$s</string>
     <string name="site_covers">Covers %1$s and everything under it.</string>
     <string name="site_covers_address">Covers the address %1$s.</string>
-    <string name="site_after_apply">Takes effect when you press Apply. Connections open anew.</string>
+    <string name="site_at_once">Takes effect at once. Connections of this site open anew.</string>
     <string name="site_next_start">Starts with the next connection.</string>
     <string name="rules_pending">Your changes are not applied yet. Connections open anew.</string>
     <string name="rules_apply">Apply</string>

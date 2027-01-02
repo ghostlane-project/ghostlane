@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -230,7 +231,7 @@ internal object Screens {
                 Modifier.fillMaxSize().then(pkScreenBackground()).verticalScroll(rememberScrollState())
                     .pkPageMargins(16.dp).padding(vertical = 16.dp)
             ) {
-                RulesCard(RulesCardState(true, groupRows, connections = 24), {}, {}, onWhere = {})
+                RulesCard(RulesCardState(true, groupRows, connections = mutableStateOf(24)), {}, {}, onWhere = {})
                 RulesCard(RulesCardState(false, emptyList()), {}, {}, onWhere = null)
             }
         },
@@ -241,7 +242,7 @@ internal object Screens {
             ) {
                 val actions = ServicesCardActions({}, {}, {}, onWhere = {})
                 val view = services.view()
-                ServicesCard(ServicesCardState(true, view.rows, view.rest, connections = 24, onlyBlocked = true), actions)
+                ServicesCard(ServicesCardState(true, view.rows, view.rest, connections = mutableStateOf(24), onlyBlocked = true), actions)
                 ServicesCard(ServicesCardState(false, emptyList(), view.rest), actions)
             }
         },

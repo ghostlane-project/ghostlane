@@ -27,7 +27,7 @@ import multiplatform_app.sharedui.generated.resources.group_directly
 import multiplatform_app.sharedui.generated.resources.rules_auto
 import multiplatform_app.sharedui.generated.resources.search_placeholder
 import multiplatform_app.sharedui.generated.resources.search_rooms
-import multiplatform_app.sharedui.generated.resources.site_after_apply
+import multiplatform_app.sharedui.generated.resources.site_at_once
 import multiplatform_app.sharedui.generated.resources.site_as_list
 import multiplatform_app.sharedui.generated.resources.site_as_list_now
 import multiplatform_app.sharedui.generated.resources.site_covers
@@ -49,7 +49,7 @@ import org.olcbox.app.ui.theme.LocalPkPalette
 data class SiteSheetActions(
     /** A press on a way; with none, as in the list. The sheet then goes. */
     val onChoose: (GroupTarget?) -> Unit,
-    /** A session runs: a choice takes effect at a press of "Apply", else at the next start. */
+    /** A session goes by this list's rules: a choice takes effect at once, else at the next start. */
     val running: Boolean = false
 )
 
@@ -123,7 +123,7 @@ private fun ColumnScope.SiteWays(state: SiteSheetState, actions: SiteSheetAction
                 state.site
             )
             val when_ = stringResource(
-                if (actions.running) Res.string.site_after_apply else Res.string.site_next_start
+                if (actions.running) Res.string.site_at_once else Res.string.site_next_start
             )
             Text(
                 text = "$covers $when_",
@@ -155,7 +155,7 @@ private fun ColumnScope.SiteWays(state: SiteSheetState, actions: SiteSheetAction
         }
         items(servers, key = { "s:" + it.name }) { server ->
             Choice(
-                name = server.name,
+                name = shownServer(server.name),
                 selected = server.inUse,
                 note = server.line,
                 delayMs = server.delayMs,

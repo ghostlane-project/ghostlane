@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,7 +101,7 @@ private val CELL = 140.dp
 private const val LONG_WORD = 12
 
 @Composable
-internal fun ColumnScope.Ways(state: WaySheetState, actions: WaySheetActions) {
+internal fun ColumnScope.Ways(state: WaySheetState, chosen: MutableState<String?>, actions: WaySheetActions) {
     val close = LocalCloseSheet.current
     fun choose(way: ServiceWay) {
         actions.onWay(way)
@@ -109,7 +110,7 @@ internal fun ColumnScope.Ways(state: WaySheetState, actions: WaySheetActions) {
     val language = Locale.current.language
     val key = state.what?.key
     val country = state.way as? ServiceWay.Country
-    var chosenKind by rememberSaveable(key) { mutableStateOf(country?.kind?.name) }
+    var chosenKind by chosen
     val kind = state.view.kinds.firstOrNull { it.name == chosenKind }
     var query by rememberSaveable(key) { mutableStateOf("") }
     val cells = state.view.countries(kind).associateBy { it.code }

@@ -165,15 +165,59 @@ class GroupsControlTest {
         assertFalse(SessionGroupsControl(started, core, keep = { _, _ -> }).take(launch()))
     }
 
-    @Test fun aConnectionNamesItsRuleByTheRulesItCameWith() = runTest {
+    /** The core numbers what is open by the rules of now, whatever they were when it began, and leaves what has ended as it was. */
+    @Test fun aConnectionNamesItsRuleByTheRulesItIsNumberedBy() = runTest {
         val started = session.copy(config = "one", frame = "f")
         val control = SessionGroupsControl(started, core, keep = { _, _ -> }, write = { started.copy(config = "two", rules = listOf(null, null, 9, null)) })
-        fun said(at: Long) = """{"schemaVersion":1,"ended":[],"connections":[{"id":1,"outboundTag":"s1","rule":2,"startedUnixMs":$at,"groups":[]}]}"""
+        val before = nowMillis()
         control.take(launch())
-        core.connections = said(1_000)
-        assertEquals(4, control.connections().first().single().rule)
-        core.connections = said(nowMillis() + 60_000)
-        assertEquals(9, control.connections().first().single().rule)
+        val after = nowMillis()
+        fun ended(id: Int, from: Long, to: Long) =
+            """{"id":$id,"outboundTag":"s1","rule":2,"startedUnixMs":$from,"endedUnixMs":$to,"groups":[]}"""
+        core.connections = """{"schemaVersion":1,
+            "connections":[{"id":1,"outboundTag":"s1","rule":2,"startedUnixMs":1000,"endedUnixMs":null,"groups":[]}],
+            "ended":[${ended(2, 1_000, before)},${ended(3, 1_000, after + 20)},${ended(4, after + 1, after + 30)},
+             ${ended(5, 1_000, after + 60_000)}]}"""
+        // Closed by the change itself, a moment after it; begun since; gone on by the new rules.
+        assertEquals(listOf(1L to 9, 2L to 4, 3L to 4, 4L to 9, 5L to 9), control.connections().first().map { it.id to it.rule })
+    }
+
+    /** A list that says the days left in its servers' names: the running session is known by the names of now, and asked for nothing. */
+    @Test fun serversWithOtherNamesAreKnownByThem() = runTest {
+        val started = session.copy(config = "one", frame = "f")
+        val renamed = started.copy(tags = started.tags.mapValues { (_, name) -> "$name, 9 days" })
+        val kept = mutableListOf<GroupsSession>()
+        val control = SessionGroupsControl(started, core, keep = { _, _ -> }, write = { renamed }, before = { kept += it })
+        core.selection = """{"schemaVersion":1,"groups":[{"tag":"g0","current":"s1","outbound":"s1","members":[]}]}"""
+        assertEquals("Oslo", control.groups().first().first { it.name == "Main" }.server)
+        assertTrue(control.take(launch()))
+        assertEquals("Oslo, 9 days", control.groups().first().first { it.name == "Main" }.server)
+        assertEquals(emptyList(), core.said)
+        // Kept so for the app that takes the session back, and once.
+        assertTrue(control.take(launch()))
+        assertEquals(listOf(renamed), kept)
+    }
+
+    /**
+     * The iPhone ends the app and not the tunnel. What its groups were told meanwhile is the core's to say:
+     * the record has the choices of the start, and back to one of those is a change like any other.
+     */
+    @Test fun aSessionTakenBackIsToldWhatTheCoreIsNotOn() = runTest {
+        val started = session.copy(config = "one", frame = "f", start = mapOf("Main" to "Berlin"))
+        fun control() = SessionGroupsControl(started, core, keep = { _, _ -> }, write = { started }, justStarted = false)
+        val lines = GroupsLaunch.ServicesLines(ServiceLines(emptyList(), null), 10)
+        fun on(tag: String) { core.selection = """{"schemaVersion":1,"groups":[{"tag":"g0","current":"$tag","overrideTag":"$tag","outbound":"$tag"}]}""" }
+        on("direct")
+        assertTrue(control().take(launch(mapOf("Main" to "Berlin"), lines)))
+        assertEquals(listOf("select g0 s0"), core.said)
+        // On it already, nothing is asked: a choice closes the connections of its group.
+        on("s0")
+        assertTrue(control().take(launch(mapOf("Main" to "Berlin"), lines)))
+        assertEquals(1, core.said.size)
+        // And a core that does not answer is told.
+        core.selection = null
+        assertTrue(control().take(launch(mapOf("Main" to "Berlin"), lines)))
+        assertEquals(2, core.said.size)
     }
 
     @Test fun whereTheRestOfTheServicesGoesIsChosenInTheRunningSession() = runTest {

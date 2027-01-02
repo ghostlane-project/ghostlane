@@ -449,6 +449,10 @@ class CoreGroupsEngineTest {
             assertTrue(runCatching { get(port, "direct.video.example.com") }.isFailure, "not let through")
             assertTrue(control.take(launch(first.with(video, null))), "$said")
             assertEquals("NL Amsterdam", get(port, "direct.video.example.com"), "taken from the list, it goes where the rest goes")
+            // That moved the rules of what stays open up by one. The film was closed by rules with its own in them.
+            val now = control.connections().first()
+            assertEquals(Routed.Service("youtube").key, now.first { it.site == "www.youtube.com" && !it.ended }.said, "${now.map { it.site to it.said }}")
+            assertTrue(now.any { it.site == "direct.video.example.com" && it.said == video.key }, "${now.map { it.site to it.said }}")
 
             mode = RoutingMode.BypassRussia
             assertTrue(control.take(launch(first)), "the mode of the settings: $said")

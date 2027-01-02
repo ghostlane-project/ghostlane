@@ -10,6 +10,7 @@ import org.olcbox.app.crypt.PlatformCrypto
 import org.olcbox.app.data.model.ListGroups
 import org.olcbox.app.data.model.ListGroupsLimits
 import org.olcbox.app.data.model.LocationBundleV4
+import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.OwnSite
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.ServiceRoutes
@@ -158,6 +159,7 @@ class GroupsLaunch(
             missing = missing,
             mode = own?.takeIf { services != null },
             lists = lists?.takeIf { services != null },
+            byServices = services != null,
         )
     }
 }
@@ -190,6 +192,26 @@ private suspend fun planned(services: GroupsLaunch.ServicesLines, routes: Servic
         sites = plan.sites(),
         services = services,
     )
+}
+
+/**
+ * The location whose line a session of this bundle is, [picked] being the one in use. By [groups] a room
+ * carries nothing: a server of theirs stands in for it, for everything that is decided by the kind of line.
+ */
+fun LocationBundleV4.lineOf(picked: LocationConfig, groups: GroupsLaunch?): LocationConfig {
+    if (groups == null || picked.kind != LocationKind.Olcrtc) return picked
+    val lines = groups.services?.lines
+    val of = if (lines != null) {
+        val id = (lines.countries[lines.pickedCountry] ?: lines.all).firstOrNull()?.storageId
+        locations.firstOrNull { it.storageId == id }
+    } else {
+        val list = ListAddress.of(groups.url).address
+        locations.firstOrNull { entry ->
+            entry.kind != LocationKind.Olcrtc && entry.listName in groups.servers &&
+                entry.subscriptionUrl?.let { ListAddress.of(it.trim()).address } == list
+        }
+    }
+    return of?.location?.normalized() ?: picked
 }
 
 /** The servers [bundle]'s lists have for the person's services. Every link is read, so this is not for the main thread. */
@@ -251,12 +273,15 @@ suspend fun LocationsRepository.groupsLaunch(
     return groupsLaunch(bundle.withoutServices(), getListGroups(url))
 }
 
-/** Whether [groupsLaunch] of [bundle] is any, without making it: one server the services can go by is enough. */
-suspend fun LocationsRepository.goesByGroups(bundle: LocationBundleV4): Boolean {
-    if (goesByServices(bundle) && withContext(Dispatchers.Default) { ServiceLines.any(bundle.locations, bundle.activeLocationId) }) return true
-    val url = bundle.activeListUrl() ?: return false
-    if (ListAddress.of(url).address !in bundle.settings.listsByRules) return false
-    return groupsLaunch(bundle.withoutServices(), getListGroups(url)) != null
+/** Whose groups a session goes by, where it does not go by one server. */
+enum class ByGroups { SERVICES, LIST }
+
+/** Whose [groupsLaunch] of [bundle] would be, without making it: one server the services can go by is enough. */
+suspend fun LocationsRepository.goesByGroups(bundle: LocationBundleV4): ByGroups? {
+    if (goesByServices(bundle) && withContext(Dispatchers.Default) { ServiceLines.any(bundle.locations, bundle.activeLocationId) }) return ByGroups.SERVICES
+    val url = bundle.activeListUrl() ?: return null
+    if (ListAddress.of(url).address !in bundle.settings.listsByRules) return null
+    return ByGroups.LIST.takeIf { groupsLaunch(bundle.withoutServices(), getListGroups(url)) != null }
 }
 
 /** With no server for any of them, services that are on are no reason to leave a list's rules. */

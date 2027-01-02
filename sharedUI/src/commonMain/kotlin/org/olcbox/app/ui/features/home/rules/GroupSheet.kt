@@ -161,7 +161,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.GroupMembers(
     fun shownName(member: MemberRow) = when (member.target) {
         is GroupTarget.Direct -> direct
         is GroupTarget.Block -> block
-        else -> member.name
+        else -> shownServer(member.name)
     }
     val typed = query.trim().takeIf { searchable }.orEmpty()
     val members = if (typed.isEmpty()) state.members

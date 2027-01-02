@@ -99,6 +99,7 @@ class MarksTest {
         "🇷🇺 Без VPN" to (drawn(Drawing.House) to "Без VPN"), "♻️ БезVPN" to (drawn(Drawing.House) to "БезVPN"), "🔓 Без VPN" to (drawn(Drawing.House) to "Без VPN"),
         "🎯 全球直连" to (drawn(Drawing.House) to "全球直连"), "DIRECT" to (drawn(Drawing.House) to "DIRECT"), "OnIranSites" to (drawn(Drawing.House) to "OnIranSites"),
         "СНГ сервисы" to (drawn(Drawing.House) to "СНГ сервисы"), "سایت‌های ایرانی" to (drawn(Drawing.House) to "سایت‌های ایرانی"),
+        "Местные сайты" to (drawn(Drawing.House) to "Местные сайты"), "سایت‌های داخلی" to (drawn(Drawing.House) to "سایت‌های داخلی"),
         "Банки" to (drawn(Drawing.Bank) to "Банки"), "🎵 Музыка" to (drawn(Drawing.Note) to "Музыка"), "Crypto" to (drawn(Drawing.Coin) to "Crypto"),
         "Работа" to (drawn(Drawing.Briefcase) to "Работа"), "✉️ Messengers" to (drawn(Drawing.People) to "Messengers"), "Соцсети" to (drawn(Drawing.People) to "Соцсети"),
         // The rest.

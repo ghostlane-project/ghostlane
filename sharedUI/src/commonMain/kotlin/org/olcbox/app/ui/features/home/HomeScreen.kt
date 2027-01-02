@@ -1,6 +1,8 @@
 package org.olcbox.app.ui.features.home
 
 import org.olcbox.app.ui.components.ProviderRoutingCard
+import org.olcbox.app.ui.components.modeInForce
+import org.olcbox.app.ui.components.tunnelsOnlyListed
 import org.olcbox.app.ui.components.kit.PkDialogText
 import org.olcbox.app.ui.components.kit.PkDialog
 import multiplatform_app.sharedui.generated.resources.room_full_choose_another
@@ -66,6 +68,7 @@ import multiplatform_app.sharedui.generated.resources.services_short
 import multiplatform_app.sharedui.generated.resources.services_undo
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.ServicesChoice
+import org.olcbox.app.data.model.SubscriptionSettings
 import org.olcbox.app.ui.features.home.services.ServicesCardActions
 import org.olcbox.app.ui.features.home.services.ServicesCardState
 import org.olcbox.app.ui.features.home.services.ServicesSheet
@@ -337,7 +340,7 @@ fun HomeScreen(
                         locationViewModel.loadLocations()
                     }
                     is PendingRemoval.Location -> locationViewModel.deleteLocation(pending.id) {
-                        viewModel.loadCurrentConfig()
+                        viewModel.locationRemoved()
                     }
                 }
                 confirmRemove = null
@@ -528,7 +531,8 @@ fun HomeScreen(
     val rulesLists = readLists.orEmpty()
     val rulesLive by viewModel.rules.live.collectAsState()
     val rulesTesting by viewModel.rules.testing.collectAsState()
-    val rulesConnections by viewModel.rules.connections.collectAsState()
+    // Not read here: it changes with everything that is opened, and only one line says it.
+    val rulesConnections = viewModel.rules.open.collectAsState()
     val rulesControl by viewModel.rules.control.collectAsState()
     val rulesPending by viewModel.rulesPending.collectAsState()
     val rulesAddress = selectedItem?.subscriptionUrl?.trim()?.takeIf(String::isNotEmpty)
@@ -638,14 +642,23 @@ fun HomeScreen(
         }
     }
 
-    /** One press on a server and the services are out of use: said, and taken back by one more. */
-    fun sayServicesAreOff(words: suspend () -> String) {
+    /**
+     * One press on a server or on a list's rules and the services are out of use: said, and taken back by one
+     * more, with the server that was picked before ([picked]), the lists as they were set ([was]) and the
+     * tunnel that was up ([wasUp]).
+     */
+    fun sayServicesAreOff(was: SubscriptionSettings, picked: String?, wasUp: Boolean, words: suspend () -> String) {
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             val undone = snackbarHostState.showSnackbar(
                 words(), actionLabel = getString(Res.string.services_undo), duration = SnackbarDuration.Long
             )
-            if (undone == SnackbarResult.ActionPerformed) viewModel.changeServices { it.turned(true) }
+            if (undone == SnackbarResult.ActionPerformed) {
+                // A search for the fastest server may still be under way, and would connect to it.
+                lowestMeasureRequest++
+                locationViewModel.cancelPings(locations.map { it.storageId })
+                viewModel.backToServices(was, picked, wasUp) { locationViewModel.loadLocations() }
+            }
         }
     }
 
@@ -742,8 +755,8 @@ fun HomeScreen(
             modeNote = stringResource(Res.string.status_proxy_only)
                 .takeIf { onProxyModeClick != null && state.isVpnConnected && !countsTraffic },
             // Said before a connect as well as during one.
-            // The provider's routing profile does not apply to a session by the list's rules.
-            routeNote = providerRoutingCard?.past?.takeUnless { byRules }?.let { past ->
+            // The provider's routing profile does not apply to a session by the list's rules. Under the services it does.
+            routeNote = providerRoutingCard?.past?.takeIf { rulesAddress == null }?.let { past ->
                 stringResource(
                     when (past) {
                         ProviderRoutingCard.Past.Part -> Res.string.home_list_sends_part_direct
@@ -784,7 +797,7 @@ fun HomeScreen(
                     lost = chosen && subscriptionSettings.ownSitesOf(address).any { !view.has(it.to) },
                     where = !state.isVpnConnected || rulesControl != null,
                     waiting = chosen && state.isVpnConnected && rulesControl?.missing?.isNotEmpty() == true,
-                    connections = rulesConnections?.count { !it.ended }?.takeIf { chosen && state.isVpnConnected }
+                    connections = rulesConnections.takeIf { chosen && state.isVpnConnected }
                 )
             },
             services = servicesView?.let { view ->
@@ -792,8 +805,10 @@ fun HomeScreen(
                     on = byServices,
                     rows = view.rows,
                     rest = view.rest,
-                    connections = rulesConnections?.count { !it.ended }?.takeIf { byServices && state.isVpnConnected },
-                    onlyBlocked = routingSettings.mode == RoutingMode.BlockedOnly,
+                    connections = rulesConnections.takeIf { byServices && state.isVpnConnected },
+                    // What the picked server's provider set for its list is at work under the services too.
+                    onlyBlocked = providerRoutingCard.modeInForce(routingSettings.mode) == RoutingMode.BlockedOnly,
+                    onlyListed = providerRoutingCard.tunnelsOnlyListed(),
                     where = !state.isVpnConnected || rulesControl != null
                 )
             },
@@ -818,11 +833,12 @@ fun HomeScreen(
         callbacks = HomeCallbacks(
             onRulesChosen = { url ->
                 val wasConnected = state.isVpnConnected
+                val (was, picked) = subscriptionSettings to selectedId
                 viewModel.chooseRules(url) {
                     // The chosen entry may have moved to this list.
                     locationViewModel.loadLocations()
                     if (byServices) {
-                        sayServicesAreOff { getString(Res.string.services_rules_now) }
+                        sayServicesAreOff(was, picked, wasConnected) { getString(Res.string.services_rules_now) }
                     } else if (wasConnected) {
                         scope.launch {
                             snackbarHostState.showSnackbar(getString(Res.string.rules_reconnecting))
@@ -885,6 +901,7 @@ fun HomeScreen(
                 // tunnel down and builds a new one, which took seconds and
                 // announced itself only as a spinner.
                 val wasConnected = state.isVpnConnected
+                val (was, picked) = subscriptionSettings to selectedId
                 val name = locations.firstOrNull { it.storageId == id }
                     ?.let { locationDisplayParts(it).second }
                 val target = locations.firstOrNull { it.storageId == id }
@@ -898,7 +915,7 @@ fun HomeScreen(
                         viewModel.loadCurrentConfig()
                         viewModel.restartVpnIfRunning()
                         if (byServices) {
-                            sayServicesAreOff { getString(Res.string.services_all_by, name?.takeIf { it.isNotBlank() } ?: target?.fullName.orEmpty()) }
+                            sayServicesAreOff(was, picked, wasConnected) { getString(Res.string.services_all_by, name?.takeIf { it.isNotBlank() } ?: target?.fullName.orEmpty()) }
                         } else if (wasConnected) {
                             scope.launch {
                                 snackbarHostState.showSnackbar(
@@ -914,6 +931,7 @@ fun HomeScreen(
             onLowestSelected = { subscriptionUrl, fallbackId ->
                 viewModel.cancelAutomaticSelection()
                 val wasConnected = state.isVpnConnected
+                val (was, picked) = subscriptionSettings to selectedId
                 val settings = subscriptionSettings.withLowestEnabled(
                     subscriptionUrl,
                     enabled = true,
@@ -926,7 +944,7 @@ fun HomeScreen(
                     locationViewModel.selectLocation(selectId ?: fallbackId) {
                         viewModel.loadCurrentConfig()
                         if (byServices) {
-                            sayServicesAreOff { getString(Res.string.services_all_by, getString(Res.string.lowest_latency)) }
+                            sayServicesAreOff(was, picked, wasConnected) { getString(Res.string.services_all_by, getString(Res.string.lowest_latency)) }
                         } else if (wasConnected) {
                             scope.launch {
                                 snackbarHostState.showSnackbar(getString(Res.string.reconnecting_lowest))
@@ -1020,12 +1038,12 @@ fun HomeScreen(
                     }
                 },
                 onMeasure = when {
-                    steered -> ({ viewModel.rules.test(ServicesPlan.FASTEST) })
+                    steered -> ({ kind -> viewModel.rules.test(servicesView.groupsToMeasure(kind)) })
                     // With no session each country is asked by one of its servers, as the list's own "Measure" does.
-                    !state.isVpnConnected -> ({ refreshHttpPings(servicesView.toMeasure()) })
+                    !state.isVpnConnected -> ({ kind -> refreshHttpPings(servicesView.toMeasure(kind)) })
                     else -> null
                 },
-                measuring = if (steered) ServicesPlan.FASTEST in rulesTesting
+                measuring = if (steered) rulesTesting.isNotEmpty()
                 else pingsState is PingsState.Loading
             )
         )

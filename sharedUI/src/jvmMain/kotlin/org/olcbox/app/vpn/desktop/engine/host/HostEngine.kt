@@ -347,8 +347,9 @@ private class HostLine(
         val session = HostSession.text(line.core, bind = line.bind, geodataDir = line.geodataDir, tunnel = request.tunnel)
         val tunnel = request.tunnel?.newRun()
         val onEvent = { event: HostEvent ->
-            tunnel?.invoke(event)
-            HostEvents.logLine(event)?.let { log("$NAME: $it") } ?: Unit
+            // Said before it is acted on: whoever waits for it goes on at once.
+            HostEvents.logLine(event)?.let { log("$NAME: $it") }
+            tunnel?.invoke(event) ?: Unit
         }
         val onStderr = { text: String -> log("$NAME: $text") }
         val run = if (runner == null) {

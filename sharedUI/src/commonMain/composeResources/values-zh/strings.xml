@@ -141,6 +141,7 @@
     <string name="import_needs_released_build">此版本的 Ghostlane 无法打开加密链接。GitHub、Google Play 和 App Store 的版本可以打开。</string>
     <string name="import_not_a_link">这不是 Ghostlane 导入链接</string>
     <string name="import_nothing_valid">这段文字中没有服务器链接。请重新复制服务商给你的链接。</string>
+    <string name="import_nested_only">此配置的服务器在其他列表中。请用它的 https 地址添加该配置，服务器会一并导入。</string>
     <string name="import_partner_unresolved">无法识别链接。请打开服务商的机器人，重新复制服务器列表链接。</string>
     <string name="import_read_failed">无法读取配置文件</string>
     <string name="imported_from_clipboard">已从剪贴板导入</string>
@@ -735,7 +736,9 @@
     <string name="services_stopped">无法打开</string>
     <string name="services_waiting">无响应，等待中</string>
     <string name="services_gone">那里已没有服务器</string>
+    <string name="services_rest_gone">%1$s：已没有服务器</string>
     <string name="services_only_blocked">仅被封锁的网站</string>
+    <string name="services_only_listed">仅列表中指定的内容</string>
     <string name="services_add">添加服务或网站</string>
     <string name="services_add_title">添加</string>
     <string name="services_add_what">服务或网站</string>
@@ -820,7 +823,7 @@
     <string name="site_as_list_now">按列表：%1$s</string>
     <string name="site_covers">适用于 %1$s 及其所有子域名。</string>
     <string name="site_covers_address">适用于地址 %1$s。</string>
-    <string name="site_after_apply">按“应用”后生效。连接会重新建立。</string>
+    <string name="site_at_once">立即生效。该网站的连接会重新建立。</string>
     <string name="site_next_start">下次连接时生效。</string>
     <string name="rules_pending">更改尚未应用。应用后连接会重新建立。</string>
     <string name="rules_apply">应用</string>

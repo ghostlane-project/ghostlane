@@ -1,5 +1,11 @@
 package org.olcbox.app.net.core
 
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -10,25 +16,22 @@ import kotlinx.serialization.json.jsonObject
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.model.LocationConfig
 import org.olcbox.app.data.model.LocationEntry
+import org.olcbox.app.data.model.ProviderRoutingPlan
 import org.olcbox.app.data.model.Routed
 import org.olcbox.app.data.model.RoutingMode
 import org.olcbox.app.data.model.RoutingSettings
 import org.olcbox.app.data.model.ServiceRoutes
 import org.olcbox.app.data.model.ServiceWay
 import org.olcbox.app.data.model.SubscriptionSettings
+import org.olcbox.app.data.model.withProviderPlan
 import org.olcbox.app.net.DirectDns
 import org.olcbox.app.net.ListedSets
 import org.olcbox.app.net.LocationKind
+import org.olcbox.app.net.Routing
 import org.olcbox.app.net.SocksLogin
 import org.olcbox.app.net.ready
 import org.olcbox.app.net.services.ServicesPlan
 import org.olcbox.app.net.toRules
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** A session by the person's services, from the stored settings to the core's rules. */
 class ServicesSessionTest {
@@ -146,6 +149,56 @@ class ServicesSessionTest {
             }
         )
         assertEquals(listOf("DIRECT", "country:FI", "block", "rest", "DIRECT", "rest"), rules.map { it.to })
+    }
+
+    /** A profile of nothing but sites to send directly is the list's word too, and not the person's. */
+    @Test fun aListsPlainRulesDoNotStandBeforeThePersonsServices() = runTest {
+        val own = RoutingSettings(directRules = listOf("bank.example"))
+        for (plan in listOf(ProviderRoutingPlan(direct = listOf("youtube.com")), ProviderRoutingPlan(tunnel = listOf("youtube.com")))) {
+            val rules = written(settings = own.withProviderPlan(plan, on = true)).after()
+            assertEquals(listOf("domain:bank.example"), rules[0].fields["domain"].texts())
+            assertEquals("country:FI", rules[1].to)
+            assertEquals(listOf("domain:youtube.com"), rules[2].fields["domain"].texts())
+            assertEquals(if (plan.direct.isEmpty()) "rest" else "DIRECT", rules[2].to)
+        }
+    }
+
+    /** With nothing for the settings to add a platform hands over no rules, and the services are told apart all the same. */
+    @Test fun everyRuleSaysWhatItIsOfInEveryMode() = runTest {
+        val launch = assertNotNull(launch())
+        for (routing in listOf(Routing.Global, RoutingSettings(mode = RoutingMode.BypassRussia).toRules("/sets", resolvers))) {
+            val session = CoreInbound.groups(
+                launch.input(routing, resolvers, ProgramSupport.NONE), CoreInbound.Plan(CoreInbound.System(1080, SocksLogin("tunnel", "made-up")))
+            )
+            assertEquals(session.rules.size, session.said.size)
+            assertTrue(youtube.key in session.said)
+        }
+    }
+
+    /** What has to go through a server goes by the picked one, whose name may say no country, and not by the first of the lists. */
+    @Test fun withTheRestDirectlyTheLineIsThePickedServer() = runTest {
+        val odd = bundle(routes.withRest(ServiceWay.Direct), active = "odd").let { it.copy(locations = it.locations + entry("odd", "My server")) }
+        val session = assertNotNull(launch(odd)).let { launch ->
+            CoreInbound.groups(
+                launch.input(Routing.Global, resolvers, ProgramSupport.NONE), CoreInbound.Plan(CoreInbound.System(1080, SocksLogin("tunnel", "made-up")))
+            )
+        }
+        val twin = assertNotNull(session.groups.single { it.name == ServicesPlan.REST }.twin)
+        val balancers = Json.parseToJsonElement(session.config).jsonObject.getValue("routing").jsonObject.getValue("balancers").jsonArray
+        val settings = balancers.map { it.jsonObject }.single { it["tag"].text() == twin.tag }.getValue("strategy").jsonObject.getValue("settings").jsonObject
+        assertEquals(ServicesPlan.PICKED, session.tags[settings["first"].text()])
+    }
+
+    /** A room carries nothing of a session by groups: what is asked of the line is asked of a server's. */
+    @Test fun aServerStandsInForAPickedRoom() = runTest {
+        val bundle = bundle(active = "room")
+        fun picked(id: String) = bundle.locations.single { it.storageId == id }.location
+        val launch = assertNotNull(launch(bundle))
+        assertEquals(picked("fi").rawLink, bundle.lineOf(picked("room"), launch).rawLink)
+        assertEquals(picked("nl"), bundle.lineOf(picked("nl"), launch))
+        assertEquals(picked("room"), bundle.lineOf(picked("room"), null))
+        val elsewhere = bundle.copy(locations = bundle.locations.map { if (it.storageId == "room") entry("room", "JP Room", LocationKind.Olcrtc) else it })
+        assertEquals(LocationKind.Trojan, elsewhere.lineOf(picked("room"), assertNotNull(launch(elsewhere))).kind)
     }
 
     @Test fun aChangedServiceOrModeLeavesTheFrame() = runTest {

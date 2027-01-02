@@ -1,12 +1,18 @@
 package org.olcbox.app.ui.features.home.rules
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import org.olcbox.app.data.model.LocationBundleV4
 import org.olcbox.app.data.repository.LocationsRepository
 import org.olcbox.app.net.LinkParser
@@ -42,12 +48,20 @@ class HomeRules(
     /** The running session's connections, the ended among them; null while there is none to ask. */
     val connections: StateFlow<List<FlowState>?> = _connections.asStateFlow()
 
+    private val _open = MutableStateFlow<Int?>(null)
+    /**
+     * How many of [connections] are open. A flow of its own: each of them counts its bytes, so the list
+     * is another every second, and a screen that only says their number would be drawn again with it.
+     */
+    val open: StateFlow<Int?> = _open.asStateFlow()
+
     private val _sites = MutableStateFlow<List<SiteRow>>(emptyList())
     /** [connections] gathered by site, for as long as the session is the same one. */
     val sites: StateFlow<List<SiteRow>> = _sites.asStateFlow()
 
     private var logOf: GroupsControl? = null
     private var log = SiteLog()
+    private val gathering = Mutex()
 
     private val _testing = MutableStateFlow<Set<String>>(emptySet())
     /** The groups whose members are being asked, by name. */
@@ -103,26 +117,37 @@ class HomeRules(
                 logOf = control
                 log = SiteLog()
                 _connections.value = null
+                _open.value = null
                 _sites.value = emptyList()
             }
             control?.connections()?.collect {
                 _connections.value = it
-                _sites.value = log.take(it)
+                _open.value = it.count { flow -> !flow.ended }
+                // Hundreds of connections gone through every second, and not where the screen is drawn.
+                _sites.value = gathering.withLock { withContext(Dispatchers.Default) { log.take(it) } }
             }
         }
     }
 
     /** Asks every member of [group] whether it answers; the answers arrive through [watch]. */
-    fun test(group: String) {
+    fun test(group: String) = test(listOf(group))
+
+    /** As [test] of one: a few of [groups] at a time, for each opens connections of its own. */
+    fun test(groups: List<String>) {
         val control = vpnManager.groupsControl.value ?: return
-        if (group in _testing.value) return
-        _testing.update { it + group }
-        scope.launch {
+        val asked = groups - _testing.value
+        _testing.update { it + asked }
+        val turn = Semaphore(AT_ONCE)
+        for (group in asked) scope.launch {
             try {
-                control.test(group)
+                turn.withPermit { control.test(group) }
             } finally {
                 _testing.update { it - group }
             }
         }
+    }
+
+    private companion object {
+        const val AT_ONCE = 3
     }
 }

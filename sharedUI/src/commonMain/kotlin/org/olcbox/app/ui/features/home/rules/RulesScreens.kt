@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import org.olcbox.app.data.model.OwnSite
+import org.olcbox.app.net.ListAddress
 import org.olcbox.app.net.services.ServicesPlan
 import org.olcbox.app.ui.features.home.HomeScreenViewModel
 import org.olcbox.app.ui.features.home.services.ServicesSitesScreen
@@ -75,11 +76,13 @@ private fun SheetOfSite(
     val (groups, servers) = page.view.targets(existing?.to)
     // A row an entry of the person's covers says their way, not the list's.
     val asList = row?.takeIf { ownFor(host, page.own) == null }?.let { it.group ?: wayName(it.end) }
+    val state by viewModel.state.collectAsState()
+    val inUse = state.byListsRules && state.selectedLocation?.subscriptionUrl?.let { ListAddress.of(it.trim()).address } == address
     SiteSheet(
         state = SiteSheetState(site, existing?.to, asList, groups, servers),
         actions = SiteSheetActions(
             onChoose = { viewModel.setOwnSite(address, site, it) },
-            running = page.running
+            running = page.running && inUse
         ),
         onDismiss = onDismiss
     )

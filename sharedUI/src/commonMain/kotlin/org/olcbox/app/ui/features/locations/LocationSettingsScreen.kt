@@ -198,7 +198,10 @@ fun LocationSettingsScreen(
                         isFormValid = viewModel.isFormValid,
                         onDelete = {
                             viewModel.editingId?.let { id ->
-                                viewModel.deleteLocation(id) { onBack() }
+                                viewModel.deleteLocation(id) {
+                                    homeViewModel.locationRemoved()
+                                    onBack()
+                                }
                             } ?: onBack()
                         },
                         onSave = {

@@ -79,6 +79,8 @@ data class GroupsInput(
      */
     val mode: Routing.RuleBased? = null,
     val lists: XrayGeodata.Lists? = null,
+    /** [groups] are of the person's services: the session says of each rule what it is of ([GroupsSession.said]). */
+    val byServices: Boolean = false,
     val built: BuiltFrom = BuiltFrom.UNKNOWN,
     val missing: Set<String> = emptySet(),
 )
@@ -670,7 +672,7 @@ internal class GroupsWriting(private val input: GroupsInput) {
     fun session(config: String) =
         GroupsSession(
             config, tags, plan.leftOut, reached.servers.size, namesPrograms, writtenGroups, writtenRules,
-            writtenSaid.takeIf { input.mode != null }.orEmpty(), writtenChoices, input.built, input.missing, reached.notes, input.choices
+            writtenSaid.takeIf { input.byServices }.orEmpty(), writtenChoices, input.built, input.missing, reached.notes, input.choices
         )
 
     fun JsonObjectBuilder.putNames() {
@@ -842,8 +844,8 @@ internal class GroupsWriting(private val input: GroupsInput) {
         val tagged = usable.members.mapNotNull { member -> clean(member)?.let { member.name to it } }
             .toMap().filterValues { it in members }
         val select = group.kind == GroupKind.SELECT
-        // On the pure version of what the group starts on, else on its first.
-        fun opening(choice: String?) = tagged[startOf(usable, choice)?.name] ?: members.firstOrNull()
+        // On the pure version of what the group starts on; with none of that, of what its author put first.
+        fun opening(choice: String?) = tagged[startOf(usable, choice)?.name] ?: tagged[group.first] ?: members.firstOrNull()
         if (!select) tagged[input.choices[group.name]]?.let { writtenChoices[tag] = it }
         val at = writtenGroups.indexOfFirst { it.name == group.name }
         writtenGroups[at] = writtenGroups[at].copy(twin = SessionGroup.Twin(tag, tagged, opening(null).takeIf { select }))

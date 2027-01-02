@@ -238,10 +238,7 @@ fun PkBottomSheet(
     val dismiss by rememberUpdatedState(onDismiss)
     val scope = rememberCoroutineScope()
     val close: () -> Unit = remember(sheetState) {
-        {
-            scope.launch { sheetState.hide() }.invokeOnCompletion { dismiss() }
-            Unit
-        }
+        { scope.launch { sheetState.hide() }.invokeOnCompletion { dismiss() } }
     }
     // Under a finger a field behind would keep its cursor, and the keyboard over the sheet.
     val focus = LocalFocusManager.current

@@ -7,6 +7,7 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -111,6 +112,12 @@ internal class RulesFixture(
         answer = yaml(mapOf(from to to))
     }
 
+    /** The list as its host serves it next: the server at [from] behind another address. */
+    fun move(from: String, to: String) {
+        check(from in answer)
+        answer = answer.replace(from, to)
+    }
+
     val source = Memory(
         LocationBundleV4(
             settings = SubscriptionSettings(autoUpdate = false),
@@ -191,6 +198,7 @@ internal class FakeControl(initial: List<GroupState>) : GroupsControl {
     override fun connections(): Flow<List<FlowState>> = flows.onStart { askedForConnections++ }
     override var built = BuiltFrom.UNKNOWN
     override var missing: Set<String> = emptySet()
+    override var byServices = false
 
     /** What [choose] answers: false is a session written before the list had what was chosen. */
     var takes = true
@@ -240,6 +248,7 @@ internal class RulesTunnel(
     override val isConnected: StateFlow<Boolean> = MutableStateFlow(up)
     override val connectedSince = MutableStateFlow(if (up) nowMillis() - (6 * 3600 + 51 * 60 + 24) * 1_000L else null)
     override val groupsControl = MutableStateFlow(control)
+    override val adopted = MutableSharedFlow<Unit>(replay = 1)
     override val countsTraffic: Boolean get() = true
     override suspend fun readTraffic() = traffic()
     override fun needsPermission(): Boolean = false

@@ -13,9 +13,11 @@ import org.olcbox.app.net.TransportKind
 import org.olcbox.app.net.core.GroupState
 import org.olcbox.app.net.core.MemberState
 import org.olcbox.app.net.services.ServiceLines
+import org.olcbox.app.ui.features.home.services.ServiceRow
 import org.olcbox.app.ui.features.home.services.ServicesView
 import org.olcbox.app.ui.features.home.services.WayNow
 import org.olcbox.app.ui.features.home.services.WayState
+import org.olcbox.app.ui.features.home.services.calledService
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -92,5 +94,43 @@ class ServicesViewTest {
         assertEquals(true, all.getValue("DE").silent)
         assertEquals(64, all.getValue("FI").delayMs)
         assertEquals(setOf("fi2", "de", "nl"), view.toMeasure().toSet())
+        // By a kind only those that have it are asked, and by it.
+        assertEquals(setOf("fi1", "nl"), view.toMeasure(TransportKind.Trojan).toSet())
+    }
+
+    @Test fun aMeasureAsksTheLinesOfTheKindThatIsChosen() {
+        val view = ServicesView(choice, lines, live)
+        assertEquals(listOf("fastest"), view.groupsToMeasure())
+        assertEquals(listOf("country:FI:Hysteria2"), view.groupsToMeasure(TransportKind.Hysteria2))
+    }
+
+    /** Everything else is never stopped, so its row does not say that it is: it says by whom it goes, and that its country is gone. */
+    @Test fun everythingElseWhoseCountryIsGoneGoesByThePickedServerAndSaysSo() {
+        val rest = ServicesView(ServicesChoice(ServiceRoutes(on = true).withRest(ServiceWay.Country("SE")), RoutingMode.Global), lines, live).rest
+        assertEquals("SE", rest.gone)
+        assertEquals(ServiceWay.Picked, rest.way)
+        assertEquals(WayNow("NL", "NL Amsterdam", TransportKind.Trojan), rest.now)
+        assertNull(ServicesView(choice, lines, live).rest.gone)
+    }
+
+    /** A room carries no service: what is said of it is the server that stands in for it. */
+    @Test fun withARoomPickedTheRestSaysWhoCarriesIt() {
+        fun rest(room: String, groups: List<GroupState>?): ServiceRow {
+            val picked = LocationEntry.from("room", LocationConfig(name = room, id = "x", kind = LocationKind.Olcrtc, key = "k".repeat(64)))
+            return ServicesView(ServicesChoice(ServiceRoutes(on = true), RoutingMode.Global), ServiceLines(entries + picked, picked), groups).rest
+        }
+        val fastest = group("fastest", "FI Espoo", MemberState("FI Espoo", 41, false))
+        assertEquals("FI Helsinki", rest("FI Room", live).now.server)
+        // No server of its country: the fastest of all, and no word of the country of the room.
+        assertEquals(ServiceWay.Fastest to "FI Espoo", rest("JP Room", live + fastest).let { it.way to it.now.server })
+        assertNull(rest("JP Room", null).now.country)
+        assertEquals("FI", rest("FI Room", null).now.country)
+    }
+
+    @Test fun aServiceIsFoundByItsNameBeforeThoseThatHaveItInTheirs() {
+        for ((typed, id) in listOf("Google" to "google", "X" to "x", "MAX" to "max", "ok" to "ok", "youtube" to "youtube", "netfl" to "netflix")) {
+            assertEquals(id, calledService(typed)?.id, typed)
+        }
+        assertNull(calledService("no such thing at all"))
     }
 }
