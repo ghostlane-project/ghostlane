@@ -4,6 +4,7 @@
 - Services have icons, the main ones of Russia, Iran and China among them: on the new card, on the page **What goes where** and beside the groups of a Clash list.
 - Your own site for a Clash list, and a change of the routing mode while the card is on, act at once, with no **Apply** and no new connection.
 - A Clash list may name other lists inside it (`proxy-providers`). Their servers now come into its groups.
+- The delay beside a group of a Clash list is the time one answer takes, as beside the servers. Before, the figure looked several times larger.
 - For providers: [how groups are given from each panel](https://ghostlane-project.github.io/providers/groups/), step by step.
 
 ### iPhone, iPad and Android
